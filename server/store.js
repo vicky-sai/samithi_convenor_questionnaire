@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
+import { gradeAnswers } from '../src/assessment.js'
+import { sections } from '../src/data/catalog.js'
 import { fixture, roster } from './fixtures.js'
 import { databaseUrl, PortalConfigurationError } from './config.js'
 
@@ -15,11 +17,16 @@ async function initialize() {
     let sql
     try {
       const parsed = new URL(url)
-      if (!['postgres:', 'postgresql:'].includes(parsed.protocol) || !parsed.hostname)
+      if (
+        !['postgres:', 'postgresql:'].includes(parsed.protocol) ||
+        !parsed.hostname
+      )
         throw new Error('Invalid PostgreSQL URL')
       sql = neon(url)
     } catch {
-      throw new PortalConfigurationError('The configured Neon database URL is invalid.')
+      throw new PortalConfigurationError(
+        'The configured Neon database URL is invalid.',
+      )
     }
     run = (stmt, args = []) => sql.query(stmt, args)
     initializeSchema = (statements) =>
@@ -105,11 +112,17 @@ export async function member(phone) {
   return (await run('SELECT * FROM convenors WHERE phone=$1', [phone]))[0]
 }
 function decode(row) {
+  const answers = parse(row.answers)
+  const grade = parse(row.grade)
+  // Pre-pillar submissions store scores under the original activity names.
+  if (grade && !sections.every((s) => grade.sections?.[s.id] != null)) {
+    grade.sections = gradeAnswers(answers).sections
+  }
   return {
     ...row,
-    answers: parse(row.answers),
+    answers,
     confirmations: parse(row.confirmations),
-    grade: parse(row.grade),
+    grade,
     has_submitted: Boolean(row.has_submitted),
   }
 }

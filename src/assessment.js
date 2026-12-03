@@ -4,8 +4,11 @@ export const isFilled = (value) =>
   typeof value === 'string' && value.trim().length > 0
 export const eligible = (question, answers) =>
   !question.when || question.when.values.includes(answers[question.when.id])
+const pillarOrder = sections.flatMap((section) =>
+  questions.filter((q) => q.section === section.id),
+)
 export const visibleQuestions = (answers) =>
-  questions.filter((q) => eligible(q, answers))
+  pillarOrder.filter((q) => eligible(q, answers))
 export function progress(answers) {
   const items = visibleQuestions(answers)
   const done = items.filter((q) => isFilled(answers[q.id])).length

@@ -119,171 +119,143 @@
   ],
   "sections": [
     {
-      "id": "veda",
+      "id": "functional",
       "label": {
-        "en": "Veda",
-        "ta": "வேதம்",
-        "hi": "वेद",
-        "te": "వేదం",
-        "kn": "ವೇದ",
-        "ml": "വേദം",
-        "mr": "वेद",
-        "gu": "વેદ",
-        "bn": "বেদ",
-        "as": "বেদ",
-        "pa": "ਵੇਦ",
-        "or": "ବେଦ",
-        "ne": "वेद",
-        "ur": "وید",
-        "sa": "वेदः",
-        "kok": "वेद",
-        "mai": "वेद",
-        "doi": "वेद",
-        "sd": "ويد",
-        "ks": "وید",
-        "brx": "बेद",
-        "mni": "বেদ",
-        "sat": "ᱵᱮᱫ"
+        "en": "Pillar 1: Functional Vibrancy",
+        "hi": "स्तंभ 1: कार्यगत सक्रियता",
+        "ta": "தூண் 1: செயல்பாட்டுத் துடிப்பு",
+        "te": "స్తంభం 1: కార్యకలాపాల చురుకుదనం",
+        "kn": "ಸ್ತಂಭ 1: ಕಾರ್ಯಚಟುವಟಿಕೆಗಳ ಚೈತನ್ಯ",
+        "ml": "സ്തംഭം 1: പ്രവർത്തനങ്ങളിലെ ഊർജസ്വലത",
+        "mr": "स्तंभ 1: कार्यशीलता आणि चैतन्य",
+        "bn": "স্তম্ভ 1: কর্মকাণ্ডের প্রাণবন্ততা",
+        "gu": "સ્તંભ 1: પ્રવૃત્તિઓની સક્રિયતા",
+        "pa": "ਥੰਮ੍ਹ 1: ਕਾਰਜਾਂ ਦੀ ਸਰਗਰਮੀ",
+        "or": "ସ୍ତମ୍ଭ 1: କାର୍ଯ୍ୟକଳାପର ସକ୍ରିୟତା",
+        "as": "স্তম্ভ 1: কাৰ্যকলাপৰ সক্ৰিয়তা",
+        "ur": "ستون 1: سرگرمیوں کی فعالیت",
+        "ne": "स्तम्भ 1: कार्यगत सक्रियता",
+        "sa": "स्तम्भः 1: कार्येषु सजीवता",
+        "sd": "ٿنڀو 1: سرگرمين جي چستي",
+        "ks": "ستون 1: سرگرمین ہٕنز حرکت",
+        "kok": "खांब 1: कामकाजाची सक्रियताय",
+        "mai": "स्तम्भ 1: कार्यक सक्रियता",
+        "doi": "थम्म 1: कम्में दी सक्रियता",
+        "brx": "खाम्फा 1: मावनायनि गोसोजानाय",
+        "mni": "য়ুম্বি 1: থবক থৌরমগী মীচং",
+        "sat": "ᱠᱷᱩᱱᱴᱤ 1: ᱠᱟᱹᱢᱤ ᱨᱮ ᱡᱤᱭᱟᱲ"
       }
     },
     {
-      "id": "youth",
+      "id": "participation",
       "label": {
-        "en": "Samithi Youth",
-        "ta": "சமிதி இளைஞர்கள்",
-        "hi": "समिति युवा",
-        "te": "సమితి యువత",
-        "kn": "ಸಮಿತಿ ಯುವಜನರು",
-        "ml": "സമിതി യുവജനങ്ങൾ",
-        "mr": "समिती युवक",
-        "gu": "સમિતિ યુવા",
-        "bn": "সমিতির যুবসমাজ",
-        "as": "সমিতিৰ যুৱক-যুৱতী",
-        "pa": "ਸਮਿਤੀ ਦੇ ਨੌਜਵਾਨ",
-        "or": "ସମିତି ଯୁବଗୋଷ୍ଠୀ",
-        "ne": "समितिका युवा",
-        "ur": "سمیتی کے نوجوان",
-        "sa": "समितेः युवानः",
-        "kok": "समितीचे युवक",
-        "mai": "समितिक युवा",
-        "doi": "समिति दे नौजवान",
-        "sd": "سميتي جا نوجوان",
-        "ks": "سمتی ہٕند نوجَوان",
-        "brx": "समितिनि जौबोन",
-        "mni": "সমিতিগী নহারোল",
-        "sat": "ᱥᱚᱢᱤᱛᱤ ᱡᱩᱣᱟᱹᱱ"
+        "en": "Pillar 2: Member Participation and Engagement",
+        "hi": "स्तंभ 2: सदस्य भागीदारी और जुड़ाव",
+        "ta": "தூண் 2: உறுப்பினர் பங்கேற்பும் ஈடுபாடும்",
+        "te": "స్తంభం 2: సభ్యుల భాగస్వామ్యం మరియు నిమగ్నత",
+        "kn": "ಸ್ತಂಭ 2: ಸದಸ್ಯರ ಭಾಗವಹಿಸುವಿಕೆ ಮತ್ತು ತೊಡಗಿಸಿಕೊಳ್ಳುವಿಕೆ",
+        "ml": "സ്തംഭം 2: അംഗങ്ങളുടെ പങ്കാളിത്തവും ഇടപെടലും",
+        "mr": "स्तंभ 2: सदस्यांचा सहभाग आणि बांधिलकी",
+        "bn": "স্তম্ভ 2: সদস্যদের অংশগ্রহণ ও সম্পৃক্ততা",
+        "gu": "સ્તંભ 2: સભ્યોની ભાગીદારી અને જોડાણ",
+        "pa": "ਥੰਮ੍ਹ 2: ਮੈਂਬਰਾਂ ਦੀ ਭਾਗੀਦਾਰੀ ਅਤੇ ਸ਼ਮੂਲੀਅਤ",
+        "or": "ସ୍ତମ୍ଭ 2: ସଦସ୍ୟଙ୍କ ଅଂଶଗ୍ରହଣ ଓ ସମ୍ପୃକ୍ତି",
+        "as": "স্তম্ভ 2: সদস্যৰ অংশগ্ৰহণ আৰু জড়িততা",
+        "ur": "ستون 2: ارکان کی شرکت اور وابستگی",
+        "ne": "स्तम्भ 2: सदस्यहरूको सहभागिता र संलग्नता",
+        "sa": "स्तम्भः 2: सदस्यानां सहभागिता संलग्नता च",
+        "sd": "ٿنڀو 2: ميمبرن جي شرڪت ۽ وابستگي",
+        "ks": "ستون 2: ممبرن ہٕنز شرکت تہٕ وابستگی",
+        "kok": "खांब 2: वांगड्यांचो वांटो आनी सहभाग",
+        "mai": "स्तम्भ 2: सदस्यक भागीदारी आ जुड़ाव",
+        "doi": "थम्म 2: सदस्यें दी हिस्सेदारी ते जुड़ाव",
+        "brx": "खाम्फा 2: सोद्रोमाफोरनि बाहागो लानाय आरो फोनांजाब",
+        "mni": "য়ুম্বি 2: মেম্বরশিংগী শরুক য়াবা অমসুং য়াওবা",
+        "sat": "ᱠᱷᱩᱱᱴᱤ 2: ᱥᱚᱫᱚᱥᱭᱚ ᱠᱚᱣᱟᱜ ᱵᱷᱟᱜᱽ ᱟᱨ ᱡᱚᱯᱚᱲᱟᱣ"
       }
     },
     {
-      "id": "seva",
+      "id": "culture",
       "label": {
-        "en": "Seva Activities",
-        "ta": "சேவைப் பணிகள்",
-        "hi": "सेवा गतिविधियाँ",
-        "te": "సేవా కార్యక్రమాలు",
-        "kn": "ಸೇವಾ ಚಟುವಟಿಕೆಗಳು",
-        "ml": "സേവന പ്രവർത്തനങ്ങൾ",
-        "mr": "सेवा उपक्रम",
-        "gu": "સેવા પ્રવૃત્તિઓ",
-        "bn": "সেবা কার্যক্রম",
-        "as": "সেৱা কাৰ্যকলাপ",
-        "pa": "ਸੇਵਾ ਸਰਗਰਮੀਆਂ",
-        "or": "ସେବା କାର୍ଯ୍ୟକ୍ରମ",
-        "ne": "सेवा गतिविधिहरू",
-        "ur": "خدمت کی سرگرمیاں",
-        "sa": "सेवाकार्याणि",
-        "kok": "सेवा उपक्रम",
-        "mai": "सेवा गतिविधि",
-        "doi": "सेवा गतिविधियां",
-        "sd": "شيوا جون سرگرميون",
-        "ks": "سیوا سرگرمی",
-        "brx": "सेवा हाबाफारि",
-        "mni": "সেবাগী থবকশিং",
-        "sat": "ᱥᱮᱣᱟ ᱠᱟᱹᱢᱤ"
+        "en": "Pillar 3: Spiritual Orientation and Samithi Culture",
+        "hi": "स्तंभ 3: आध्यात्मिक अभिमुखता और समिति की संस्कृति",
+        "ta": "தூண் 3: ஆன்மிக நோக்கும் சமிதிப் பண்பாடும்",
+        "te": "స్తంభం 3: ఆధ్యాత్మిక దృక్పథం మరియు సమితి సంస్కృతి",
+        "kn": "ಸ್ತಂಭ 3: ಆಧ್ಯಾತ್ಮಿಕ ದೃಷ್ಟಿಕೋನ ಮತ್ತು ಸಮಿತಿಯ ಸಂಸ್ಕೃತಿ",
+        "ml": "സ്തംഭം 3: ആത്മീയ ദിശാബോധവും സമിതിയുടെ സംസ്കാരവും",
+        "mr": "स्तंभ 3: आध्यात्मिक दृष्टिकोन आणि समितीची संस्कृती",
+        "bn": "স্তম্ভ 3: আধ্যাত্মিক দৃষ্টিভঙ্গি ও সমিতির সংস্কৃতি",
+        "gu": "સ્તંભ 3: આધ્યાત્મિક દિશા અને સમિતિની સંસ્કૃતિ",
+        "pa": "ਥੰਮ੍ਹ 3: ਅਧਿਆਤਮਕ ਦਿਸ਼ਾ ਅਤੇ ਸਮਿਤੀ ਦਾ ਸੱਭਿਆਚਾਰ",
+        "or": "ସ୍ତମ୍ଭ 3: ଆଧ୍ୟାତ୍ମିକ ଦୃଷ୍ଟିକୋଣ ଓ ସମିତିର ସଂସ୍କୃତି",
+        "as": "স্তম্ভ 3: আধ্যাত্মিক দৃষ্টিভংগী আৰু সমিতিৰ সংস্কৃতি",
+        "ur": "ستون 3: روحانی رجحان اور سمیتی کی ثقافت",
+        "ne": "स्तम्भ 3: आध्यात्मिक दृष्टिकोण र समितिको संस्कृति",
+        "sa": "स्तम्भः 3: आध्यात्मिकी दृष्टिः समितेः संस्कृतिश्च",
+        "sd": "ٿنڀو 3: روحاني رُخ ۽ سميتي جي ثقافت",
+        "ks": "ستون 3: روحانی رُخ تہٕ سمیتی ہٕنز ثقافت",
+        "kok": "खांब 3: आध्यात्मिक दिशा आनी समितीची संस्कृती",
+        "mai": "स्तम्भ 3: आध्यात्मिक दृष्टि आ समितिक संस्कृति",
+        "doi": "थम्म 3: आध्यात्मिक दिशा ते समिति दी संस्कृति",
+        "brx": "खाम्फा 3: आध्यात्मिक बिथां आरो समितिनि हारिमु",
+        "mni": "য়ুম্বি 3: থৱাইগী মাইওন অমসুং সমিতিগী চৎনবী",
+        "sat": "ᱠᱷᱩᱱᱴᱤ 3: ᱟᱛᱢᱟ ᱥᱮᱫ ᱟᱨ ᱥᱚᱢᱤᱛᱤ ᱞᱟᱠᱪᱟᱨ"
       }
     },
     {
-      "id": "spiritual",
+      "id": "leadership",
       "label": {
-        "en": "Spiritual Activities",
-        "ta": "ஆன்மிகச் செயல்பாடுகள்",
-        "hi": "आध्यात्मिक गतिविधियाँ",
-        "te": "ఆధ్యాత్మిక కార్యక్రమాలు",
-        "kn": "ಆಧ್ಯಾತ್ಮಿಕ ಚಟುವಟಿಕೆಗಳು",
-        "ml": "ആത്മീയ പ്രവർത്തനങ്ങൾ",
-        "mr": "आध्यात्मिक उपक्रम",
-        "gu": "આધ્યાત્મિક પ્રવૃત્તિઓ",
-        "bn": "আধ্যাত্মিক কার্যক্রম",
-        "as": "আধ্যাত্মিক কাৰ্যকলাপ",
-        "pa": "ਅਧਿਆਤਮਿਕ ਸਰਗਰਮੀਆਂ",
-        "or": "ଆଧ୍ୟାତ୍ମିକ କାର୍ଯ୍ୟକ୍ରମ",
-        "ne": "आध्यात्मिक गतिविधिहरू",
-        "ur": "روحانی سرگرمیاں",
-        "sa": "आध्यात्मिककार्याणि",
-        "kok": "आध्यात्मिक उपक्रम",
-        "mai": "आध्यात्मिक गतिविधि",
-        "doi": "अध्यात्मिक गतिविधियां",
-        "sd": "روحاني سرگرميون",
-        "ks": "روحٲنی سرگرمی",
-        "brx": "आध्यात्मिक हाबाफारि",
-        "mni": "থৱাইগী থৌরমশিং",
-        "sat": "ᱫᱷᱚᱨᱚᱢ ᱠᱟᱹᱢᱤ"
+        "en": "Pillar 4: Leadership and Collective Functioning",
+        "hi": "स्तंभ 4: नेतृत्व और सामूहिक कार्यप्रणाली",
+        "ta": "தூண் 4: தலைமைத்துவமும் கூட்டுச் செயல்பாடும்",
+        "te": "స్తంభం 4: నాయకత్వం మరియు సమష్టి కార్యాచరణ",
+        "kn": "ಸ್ತಂಭ 4: ನಾಯಕತ್ವ ಮತ್ತು ಸಾಮೂಹಿಕ ಕಾರ್ಯನಿರ್ವಹಣೆ",
+        "ml": "സ്തംഭം 4: നേതൃത്വവും കൂട്ടായ പ്രവർത്തനവും",
+        "mr": "स्तंभ 4: नेतृत्व आणि सामूहिक कार्यपद्धती",
+        "bn": "স্তম্ভ 4: নেতৃত্ব ও যৌথ কার্যক্রম",
+        "gu": "સ્તંભ 4: નેતૃત્વ અને સામૂહિક કાર્યપદ્ધતિ",
+        "pa": "ਥੰਮ੍ਹ 4: ਅਗਵਾਈ ਅਤੇ ਸਾਂਝਾ ਕੰਮਕਾਜ",
+        "or": "ସ୍ତମ୍ଭ 4: ନେତୃତ୍ୱ ଓ ସାମୂହିକ କାର୍ଯ୍ୟ",
+        "as": "স্তম্ভ 4: নেতৃত্ব আৰু সামূহিক কাৰ্যকলাপ",
+        "ur": "ستون 4: قیادت اور اجتماعی کارکردگی",
+        "ne": "स्तम्भ 4: नेतृत्व र सामूहिक कार्यप्रणाली",
+        "sa": "स्तम्भः 4: नेतृत्वं सामूहिककार्यं च",
+        "sd": "ٿنڀو 4: اڳواڻي ۽ گڏيل ڪم",
+        "ks": "ستون 4: قیادت تہٕ اجتماعی کٲم",
+        "kok": "खांब 4: फुडारपण आनी सामूहिक कामकाज",
+        "mai": "स्तम्भ 4: नेतृत्व आ सामूहिक कार्यप्रणाली",
+        "doi": "थम्म 4: अगुआई ते सांझा कम्मकाज",
+        "brx": "खाम्फा 4: दिलोमा आरो हानजायारि मावनाय",
+        "mni": "য়ুম্বি 4: লুচিংবা অমসুং অপুনবা থবক",
+        "sat": "ᱠᱷᱩᱱᱴᱤ 4: ᱟᱭᱩᱨ ᱟᱨ ᱢᱤᱫᱛᱮ ᱠᱟᱹᱢᱤ"
       }
     },
     {
-      "id": "disaster",
+      "id": "youth_sustainability",
       "label": {
-        "en": "Disaster Management",
-        "ta": "பேரிடர் மேலாண்மை",
-        "hi": "आपदा प्रबंधन",
-        "te": "విపత్తు నిర్వహణ",
-        "kn": "ವಿಪತ್ತು ನಿರ್ವಹಣೆ",
-        "ml": "ദുരന്തനിവാരണം",
-        "mr": "आपत्ती व्यवस्थापन",
-        "gu": "આપત્તિ વ્યવસ્થાપન",
-        "bn": "দুর্যোগ ব্যবস্থাপনা",
-        "as": "দুৰ্যোগ ব্যৱস্থাপনা",
-        "pa": "ਆਫ਼ਤ ਪ੍ਰਬੰਧਨ",
-        "or": "ବିପର୍ଯ୍ୟୟ ପରିଚାଳନା",
-        "ne": "विपद् व्यवस्थापन",
-        "ur": "آفات کا انتظام",
-        "sa": "आपत्प्रबन्धनम्",
-        "kok": "आपत्ती वेवस्थापन",
-        "mai": "आपदा प्रबन्धन",
-        "doi": "आपदा प्रबंधन",
-        "sd": "آفتن جو انتظام",
-        "ks": "آفتن ہُند انتظام",
-        "brx": "दैजें सामलायनाय",
-        "mni": "মহৈ-মরক শিন্নবা",
-        "sat": "ᱵᱤᱯᱚᱫ ᱵᱮᱵᱚᱥᱛᱷᱟ"
-      }
-    },
-    {
-      "id": "prasanthi",
-      "label": {
-        "en": "Prasanthi Seva",
-        "ta": "பிரசாந்தி சேவை",
-        "hi": "प्रशांति सेवा",
-        "te": "ప్రశాంతి సేవ",
-        "kn": "ಪ್ರಶಾಂತಿ ಸೇವೆ",
-        "ml": "പ്രശാന്തി സേവ",
-        "mr": "प्रशांती सेवा",
-        "gu": "પ્રશાંતિ સેવા",
-        "bn": "প্রশান্তি সেবা",
-        "as": "প্ৰশান্তি সেৱা",
-        "pa": "ਪ੍ਰਸ਼ਾਂਤੀ ਸੇਵਾ",
-        "or": "ପ୍ରଶାନ୍ତି ସେବା",
-        "ne": "प्रशान्ति सेवा",
-        "ur": "پرشانتی سیوا",
-        "sa": "प्रशान्तिसेवा",
-        "kok": "प्रशांती सेवा",
-        "mai": "प्रशान्ति सेवा",
-        "doi": "प्रशांती सेवा",
-        "sd": "پرشانتي شيوا",
-        "ks": "پرشانتی سیوا",
-        "brx": "प्रशान्ति सेवा",
-        "mni": "প্রশান্তি সেবা",
-        "sat": "ᱯᱨᱚᱥᱟᱱᱛᱤ ᱥᱮᱣᱟ"
+        "en": "Pillar 5: Youth Engagement and Sustainability",
+        "hi": "स्तंभ 5: युवा सहभागिता और निरंतरता",
+        "ta": "தூண் 5: இளைஞர் ஈடுபாடும் நிலைத்தன்மையும்",
+        "te": "స్తంభం 5: యువత భాగస్వామ్యం మరియు స్థిరత్వం",
+        "kn": "ಸ್ತಂಭ 5: ಯುವಜನರ ಪಾಲ್ಗೊಳ್ಳುವಿಕೆ ಮತ್ತು ಸುಸ್ಥಿರತೆ",
+        "ml": "സ്തംഭം 5: യുവജന പങ്കാളിത്തവും സുസ്ഥിരതയും",
+        "mr": "स्तंभ 5: युवकांचा सहभाग आणि सातत्य",
+        "bn": "স্তম্ভ 5: যুব অংশগ্রহণ ও ধারাবাহিকতা",
+        "gu": "સ્તંભ 5: યુવાનોની ભાગીદારી અને સાતત્ય",
+        "pa": "ਥੰਮ੍ਹ 5: ਨੌਜਵਾਨਾਂ ਦੀ ਸ਼ਮੂਲੀਅਤ ਅਤੇ ਨਿਰੰਤਰਤਾ",
+        "or": "ସ୍ତମ୍ଭ 5: ଯୁବ ସମ୍ପୃକ୍ତି ଓ ନିରନ୍ତରତା",
+        "as": "স্তম্ভ 5: যুৱ অংশগ্ৰহণ আৰু ধাৰাবাহিকতা",
+        "ur": "ستون 5: نوجوانوں کی شمولیت اور پائیداری",
+        "ne": "स्तम्भ 5: युवा सहभागिता र दिगोपन",
+        "sa": "स्तम्भः 5: युवसहभागिता सातत्यं च",
+        "sd": "ٿنڀو 5: نوجوانن جي شرڪت ۽ پائيداري",
+        "ks": "ستون 5: نوجوانن ہٕنز شرکت تہٕ پائیداری",
+        "kok": "खांब 5: तरुणांचो सहभाग आनी सातत्य",
+        "mai": "स्तम्भ 5: युवाक सहभागिता आ निरन्तरता",
+        "doi": "थम्म 5: नौजवानें दी हिस्सेदारी ते निरंतरता",
+        "brx": "खाम्फा 5: लाइमनफोरनि बाहागो लानाय आरो दिदोमथि",
+        "mni": "য়ুম্বি 5: নহাশিংগী শরুক য়াবা অমসুং মখা চৎথবা",
+        "sat": "ᱠᱷᱩᱱᱴᱤ 5: ᱡᱩᱣᱟᱹᱱ ᱠᱚᱣᱟᱜ ᱵᱷᱟᱜᱽ ᱟᱨ ᱛᱟᱦᱮᱱ"
       }
     }
   ],
@@ -825,7 +797,7 @@
   "questions": [
     {
       "id": "q01",
-      "section": "veda",
+      "section": "culture",
       "type": "choice",
       "label": {
         "en": "How many group Veda chanting sessions did you hold in the past three months?",
@@ -852,11 +824,12 @@
         "mni": "হৌখিবা থা ৩ · পুনশিন্না বেদ পাবগী মীফমশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱢᱤᱫᱛᱮ ᱵᱮᱫ ᱯᱟᱲᱦᱟᱣ ᱫᱩᱯᱩᱲᱩᱯ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "veda"
     },
     {
       "id": "q02",
-      "section": "veda",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people took an active part in the past three months?",
@@ -883,11 +856,12 @@
         "mni": "হৌখিবা থা ৩ · শরুক য়ারিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱹᱨᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "veda"
     },
     {
       "id": "q03",
-      "section": "veda",
+      "section": "culture",
       "type": "scale",
       "label": {
         "en": "On how many days each week did participants practise in the past three months?",
@@ -914,11 +888,12 @@
         "mni": "হৌখিবা থা ৩ · হপ্তা অমদা হৈননবগী নুমিৎ",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱯᱛᱟ ᱨᱮ ᱩᱪᱤᱨ ᱫᱤᱱ"
       },
-      "optionSet": "days"
+      "optionSet": "days",
+      "topic": "veda"
     },
     {
       "id": "q04",
-      "section": "veda",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people joined for the first time in the past three months?",
@@ -945,11 +920,12 @@
         "mni": "হৌখিবা থা ৩ · অহানবা ওইনা শরুক য়াখিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱩᱭᱞᱩ ᱫᱷᱟᱣ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "veda"
     },
     {
       "id": "q05",
-      "section": "veda",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was a coordinator in place in the past three months?",
@@ -976,11 +952,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পুন্না শিল্লিবা মী লৈখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱢᱤᱫ ᱥᱚᱢᱚᱱᱣᱚᱭᱚᱠ ᱛᱟᱦᱮᱸᱠᱟᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "veda"
     },
     {
       "id": "q06",
-      "section": "veda",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "How many planning meetings took place in the past three months?",
@@ -1013,11 +990,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "veda"
     },
     {
       "id": "q07",
-      "section": "veda",
+      "section": "culture",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -1044,11 +1022,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "veda"
     },
     {
       "id": "q08",
-      "section": "veda",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -1075,11 +1054,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "veda"
     },
     {
       "id": "q09",
-      "section": "veda",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many volunteers completed training in the past three months?",
@@ -1106,11 +1086,12 @@
         "mni": "হৌখিবা থা ৩ · তাকপী-তম্বীবা লোইশিনখিবা সেবকশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱛᱟᱞᱤᱢ ᱪᱟᱵᱟᱮᱱ ᱥᱮᱣᱟᱠᱚ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "veda"
     },
     {
       "id": "q10",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "choice",
       "label": {
         "en": "How many projects did young people lead in the past three months?",
@@ -1137,11 +1118,12 @@
         "mni": "হৌখিবা থা ৩ · নহারোলনা লুচিংখিবা থৌরাংশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱡᱩᱣᱟᱹᱱ ᱠᱚᱣᱟᱜ ᱯᱨᱚᱡᱮᱠᱴ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "youth"
     },
     {
       "id": "q11",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "select",
       "label": {
         "en": "How many people took an active part in the past three months?",
@@ -1168,11 +1150,12 @@
         "mni": "হৌখিবা থা ৩ · শরুক য়ারিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱹᱨᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "youth"
     },
     {
       "id": "q12",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "select",
       "label": {
         "en": "How many people joined for the first time in the past three months?",
@@ -1199,11 +1182,12 @@
         "mni": "হৌখিবা থা ৩ · অহানবা ওইনা শরুক য়াখিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱩᱭᱞᱩ ᱫᱷᱟᱣ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "youth"
     },
     {
       "id": "q13",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "choice",
       "label": {
         "en": "Was a coordinator in place in the past three months?",
@@ -1230,11 +1214,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পুন্না শিল্লিবা মী লৈখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱢᱤᱫ ᱥᱚᱢᱚᱱᱣᱚᱭᱚᱠ ᱛᱟᱦᱮᱸᱠᱟᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "youth"
     },
     {
       "id": "q14",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "choice",
       "label": {
         "en": "How many planning meetings took place in the past three months?",
@@ -1267,11 +1252,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "youth"
     },
     {
       "id": "q15",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "choice",
       "label": {
         "en": "How many of those projects are still running?",
@@ -1298,11 +1284,12 @@
         "mni": "হৌখিবা থা ৩ · চৎথরিবা থৌরাংশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱪᱟᱞᱟᱜ ᱠᱟᱱ ᱯᱨᱚᱡᱮᱠᱴ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "youth"
     },
     {
       "id": "q16",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -1329,11 +1316,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "youth"
     },
     {
       "id": "q17",
-      "section": "youth",
+      "section": "youth_sustainability",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -1360,11 +1348,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "youth"
     },
     {
       "id": "q18",
-      "section": "seva",
+      "section": "functional",
       "type": "choice",
       "label": {
         "en": "How many community service camps did you hold in the past three months?",
@@ -1391,11 +1380,12 @@
         "mni": "হৌখিবা থা ৩ · খুন্নাই সেবা কেম্পশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱶᱛᱟ ᱥᱮᱣᱟ ᱥᱤᱵᱤᱨ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "seva"
     },
     {
       "id": "q19",
-      "section": "seva",
+      "section": "functional",
       "type": "select",
       "label": {
         "en": "How many people received support in the past three months?",
@@ -1422,11 +1412,12 @@
         "mni": "হৌখিবা থা ৩ · সেবা ফংখিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱮᱣᱟ ᱧᱟᱢ ᱠᱟᱫᱟᱜ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "seva"
     },
     {
       "id": "q20",
-      "section": "seva",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people took an active part in the past three months?",
@@ -1453,11 +1444,12 @@
         "mni": "হৌখিবা থা ৩ · শরুক য়ারিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱹᱨᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "seva"
     },
     {
       "id": "q21",
-      "section": "seva",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many volunteers completed training in the past three months?",
@@ -1484,11 +1476,12 @@
         "mni": "হৌখিবা থা ৩ · তাকপী-তম্বীবা লোইশিনখিবা সেবকশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱛᱟᱞᱤᱢ ᱪᱟᱵᱟᱮᱱ ᱥᱮᱣᱟᱠᱚ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "seva"
     },
     {
       "id": "q22",
-      "section": "seva",
+      "section": "participation",
       "type": "choice",
       "label": {
         "en": "Did any partner groups take part in the past three months?",
@@ -1515,11 +1508,12 @@
         "mni": "হৌখিবা থা ৩ · লান্নবা কাঙবুশিংনা শরুক য়াখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱜᱟᱛᱮ ᱫᱚᱞ ᱠᱚ ᱥᱮᱞᱮᱫ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "seva"
     },
     {
       "id": "q23",
-      "section": "seva",
+      "section": "participation",
       "type": "choice",
       "label": {
         "en": "How many events did you hold with partner groups in the past three months?",
@@ -1552,11 +1546,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "seva"
     },
     {
       "id": "q24",
-      "section": "seva",
+      "section": "functional",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -1583,11 +1578,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "seva"
     },
     {
       "id": "q25",
-      "section": "seva",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -1614,11 +1610,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "seva"
     },
     {
       "id": "q26",
-      "section": "spiritual",
+      "section": "culture",
       "type": "choice",
       "label": {
         "en": "How many bhajan sessions did you hold in the past three months?",
@@ -1645,11 +1642,12 @@
         "mni": "হৌখিবা থা ৩ · ভজনগী মীফমশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱵᱷᱚᱡᱚᱱ ᱫᱩᱯᱩᱲᱩᱯ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "spiritual"
     },
     {
       "id": "q27",
-      "section": "spiritual",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people took an active part in the past three months?",
@@ -1676,11 +1674,12 @@
         "mni": "হৌখিবা থা ৩ · শরুক য়ারিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱹᱨᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "spiritual"
     },
     {
       "id": "q28",
-      "section": "spiritual",
+      "section": "culture",
       "type": "scale",
       "label": {
         "en": "On how many days each week did participants practise in the past three months?",
@@ -1707,11 +1706,12 @@
         "mni": "হৌখিবা থা ৩ · হপ্তা অমদা হৈননবগী নুমিৎ",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱯᱛᱟ ᱨᱮ ᱩᱪᱤᱨ ᱫᱤᱱ"
       },
-      "optionSet": "days"
+      "optionSet": "days",
+      "topic": "spiritual"
     },
     {
       "id": "q29",
-      "section": "spiritual",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people joined for the first time in the past three months?",
@@ -1738,11 +1738,12 @@
         "mni": "হৌখিবা থা ৩ · অহানবা ওইনা শরুক য়াখিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱩᱭᱞᱩ ᱫᱷᱟᱣ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "spiritual"
     },
     {
       "id": "q30",
-      "section": "spiritual",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was a coordinator in place in the past three months?",
@@ -1769,11 +1770,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পুন্না শিল্লিবা মী লৈখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱢᱤᱫ ᱥᱚᱢᱚᱱᱣᱚᱭᱚᱠ ᱛᱟᱦᱮᱸᱠᱟᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "spiritual"
     },
     {
       "id": "q31",
-      "section": "spiritual",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "How many planning meetings took place in the past three months?",
@@ -1806,11 +1808,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "spiritual"
     },
     {
       "id": "q32",
-      "section": "spiritual",
+      "section": "culture",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -1837,11 +1840,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "spiritual"
     },
     {
       "id": "q33",
-      "section": "spiritual",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -1868,11 +1872,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "spiritual"
     },
     {
       "id": "q34",
-      "section": "disaster",
+      "section": "functional",
       "type": "choice",
       "label": {
         "en": "How many emergency preparedness drills took place in the past three months?",
@@ -1899,11 +1904,12 @@
         "mni": "হৌখিবা থা ৩ · খুদক্তা মতেং পাংনবগী হৈননবা",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱵᱤᱯᱚᱫ ᱥᱟᱯᱲᱟᱣ ᱩᱪᱤᱨ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "disaster"
     },
     {
       "id": "q35",
-      "section": "disaster",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many volunteers completed training in the past three months?",
@@ -1930,11 +1936,12 @@
         "mni": "হৌখিবা থা ৩ · তাকপী-তম্বীবা লোইশিনখিবা সেবকশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱛᱟᱞᱤᱢ ᱪᱟᱵᱟᱮᱱ ᱥᱮᱣᱟᱠᱚ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "disaster"
     },
     {
       "id": "q36",
-      "section": "disaster",
+      "section": "functional",
       "type": "choice",
       "label": {
         "en": "Were emergency kits available in the past three months?",
@@ -1961,11 +1968,12 @@
         "mni": "হৌখিবা থা ৩ · খুদক্তা মতেং পাংনবগী কিট লৈখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱵᱤᱯᱚᱫ ᱠᱤᱴ ᱛᱟᱦᱮᱸᱠᱟᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "disaster"
     },
     {
       "id": "q37",
-      "section": "disaster",
+      "section": "functional",
       "type": "choice",
       "label": {
         "en": "How many emergency kits were ready to use in the past three months?",
@@ -1998,11 +2006,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "disaster"
     },
     {
       "id": "q38",
-      "section": "disaster",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was a response plan in place in the past three months?",
@@ -2029,11 +2038,12 @@
         "mni": "হৌখিবা থা ৩ · খুদক্তা থবক তৌনবগী থৌরাং লৈখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱵᱤᱯᱚᱫ ᱨᱮ ᱠᱟᱹᱢᱤ ᱯᱚᱨᱤᱠᱚᱞᱯᱚᱱᱟ ᱛᱟᱦᱮᱸᱠᱟᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "disaster"
     },
     {
       "id": "q39",
-      "section": "disaster",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "How many planning meetings took place in the past three months?",
@@ -2060,11 +2070,12 @@
         "mni": "হৌখিবা থা ৩ · থৌরাংগী মীফমশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱚᱨᱤᱠᱚᱞᱯᱚᱱᱟ ᱫᱩᱯᱩᱲᱩᱯ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "disaster"
     },
     {
       "id": "q40",
-      "section": "disaster",
+      "section": "functional",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -2091,11 +2102,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "disaster"
     },
     {
       "id": "q41",
-      "section": "disaster",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -2122,11 +2134,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "disaster"
     },
     {
       "id": "q42",
-      "section": "prasanthi",
+      "section": "functional",
       "type": "choice",
       "label": {
         "en": "How many groups went to serve at Prasanthi Nilayam in the past three months?",
@@ -2153,11 +2166,12 @@
         "mni": "হৌখিবা থা ৩ · প্রশান্তি নিলয়মদা চৎখিবা সেবক কাঙবুশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱨᱚᱥᱟᱱᱛᱤ ᱱᱤᱞᱚᱭᱚᱢ ᱥᱮᱱ ᱞᱮᱱ ᱥᱮᱣᱟ ᱫᱚᱞ"
       },
-      "optionSet": "sessions"
+      "optionSet": "sessions",
+      "topic": "prasanthi"
     },
     {
       "id": "q43",
-      "section": "prasanthi",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people took an active part in the past three months?",
@@ -2184,11 +2198,12 @@
         "mni": "হৌখিবা থা ৩ · শরুক য়ারিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱟᱹᱨᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "prasanthi"
     },
     {
       "id": "q44",
-      "section": "prasanthi",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many people joined for the first time in the past three months?",
@@ -2215,11 +2230,12 @@
         "mni": "হৌখিবা থা ৩ · অহানবা ওইনা শরুক য়াখিবা মীশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱯᱩᱭᱞᱩ ᱫᱷᱟᱣ ᱥᱮᱞᱮᱫᱟᱠᱟᱱ ᱦᱚᱲ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "prasanthi"
     },
     {
       "id": "q45",
-      "section": "prasanthi",
+      "section": "participation",
       "type": "select",
       "label": {
         "en": "How many volunteers completed training in the past three months?",
@@ -2246,11 +2262,12 @@
         "mni": "হৌখিবা থা ৩ · তাকপী-তম্বীবা লোইশিনখিবা সেবকশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱛᱟᱞᱤᱢ ᱪᱟᱵᱟᱮᱱ ᱥᱮᱣᱟᱠᱚ"
       },
-      "optionSet": "people"
+      "optionSet": "people",
+      "topic": "prasanthi"
     },
     {
       "id": "q46",
-      "section": "prasanthi",
+      "section": "culture",
       "type": "choice",
       "label": {
         "en": "Did volunteers attend an orientation in the past three months?",
@@ -2277,11 +2294,12 @@
         "mni": "হৌখিবা থা ৩ · সেবকশিংনা মরী খঙহন্নবগী মীফমদা শরুক য়াখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱥᱮᱣᱟᱠᱚ ᱪᱤᱱᱦᱟᱹᱯ ᱫᱩᱯᱩᱲᱩᱯ ᱨᱮ ᱥᱮᱞᱮᱫ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "prasanthi"
     },
     {
       "id": "q47",
-      "section": "prasanthi",
+      "section": "culture",
       "type": "choice",
       "label": {
         "en": "How many orientation sessions took place in the past three months?",
@@ -2314,11 +2332,12 @@
         "values": [
           "yes"
         ]
-      }
+      },
+      "topic": "prasanthi"
     },
     {
       "id": "q48",
-      "section": "prasanthi",
+      "section": "functional",
       "type": "scale",
       "label": {
         "en": "In how many of the past three months did activities take place?",
@@ -2345,11 +2364,12 @@
         "mni": "হৌখিবা থা ৩ · থবক পাংথোকখিবা থাশিং",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱠᱟᱹᱢᱤ ᱦᱩᱭᱮᱱ ᱪᱟᱸᱫᱚ"
       },
-      "optionSet": "months"
+      "optionSet": "months",
+      "topic": "prasanthi"
     },
     {
       "id": "q49",
-      "section": "prasanthi",
+      "section": "leadership",
       "type": "choice",
       "label": {
         "en": "Was attendance recorded in the past three months?",
@@ -2376,11 +2396,12 @@
         "mni": "হৌখিবা থা ৩ · হাজিরী ইশিনখিব্রা?",
         "sat": "ᱪᱟᱞᱟᱣᱮᱱ ᱯᱮ ᱪᱟᱸᱫᱚ · ᱦᱟᱡᱨᱤ ᱚᱞ ᱞᱮᱱᱟ?"
       },
-      "optionSet": "binary"
+      "optionSet": "binary",
+      "topic": "prasanthi"
     },
     {
       "id": "q50",
-      "section": "prasanthi",
+      "section": "leadership",
       "type": "text",
       "label": {
         "en": "What support would help your Samithi? (One short sentence)",
@@ -2407,7 +2428,230 @@
         "mni": "নখোয়গী সমিতিদা করিগী মতেং দরকার ওইবগে? (অতেনবা ৱাহৈ পরেং অমা)",
         "sat": "ᱟᱢᱟᱜ ᱥᱚᱢᱤᱛᱤ ᱫᱚ ᱪᱮᱫ ᱜᱚᱲᱚ ᱞᱟᱹᱠᱛᱤᱜ ᱠᱟᱱᱟ? (ᱢᱤᱫ ᱦᱩᱰᱤᱧ ᱟᱹᱭᱟᱹᱛ)"
       },
-      "optionSet": "text"
+      "optionSet": "text",
+      "topic": "prasanthi"
     }
-  ]
+  ],
+  "topics": [
+    {
+      "id": "veda",
+      "label": {
+        "en": "Veda",
+        "ta": "வேதம்",
+        "hi": "वेद",
+        "te": "వేదం",
+        "kn": "ವೇದ",
+        "ml": "വേദം",
+        "mr": "वेद",
+        "gu": "વેદ",
+        "bn": "বেদ",
+        "as": "বেদ",
+        "pa": "ਵੇਦ",
+        "or": "ବେଦ",
+        "ne": "वेद",
+        "ur": "وید",
+        "sa": "वेदः",
+        "kok": "वेद",
+        "mai": "वेद",
+        "doi": "वेद",
+        "sd": "ويد",
+        "ks": "وید",
+        "brx": "बेद",
+        "mni": "বেদ",
+        "sat": "ᱵᱮᱫ"
+      }
+    },
+    {
+      "id": "youth",
+      "label": {
+        "en": "Samithi Youth",
+        "ta": "சமிதி இளைஞர்கள்",
+        "hi": "समिति युवा",
+        "te": "సమితి యువత",
+        "kn": "ಸಮಿತಿ ಯುವಜನರು",
+        "ml": "സമിതി യുവജനങ്ങൾ",
+        "mr": "समिती युवक",
+        "gu": "સમિતિ યુવા",
+        "bn": "সমিতির যুবসমাজ",
+        "as": "সমিতিৰ যুৱক-যুৱতী",
+        "pa": "ਸਮਿਤੀ ਦੇ ਨੌਜਵਾਨ",
+        "or": "ସମିତି ଯୁବଗୋଷ୍ଠୀ",
+        "ne": "समितिका युवा",
+        "ur": "سمیتی کے نوجوان",
+        "sa": "समितेः युवानः",
+        "kok": "समितीचे युवक",
+        "mai": "समितिक युवा",
+        "doi": "समिति दे नौजवान",
+        "sd": "سميتي جا نوجوان",
+        "ks": "سمتی ہٕند نوجَوان",
+        "brx": "समितिनि जौबोन",
+        "mni": "সমিতিগী নহারোল",
+        "sat": "ᱥᱚᱢᱤᱛᱤ ᱡᱩᱣᱟᱹᱱ"
+      }
+    },
+    {
+      "id": "seva",
+      "label": {
+        "en": "Seva Activities",
+        "ta": "சேவைப் பணிகள்",
+        "hi": "सेवा गतिविधियाँ",
+        "te": "సేవా కార్యక్రమాలు",
+        "kn": "ಸೇವಾ ಚಟುವಟಿಕೆಗಳು",
+        "ml": "സേവന പ്രവർത്തനങ്ങൾ",
+        "mr": "सेवा उपक्रम",
+        "gu": "સેવા પ્રવૃત્તિઓ",
+        "bn": "সেবা কার্যক্রম",
+        "as": "সেৱা কাৰ্যকলাপ",
+        "pa": "ਸੇਵਾ ਸਰਗਰਮੀਆਂ",
+        "or": "ସେବା କାର୍ଯ୍ୟକ୍ରମ",
+        "ne": "सेवा गतिविधिहरू",
+        "ur": "خدمت کی سرگرمیاں",
+        "sa": "सेवाकार्याणि",
+        "kok": "सेवा उपक्रम",
+        "mai": "सेवा गतिविधि",
+        "doi": "सेवा गतिविधियां",
+        "sd": "شيوا جون سرگرميون",
+        "ks": "سیوا سرگرمی",
+        "brx": "सेवा हाबाफारि",
+        "mni": "সেবাগী থবকশিং",
+        "sat": "ᱥᱮᱣᱟ ᱠᱟᱹᱢᱤ"
+      }
+    },
+    {
+      "id": "spiritual",
+      "label": {
+        "en": "Spiritual Activities",
+        "ta": "ஆன்மிகச் செயல்பாடுகள்",
+        "hi": "आध्यात्मिक गतिविधियाँ",
+        "te": "ఆధ్యాత్మిక కార్యక్రమాలు",
+        "kn": "ಆಧ್ಯಾತ್ಮಿಕ ಚಟುವಟಿಕೆಗಳು",
+        "ml": "ആത്മീയ പ്രവർത്തനങ്ങൾ",
+        "mr": "आध्यात्मिक उपक्रम",
+        "gu": "આધ્યાત્મિક પ્રવૃત્તિઓ",
+        "bn": "আধ্যাত্মিক কার্যক্রম",
+        "as": "আধ্যাত্মিক কাৰ্যকলাপ",
+        "pa": "ਅਧਿਆਤਮਿਕ ਸਰਗਰਮੀਆਂ",
+        "or": "ଆଧ୍ୟାତ୍ମିକ କାର୍ଯ୍ୟକ୍ରମ",
+        "ne": "आध्यात्मिक गतिविधिहरू",
+        "ur": "روحانی سرگرمیاں",
+        "sa": "आध्यात्मिककार्याणि",
+        "kok": "आध्यात्मिक उपक्रम",
+        "mai": "आध्यात्मिक गतिविधि",
+        "doi": "अध्यात्मिक गतिविधियां",
+        "sd": "روحاني سرگرميون",
+        "ks": "روحٲنی سرگرمی",
+        "brx": "आध्यात्मिक हाबाफारि",
+        "mni": "থৱাইগী থৌরমশিং",
+        "sat": "ᱫᱷᱚᱨᱚᱢ ᱠᱟᱹᱢᱤ"
+      }
+    },
+    {
+      "id": "disaster",
+      "label": {
+        "en": "Disaster Management",
+        "ta": "பேரிடர் மேலாண்மை",
+        "hi": "आपदा प्रबंधन",
+        "te": "విపత్తు నిర్వహణ",
+        "kn": "ವಿಪತ್ತು ನಿರ್ವಹಣೆ",
+        "ml": "ദുരന്തനിവാരണം",
+        "mr": "आपत्ती व्यवस्थापन",
+        "gu": "આપત્તિ વ્યવસ્થાપન",
+        "bn": "দুর্যোগ ব্যবস্থাপনা",
+        "as": "দুৰ্যোগ ব্যৱস্থাপনা",
+        "pa": "ਆਫ਼ਤ ਪ੍ਰਬੰਧਨ",
+        "or": "ବିପର୍ଯ୍ୟୟ ପରିଚାଳନା",
+        "ne": "विपद् व्यवस्थापन",
+        "ur": "آفات کا انتظام",
+        "sa": "आपत्प्रबन्धनम्",
+        "kok": "आपत्ती वेवस्थापन",
+        "mai": "आपदा प्रबन्धन",
+        "doi": "आपदा प्रबंधन",
+        "sd": "آفتن جو انتظام",
+        "ks": "آفتن ہُند انتظام",
+        "brx": "दैजें सामलायनाय",
+        "mni": "মহৈ-মরক শিন্নবা",
+        "sat": "ᱵᱤᱯᱚᱫ ᱵᱮᱵᱚᱥᱛᱷᱟ"
+      }
+    },
+    {
+      "id": "prasanthi",
+      "label": {
+        "en": "Prasanthi Seva",
+        "ta": "பிரசாந்தி சேவை",
+        "hi": "प्रशांति सेवा",
+        "te": "ప్రశాంతి సేవ",
+        "kn": "ಪ್ರಶಾಂತಿ ಸೇವೆ",
+        "ml": "പ്രശാന്തി സേവ",
+        "mr": "प्रशांती सेवा",
+        "gu": "પ્રશાંતિ સેવા",
+        "bn": "প্রশান্তি সেবা",
+        "as": "প্ৰশান্তি সেৱা",
+        "pa": "ਪ੍ਰਸ਼ਾਂਤੀ ਸੇਵਾ",
+        "or": "ପ୍ରଶାନ୍ତି ସେବା",
+        "ne": "प्रशान्ति सेवा",
+        "ur": "پرشانتی سیوا",
+        "sa": "प्रशान्तिसेवा",
+        "kok": "प्रशांती सेवा",
+        "mai": "प्रशान्ति सेवा",
+        "doi": "प्रशांती सेवा",
+        "sd": "پرشانتي شيوا",
+        "ks": "پرشانتی سیوا",
+        "brx": "प्रशान्ति सेवा",
+        "mni": "প্রশান্তি সেবা",
+        "sat": "ᱯᱨᱚᱥᱟᱱᱛᱤ ᱥᱮᱣᱟ"
+      }
+    }
+  ],
+  "navigation": {
+    "pillars": {
+      "en": "All pillars",
+      "hi": "सभी स्तंभ",
+      "ta": "அனைத்துத் தூண்கள்",
+      "te": "అన్ని స్తంభాలు",
+      "kn": "ಎಲ್ಲ ಸ್ತಂಭಗಳು",
+      "ml": "എല്ലാ സ്തംഭങ്ങളും",
+      "mr": "सर्व स्तंभ",
+      "bn": "সব স্তম্ভ",
+      "gu": "બધા સ્તંભો",
+      "pa": "ਸਾਰੇ ਥੰਮ੍ਹ",
+      "or": "ସମସ୍ତ ସ୍ତମ୍ଭ",
+      "as": "সকলো স্তম্ভ",
+      "ur": "تمام ستون",
+      "ne": "सबै स्तम्भ",
+      "sa": "सर्वे स्तम्भाः",
+      "sd": "سڀ ٿنڀا",
+      "ks": "سٲری ستون",
+      "kok": "सगळे खांब",
+      "mai": "सभ स्तम्भ",
+      "doi": "सारे थम्म",
+      "brx": "गासै खाम्फा",
+      "mni": "য়ুম্বি পুম্নমক",
+      "sat": "ᱥᱟᱱᱟᱢ ᱠᱷᱩᱱᱴᱤ"
+    },
+    "profile": {
+      "en": "Profile",
+      "hi": "परिचय",
+      "ta": "சுயவிவரம்",
+      "te": "వివరాలు",
+      "kn": "ಪರಿಚಯ",
+      "ml": "വിവരങ്ങൾ",
+      "mr": "परिचय",
+      "bn": "পরিচয়",
+      "gu": "પરિચય",
+      "pa": "ਪਛਾਣ",
+      "or": "ପରିଚୟ",
+      "as": "পৰিচয়",
+      "ur": "تعارف",
+      "ne": "परिचय",
+      "sa": "परिचयः",
+      "sd": "تعارف",
+      "ks": "تعارف",
+      "kok": "वळख",
+      "mai": "परिचय",
+      "doi": "परिचय",
+      "brx": "सिनायथि",
+      "mni": "শক্তাক",
+      "sat": "ᱩᱱᱩᱨᱩᱢ"
+    }
+  }
 }

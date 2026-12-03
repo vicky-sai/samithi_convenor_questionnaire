@@ -55,7 +55,7 @@ async function login(number) {
 test('all question and option IDs resolve in every supported language', () => {
   assert.equal(languages.length, 23)
   assert.equal(questions.length, 50)
-  assert.equal(sections.length, 6)
+  assert.equal(sections.length, 5)
   assert.equal(questions.filter((q) => q.type === 'text').length, 1)
   assert.equal(new Set(questions.map((q) => q.id)).size, 50)
   for (const q of questions) {
@@ -163,7 +163,7 @@ test('eligibility, conditional autosaves, concurrent edits, resume, grading and 
   assert.equal(state.has_submitted, true)
   assert.equal(state.grade.percent, 100)
   assert.equal(state.grade.band, 'Established')
-  assert.equal(Object.keys(state.grade.sections).length, 6)
+  assert.equal(Object.keys(state.grade.sections).length, 5)
   const firstReceipt = state.submitted_at
   await change('submit')
   assert.equal(firstReceipt, state.submitted_at)
@@ -211,11 +211,20 @@ test('seeded accounts and district-scoped read-only results', async () => {
     '9000000109',
     new Date().toISOString(),
   )
+  // A submitted form from the six-activity catalog is still readable by the DP.
+  db.prepare('UPDATE assessments SET grade=? WHERE phone=?').run(
+    JSON.stringify({ ...done.grade, sections: { veda: 100, youth: 100 } }),
+    '9000000103',
+  )
   db.close()
   const cookie = await login('9000000104')
   const response = (await call('state', { district: 'Chennai' }, cookie)).body
   assert.equal(response.profile.role, 'dp')
   assert.equal(response.report.length, 3)
+  assert.deepEqual(
+    response.report.find((r) => r.phone === '9000000103').grade,
+    done.grade,
+  )
   assert.equal(
     response.report.find((r) => r.phone === '9000000103').prior_score,
     72,

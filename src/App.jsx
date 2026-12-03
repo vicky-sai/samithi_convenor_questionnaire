@@ -189,7 +189,7 @@ export default function App() {
       setPage('welcome')
     })
   const title =
-    page === 'report' ? 'District assessment overview' : t('newTitle')
+    page === 'report' ? 'District overview' : t('newTitle')
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
@@ -361,6 +361,7 @@ export default function App() {
         {page === 'form' && a && (
           <Assessment
             {...{ a, lang, t, busy }}
+            onProfile={() => go('details')}
             save={(id, value) => change('answer', { id, value })}
             onSubmit={() => setModal('submit')}
           />
@@ -426,7 +427,7 @@ export default function App() {
           }}
         >
           <p>
-            Submitting will close this assessment and share your grade with your
+            Submitting will close this form and share your grade with your
             District President. You can sign in again to see your receipt.
           </p>
           <div className="question-actions">

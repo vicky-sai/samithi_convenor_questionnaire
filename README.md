@@ -1,4 +1,4 @@
-# Samithi Convenor Portal
+# Samithi Development Framework
 
 A React and Vite working demo for Sri Sathya Sai Seva Organisations, India. Convenors choose a language, sign in with a simulated OTP, verify their State, District and Samithi, and complete a self-assessment. A District President (DP) can review the Samithis in their district.
 
@@ -66,7 +66,9 @@ Submission checks every applicable response on the server, calculates the grade 
 
 ## Questionnaire and demo grading
 
-The JSON catalog in `src/data/questionnaire.json` contains 50 questions in six sections. Six questions are conditional, so a convenor sees 44–50 questions. All question and option labels are available in English and the 22 Scheduled Indian languages. The progress percentage uses the current count of applicable questions. A newly revealed follow-up can change the denominator. Each completed section earns a checkmark.
+The five pillars are Functional Vibrancy, Member Participation and Engagement, Spiritual Orientation and Samithi Culture, Leadership and Collective Functioning, and Youth Engagement and Sustainability. Profile verification sits outside the scored pillars. District Presidents see an individual card for each Samithi.
+
+The JSON catalog in `src/data/questionnaire.json` contains 50 questions across five development pillars. Six questions are conditional, so a convenor sees 44–50 questions. All question and option labels are available in English and the 22 Scheduled Indian languages. The progress percentage uses the current count of applicable questions. A newly revealed follow-up can change the denominator. Each completed pillar earns a checkmark.
 
 The catalog holds stable IDs, locale maps, option sets, question types, branch rules and option scores. `src/copy.js` holds translated text for the main convenor controls. The demo guide, some supporting UI text, service errors and DP reporting use English. Native-speaker review is needed before official use. Support for any additional regional languages requires their locale labels.
 
@@ -78,7 +80,7 @@ The **illustrative rubric** divides awarded points by the maximum possible point
 | 45–74% | Developing |
 | 0–44% | Emerging |
 
-The DP can inspect each section's score. Growth uses the change in percentage points from a previous result under the same rubric. The submitted sample has an earlier score of 72% and a current score of 100%. A first submission establishes a baseline.
+The DP can inspect each pillar's score. Growth uses the change in percentage points from a previous result under the same rubric. The submitted sample has an earlier score of 72% and a current score of 100%. A first submission establishes a baseline.
 
 ## Inputs for an official rollout
 

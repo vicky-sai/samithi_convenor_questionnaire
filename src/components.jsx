@@ -73,15 +73,7 @@ export function Greeting({ lang }) {
           <span className="origin-star">✧</span> Prasanthi Nilayam
         </div>
         <div className="post-text">
-          {lang === 'en' ? (
-            <h2>
-              Sairam,
-              <br />
-              <em>Dear Convenor.</em>
-            </h2>
-          ) : (
-            <h2 className="translated">{copy(lang, 'welcome')}</h2>
-          )}
+          <h2 className={lang === 'en' ? undefined : 'translated'}>{copy(lang, 'thanks')}</h2>
           <span className="gilt-line">
             <i />✦<i />
           </span>
@@ -164,12 +156,12 @@ const journey = [
   [Languages, 'Choose language', 'Make yourself at home'],
   [Smartphone, 'Verify identity', 'Sign in with your OTP'],
   [NotebookPen, 'Share responses', 'Reflect at your own pace'],
-  [CircleCheck, 'Submit', 'Complete your assessment'],
+  [CircleCheck, 'Submit', 'Complete your form'],
 ]
 export function Journey({ step = 0 }) {
   return (
     <section className="journey">
-      <h2>Your assessment journey</h2>
+      <h2>Your journey through the framework</h2>
       <ol>
         {journey.map(([Icon, title, desc], i) => (
           <li key={title} className={i <= step ? 'current' : ''}>
@@ -192,7 +184,7 @@ export function Footer() {
       <span>
         <Flower2 size={17} /> Sri Sathya Sai Seva Organisations, India
       </span>
-      <span>Samithi Convenor Portal</span>
+      <span>Samithi Development Framework</span>
     </footer>
   )
 }
