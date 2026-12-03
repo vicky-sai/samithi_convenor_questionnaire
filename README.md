@@ -1,6 +1,22 @@
 # Samithi Development Framework
 
-A React and Vite working demo for Sri Sathya Sai Seva Organisations, India. Convenors choose a language, sign in with a simulated OTP, verify their State, District and Samithi, and complete a self-assessment. A District President (DP) can review the Samithis in their district.
+A multilingual web form for Sri Sathya Sai Seva Organisations, India. Samithi Convenors record local activities and District Presidents (DPs) review progress across their district. [Open the live demo](https://samithiconvenorquestionnaire.vercel.app/)
+
+## Team update · 3 December 2026
+
+- **Name and greeting.** The app is called **Samithi Development Framework**. The welcome card greets convenors with **Sairam**.
+- **Mobile-first form.** On a phone, convenors can open Profile, choose a pillar and answer one question at a time. The portal saves each answer and lets them resume where they left off.
+- **Five pillars.** Profile details are verified separately. The questionnaire and district reports use the same five pillars, listed below in display order.
+- **District President view.** Each Samithi has an expandable card showing its convenor, progress, submission status and demo grade. Opening the card reveals individual responses, pillar scores for submitted forms and any roster details flagged for correction.
+- **Question bank.** The demo contains 50 mock questions. Once National IT shares the approved questions, we will replace the mock set.
+
+### Development pillars
+
+1. Functional Vibrancy
+2. Member Participation and Engagement
+3. Spiritual Orientation and Samithi Culture
+4. Leadership and Collective Functioning
+5. Youth Engagement and Sustainability
 
 ## Run locally
 
@@ -29,7 +45,7 @@ Enter any registered sample number and use **123456** within five minutes. The *
 | 9000000101 | New convenor | Verify the three details and begin a new assessment |
 | 9000000102 | Half complete | Resume at the next unanswered question with 23 of 46 applicable questions saved |
 | 9000000103 | Submitted | See the Sairam receipt and already-filled message |
-| 9000000104 | District President | View district results, individual answers, correction flags, section scores and growth |
+| 9000000104 | District President | View district results, individual answers, correction flags, pillar scores and growth |
 
 These are shared accounts. Each database seeds them once, and later sessions see the changes made by previous reviewers. A fresh demo database starts with the initial states above.
 
@@ -65,8 +81,6 @@ Selections are stored as stable question and option IDs, for example `{"q01":"tw
 Submission checks every applicable response on the server, calculates the grade and writes the result and `has_submitted = true` in one update. Further edits are locked. Repeating a successful submission returns the existing receipt.
 
 ## Questionnaire and demo grading
-
-The five pillars are Functional Vibrancy, Member Participation and Engagement, Spiritual Orientation and Samithi Culture, Leadership and Collective Functioning, and Youth Engagement and Sustainability. Profile verification sits outside the scored pillars. District Presidents see an individual card for each Samithi.
 
 The JSON catalog in `src/data/questionnaire.json` contains 50 questions across five development pillars. Six questions are conditional, so a convenor sees 44–50 questions. All question and option labels are available in English and the 22 Scheduled Indian languages. The progress percentage uses the current count of applicable questions. A newly revealed follow-up can change the denominator. Each completed pillar earns a checkmark.
 
