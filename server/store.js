@@ -1,12 +1,10 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
-import { gradeAnswers } from '../src/assessment.js'
-import { sections } from '../src/data/catalog.js'
-import { fixture, roster } from './fixtures.js'
+import { baseline, newForm, roster } from './fixtures.js'
 import { databaseUrl, PortalConfigurationError } from './config.js'
 
-let ready
+let ready, atomic
 function parse(value) {
   return typeof value === 'string' ? JSON.parse(value) : value
 }
@@ -57,8 +55,11 @@ async function initialize() {
     initializeSchema = async (statements) => {
       db.exec('BEGIN IMMEDIATE')
       try {
-        for (const [statement, args] of statements) await run(statement, args)
+        const result = []
+        for (const [statement, args] of statements)
+          result.push(await run(statement, args))
         db.exec('COMMIT')
+        return [[], ...result]
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
@@ -70,32 +71,45 @@ async function initialize() {
     .split(';')
     .filter((s) => s.trim())
     .map((statement) => [statement])
-  for (const row of roster) {
+  // Seed once per database. Concurrent bootstraps and retries preserve live records.
+  atomic = initializeSchema
+  const exists = await run(
+    "SELECT framework_id FROM sdf_versions WHERE framework_id='samithi' AND version=1",
+  ).catch((e) => {
+    if (e.code === '42P01' || (!url && e.message.includes('no such table')))
+      return []
+    throw e
+  })
+  if (exists.length) return run
+  for (const id of ['samithi', 'bhajan-mandali']) {
+    const payload = {
+      label: id === 'samithi' ? 'Samithi' : 'Bhajan Mandali',
+      published: 1,
+      draft: null,
+      audit: [],
+    }
     setup.push([
-      'INSERT INTO convenors (phone,name,state,district,samithi,role) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(phone) DO NOTHING',
-      row,
+      'INSERT INTO sdf_versions(framework_id,version,catalog) VALUES($1,1,$2) ON CONFLICT DO NOTHING',
+      [id, JSON.stringify(baseline)],
+    ])
+    setup.push([
+      'INSERT INTO sdf_frameworks(id,payload) VALUES($1,$2) ON CONFLICT(id) DO NOTHING',
+      [id, JSON.stringify(payload)],
     ])
   }
-  for (const [phone, , , , , role] of roster) {
-    if (role === 'dp') continue
-    const a = fixture(phone)
+  for (const account of roster) {
     setup.push([
-      'INSERT INTO assessments (phone,answers,confirmations,has_submitted,grade,submitted_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(phone) DO NOTHING',
-      [
-        phone,
-        JSON.stringify(a.answers),
-        JSON.stringify(a.confirmations),
-        a.has_submitted,
-        a.grade ? JSON.stringify(a.grade) : null,
-        a.submitted_at,
-        new Date().toISOString(),
-      ],
+      'INSERT INTO sdf_accounts(id,payload) VALUES($1,$2) ON CONFLICT(id) DO NOTHING',
+      [account.phone, JSON.stringify(account)],
     ])
+    if (['9000000102', '9000000103'].includes(account.phone)) {
+      const form = newForm(account, 1, baseline, true)
+      setup.push([
+        'INSERT INTO sdf_forms(id,payload,has_submitted) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING',
+        [account.phone, JSON.stringify(form), form.has_submitted],
+      ])
+    }
   }
-  setup.push([
-    'INSERT INTO prior_assessments (phone,rubric_version,assessed_on,score) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING',
-    ['9000000103', 'demo-v1', '2025-11-23', 72],
-  ])
   await initializeSchema(setup)
   return run
 }
@@ -107,54 +121,86 @@ function connection() {
     })
   return ready
 }
-export async function member(phone) {
-  const run = await connection()
-  return (await run('SELECT * FROM convenors WHERE phone=$1', [phone]))[0]
+const tables = {
+  account: 'sdf_accounts',
+  framework: 'sdf_frameworks',
+  form: 'sdf_forms',
 }
-function decode(row) {
-  const answers = parse(row.answers)
-  const grade = parse(row.grade)
-  // Pre-pillar submissions store scores under the original activity names.
-  if (grade && !sections.every((s) => grade.sections?.[s.id] != null)) {
-    grade.sections = gradeAnswers(answers).sections
-  }
-  return {
-    ...row,
-    answers,
-    confirmations: parse(row.confirmations),
-    grade,
-    has_submitted: Boolean(row.has_submitted),
-  }
+function unpack(row) {
+  return row && { ...parse(row.payload), id: row.id, revision: row.revision }
 }
-export async function assessment(phone) {
+export async function get(kind, id) {
   const run = await connection()
-  const [row] = await run('SELECT * FROM assessments WHERE phone=$1', [phone])
-  return decode(row)
-}
-export async function persist(phone, rev, a) {
-  const run = await connection()
-  const rows = await run(
-    'UPDATE assessments SET answers=$1, confirmations=$2, has_submitted=$3, grade=$4, submitted_at=$5, updated_at=$6, revision=revision+1 WHERE phone=$7 AND revision=$8 AND has_submitted=FALSE RETURNING *',
-    [
-      JSON.stringify(a.answers),
-      JSON.stringify(a.confirmations),
-      a.has_submitted,
-      a.grade ? JSON.stringify(a.grade) : null,
-      a.submitted_at,
-      new Date().toISOString(),
-      phone,
-      rev,
-    ],
+  return unpack(
+    (
+      await run(
+        'SELECT id,revision,payload FROM ' + tables[kind] + ' WHERE id=$1',
+        [id],
+      )
+    )[0],
   )
-  return rows.length ? decode(rows[0]) : null
 }
-export async function districtReport(profile) {
+export async function list(kind) {
   const run = await connection()
   return (
     await run(
-      `SELECT a.*, c.name, c.samithi,
-    (SELECT p.score FROM prior_assessments p WHERE p.phone=a.phone AND p.rubric_version=a.catalog_version AND p.assessed_on < a.submitted_at ORDER BY p.assessed_on DESC LIMIT 1) AS prior_score FROM assessments a JOIN convenors c ON c.phone=a.phone WHERE c.state=$1 AND c.district=$2 ORDER BY c.samithi`,
-      [profile.state, profile.district],
+      'SELECT id,revision,payload FROM ' + tables[kind] + ' ORDER BY id',
     )
-  ).map(decode)
+  ).map(unpack)
+}
+export async function put(kind, id, data, revision) {
+  const run = await connection(),
+    table = tables[kind],
+    form = kind === 'form'
+  const { revision: ignored, id: ignoredId, ...payload } = data
+  const args = [id, JSON.stringify(payload)]
+  if (form) args.push(Boolean(payload.has_submitted))
+  let statement
+  if (revision == null)
+    statement =
+      'INSERT INTO ' +
+      table +
+      '(id,payload' +
+      (form ? ',has_submitted' : '') +
+      ') VALUES($1,$2' +
+      (form ? ',$3' : '') +
+      ') ON CONFLICT(id) DO NOTHING'
+  else {
+    args.push(revision)
+    statement =
+      'UPDATE ' +
+      table +
+      ' SET payload=$2,revision=revision+1' +
+      (form ? ',has_submitted=$3' : '') +
+      ' WHERE id=$1 AND revision=$' +
+      args.length
+  }
+  return !!(await run(statement + ' RETURNING id', args)).length
+}
+
+export async function versionCatalog(id, version) {
+  const run = await connection()
+  const row = (
+    await run(
+      'SELECT catalog FROM sdf_versions WHERE framework_id=$1 AND version=$2',
+      [id, version],
+    )
+  )[0]
+  return row && parse(row.catalog)
+}
+export async function publish(f, catalog) {
+  const { id, revision, ...meta } = f,
+    payload = JSON.stringify(meta)
+  await connection()
+  const result = await atomic([
+    [
+      'UPDATE sdf_frameworks SET payload=$2,revision=revision+1 WHERE id=$1 AND revision=$3 RETURNING id',
+      [id, payload, revision],
+    ],
+    [
+      'INSERT INTO sdf_versions(framework_id,version,catalog) SELECT id,$2,$3 FROM sdf_frameworks WHERE id=$1 AND revision=$4 AND payload=$5 ON CONFLICT DO NOTHING',
+      [id, f.published, JSON.stringify(catalog), revision + 1, payload],
+    ],
+  ])
+  return Boolean(result[1].length)
 }

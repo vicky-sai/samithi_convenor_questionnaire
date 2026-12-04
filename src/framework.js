@@ -1,0 +1,273 @@
+export const label = (value, lang = 'en') =>
+  typeof value === 'string' ? value : value?.[lang] || value?.en || ''
+export const present = (value) =>
+  value !== undefined && value !== null && value !== ''
+export const selected = (value) => value?.selection ?? value
+export const options = (q) =>
+  (q.options || []).filter((o) => o.active !== false)
+export const fields = (q) =>
+  (q.fields || []).filter(
+    (f) => f.active !== false && f.sourceMode !== 'backend',
+  )
+export const number = (v) =>
+  (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) &&
+  Number.isFinite(Number(v))
+export function pathValue(object, path) {
+  if (!path) return undefined
+  return path
+    .split('.')
+    .reduce(
+      (v, k) =>
+        v && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined,
+      object,
+    )
+}
+export function sourceValue(q, source) {
+  if (
+    ['stale', 'failed', 'unavailable'].includes(
+      source?.availability?.[q.source],
+    )
+  )
+    return undefined
+  const v = pathValue(source?.data, q.source)
+  if (!q.optionMap || v == null) return v
+  const map = (v) => (Object.hasOwn(q.optionMap, v) ? q.optionMap[v] : v)
+  return Array.isArray(v) ? v.map(map) : map(v)
+}
+export function matches(w, values, source) {
+  if (!w) return true
+  if (
+    w.id?.startsWith('source.') &&
+    source?.checks &&
+    Object.hasOwn(source.checks, JSON.stringify(w))
+  )
+    return source.checks[JSON.stringify(w)]
+  if (w.all) return w.all.every((c) => matches(c, values, source))
+  if (w.any) return w.any.some((c) => matches(c, values, source))
+  const value = selected(
+    w.id?.startsWith('source.')
+      ? pathValue(source?.data, w.id.slice(7))
+      : values[w.id],
+  )
+  return (Array.isArray(value) ? value : [value]).some(
+    (v) => present(v) && w.values?.includes(String(v)),
+  )
+}
+export function visible(catalog, answers, source) {
+  return catalog.sections
+    .filter((s) => s.active !== false)
+    .flatMap((s) =>
+      catalog.questions.filter(
+        (q) =>
+          q.section === s.id &&
+          q.active !== false &&
+          q.sourceMode !== 'backend' &&
+          matches(q.when, answers, source),
+      ),
+    )
+}
+export function sourceLocked(q, source) {
+  if (q.totalOf) return true
+  if (q.sourceUnavailable)
+    return (
+      q.fallback === 'unavailable' || (q.readOnly && q.fallback !== 'manual')
+    )
+  if (
+    q.readOnly &&
+    !q.sourceMode &&
+    !(q.fallback === 'manual' && !present(sourceValue(q, source)))
+  )
+    return true
+  if (q.sourceMode === 'readOnly' && present(sourceValue(q, source)))
+    return true
+  return Boolean(
+    q.source &&
+    q.sourceMode !== 'manual' &&
+    (q.fallback === 'unavailable' || (q.readOnly && !q.fallback)) &&
+    !present(sourceValue(q, source)),
+  )
+}
+export function total(values, ids) {
+  return ids?.length && ids.every((id) => number(values[id]))
+    ? ids.reduce((s, id) => s + Number(values[id]), 0)
+    : null
+}
+// Materialize only current, visible fields. Calculations and immutable source values
+// are reconstructed on the server for every write regardless of client contents.
+export function materialize(q, raw, source, siblings = {}) {
+  const original = sourceValue(q, source)
+  if (q.totalOf) return total(siblings, q.totalOf)
+  if (sourceLocked(q, source)) return original ?? null
+  if (
+    raw === undefined &&
+    q.sourceMode !== 'manual' &&
+    q.sourceMode !== 'parallel'
+  )
+    raw = original
+  if (raw?.unknown && q.unknown) return { unknown: true }
+  if (raw?.notApplicable && q.applicable) return { notApplicable: true }
+  if (q.type === 'group') return rowValues(q, raw, source)
+  if (q.type === 'records') {
+    const rows = raw ?? q.initialRows
+    if (!Array.isArray(rows)) return raw
+    return rows.map((r) => rowValues(q, r, source))
+  }
+  return raw
+}
+function rowValues(q, row, source) {
+  const values = {}
+  for (const f of fields(q)) {
+    if (!matches(f.when, values, source)) continue
+    const v = materialize(f, row?.[f.id], source, values)
+    if (v !== undefined) values[f.id] = v
+  }
+  return values
+}
+export function issue(q, value, source, siblings = {}, complete = true) {
+  if (sourceLocked(q, source)) return ''
+  if ((value?.unknown && q.unknown) || (value?.notApplicable && q.applicable))
+    return ''
+  if (!present(value))
+    return complete && q.required ? 'Please enter a response.' : ''
+  if (q.type === 'records' || q.type === 'group') {
+    if (q.type === 'records' && (!Array.isArray(value) || value.length > 500))
+      return 'Choose a valid set of records.'
+    const rows = q.type === 'records' ? value : [value]
+    if (complete && rows.length < (q.minRows || 0))
+      return 'Some required records are missing.'
+    if (
+      q.fixedRowsBy &&
+      !q.initialRows.every((r) =>
+        rows.some((v) => v?.[q.fixedRowsBy] === r[q.fixedRowsBy]),
+      )
+    )
+      return 'Keep each listed record.'
+    const seen = new Set()
+    for (const [i, row] of rows.entries()) {
+      if (!row || typeof row !== 'object' || Array.isArray(row))
+        return 'Enter the record details.'
+      if (q.uniqueBy?.every((k) => present(row[k]))) {
+        const key = JSON.stringify(q.uniqueBy.map((k) => selected(row[k])))
+        if (seen.has(key)) return 'Each listed entry must be unique.'
+        seen.add(key)
+      }
+      for (const f of fields(q)) {
+        if (!matches(f.when, row, source)) continue
+        const error = issue(f, row[f.id], source, row, complete)
+        if (error)
+          return (
+            (q.type === 'records' ? 'Record ' + (i + 1) + ' · ' : '') +
+            label(f.label) +
+            ' — ' +
+            error
+          )
+      }
+    }
+    return ''
+  }
+  if (q.type === 'number' || q.type === 'decimal') {
+    if (
+      !number(value) ||
+      (q.type === 'number' && !Number.isSafeInteger(Number(value)))
+    )
+      return (
+        'Enter a valid ' + (q.type === 'number' ? 'whole number.' : 'number.')
+      )
+    const n = Number(value)
+    if (n < (q.min ?? 0) || n > (q.max ?? Infinity))
+      return 'Enter a value within the allowed range.'
+    for (const id of [...(q.maxFields || []), q.maxField].filter(Boolean))
+      if (number(siblings[id]) && n > Number(siblings[id]))
+        return 'This count exceeds its corresponding total.'
+    return ''
+  }
+  if (q.type === 'choice' || q.type === 'multi') {
+    const v = selected(value),
+      ids = q.type === 'multi' ? v : [v]
+    if (
+      !Array.isArray(ids) ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !options(q).some((o) => o.id === id))
+    )
+      return 'Choose an available option.'
+    const chosen = options(q).filter((o) => ids.includes(o.id)),
+      exclusive = chosen.some((o) => o.exclusive)
+    if (exclusive && ids.length > 1)
+      return 'Choose the exclusive option on its own.'
+    if (
+      (complete &&
+        !exclusive &&
+        ids.length < (q.min ?? (q.required ? 1 : 0))) ||
+      ids.length > (q.max ?? Infinity)
+    )
+      return 'Check the number of selections.'
+    if (
+      chosen.some((o) => o.detail) &&
+      (complete || present(value?.detail)) &&
+      (typeof value?.detail !== 'string' ||
+        !value.detail.trim() ||
+        value.detail.length > 4000)
+    )
+      return 'Add the requested detail.'
+    return ''
+  }
+  if (
+    typeof value !== 'string' ||
+    value.length > 6000 ||
+    (complete && q.required && !value.trim())
+  )
+    return 'Enter a valid response.'
+  if (
+    q.type === 'date' &&
+    (!/^\d{4}-\d\d-\d\d$/.test(value) ||
+      Number.isNaN(Date.parse(value)) ||
+      new Date(value).toISOString().slice(0, 10) !== value)
+  )
+    return 'Choose a valid date.'
+  return ''
+}
+export function progress(catalog, answers, source) {
+  const items = visible(catalog, answers, source)
+  const done = items.filter((q) => !issue(q, answers[q.id], source, answers))
+  return {
+    items,
+    done,
+    percent: items.length ? Math.round((100 * done.length) / items.length) : 0,
+  }
+}
+
+// Resolve the versioned data-point catalogue once, before rendering or accepting a write.
+export function bindSources(catalog, source) {
+  const points = new Map((catalog.dataPoints || []).map((p) => [p.id, p]))
+  function bind(f) {
+    const p = points.get(f.dataPoint)
+    let linked = p
+      ? {
+          ...f,
+          source: p.active === false ? undefined : p.path,
+          sourceUnavailable: p.active === false,
+        }
+      : f
+    const supplied = pathValue(source?.data, f.optionsSource)
+    if (Array.isArray(supplied) && f.options) {
+      const ids = new Set(f.options.map((o) => o.id))
+      linked = {
+        ...linked,
+        options: [
+          ...f.options,
+          ...supplied.filter(
+            (o) =>
+              o &&
+              typeof o.id === 'string' &&
+              typeof o.label?.en === 'string' &&
+              !ids.has(o.id),
+          ),
+        ],
+      }
+    }
+    return linked.fields
+      ? { ...linked, fields: linked.fields.map(bind) }
+      : linked
+  }
+  return { ...catalog, questions: catalog.questions.map(bind) }
+}

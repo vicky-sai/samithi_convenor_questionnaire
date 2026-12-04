@@ -1,0 +1,4110 @@
+{
+  "sections": [
+    {
+      "id": "FV",
+      "label": {
+        "en": "Functional vibrancy"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "MP",
+      "label": {
+        "en": "Member participation and engagement"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "SO",
+      "label": {
+        "en": "Spiritual orientation and Samithi culture"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "LC",
+      "label": {
+        "en": "Leadership and collective functioning"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "YS",
+      "label": {
+        "en": "Youth engagement and sustainability"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "SI",
+      "label": {
+        "en": "Societal connect and impact"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "OD",
+      "label": {
+        "en": "Planning and organisational discipline"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "PA",
+      "label": {
+        "en": "Planning autonomy and local initiative"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "FD",
+      "label": {
+        "en": "Financial discipline"
+      },
+      "kind": "pillar"
+    },
+    {
+      "id": "reflections",
+      "label": {
+        "en": "Reflections"
+      },
+      "kind": "reflections"
+    }
+  ],
+  "questions": [
+    {
+      "id": "FV-01a",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently were Study Circles conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-01b",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently were Residential (House) Bhajans conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-01c",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently was Nagara Sankeertan conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-01d",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently were Samithi Community Bhajans conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-02a",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently was Narayana Seva conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-02b",
+      "section": "FV",
+      "label": {
+        "en": "During the last 12 months, how frequently were cleaning and sanitation activities in public places conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "most-weeks",
+          "label": {
+            "en": "Most weeks"
+          }
+        },
+        {
+          "id": "fortnightly",
+          "label": {
+            "en": "Fortnightly"
+          }
+        },
+        {
+          "id": "monthly",
+          "label": {
+            "en": "Monthly"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "not-conducted",
+          "label": {
+            "en": "Not conducted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-04",
+      "section": "FV",
+      "label": {
+        "en": "What proportion of children eligible to progress from one Bal Vikas group to the next generally continue?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: Where eligible children exist."
+      },
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "FV-05",
+      "section": "FV",
+      "label": {
+        "en": "How many sessions were conducted specifically for parents of Bal Vikas children during the last 12 months?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "1-2",
+          "label": {
+            "en": "1–2"
+          }
+        },
+        {
+          "id": "3-4",
+          "label": {
+            "en": "3–4"
+          }
+        },
+        {
+          "id": "5-6",
+          "label": {
+            "en": "5–6"
+          }
+        },
+        {
+          "id": "more-than-6",
+          "label": {
+            "en": "More than 6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FV-06",
+      "section": "FV",
+      "label": {
+        "en": "Approximately how many parents generally participate in these sessions?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ],
+      "when": {
+        "id": "FV-05",
+        "values": [
+          "1-2",
+          "3-4",
+          "5-6",
+          "more-than-6"
+        ]
+      }
+    },
+    {
+      "id": "MP-01",
+      "section": "MP",
+      "label": {
+        "en": "Approximately how many enrolled members regularly participate in at least one Samithi activity every month?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "min": 0,
+      "unknown": true,
+      "unknownLabel": {
+        "en": "Unable to estimate"
+      }
+    },
+    {
+      "id": "MP-02",
+      "section": "MP",
+      "label": {
+        "en": "Approximately how many non-enrolled devotees regularly participate in Samithi activities?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "min": 0,
+      "unknown": true,
+      "unknownLabel": {
+        "en": "Unable to estimate"
+      }
+    },
+    {
+      "id": "MP-03",
+      "section": "MP",
+      "label": {
+        "en": "Who generally undertakes the work of organising Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "options": [
+        {
+          "id": "different-groups-of-members",
+          "label": {
+            "en": "Different groups of members"
+          }
+        },
+        {
+          "id": "a-reasonably-broad-group",
+          "label": {
+            "en": "A reasonably broad group"
+          }
+        },
+        {
+          "id": "the-same-few-members",
+          "label": {
+            "en": "The same few members"
+          }
+        },
+        {
+          "id": "concerned-coordinator",
+          "label": {
+            "en": "Concerned Coordinator"
+          }
+        },
+        {
+          "id": "mainly-the-convenor",
+          "label": {
+            "en": "Mainly the Convenor"
+          }
+        }
+      ]
+    },
+    {
+      "id": "MP-04",
+      "section": "MP",
+      "label": {
+        "en": "Are suitable opportunities provided to members who are unable to participate in regular activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "help": {
+        "en": "Applicability: Where such members exist."
+      },
+      "options": [
+        {
+          "id": "regularly",
+          "label": {
+            "en": "Regularly"
+          }
+        },
+        {
+          "id": "sometimes",
+          "label": {
+            "en": "Sometimes"
+          }
+        },
+        {
+          "id": "rarely-or-never",
+          "label": {
+            "en": "Rarely or never"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "MP-05",
+      "section": "MP",
+      "label": {
+        "en": "Are members who have stopped participating personally contacted and encouraged to participate?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "help": {
+        "en": "Applicability: Where inactive members exist."
+      },
+      "options": [
+        {
+          "id": "regularly",
+          "label": {
+            "en": "Regularly"
+          }
+        },
+        {
+          "id": "sometimes",
+          "label": {
+            "en": "Sometimes"
+          }
+        },
+        {
+          "id": "rarely-or-never",
+          "label": {
+            "en": "Rarely or never"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "MP-06",
+      "section": "MP",
+      "label": {
+        "en": "Of the enrolled members, how many have a specific continuing responsibility in Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Participation in Samithi Activities"
+      },
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "MP-07",
+      "section": "MP",
+      "label": {
+        "en": "How many members participated in Prasanthi Nilayam Seva during normal Seva batches in last 12 months?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-08",
+      "section": "MP",
+      "label": {
+        "en": "How many of the currently appointed Samithi office bearers have participated in Prasanthi Nilayam Seva during normal Seva batches in the last 12 months?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-09",
+      "section": "MP",
+      "label": {
+        "en": "How many members participated in Prasanthi Nilayam Seva during Bhagawan's Centenary Birthday Seva batches?"
+      },
+      "type": "group",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "fields": [
+        {
+          "id": "year-2025",
+          "label": {
+            "en": "2025"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "year-2026",
+          "label": {
+            "en": "2026"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        }
+      ]
+    },
+    {
+      "id": "MP-10",
+      "section": "MP",
+      "label": {
+        "en": "How many members participated in Prasanthi Nilayam Seva for the first time?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-11",
+      "section": "MP",
+      "label": {
+        "en": "Of the members who participated in Prasanthi Nilayam Seva during the last 12 months, how many are also regular participants in Samithi activities?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-12",
+      "section": "MP",
+      "label": {
+        "en": "Of the members who went for Prasanthi Nilayam Seva for the first time during the last 12 months, how many have shown greater involvement in Samithi activities after returning, either through increased participation or by taking up new responsibilities?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-13",
+      "section": "MP",
+      "label": {
+        "en": "After returning from Prasanthi Nilayam Seva, what has generally been observed among participating members? (Select all applicable.)"
+      },
+      "type": "multi",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "options": [
+        {
+          "id": "continue-their-regular-involvement-in-samithi-activities",
+          "label": {
+            "en": "Continue their regular involvement in Samithi activities"
+          }
+        },
+        {
+          "id": "take-up-new-responsibilities-within-the-samithi",
+          "label": {
+            "en": "Take up new responsibilities within the Samithi"
+          }
+        },
+        {
+          "id": "begin-participating-more-regularly-in-samithi-activities",
+          "label": {
+            "en": "Begin participating more regularly in Samithi activities"
+          }
+        },
+        {
+          "id": "no-noticeable-change-in-samithi-involvement",
+          "label": {
+            "en": "No noticeable change in Samithi involvement"
+          }
+        },
+        {
+          "id": "unable-to-ascertain",
+          "label": {
+            "en": "Unable to ascertain"
+          },
+          "exclusive": true
+        },
+        {
+          "id": "no-participants-during-the-reference-period",
+          "label": {
+            "en": "No participants during the reference period"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "MP-14a",
+      "section": "MP",
+      "label": {
+        "en": "Of the members who participated in Prasanthi Nilayam Seva, how many are Bal Vikas Gurus?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-14b",
+      "section": "MP",
+      "label": {
+        "en": "Of the members who participated in Prasanthi Nilayam Seva, how many are Bal Vikas alumni?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-14c",
+      "section": "MP",
+      "label": {
+        "en": "Of the members who participated in Prasanthi Nilayam Seva, how many are Parents of Bal Vikas students or alumni?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "min": 0,
+      "unknown": true
+    },
+    {
+      "id": "MP-15",
+      "section": "MP",
+      "label": {
+        "en": "To what extent was the Prasanthi Nilayam Seva requirement allotted to your Samithi fulfilled?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Prasanthi Nilayam Seva Sadhana"
+      },
+      "options": [
+        {
+          "id": "fully-fulfilled",
+          "label": {
+            "en": "Fully fulfilled"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "no-specific-allotment",
+          "label": {
+            "en": "No specific allotment"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SO-01a",
+      "section": "SO",
+      "label": {
+        "en": "When members come together to prepare for an activity, what is generally discussed?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select the two or three aspects receiving the most attention."
+      },
+      "options": [
+        {
+          "id": "arrangements-and-logistics",
+          "label": {
+            "en": "Arrangements and logistics"
+          }
+        },
+        {
+          "id": "allocation-of-responsibilities",
+          "label": {
+            "en": "Allocation of responsibilities"
+          }
+        },
+        {
+          "id": "experiences-and-learnings-from-previous-activities",
+          "label": {
+            "en": "Experiences and learnings from previous activities"
+          }
+        },
+        {
+          "id": "bhagawan-s-teachings-relevant-to-the-activity",
+          "label": {
+            "en": "Bhagawan's teachings relevant to the activity"
+          }
+        },
+        {
+          "id": "attitude-with-which-members-should-undertake-the-activity",
+          "label": {
+            "en": "Attitude with which members should undertake the activity"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 3
+    },
+    {
+      "id": "SO-01b",
+      "section": "SO",
+      "label": {
+        "en": "When new members join an ongoing Seva activity, what are they generally introduced to?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Applicability: Where new members joined. Select the two or three aspects receiving the most attention."
+      },
+      "options": [
+        {
+          "id": "work-to-be-undertaken",
+          "label": {
+            "en": "Work to be undertaken"
+          }
+        },
+        {
+          "id": "procedures-and-responsibilities",
+          "label": {
+            "en": "Procedures and responsibilities"
+          }
+        },
+        {
+          "id": "experiences-of-other-members",
+          "label": {
+            "en": "Experiences of other members"
+          }
+        },
+        {
+          "id": "bhagawan-s-teachings-relating-to-the-activity",
+          "label": {
+            "en": "Bhagawan's teachings relating to the activity"
+          }
+        },
+        {
+          "id": "deeper-significance-of-the-activity-as-sadhana",
+          "label": {
+            "en": "Deeper significance of the activity as Sadhana"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 3,
+      "applicable": true
+    },
+    {
+      "id": "SO-01c",
+      "section": "SO",
+      "label": {
+        "en": "When members come together after an activity, what is generally discussed?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select the two or three aspects receiving the most attention."
+      },
+      "options": [
+        {
+          "id": "what-was-accomplished",
+          "label": {
+            "en": "What was accomplished"
+          }
+        },
+        {
+          "id": "difficulties-faced-and-improvements-required",
+          "label": {
+            "en": "Difficulties faced and improvements required"
+          }
+        },
+        {
+          "id": "experiences-of-participating-members",
+          "label": {
+            "en": "Experiences of participating members"
+          }
+        },
+        {
+          "id": "personal-learnings-and-changes-in-one-s-attitude",
+          "label": {
+            "en": "Personal learnings and changes in one's attitude"
+          }
+        },
+        {
+          "id": "how-bhagawan-s-teachings-could-be-better-practised",
+          "label": {
+            "en": "How Bhagawan's teachings could be better practised"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 3
+    },
+    {
+      "id": "SO-02",
+      "section": "SO",
+      "label": {
+        "en": "During the last 12 months, how were new activities generally initiated in your Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "suggestions-from-different-members",
+          "label": {
+            "en": "Suggestions from different members"
+          }
+        },
+        {
+          "id": "discussions-among-office-bearers",
+          "label": {
+            "en": "Discussions among office bearers"
+          }
+        },
+        {
+          "id": "initiatives-taken-by-convenor",
+          "label": {
+            "en": "Initiatives taken by Convenor"
+          }
+        },
+        {
+          "id": "mainly-directions-from-district-or-state-office-bearers",
+          "label": {
+            "en": "Mainly directions from District or State office bearers"
+          }
+        },
+        {
+          "id": "no-new-activities-initiated",
+          "label": {
+            "en": "No new activities initiated"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SO-03",
+      "section": "SO",
+      "label": {
+        "en": "Apart from attending and organising activities, on which occasions do Samithi members generally connect with one another?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "visiting-elderly-or-unwell-members",
+          "label": {
+            "en": "Visiting elderly or unwell members"
+          }
+        },
+        {
+          "id": "supporting-members-facing-personal-difficulties",
+          "label": {
+            "en": "Supporting members facing personal difficulties"
+          }
+        },
+        {
+          "id": "visiting-members-who-stopped-participating",
+          "label": {
+            "en": "Visiting members who stopped participating"
+          }
+        },
+        {
+          "id": "informal-gatherings-and-spiritual-fellowship",
+          "label": {
+            "en": "Informal gatherings and spiritual fellowship"
+          }
+        },
+        {
+          "id": "mainly-during-scheduled-activities",
+          "label": {
+            "en": "Mainly during scheduled activities"
+          }
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "SO-04",
+      "section": "SO",
+      "label": {
+        "en": "When members have different suggestions regarding an activity, how is the final decision generally arrived at?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "discussion-until-common-understanding-emerges",
+          "label": {
+            "en": "Discussion until common understanding emerges"
+          }
+        },
+        {
+          "id": "discussion-followed-by-convenor-decision",
+          "label": {
+            "en": "Discussion followed by Convenor decision"
+          }
+        },
+        {
+          "id": "concerned-office-bearer-decides",
+          "label": {
+            "en": "Concerned office bearer decides"
+          }
+        },
+        {
+          "id": "guidance-from-district-office-bearers",
+          "label": {
+            "en": "Guidance from District office bearers"
+          }
+        },
+        {
+          "id": "no-such-situation-encountered",
+          "label": {
+            "en": "No such situation encountered"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SO-05",
+      "section": "SO",
+      "label": {
+        "en": "At the conclusion of Samithi activities, do members consciously come together to surrender and offer their efforts to Bhagawan, relinquishing the sense of doership and acknowledging themselves as His instruments and expressing gratitude for the opportunity given?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "at-the-conclusion-of-every-activity",
+          "label": {
+            "en": "At the conclusion of every activity"
+          }
+        },
+        {
+          "id": "at-the-conclusion-of-most-activities",
+          "label": {
+            "en": "At the conclusion of most activities"
+          }
+        },
+        {
+          "id": "occasionally",
+          "label": {
+            "en": "Occasionally"
+          }
+        },
+        {
+          "id": "no-such-conscious-practice",
+          "label": {
+            "en": "No such conscious practice"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-01a",
+      "section": "LC",
+      "label": {
+        "en": "If the Convenor is unavailable for a month due to personal commitments, what would happen to regular Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "activities-continue-normally",
+          "label": {
+            "en": "Activities continue normally"
+          }
+        },
+        {
+          "id": "activities-continue-with-some-difficulties",
+          "label": {
+            "en": "Activities continue with some difficulties"
+          }
+        },
+        {
+          "id": "several-activities-are-disrupted",
+          "label": {
+            "en": "Several activities are disrupted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-01b",
+      "section": "LC",
+      "label": {
+        "en": "If the respective Coordinator is unavailable for a month due to personal commitments, what would happen to regular Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "activities-continue-normally-with-other-members-taking-responsibility",
+          "label": {
+            "en": "Activities continue normally, with other members taking responsibility"
+          }
+        },
+        {
+          "id": "activities-continue-with-the-convenor-or-other-office-bearers-taking-responsibility",
+          "label": {
+            "en": "Activities continue with the Convenor or other office bearers taking responsibility"
+          }
+        },
+        {
+          "id": "activities-continue-but-with-reduced-frequency-or-some-disruptions",
+          "label": {
+            "en": "Activities continue, but with reduced frequency or some disruptions"
+          }
+        },
+        {
+          "id": "most-activities-are-suspended-until-the-coordinator-returns",
+          "label": {
+            "en": "Most activities are suspended until the Coordinator returns"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-02",
+      "section": "LC",
+      "label": {
+        "en": "When an activity is proposed, who generally takes responsibility for planning and organising it?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "respective-coordinator-take-responsibility",
+          "label": {
+            "en": "Respective Coordinator take responsibility"
+          }
+        },
+        {
+          "id": "convenor-coordinates-and-delegates",
+          "label": {
+            "en": "Convenor coordinates and delegates"
+          }
+        },
+        {
+          "id": "convenor-personally-handles-most-arrangements",
+          "label": {
+            "en": "Convenor personally handles most arrangements"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-03",
+      "section": "LC",
+      "label": {
+        "en": "During the last 12 months, have members other than office bearers been entrusted with organising activities independently, with appropriate guidance?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "several-members",
+          "label": {
+            "en": "Several members"
+          }
+        },
+        {
+          "id": "one-or-two-members",
+          "label": {
+            "en": "One or two members"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-04a",
+      "section": "LC",
+      "label": {
+        "en": "Which of the Samithi office bearers have been oriented and are familiar with the Divine Charter and the Rules and Regulations (Rule Book)?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "all-office-bearers",
+          "label": {
+            "en": "All office bearers"
+          }
+        },
+        {
+          "id": "convenor-and-some-coordinators",
+          "label": {
+            "en": "Convenor and some Coordinators"
+          }
+        },
+        {
+          "id": "only-the-convenor",
+          "label": {
+            "en": "Only the Convenor"
+          }
+        },
+        {
+          "id": "some-coordinators-but-not-the-convenor",
+          "label": {
+            "en": "Some Coordinators, but not the Convenor"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-04b",
+      "section": "LC",
+      "label": {
+        "en": "What opportunities have office bearers had during the last one year to better understand their roles and responsibilities?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select all applicable."
+      },
+      "options": [
+        {
+          "id": "structured-orientation-or-induction",
+          "label": {
+            "en": "Structured orientation or induction"
+          }
+        },
+        {
+          "id": "wing-specific-training",
+          "label": {
+            "en": "Wing-specific training"
+          }
+        },
+        {
+          "id": "guidance-and-mentoring-by-experienced-office-bearers",
+          "label": {
+            "en": "Guidance and mentoring by experienced office bearers"
+          }
+        },
+        {
+          "id": "learning-primarily-through-performing-responsibilities",
+          "label": {
+            "en": "Learning primarily through performing responsibilities"
+          }
+        },
+        {
+          "id": "no-specific-opportunities",
+          "label": {
+            "en": "No specific opportunities"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "LC-05a",
+      "section": "LC",
+      "label": {
+        "en": "During the last 12 months, how many times has the District President visited your Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "once",
+          "label": {
+            "en": "Once"
+          }
+        },
+        {
+          "id": "2-3-times",
+          "label": {
+            "en": "2–3 times"
+          }
+        },
+        {
+          "id": "4-6-times",
+          "label": {
+            "en": "4–6 times"
+          }
+        },
+        {
+          "id": "more-than-6-times",
+          "label": {
+            "en": "More than 6 times"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-05b",
+      "section": "LC",
+      "label": {
+        "en": "During the last 12 months, how many times have other District office bearers visited your Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "once",
+          "label": {
+            "en": "Once"
+          }
+        },
+        {
+          "id": "2-3-times",
+          "label": {
+            "en": "2–3 times"
+          }
+        },
+        {
+          "id": "4-6-times",
+          "label": {
+            "en": "4–6 times"
+          }
+        },
+        {
+          "id": "more-than-6-times",
+          "label": {
+            "en": "More than 6 times"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-05c",
+      "section": "LC",
+      "label": {
+        "en": "What generally takes place during these visits? (Select all applicable.)"
+      },
+      "type": "multi",
+      "required": true,
+      "options": [
+        {
+          "id": "participation-in-samithi-activities",
+          "label": {
+            "en": "Participation in Samithi activities"
+          }
+        },
+        {
+          "id": "interaction-with-samithi-members",
+          "label": {
+            "en": "Interaction with Samithi members"
+          }
+        },
+        {
+          "id": "discussion-of-difficulties-faced-by-the-samithi",
+          "label": {
+            "en": "Discussion of difficulties faced by the Samithi"
+          }
+        },
+        {
+          "id": "guidance-and-mentoring-of-samithi-office-bearers",
+          "label": {
+            "en": "Guidance and mentoring of Samithi office bearers"
+          }
+        },
+        {
+          "id": "review-of-samithi-functioning-and-developmental-needs",
+          "label": {
+            "en": "Review of Samithi functioning and developmental needs"
+          }
+        },
+        {
+          "id": "communication-of-district-and-state-programmes",
+          "label": {
+            "en": "Communication of District and State programmes"
+          }
+        },
+        {
+          "id": "visit-primarily-during-festivals-and-special-occasions",
+          "label": {
+            "en": "Visit primarily during festivals and special occasions"
+          }
+        }
+      ],
+      "min": 1,
+      "applicable": true,
+      "help": {
+        "en": "Applies when the District President or another District office bearer visited during the last 12 months."
+      }
+    },
+    {
+      "id": "LC-06a",
+      "section": "LC",
+      "label": {
+        "en": "How often do Samithi office bearers visit the homes of members and devotees, apart from visits for conducting Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "every-week",
+          "label": {
+            "en": "Every week"
+          }
+        },
+        {
+          "id": "at-least-once-a-month",
+          "label": {
+            "en": "At least once a month"
+          }
+        },
+        {
+          "id": "once-in-two-or-three-months",
+          "label": {
+            "en": "Once in two or three months"
+          }
+        },
+        {
+          "id": "once-or-twice-a-year",
+          "label": {
+            "en": "Once or twice a year"
+          }
+        },
+        {
+          "id": "no-such-visits",
+          "label": {
+            "en": "No such visits"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LC-06b",
+      "section": "LC",
+      "label": {
+        "en": "During the last 12 months, approximately how many member and devotee families have been personally visited by Samithi office bearers?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        }
+      ]
+    },
+    {
+      "id": "YS-01",
+      "section": "YS",
+      "label": {
+        "en": "During the last 12 months, how have youth been involved in organising Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "conceived-and-organised-activities-with-guidance",
+          "label": {
+            "en": "Conceived and organised activities with guidance"
+          }
+        },
+        {
+          "id": "organised-activities-assigned-to-them",
+          "label": {
+            "en": "Organised activities assigned to them"
+          }
+        },
+        {
+          "id": "assisted-in-conducting-activities",
+          "label": {
+            "en": "Assisted in conducting activities"
+          }
+        },
+        {
+          "id": "limited-involvement",
+          "label": {
+            "en": "Limited involvement"
+          }
+        }
+      ]
+    },
+    {
+      "id": "YS-02",
+      "section": "YS",
+      "label": {
+        "en": "When planning activities involving youth, which approaches are generally adopted?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select the two most relevant options."
+      },
+      "options": [
+        {
+          "id": "inviting-youth-to-existing-activities",
+          "label": {
+            "en": "Inviting youth to existing activities"
+          }
+        },
+        {
+          "id": "seeking-youth-suggestions-for-new-activities",
+          "label": {
+            "en": "Seeking youth suggestions for new activities"
+          }
+        },
+        {
+          "id": "opportunities-suited-to-skills-and-interests",
+          "label": {
+            "en": "Opportunities suited to skills and interests"
+          }
+        },
+        {
+          "id": "planning-around-educational-and-professional-commitments",
+          "label": {
+            "en": "Planning around educational and professional commitments"
+          }
+        },
+        {
+          "id": "assigning-responsibilities-during-major-programmes-and-festivals",
+          "label": {
+            "en": "Assigning responsibilities during major programmes and festivals"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 2
+    },
+    {
+      "id": "YS-03",
+      "section": "YS",
+      "label": {
+        "en": "What generally happens to children after they complete Bal Vikas in your Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: Where alumni exist."
+      },
+      "options": [
+        {
+          "id": "many-continue-participating",
+          "label": {
+            "en": "Many continue participating"
+          }
+        },
+        {
+          "id": "some-remain-associated",
+          "label": {
+            "en": "Some remain associated"
+          }
+        },
+        {
+          "id": "most-lose-contact",
+          "label": {
+            "en": "Most lose contact"
+          }
+        },
+        {
+          "id": "no-alumni-yet",
+          "label": {
+            "en": "No alumni yet"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "YS-04",
+      "section": "YS",
+      "label": {
+        "en": "If some present office bearers complete their tenure, are there members from the younger generation who could take up their responsibilities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "several-identified-and-already-involved",
+          "label": {
+            "en": "Several identified and already involved"
+          }
+        },
+        {
+          "id": "potential-members-available-but-need-nurturing",
+          "label": {
+            "en": "Potential members available but need nurturing"
+          }
+        },
+        {
+          "id": "difficult-to-identify-suitable-members",
+          "label": {
+            "en": "Difficult to identify suitable members"
+          }
+        }
+      ]
+    },
+    {
+      "id": "YS-05",
+      "section": "YS",
+      "label": {
+        "en": "During the last 12 months, through which means has your Samithi connected with young people?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "bal-vikas-alumni-and-families",
+          "label": {
+            "en": "Bal Vikas alumni and families"
+          }
+        },
+        {
+          "id": "existing-youth-and-their-friends",
+          "label": {
+            "en": "Existing youth and their friends"
+          }
+        },
+        {
+          "id": "schools-colleges-or-local-communities",
+          "label": {
+            "en": "Schools, colleges or local communities"
+          }
+        },
+        {
+          "id": "young-people-returning-home-during-holidays",
+          "label": {
+            "en": "Young people returning home during holidays"
+          }
+        },
+        {
+          "id": "mainly-youth-already-participating",
+          "label": {
+            "en": "Mainly youth already participating"
+          }
+        },
+        {
+          "id": "no-such-contact",
+          "label": {
+            "en": "No such contact"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "YS-06",
+      "section": "YS",
+      "label": {
+        "en": "Among young people who joined Samithi activities during the last 12 months, what has generally been their subsequent involvement?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "several-continue-regularly",
+          "label": {
+            "en": "Several continue regularly"
+          }
+        },
+        {
+          "id": "some-participate-occasionally",
+          "label": {
+            "en": "Some participate occasionally"
+          }
+        },
+        {
+          "id": "most-participate-only-during-special-programmes",
+          "label": {
+            "en": "Most participate only during special programmes"
+          }
+        },
+        {
+          "id": "very-few-new-youth-joined",
+          "label": {
+            "en": "Very few new youth joined"
+          }
+        },
+        {
+          "id": "no-new-youth-joined",
+          "label": {
+            "en": "No new youth joined"
+          }
+        }
+      ]
+    },
+    {
+      "id": "YS-07a",
+      "section": "YS",
+      "label": {
+        "en": "Of the youth associated with your Samithi, approximately how many fall under each of the following categories?"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "samithi-only",
+          "label": {
+            "en": "Regularly participate in Samithi-level activities only"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "samithi-and-higher",
+          "label": {
+            "en": "Regularly participate at both Samithi and District/State levels"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "higher-mostly",
+          "label": {
+            "en": "Primarily engaged at District/State levels, with occasional participation in Samithi activities"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "higher-only",
+          "label": {
+            "en": "Engaged at District/State levels, with no participation in Samithi activities"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "occasionally-local",
+          "label": {
+            "en": "Participate occasionally in Samithi activities and are not regularly engaged at higher levels"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "inactive",
+          "label": {
+            "en": "Not actively involved at any organisational level"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        }
+      ],
+      "totalLabel": {
+        "en": "Total"
+      }
+    },
+    {
+      "id": "YS-07b",
+      "section": "YS",
+      "label": {
+        "en": "To what extent does the involvement of youth in District or State-level activities affect their availability for Samithi activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "does-not-significantly-affect-their-availability",
+          "label": {
+            "en": "Does not significantly affect their availability"
+          }
+        },
+        {
+          "id": "occasionally-affects-their-availability",
+          "label": {
+            "en": "Occasionally affects their availability"
+          }
+        },
+        {
+          "id": "frequently-affects-their-availability",
+          "label": {
+            "en": "Frequently affects their availability"
+          }
+        },
+        {
+          "id": "most-of-them-are-rarely-available-for-samithi-activities",
+          "label": {
+            "en": "Most of them are rarely available for Samithi activities"
+          }
+        },
+        {
+          "id": "not-applicable",
+          "label": {
+            "en": "Not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "id": "YS-07c",
+      "section": "YS",
+      "label": {
+        "en": "How does their experience and involvement at District or State level contribute to the functioning of the Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: When predominantly engaged at higher levels."
+      },
+      "options": [
+        {
+          "id": "they-also-initiate-and-lead-samithi-activities",
+          "label": {
+            "en": "They also initiate and lead Samithi activities"
+          }
+        },
+        {
+          "id": "they-guide-and-support-members-whenever-available",
+          "label": {
+            "en": "They guide and support members whenever available"
+          }
+        },
+        {
+          "id": "contribution-largely-limited-to-special-occasions",
+          "label": {
+            "en": "Contribution largely limited to special occasions"
+          }
+        },
+        {
+          "id": "limited-linkage-with-samithi-activities",
+          "label": {
+            "en": "Limited linkage with Samithi activities"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "SI-01",
+      "section": "SI",
+      "label": {
+        "en": "What generally influences the selection of Seva activities undertaken by your Samithi?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select the two most relevant options."
+      },
+      "options": [
+        {
+          "id": "traditional-activities",
+          "label": {
+            "en": "Traditional activities"
+          }
+        },
+        {
+          "id": "needs-observed-by-members-in-locality",
+          "label": {
+            "en": "Needs observed by members in locality"
+          }
+        },
+        {
+          "id": "needs-identified-through-interaction-with-local-residents-or-institutions",
+          "label": {
+            "en": "Needs identified through interaction with local residents or institutions"
+          }
+        },
+        {
+          "id": "availability-interests-and-skills-of-members",
+          "label": {
+            "en": "Availability, interests and skills of members"
+          }
+        },
+        {
+          "id": "experiences-and-results-of-previous-seva-activities",
+          "label": {
+            "en": "Experiences and results of previous Seva activities"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 2
+    },
+    {
+      "id": "SI-02",
+      "section": "SI",
+      "label": {
+        "en": "Where are the regular Seva activities of your Samithi predominantly undertaken?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "within-samithi-premises-or-facilities-of-organisation",
+          "label": {
+            "en": "Within Samithi premises or facilities of Organisation"
+          }
+        },
+        {
+          "id": "outside-premises-but-largely-within-sai-devotee-community",
+          "label": {
+            "en": "Outside premises but largely within Sai devotee community"
+          }
+        },
+        {
+          "id": "within-surrounding-locality-addressing-local-needs",
+          "label": {
+            "en": "Within surrounding locality addressing local needs"
+          }
+        },
+        {
+          "id": "other-identified-communities-requiring-seva",
+          "label": {
+            "en": "Other identified communities requiring Seva"
+          }
+        },
+        {
+          "id": "across-multiple-such-settings",
+          "label": {
+            "en": "Across multiple such settings"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SI-03",
+      "section": "SI",
+      "label": {
+        "en": "When people in your locality refer to your Samithi, what do they generally associate it with?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select the two most relevant options."
+      },
+      "options": [
+        {
+          "id": "bhajans-and-devotional-gatherings",
+          "label": {
+            "en": "Bhajans and devotional gatherings"
+          }
+        },
+        {
+          "id": "religious-celebrations-and-festivals",
+          "label": {
+            "en": "Religious celebrations and festivals"
+          }
+        },
+        {
+          "id": "selfless-service-to-society",
+          "label": {
+            "en": "Selfless service to society"
+          }
+        },
+        {
+          "id": "children-s-character-development-and-human-values-education",
+          "label": {
+            "en": "Children's character development and human values education"
+          }
+        },
+        {
+          "id": "spiritual-learning-and-practice-of-human-values",
+          "label": {
+            "en": "Spiritual learning and practice of human values"
+          }
+        },
+        {
+          "id": "conduct-and-helpfulness-of-sai-devotees",
+          "label": {
+            "en": "Conduct and helpfulness of Sai devotees"
+          }
+        },
+        {
+          "id": "not-widely-known-beyond-devotee-community",
+          "label": {
+            "en": "Not widely known beyond devotee community"
+          }
+        },
+        {
+          "id": "unable-to-ascertain",
+          "label": {
+            "en": "Unable to ascertain"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 2,
+      "max": 2
+    },
+    {
+      "id": "SI-04",
+      "section": "SI",
+      "label": {
+        "en": "During the last one year, which situations has your Samithi experienced?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "local-residents-voluntarily-joining-seva",
+          "label": {
+            "en": "Local residents voluntarily joining Seva"
+          }
+        },
+        {
+          "id": "local-institutions-seeking-samithi-support-in-addressing-societal-needs",
+          "label": {
+            "en": "Local institutions seeking Samithi support in addressing societal needs"
+          }
+        },
+        {
+          "id": "local-residents-independently-undertaking-seva-inspired-by-samithi",
+          "label": {
+            "en": "Local residents independently undertaking Seva inspired by Samithi"
+          }
+        },
+        {
+          "id": "parents-or-teachers-reporting-specific-positive-changes-through-bal-vikas",
+          "label": {
+            "en": "Parents or teachers reporting specific positive changes through Bal Vikas"
+          }
+        },
+        {
+          "id": "local-residents-seeking-guidance-or-support-for-local-issues",
+          "label": {
+            "en": "Local residents seeking guidance or support for local issues"
+          }
+        },
+        {
+          "id": "no-such-instances-observed",
+          "label": {
+            "en": "No such instances observed"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "SI-05",
+      "section": "SI",
+      "label": {
+        "en": "What generally determines whether an ongoing Seva initiative should be continued, modified or discontinued?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Applicability: Where ongoing Seva initiatives exist. Select the two most relevant options."
+      },
+      "options": [
+        {
+          "id": "availability-of-volunteers-and-resources",
+          "label": {
+            "en": "Availability of volunteers and resources"
+          }
+        },
+        {
+          "id": "established-practices",
+          "label": {
+            "en": "Established practices"
+          }
+        },
+        {
+          "id": "changes-in-community-needs",
+          "label": {
+            "en": "Changes in community needs"
+          }
+        },
+        {
+          "id": "changes-observed-in-lives-of-people-served",
+          "label": {
+            "en": "Changes observed in lives of people served"
+          }
+        },
+        {
+          "id": "feedback-from-community",
+          "label": {
+            "en": "Feedback from community"
+          }
+        }
+      ],
+      "min": 2,
+      "max": 2,
+      "applicable": true
+    },
+    {
+      "id": "OD-01",
+      "section": "OD",
+      "label": {
+        "en": "During how many of the last 12 months were Samithi members' meetings conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "options": [
+        {
+          "id": "0-months",
+          "label": {
+            "en": "0 months"
+          }
+        },
+        {
+          "id": "1-month",
+          "label": {
+            "en": "1 month"
+          }
+        },
+        {
+          "id": "2-months",
+          "label": {
+            "en": "2 months"
+          }
+        },
+        {
+          "id": "3-months",
+          "label": {
+            "en": "3 months"
+          }
+        },
+        {
+          "id": "4-months",
+          "label": {
+            "en": "4 months"
+          }
+        },
+        {
+          "id": "5-months",
+          "label": {
+            "en": "5 months"
+          }
+        },
+        {
+          "id": "6-months",
+          "label": {
+            "en": "6 months"
+          }
+        },
+        {
+          "id": "7-months",
+          "label": {
+            "en": "7 months"
+          }
+        },
+        {
+          "id": "8-months",
+          "label": {
+            "en": "8 months"
+          }
+        },
+        {
+          "id": "9-months",
+          "label": {
+            "en": "9 months"
+          }
+        },
+        {
+          "id": "10-months",
+          "label": {
+            "en": "10 months"
+          }
+        },
+        {
+          "id": "11-months",
+          "label": {
+            "en": "11 months"
+          }
+        },
+        {
+          "id": "12-months",
+          "label": {
+            "en": "12 months"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-02",
+      "section": "OD",
+      "label": {
+        "en": "During how many of the last 12 months were office bearer meetings conducted?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "options": [
+        {
+          "id": "0-months",
+          "label": {
+            "en": "0 months"
+          }
+        },
+        {
+          "id": "1-month",
+          "label": {
+            "en": "1 month"
+          }
+        },
+        {
+          "id": "2-months",
+          "label": {
+            "en": "2 months"
+          }
+        },
+        {
+          "id": "3-months",
+          "label": {
+            "en": "3 months"
+          }
+        },
+        {
+          "id": "4-months",
+          "label": {
+            "en": "4 months"
+          }
+        },
+        {
+          "id": "5-months",
+          "label": {
+            "en": "5 months"
+          }
+        },
+        {
+          "id": "6-months",
+          "label": {
+            "en": "6 months"
+          }
+        },
+        {
+          "id": "7-months",
+          "label": {
+            "en": "7 months"
+          }
+        },
+        {
+          "id": "8-months",
+          "label": {
+            "en": "8 months"
+          }
+        },
+        {
+          "id": "9-months",
+          "label": {
+            "en": "9 months"
+          }
+        },
+        {
+          "id": "10-months",
+          "label": {
+            "en": "10 months"
+          }
+        },
+        {
+          "id": "11-months",
+          "label": {
+            "en": "11 months"
+          }
+        },
+        {
+          "id": "12-months",
+          "label": {
+            "en": "12 months"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-03",
+      "section": "OD",
+      "label": {
+        "en": "What generally receives the most attention during Samithi members' meetings?"
+      },
+      "type": "multi",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "help": {
+        "en": "Applicability: If members' meetings held. Select the three most common options."
+      },
+      "options": [
+        {
+          "id": "announcements-and-instructions",
+          "label": {
+            "en": "Announcements and instructions"
+          }
+        },
+        {
+          "id": "planning-forthcoming-activities",
+          "label": {
+            "en": "Planning forthcoming activities"
+          }
+        },
+        {
+          "id": "discussion-of-suggestions",
+          "label": {
+            "en": "Discussion of suggestions"
+          }
+        },
+        {
+          "id": "review-of-previous-activities-and-learnings",
+          "label": {
+            "en": "Review of previous activities and learnings"
+          }
+        },
+        {
+          "id": "difficulties-faced-by-members-in-participating",
+          "label": {
+            "en": "Difficulties faced by members in participating"
+          }
+        },
+        {
+          "id": "spiritual-reflection",
+          "label": {
+            "en": "Spiritual reflection"
+          }
+        }
+      ],
+      "min": 3,
+      "max": 3,
+      "when": {
+        "id": "OD-01",
+        "values": [
+          "1-month",
+          "2-months",
+          "3-months",
+          "4-months",
+          "5-months",
+          "6-months",
+          "7-months",
+          "8-months",
+          "9-months",
+          "10-months",
+          "11-months",
+          "12-months"
+        ]
+      }
+    },
+    {
+      "id": "OD-04",
+      "section": "OD",
+      "label": {
+        "en": "How does your Samithi plan its forthcoming activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "options": [
+        {
+          "id": "monthly-quarterly-or-annual-calendar-prepared-and-generally-followed",
+          "label": {
+            "en": "Monthly, quarterly or annual calendar prepared and generally followed"
+          }
+        },
+        {
+          "id": "calendar-prepared-but-not-consistently-maintained-or-followed",
+          "label": {
+            "en": "Calendar prepared but not consistently maintained or followed"
+          }
+        },
+        {
+          "id": "regular-schedule-other-activities-planned-individually",
+          "label": {
+            "en": "Regular schedule, other activities planned individually"
+          }
+        },
+        {
+          "id": "most-activities-planned-as-need-arises",
+          "label": {
+            "en": "Most activities planned as need arises"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-05",
+      "section": "OD",
+      "label": {
+        "en": "What generally happens after completion of a major Samithi activity?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "help": {
+        "en": "Applicability: If major activities conducted."
+      },
+      "options": [
+        {
+          "id": "members-discuss-experiences-difficulties-and-improvements",
+          "label": {
+            "en": "Members discuss experiences, difficulties and improvements"
+          }
+        },
+        {
+          "id": "informal-discussions",
+          "label": {
+            "en": "Informal discussions"
+          }
+        },
+        {
+          "id": "discussions-mainly-when-problems-arise",
+          "label": {
+            "en": "Discussions mainly when problems arise"
+          }
+        },
+        {
+          "id": "attention-shifts-to-next-activity-without-specific-review",
+          "label": {
+            "en": "Attention shifts to next activity without specific review"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "OD-07",
+      "section": "OD",
+      "label": {
+        "en": "During the last 12 months, how many appointed office bearers generally attended office bearer meetings?"
+      },
+      "type": "number",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "min": 0,
+      "unknown": true,
+      "unknownLabel": {
+        "en": "Unable to estimate / No meetings held"
+      }
+    },
+    {
+      "id": "OD-08",
+      "section": "OD",
+      "label": {
+        "en": "For how many of the members’ meetings and office bearer meetings held during the last 12 months were minutes recorded?"
+      },
+      "type": "group",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "help": {
+        "en": "Members’ meetings: select one response. Office bearer meetings: select one response."
+      },
+      "fields": [
+        {
+          "id": "members",
+          "label": {
+            "en": "Members’ meetings"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "none",
+              "label": {
+                "en": "None"
+              }
+            },
+            {
+              "id": "less-than-half",
+              "label": {
+                "en": "Less than half"
+              }
+            },
+            {
+              "id": "about-half",
+              "label": {
+                "en": "About half"
+              }
+            },
+            {
+              "id": "more-than-half",
+              "label": {
+                "en": "More than half"
+              }
+            },
+            {
+              "id": "almost-all",
+              "label": {
+                "en": "Almost all"
+              }
+            },
+            {
+              "id": "all",
+              "label": {
+                "en": "All"
+              }
+            },
+            {
+              "id": "unable-to-estimate",
+              "label": {
+                "en": "Unable to estimate"
+              }
+            },
+            {
+              "id": "no-meetings-held",
+              "label": {
+                "en": "No meetings held"
+              }
+            }
+          ]
+        },
+        {
+          "id": "office-bearers",
+          "label": {
+            "en": "Office bearer meetings"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "none",
+              "label": {
+                "en": "None"
+              }
+            },
+            {
+              "id": "less-than-half",
+              "label": {
+                "en": "Less than half"
+              }
+            },
+            {
+              "id": "about-half",
+              "label": {
+                "en": "About half"
+              }
+            },
+            {
+              "id": "more-than-half",
+              "label": {
+                "en": "More than half"
+              }
+            },
+            {
+              "id": "almost-all",
+              "label": {
+                "en": "Almost all"
+              }
+            },
+            {
+              "id": "all",
+              "label": {
+                "en": "All"
+              }
+            },
+            {
+              "id": "unable-to-estimate",
+              "label": {
+                "en": "Unable to estimate"
+              }
+            },
+            {
+              "id": "no-meetings-held",
+              "label": {
+                "en": "No meetings held"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "OD-09",
+      "section": "OD",
+      "label": {
+        "en": "Which of the Samithi office bearers are familiar with using Sai Connect relevant to their role?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "all-office-bearers",
+          "label": {
+            "en": "All office bearers"
+          }
+        },
+        {
+          "id": "convenor-and-some-coordinators",
+          "label": {
+            "en": "Convenor and some Coordinators"
+          }
+        },
+        {
+          "id": "only-the-convenor",
+          "label": {
+            "en": "Only the Convenor"
+          }
+        },
+        {
+          "id": "some-coordinators-but-not-the-convenor",
+          "label": {
+            "en": "Some Coordinators, but not the Convenor"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-10",
+      "section": "OD",
+      "label": {
+        "en": "To what extent do Samithi office bearers use Sai Connect themselves for carrying out their respective responsibilities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "all-office-bearers-use-sai-connect-independently",
+          "label": {
+            "en": "All office bearers use Sai Connect independently"
+          }
+        },
+        {
+          "id": "some-office-bearers-use-it-independently-while-others-depend-on-assistance",
+          "label": {
+            "en": "Some office bearers use it independently, while others depend on assistance"
+          }
+        },
+        {
+          "id": "office-bearers-use-it-with-assistance-from-other-members",
+          "label": {
+            "en": "Office bearers use it with assistance from other members"
+          }
+        },
+        {
+          "id": "another-person-carries-out-most-sai-connect-related-work-on-behalf-of-the-office-bearers",
+          "label": {
+            "en": "Another person carries out most Sai Connect-related work on behalf of the office bearers"
+          }
+        },
+        {
+          "id": "another-person-carries-out-all-sai-connect-related-work-on-behalf-of-the-office-bearers",
+          "label": {
+            "en": "Another person carries out all Sai Connect-related work on behalf of the office bearers"
+          }
+        },
+        {
+          "id": "sai-connect-is-generally-not-used",
+          "label": {
+            "en": "Sai Connect is generally not used"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-11",
+      "section": "OD",
+      "label": {
+        "en": "Who generally reports Samithi activities in Sai Connect?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "respective-coordinators",
+          "label": {
+            "en": "Respective Coordinators"
+          }
+        },
+        {
+          "id": "convenor",
+          "label": {
+            "en": "Convenor"
+          }
+        },
+        {
+          "id": "a-designated-samithi-member",
+          "label": {
+            "en": "A designated Samithi member"
+          }
+        },
+        {
+          "id": "district-office-bearers-or-their-designated-representatives",
+          "label": {
+            "en": "District office bearers or their designated representatives"
+          }
+        },
+        {
+          "id": "activities-are-generally-not-reported",
+          "label": {
+            "en": "Activities are generally not reported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-12",
+      "section": "OD",
+      "label": {
+        "en": "Of the activities conducted by your Samithi, how many are generally reported in Sai Connect?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "all-or-almost-all",
+          "label": {
+            "en": "All or almost all"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "only-major-activities-and-special-programmes",
+          "label": {
+            "en": "Only major activities and special programmes"
+          }
+        },
+        {
+          "id": "generally-not-reported",
+          "label": {
+            "en": "Generally not reported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-13",
+      "section": "OD",
+      "label": {
+        "en": "How soon after conducting an activity is it generally reported in Sai Connect?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "immediately-after-the-activity-on-same-day",
+          "label": {
+            "en": "Immediately after the activity on same day"
+          }
+        },
+        {
+          "id": "next-day",
+          "label": {
+            "en": "Next day"
+          }
+        },
+        {
+          "id": "within-3-days",
+          "label": {
+            "en": "Within 3 days"
+          }
+        },
+        {
+          "id": "within-4-7-days",
+          "label": {
+            "en": "Within 4 -7 days"
+          }
+        },
+        {
+          "id": "after-a-week",
+          "label": {
+            "en": "After a week"
+          }
+        },
+        {
+          "id": "no-consistent-practice",
+          "label": {
+            "en": "No consistent practice"
+          }
+        },
+        {
+          "id": "activities-are-generally-not-reported",
+          "label": {
+            "en": "Activities are generally not reported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-14",
+      "section": "OD",
+      "label": {
+        "en": "How frequently are members in Sai Connect reviewed and approved to reflect the actual membership of the Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "daily",
+          "label": {
+            "en": "Daily"
+          }
+        },
+        {
+          "id": "twice-a-week",
+          "label": {
+            "en": "Twice a week"
+          }
+        },
+        {
+          "id": "at-least-once-week",
+          "label": {
+            "en": "At least once week"
+          }
+        },
+        {
+          "id": "periodically",
+          "label": {
+            "en": "Periodically"
+          }
+        },
+        {
+          "id": "only-when-instructed-by-district-or-state-office-bearers",
+          "label": {
+            "en": "Only when instructed by District or State office bearers"
+          }
+        },
+        {
+          "id": "rarely",
+          "label": {
+            "en": "Rarely"
+          }
+        },
+        {
+          "id": "never",
+          "label": {
+            "en": "Never"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OD-15",
+      "section": "OD",
+      "label": {
+        "en": "For which of the following purposes do Samithi office bearers generally use Sai Connect? (Select all applicable.)"
+      },
+      "type": "multi",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "registration-of-new-members",
+          "label": {
+            "en": "Registration of new members"
+          }
+        },
+        {
+          "id": "activity-reporting",
+          "label": {
+            "en": "Activity reporting"
+          }
+        },
+        {
+          "id": "registering-adopted-villages",
+          "label": {
+            "en": "Registering Adopted Villages"
+          }
+        },
+        {
+          "id": "registering-vidya-jyoti-schools",
+          "label": {
+            "en": "Registering Vidya Jyoti Schools"
+          }
+        },
+        {
+          "id": "reviewing-samithi-information-and-reports",
+          "label": {
+            "en": "Reviewing Samithi information and reports"
+          }
+        },
+        {
+          "id": "communication-with-members",
+          "label": {
+            "en": "Communication with members"
+          }
+        },
+        {
+          "id": "communication-with-district-office-bearers",
+          "label": {
+            "en": "Communication with district office bearers"
+          }
+        },
+        {
+          "id": "not-actively-used",
+          "label": {
+            "en": "Not actively used"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "OD-16",
+      "section": "OD",
+      "label": {
+        "en": "What difficulties does your Samithi encounter in using Sai Connect? (Select all applicable.)"
+      },
+      "type": "multi",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      },
+      "options": [
+        {
+          "id": "limited-familiarity-with-sai-connect",
+          "label": {
+            "en": "Limited familiarity with Sai Connect"
+          }
+        },
+        {
+          "id": "limited-digital-literacy",
+          "label": {
+            "en": "Limited digital literacy"
+          }
+        },
+        {
+          "id": "limited-internet-connectivity",
+          "label": {
+            "en": "Limited internet connectivity"
+          }
+        },
+        {
+          "id": "no-availability-of-smart-phone",
+          "label": {
+            "en": "No availability of smart phone"
+          }
+        },
+        {
+          "id": "lack-of-time",
+          "label": {
+            "en": "Lack of time"
+          }
+        },
+        {
+          "id": "no-significant-difficulties",
+          "label": {
+            "en": "No significant difficulties"
+          },
+          "exclusive": true
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other (specify)"
+          },
+          "detail": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "OD-17",
+      "section": "OD",
+      "label": {
+        "en": "What support would help your Samithi make better use of Sai Connect? (Select all applicable.)"
+      },
+      "type": "text",
+      "required": true,
+      "subsection": {
+        "en": "Sai Connect Adoption and Usage"
+      }
+    },
+    {
+      "id": "PA-01",
+      "section": "PA",
+      "label": {
+        "en": "Apart from regular activities such as Bhajans and Bal Vikas, how are most activities of your Samithi initiated?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "conceived-and-planned-by-samithi-members-and-office-bearers",
+          "label": {
+            "en": "Conceived and planned by Samithi members and office bearers"
+          }
+        },
+        {
+          "id": "combination-of-samithi-initiatives-and-higher-level-programmes",
+          "label": {
+            "en": "Combination of Samithi initiatives and higher-level programmes"
+          }
+        },
+        {
+          "id": "predominantly-district-state-or-national-programmes",
+          "label": {
+            "en": "Predominantly District, State or National programmes"
+          }
+        },
+        {
+          "id": "very-few-additional-activities",
+          "label": {
+            "en": "Very few additional activities"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-02",
+      "section": "PA",
+      "label": {
+        "en": "Which of the following best describes how activities are planned in your Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "our-samithi-plans-its-own-activities-and-also-participates-in-district-and-state-programmes",
+          "label": {
+            "en": "Our Samithi plans its own activities and also participates in District and State programmes"
+          }
+        },
+        {
+          "id": "our-samithi-plans-its-own-activities-but-often-has-to-revise-them-to-accommodate-district-and-state-programmes",
+          "label": {
+            "en": "Our Samithi plans its own activities but often has to revise them to accommodate District and State programmes"
+          }
+        },
+        {
+          "id": "planning-is-largely-top-down-and-our-samithi-plans-its-own-activities-within-remaining-time-and-volunteer-capacity",
+          "label": {
+            "en": "Planning is largely top-down, and our Samithi plans its own activities within remaining time and volunteer capacity"
+          }
+        },
+        {
+          "id": "planning-is-predominantly-top-down-with-our-samithi-mainly-executing-activities-decided-at-district-or-state-levels",
+          "label": {
+            "en": "Planning is predominantly top-down, with our Samithi mainly executing activities decided at District or State levels"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-03",
+      "section": "PA",
+      "label": {
+        "en": "During the last 12 months, on how many occasions were planned Samithi activities postponed, cancelled or curtailed because members or office bearers were required to participate in District or State activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "one-or-two",
+          "label": {
+            "en": "One or two"
+          }
+        },
+        {
+          "id": "three-to-five",
+          "label": {
+            "en": "Three to five"
+          }
+        },
+        {
+          "id": "more-than-five",
+          "label": {
+            "en": "More than five"
+          }
+        },
+        {
+          "id": "no-independent-activity-plans",
+          "label": {
+            "en": "No independent activity plans"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-04",
+      "section": "PA",
+      "label": {
+        "en": "What are the principal factors limiting your Samithi's ability to plan and undertake its own activities?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select up to two."
+      },
+      "options": [
+        {
+          "id": "personal-family-and-professional-commitments",
+          "label": {
+            "en": "Personal, family and professional commitments"
+          }
+        },
+        {
+          "id": "limited-active-office-bearers-and-volunteers",
+          "label": {
+            "en": "Limited active office bearers and volunteers"
+          }
+        },
+        {
+          "id": "limited-initiative-or-new-ideas",
+          "label": {
+            "en": "Limited initiative or new ideas"
+          }
+        },
+        {
+          "id": "participation-requirements-in-district-state-and-national-programmes",
+          "label": {
+            "en": "Participation requirements in District, State and National programmes"
+          }
+        },
+        {
+          "id": "limited-resources-or-infrastructure",
+          "label": {
+            "en": "Limited resources or infrastructure"
+          }
+        },
+        {
+          "id": "no-significant-constraints",
+          "label": {
+            "en": "No significant constraints"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1,
+      "max": 2
+    },
+    {
+      "id": "PA-05a",
+      "section": "PA",
+      "label": {
+        "en": "Of the total activities undertaken by your Samithi during the last 12 months, approximately how many fall under this arrangement: Activities jointly planned and undertaken by two or more Samithis by pooling their resources?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Answer each of PA-05a to PA-05d independently; arrangements may overlap."
+      },
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-05b",
+      "section": "PA",
+      "label": {
+        "en": "Of the total activities undertaken by your Samithi during the last 12 months, approximately how many fall under this arrangement: Joint activities among Samithis facilitated by the District, based on needs and suggestions of Samithis?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-05c",
+      "section": "PA",
+      "label": {
+        "en": "Of the total activities undertaken by your Samithi during the last 12 months, approximately how many fall under this arrangement: District-level activities undertaken by individual Samithis through rotational arrangements or rosters?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-05d",
+      "section": "PA",
+      "label": {
+        "en": "Of the total activities undertaken by your Samithi during the last 12 months, approximately how many fall under this arrangement: Activities planned and organised centrally by the District in which Samithi members participate?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None"
+          }
+        },
+        {
+          "id": "less-than-half",
+          "label": {
+            "en": "Less than half"
+          }
+        },
+        {
+          "id": "about-half",
+          "label": {
+            "en": "About half"
+          }
+        },
+        {
+          "id": "more-than-half",
+          "label": {
+            "en": "More than half"
+          }
+        },
+        {
+          "id": "almost-all",
+          "label": {
+            "en": "Almost all"
+          }
+        },
+        {
+          "id": "all",
+          "label": {
+            "en": "All"
+          }
+        },
+        {
+          "id": "unable-to-estimate",
+          "label": {
+            "en": "Unable to estimate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "PA-06",
+      "section": "PA",
+      "label": {
+        "en": "When your Samithi participates in District or State-level activities, who generally participates?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "different-groups-depending-on-nature-of-activity",
+          "label": {
+            "en": "Different groups depending on nature of activity"
+          }
+        },
+        {
+          "id": "reasonably-broad-group",
+          "label": {
+            "en": "Reasonably broad group"
+          }
+        },
+        {
+          "id": "predominantly-same-group-of-active-members",
+          "label": {
+            "en": "Predominantly same group of active members"
+          }
+        },
+        {
+          "id": "mainly-office-bearers-and-few-selected-members",
+          "label": {
+            "en": "Mainly office bearers and few selected members"
+          }
+        },
+        {
+          "id": "no-participation",
+          "label": {
+            "en": "No participation"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FD-01",
+      "section": "FD",
+      "label": {
+        "en": "How are the expenses of Samithi activities generally met?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Applicability: If expenditure incurred. Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "voluntary-contributions-from-samithi-members",
+          "label": {
+            "en": "Voluntary contributions from Samithi members"
+          }
+        },
+        {
+          "id": "contributions-arranged-by-convenor-or-office-bearers",
+          "label": {
+            "en": "Contributions arranged by Convenor or office bearers"
+          }
+        },
+        {
+          "id": "contributions-from-non-enrolled-devotees",
+          "label": {
+            "en": "Contributions from non-enrolled devotees"
+          }
+        },
+        {
+          "id": "assistance-from-local-businesses-institutions-or-sponsors",
+          "label": {
+            "en": "Assistance from local businesses, institutions or sponsors"
+          }
+        },
+        {
+          "id": "regular-contributions-collected-from-members",
+          "label": {
+            "en": "Regular contributions collected from members"
+          }
+        }
+      ],
+      "min": 1,
+      "applicable": true
+    },
+    {
+      "id": "FD-02",
+      "section": "FD",
+      "label": {
+        "en": "When funds are required for an activity, how do members generally contribute?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Applicability: If funds required. Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "anonymous-contribution-using-locked-box-in-separate-room",
+          "label": {
+            "en": "Anonymous contribution using locked box in separate room"
+          }
+        },
+        {
+          "id": "handing-over-directly-to-office-bearer",
+          "label": {
+            "en": "Handing over directly to office bearer"
+          }
+        },
+        {
+          "id": "bank-transfers-or-digital-payments",
+          "label": {
+            "en": "Bank transfers or digital payments"
+          }
+        },
+        {
+          "id": "amount-communicated-to-each-member",
+          "label": {
+            "en": "Amount communicated to each member"
+          }
+        },
+        {
+          "id": "directly-meeting-particular-expenses",
+          "label": {
+            "en": "Directly meeting particular expenses"
+          }
+        }
+      ],
+      "min": 1,
+      "applicable": true
+    },
+    {
+      "id": "FD-03",
+      "section": "FD",
+      "label": {
+        "en": "When members make voluntary contributions for an activity, how is the amount received generally ascertained?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: If contributions received."
+      },
+      "options": [
+        {
+          "id": "counted-in-presence-of-all-members-attending-meeting",
+          "label": {
+            "en": "Counted in presence of all members attending meeting"
+          }
+        },
+        {
+          "id": "counted-by-few-office-bearers-and-communicated",
+          "label": {
+            "en": "Counted by few office bearers and communicated"
+          }
+        },
+        {
+          "id": "counted-and-maintained-by-person-handling-contributions",
+          "label": {
+            "en": "Counted and maintained by person handling contributions"
+          }
+        },
+        {
+          "id": "contributions-received-and-utilised-separately-by-different-members",
+          "label": {
+            "en": "Contributions received and utilised separately by different members"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "FD-04",
+      "section": "FD",
+      "label": {
+        "en": "When an amount remains unspent after an activity, what generally happens to it?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: If funds handled."
+      },
+      "options": [
+        {
+          "id": "disclosed-to-members-at-meeting-recorded-and-retained-for-next-activity",
+          "label": {
+            "en": "Disclosed to members at meeting, recorded and retained for next activity"
+          }
+        },
+        {
+          "id": "retained-without-specific-disclosure-or-recording",
+          "label": {
+            "en": "Retained without specific disclosure or recording"
+          }
+        },
+        {
+          "id": "transferred-to-bank-account",
+          "label": {
+            "en": "Transferred to bank account"
+          }
+        },
+        {
+          "id": "returned-to-contributing-members",
+          "label": {
+            "en": "Returned to contributing members"
+          }
+        },
+        {
+          "id": "generally-no-surplus-remains",
+          "label": {
+            "en": "Generally no surplus remains"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "FD-05",
+      "section": "FD",
+      "label": {
+        "en": "Where are unutilised amounts relating to Samithi activities generally kept?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Applicability: If surplus retained."
+      },
+      "options": [
+        {
+          "id": "custody-of-convenor",
+          "label": {
+            "en": "Custody of Convenor"
+          }
+        },
+        {
+          "id": "custody-of-another-office-bearer-or-member",
+          "label": {
+            "en": "Custody of another office bearer or member"
+          }
+        },
+        {
+          "id": "individual-bank-account",
+          "label": {
+            "en": "Individual bank account"
+          }
+        },
+        {
+          "id": "samithi-or-another-entity-bank-account",
+          "label": {
+            "en": "Samithi or another entity bank account"
+          }
+        },
+        {
+          "id": "no-unutilised-amounts-retained",
+          "label": {
+            "en": "No unutilised amounts retained"
+          }
+        }
+      ],
+      "applicable": true
+    },
+    {
+      "id": "FD-06",
+      "section": "FD",
+      "label": {
+        "en": "Apart from contributions towards specific activities, which arrangements exist in your Samithi?"
+      },
+      "type": "multi",
+      "required": true,
+      "help": {
+        "en": "Select all applicable options."
+      },
+      "options": [
+        {
+          "id": "regular-monthly-contributions",
+          "label": {
+            "en": "Regular monthly contributions"
+          }
+        },
+        {
+          "id": "annual-membership-contributions",
+          "label": {
+            "en": "Annual membership contributions"
+          }
+        },
+        {
+          "id": "general-fund-for-future-activities",
+          "label": {
+            "en": "General fund for future activities"
+          }
+        },
+        {
+          "id": "donation-box-or-hundi-at-premises",
+          "label": {
+            "en": "Donation box or Hundi at premises"
+          }
+        },
+        {
+          "id": "none-of-the-above",
+          "label": {
+            "en": "None of the above"
+          },
+          "exclusive": true
+        }
+      ],
+      "min": 1
+    },
+    {
+      "id": "FD-07",
+      "section": "FD",
+      "label": {
+        "en": "Is there a locally registered society or trust used for the functioning of the Samithi?"
+      },
+      "type": "choice",
+      "required": true,
+      "help": {
+        "en": "Do not include the authorised State Sri Sathya Sai Trust as a locally registered entity."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes"
+          },
+          "detail": true,
+          "detailLabel": {
+            "en": "If yes, specify its name and relationship to the Samithi"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No"
+          }
+        },
+        {
+          "id": "unable-to-ascertain",
+          "label": {
+            "en": "Unable to ascertain"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FD-08",
+      "section": "FD",
+      "label": {
+        "en": "In whose name is the property used as a dedicated Samithi centre registered?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "concerned-state-sri-sathya-sai-trust",
+          "label": {
+            "en": "Concerned State Sri Sathya Sai Trust"
+          }
+        },
+        {
+          "id": "samithi-or-locally-registered-entity",
+          "label": {
+            "en": "Samithi or locally registered entity"
+          }
+        },
+        {
+          "id": "individual-member-or-office-bearer",
+          "label": {
+            "en": "Individual member or office bearer"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other (specify)"
+          },
+          "detail": true
+        },
+        {
+          "id": "not-known",
+          "label": {
+            "en": "Not known"
+          }
+        },
+        {
+          "id": "no-dedicated-centre-premises-only-made-available-for-use",
+          "label": {
+            "en": "No dedicated centre / premises only made available for use"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REF-01",
+      "section": "reflections",
+      "label": {
+        "en": "What is the Samithi’s biggest strength?"
+      },
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "REF-02",
+      "section": "reflections",
+      "label": {
+        "en": "What is its biggest challenge?"
+      },
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "REF-03",
+      "section": "reflections",
+      "label": {
+        "en": "What support does it need from District or State leadership?"
+      },
+      "type": "text",
+      "required": true
+    },
+    {
+      "id": "REF-04",
+      "section": "reflections",
+      "label": {
+        "en": "Is there a practice worth sharing with other Samithis? (Optional)"
+      },
+      "type": "text",
+      "required": false
+    }
+  ]
+}

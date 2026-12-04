@@ -1,0 +1,5080 @@
+{
+  "sections": [
+    {
+      "id": "profile",
+      "label": {
+        "en": "Unit profile"
+      },
+      "kind": "profile"
+    }
+  ],
+  "questions": [
+    {
+      "id": "PR-IDENTITY",
+      "label": {
+        "en": "Unit identity"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "unitName",
+          "label": {
+            "en": "Samithi or Bhajan Mandali name"
+          },
+          "type": "text",
+          "required": false,
+          "source": "samithi",
+          "readOnly": true
+        },
+        {
+          "id": "category",
+          "label": {
+            "en": "Category"
+          },
+          "type": "text",
+          "required": false,
+          "source": "category",
+          "readOnly": true
+        },
+        {
+          "id": "district",
+          "label": {
+            "en": "District"
+          },
+          "type": "text",
+          "required": false,
+          "source": "district",
+          "readOnly": true
+        },
+        {
+          "id": "state",
+          "label": {
+            "en": "State"
+          },
+          "type": "text",
+          "required": false,
+          "source": "state",
+          "readOnly": true
+        },
+        {
+          "id": "convenorId",
+          "label": {
+            "en": "Convenor’s Sai Connect ID"
+          },
+          "type": "text",
+          "required": false,
+          "source": "convenorId",
+          "readOnly": true
+        },
+        {
+          "id": "convenorName",
+          "label": {
+            "en": "Convenor’s name"
+          },
+          "type": "text",
+          "required": false,
+          "source": "name",
+          "readOnly": true
+        }
+      ],
+      "help": {
+        "en": "Review the unit and Convenor details supplied by Sai Connect."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-ESTABLISHED",
+      "label": {
+        "en": "In which year was your Samithi or Bhajan Mandali established?"
+      },
+      "type": "number",
+      "required": true,
+      "min": 1,
+      "unknown": true,
+      "section": "profile"
+    },
+    {
+      "id": "PR-GEOGRAPHY",
+      "label": {
+        "en": "In which type of geographical area does your Samithi or Bhajan Mandali primarily operate?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "rural",
+          "label": {
+            "en": "Rural"
+          }
+        },
+        {
+          "id": "urban",
+          "label": {
+            "en": "Urban"
+          }
+        },
+        {
+          "id": "semiUrban",
+          "label": {
+            "en": "Semi-urban"
+          }
+        }
+      ],
+      "section": "profile"
+    },
+    {
+      "id": "PR-MEMBERSHIP",
+      "label": {
+        "en": "Membership strength"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "gentsSeniorSai",
+          "label": {
+            "en": "Gents – Senior · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "membership.gentsSenior"
+        },
+        {
+          "id": "gentsSeniorActual",
+          "label": {
+            "en": "Gents – Senior · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsSeniorActive",
+          "label": {
+            "en": "Gents – Senior · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "gentsSeniorActual"
+        },
+        {
+          "id": "ladiesSeniorSai",
+          "label": {
+            "en": "Ladies – Senior · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "membership.ladiesSenior"
+        },
+        {
+          "id": "ladiesSeniorActual",
+          "label": {
+            "en": "Ladies – Senior · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesSeniorActive",
+          "label": {
+            "en": "Ladies – Senior · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "ladiesSeniorActual"
+        },
+        {
+          "id": "gentsYouthSai",
+          "label": {
+            "en": "Gents – Youth · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "membership.gentsYouth"
+        },
+        {
+          "id": "gentsYouthActual",
+          "label": {
+            "en": "Gents – Youth · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsYouthActive",
+          "label": {
+            "en": "Gents – Youth · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "gentsYouthActual"
+        },
+        {
+          "id": "ladiesYouthSai",
+          "label": {
+            "en": "Ladies – Youth · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "membership.ladiesYouth"
+        },
+        {
+          "id": "ladiesYouthActual",
+          "label": {
+            "en": "Ladies – Youth · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesYouthActive",
+          "label": {
+            "en": "Ladies – Youth · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "ladiesYouthActual"
+        },
+        {
+          "id": "totalSai",
+          "label": {
+            "en": "Total membership · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSeniorSai",
+            "ladiesSeniorSai",
+            "gentsYouthSai",
+            "ladiesYouthSai"
+          ]
+        },
+        {
+          "id": "totalActual",
+          "label": {
+            "en": "Total membership · Actual"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSeniorActual",
+            "ladiesSeniorActual",
+            "gentsYouthActual",
+            "ladiesYouthActual"
+          ]
+        },
+        {
+          "id": "totalActive",
+          "label": {
+            "en": "Total membership · Active"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSeniorActive",
+            "ladiesSeniorActive",
+            "gentsYouthActive",
+            "ladiesYouthActive"
+          ]
+        }
+      ],
+      "help": {
+        "en": "For each group, confirm the actual number of members and how many are active. Use “unknown” when a count is unavailable."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-SEVADAL",
+      "label": {
+        "en": "Sevadal profile"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "totalSai",
+          "label": {
+            "en": "Total Sevadals · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "sevadal.total"
+        },
+        {
+          "id": "totalActual",
+          "label": {
+            "en": "Total Sevadals · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "totalActive",
+          "label": {
+            "en": "Total Sevadals · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "totalActual"
+        },
+        {
+          "id": "trainedSai",
+          "label": {
+            "en": "Trained Sevadals · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "sevadal.trained",
+          "maxField": "totalSai"
+        },
+        {
+          "id": "trainedActual",
+          "label": {
+            "en": "Trained Sevadals · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "totalActual"
+        },
+        {
+          "id": "trainedActive",
+          "label": {
+            "en": "Trained Sevadals · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "trainedActual",
+          "maxFields": [
+            "trainedActual",
+            "totalActive"
+          ]
+        },
+        {
+          "id": "dmTrainedSai",
+          "label": {
+            "en": "Disaster Management trained Sevadals · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "sevadal.dmTrained",
+          "maxField": "totalSai"
+        },
+        {
+          "id": "dmTrainedActual",
+          "label": {
+            "en": "Disaster Management trained Sevadals · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "totalActual"
+        },
+        {
+          "id": "dmTrainedActive",
+          "label": {
+            "en": "Disaster Management trained Sevadals · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "dmTrainedActual",
+          "maxFields": [
+            "dmTrainedActual",
+            "totalActive"
+          ]
+        }
+      ],
+      "help": {
+        "en": "Report trained and Disaster Management trained Sevadals separately. A person may appear in both groups."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-GURUS",
+      "label": {
+        "en": "Bal Vikas Gurus and alumni"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "alumniSai",
+          "label": {
+            "en": "Bal Vikas alumni · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "balVikasMembers.alumni"
+        },
+        {
+          "id": "alumniActual",
+          "label": {
+            "en": "Bal Vikas alumni · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "alumniActive",
+          "label": {
+            "en": "Bal Vikas alumni · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "alumniActual"
+        },
+        {
+          "id": "trainedGentsSai",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Gents · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "balVikasMembers.trainedGents"
+        },
+        {
+          "id": "trainedGentsActual",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Gents · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "trainedGentsActive",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Gents · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "trainedGentsActual"
+        },
+        {
+          "id": "trainedLadiesSai",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Ladies · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "balVikasMembers.trainedLadies"
+        },
+        {
+          "id": "trainedLadiesActual",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Ladies · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "trainedLadiesActive",
+          "label": {
+            "en": "Trained Bal Vikas Gurus – Ladies · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "trainedLadiesActual"
+        },
+        {
+          "id": "untrainedGentsSai",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Gents · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "balVikasMembers.untrainedGents"
+        },
+        {
+          "id": "untrainedGentsActual",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Gents · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "untrainedGentsActive",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Gents · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "untrainedGentsActual"
+        },
+        {
+          "id": "untrainedLadiesSai",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Ladies · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "source": "balVikasMembers.untrainedLadies"
+        },
+        {
+          "id": "untrainedLadiesActual",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Ladies · Actual"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "untrainedLadiesActive",
+          "label": {
+            "en": "Untrained Bal Vikas Gurus – Ladies · Active"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "maxField": "untrainedLadiesActual"
+        },
+        {
+          "id": "totalGurusSai",
+          "label": {
+            "en": "Total Gurus · As per Sai Connect"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "trainedGentsSai",
+            "trainedLadiesSai",
+            "untrainedGentsSai",
+            "untrainedLadiesSai"
+          ]
+        },
+        {
+          "id": "totalGurusActual",
+          "label": {
+            "en": "Total Gurus · Actual"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "trainedGentsActual",
+            "trainedLadiesActual",
+            "untrainedGentsActual",
+            "untrainedLadiesActual"
+          ]
+        },
+        {
+          "id": "totalGurusActive",
+          "label": {
+            "en": "Total Gurus · Active"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "trainedGentsActive",
+            "trainedLadiesActive",
+            "untrainedGentsActive",
+            "untrainedLadiesActive"
+          ]
+        }
+      ],
+      "help": {
+        "en": "Record alumni separately from the four Guru groups."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-OFFICE",
+      "label": {
+        "en": "Office bearer positions"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "position",
+          "label": {
+            "en": "Position"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "convenor",
+              "label": {
+                "en": "Convenor"
+              }
+            },
+            {
+              "id": "spiritualGents",
+              "label": {
+                "en": "Spiritual Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "spiritualLadies",
+              "label": {
+                "en": "Spiritual Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "educationGents",
+              "label": {
+                "en": "Education Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "educationLadies",
+              "label": {
+                "en": "Education Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "serviceGents",
+              "label": {
+                "en": "Service Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "serviceLadies",
+              "label": {
+                "en": "Service Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "youthGents",
+              "label": {
+                "en": "Youth Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "youthLadies",
+              "label": {
+                "en": "Youth Coordinator (Ladies)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "status",
+          "label": {
+            "en": "Position status"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "active",
+              "label": {
+                "en": "Active"
+              }
+            },
+            {
+              "id": "limited",
+              "label": {
+                "en": "Limited involvement"
+              }
+            },
+            {
+              "id": "vacant",
+              "label": {
+                "en": "Vacant"
+              }
+            }
+          ]
+        },
+        {
+          "id": "name",
+          "label": {
+            "en": "Office bearer’s name"
+          },
+          "type": "text",
+          "required": true,
+          "when": {
+            "id": "status",
+            "values": [
+              "active",
+              "limited"
+            ]
+          },
+          "unknown": true
+        },
+        {
+          "id": "appointedOn",
+          "label": {
+            "en": "Appointment date"
+          },
+          "type": "text",
+          "required": true,
+          "when": {
+            "id": "status",
+            "values": [
+              "active",
+              "limited"
+            ]
+          },
+          "unknown": true,
+          "help": {
+            "en": "Enter the date as YYYY-MM-DD, if known."
+          }
+        },
+        {
+          "id": "tenure",
+          "label": {
+            "en": "Tenure"
+          },
+          "type": "text",
+          "required": true,
+          "when": {
+            "id": "status",
+            "values": [
+              "active",
+              "limited"
+            ]
+          },
+          "unknown": true
+        },
+        {
+          "id": "temporary",
+          "label": {
+            "en": "Temporary arrangements, if applicable"
+          },
+          "type": "text",
+          "required": false
+        }
+      ],
+      "initialRows": [
+        {
+          "position": "convenor"
+        },
+        {
+          "position": "spiritualGents"
+        },
+        {
+          "position": "spiritualLadies"
+        },
+        {
+          "position": "educationGents"
+        },
+        {
+          "position": "educationLadies"
+        },
+        {
+          "position": "serviceGents"
+        },
+        {
+          "position": "serviceLadies"
+        },
+        {
+          "position": "youthGents"
+        },
+        {
+          "position": "youthLadies"
+        }
+      ],
+      "minRows": 9,
+      "fixedRowsBy": "position",
+      "uniqueBy": [
+        "position"
+      ],
+      "source": "officeBearers",
+      "summaries": [
+        {
+          "id": "filled",
+          "label": {
+            "en": "Positions filled"
+          },
+          "field": "status",
+          "values": [
+            "active",
+            "limited"
+          ]
+        },
+        {
+          "id": "vacant",
+          "label": {
+            "en": "Positions vacant"
+          },
+          "field": "status",
+          "values": [
+            "vacant"
+          ]
+        }
+      ],
+      "help": {
+        "en": "Confirm each position. Names, appointment dates and tenure may be prepopulated by Sai Connect."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-MULTIPLE",
+      "label": {
+        "en": "Multiple appointments"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "Office bearer’s name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "positions",
+          "label": {
+            "en": "Positions served by this office bearer"
+          },
+          "type": "multi",
+          "required": true,
+          "options": [
+            {
+              "id": "convenor",
+              "label": {
+                "en": "Convenor"
+              }
+            },
+            {
+              "id": "spiritualGents",
+              "label": {
+                "en": "Spiritual Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "spiritualLadies",
+              "label": {
+                "en": "Spiritual Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "educationGents",
+              "label": {
+                "en": "Education Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "educationLadies",
+              "label": {
+                "en": "Education Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "serviceGents",
+              "label": {
+                "en": "Service Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "serviceLadies",
+              "label": {
+                "en": "Service Coordinator (Ladies)"
+              }
+            },
+            {
+              "id": "youthGents",
+              "label": {
+                "en": "Youth Coordinator (Gents)"
+              }
+            },
+            {
+              "id": "youthLadies",
+              "label": {
+                "en": "Youth Coordinator (Ladies)"
+              }
+            }
+          ],
+          "min": 2
+        }
+      ],
+      "minRows": 0,
+      "source": "multipleAppointments",
+      "help": {
+        "en": "Add one card per office bearer holding two or more positions. Select all their positions together."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-BV-COUNTS",
+      "label": {
+        "en": "Bal Vikas counts by group"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "group",
+          "label": {
+            "en": "Bal Vikas category"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "resI",
+              "label": {
+                "en": "Residential – Group I"
+              }
+            },
+            {
+              "id": "resII",
+              "label": {
+                "en": "Residential – Group II"
+              }
+            },
+            {
+              "id": "resIII",
+              "label": {
+                "en": "Residential – Group III"
+              }
+            },
+            {
+              "id": "resIV",
+              "label": {
+                "en": "Residential – Group IV"
+              }
+            },
+            {
+              "id": "school",
+              "label": {
+                "en": "School Bal Vikas"
+              }
+            }
+          ]
+        },
+        {
+          "id": "centres",
+          "label": {
+            "en": "Number of centres"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "boys",
+          "label": {
+            "en": "Boys"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "girls",
+          "label": {
+            "en": "Girls"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gurus",
+          "label": {
+            "en": "Gurus"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        }
+      ],
+      "initialRows": [
+        {
+          "group": "resI"
+        },
+        {
+          "group": "resII"
+        },
+        {
+          "group": "resIII"
+        },
+        {
+          "group": "resIV"
+        },
+        {
+          "group": "school"
+        }
+      ],
+      "minRows": 5,
+      "fixedRowsBy": "group",
+      "uniqueBy": [
+        "group"
+      ],
+      "source": "balVikasGroups",
+      "help": {
+        "en": "Confirm each group’s counts. The same centre may appear in more than one group."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-BV-DISTINCT",
+      "label": {
+        "en": "How many distinct Bal Vikas centres are there?"
+      },
+      "type": "number",
+      "required": true,
+      "min": 0,
+      "unknown": true,
+      "source": "balVikas.distinctCentres",
+      "help": {
+        "en": "Count each centre only once, even if it conducts multiple groups. Do not add the group-wise centre counts."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-BV-NONDEVOTEE",
+      "label": {
+        "en": "Approximately how many Residential Bal Vikas children come from families that are not Sai devotees?"
+      },
+      "type": "number",
+      "required": true,
+      "min": 0,
+      "unknown": true,
+      "source": "balVikas.childrenFromNonDevoteeFamilies",
+      "section": "profile"
+    },
+    {
+      "id": "PR-VILLAGES-EXIST",
+      "label": {
+        "en": "Does your unit have adopted villages, tribal villages or other adopted villages?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No"
+          }
+        }
+      ],
+      "section": "profile"
+    },
+    {
+      "id": "PR-VILLAGES",
+      "label": {
+        "en": "Adopted villages"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "Village name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "management",
+          "label": {
+            "en": "Independent or jointly with others?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "independent",
+              "label": {
+                "en": "Independently"
+              }
+            },
+            {
+              "id": "joint",
+              "label": {
+                "en": "Jointly with others"
+              }
+            }
+          ]
+        },
+        {
+          "id": "tribal",
+          "label": {
+            "en": "Is this a tribal village?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "status",
+          "label": {
+            "en": "Status"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "active",
+              "label": {
+                "en": "Active"
+              }
+            },
+            {
+              "id": "inactive",
+              "label": {
+                "en": "Currently inactive"
+              }
+            }
+          ]
+        },
+        {
+          "id": "visitFrequency",
+          "label": {
+            "en": "Typical visit frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "every2to3Months",
+              "label": {
+                "en": "Once in 2–3 months"
+              }
+            },
+            {
+              "id": "lessFrequently",
+              "label": {
+                "en": "Less frequently"
+              }
+            },
+            {
+              "id": "none6Months",
+              "label": {
+                "en": "No visits in the last six months"
+              }
+            }
+          ]
+        },
+        {
+          "id": "activities",
+          "label": {
+            "en": "Main activities"
+          },
+          "type": "multi",
+          "required": true,
+          "options": [
+            {
+              "id": "houseBhajans",
+              "label": {
+                "en": "Residential (House) Bhajans"
+              }
+            },
+            {
+              "id": "nagaraSankeertan",
+              "label": {
+                "en": "Nagara Sankeertan"
+              }
+            },
+            {
+              "id": "studyCircles",
+              "label": {
+                "en": "Study Circles"
+              }
+            },
+            {
+              "id": "communityBhajans",
+              "label": {
+                "en": "Community Bhajans (Samithi)"
+              }
+            },
+            {
+              "id": "residentialGroupI",
+              "label": {
+                "en": "Residential Bal Vikas – Group I"
+              }
+            },
+            {
+              "id": "residentialGroupII",
+              "label": {
+                "en": "Residential Bal Vikas – Group II"
+              }
+            },
+            {
+              "id": "residentialGroupIII",
+              "label": {
+                "en": "Residential Bal Vikas – Group III"
+              }
+            },
+            {
+              "id": "narayanaSeva",
+              "label": {
+                "en": "Narayana Seva"
+              }
+            },
+            {
+              "id": "cleaning",
+              "label": {
+                "en": "Cleaning and Sanitation at Public Place"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Other activity (specify)"
+              },
+              "detail": true
+            }
+          ],
+          "help": {
+            "en": "Select all that apply. Use “Other activity” for activities missing from this demo list."
+          }
+        }
+      ],
+      "when": {
+        "id": "PR-VILLAGES-EXIST",
+        "values": [
+          "yes"
+        ]
+      },
+      "source": "adoptedVillages",
+      "minRows": 1,
+      "help": {
+        "en": "Confirm registered villages, update their details and add any missing villages."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-SCHOOLS",
+      "label": {
+        "en": "Vidya Jyoti schools"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "School name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "village",
+          "label": {
+            "en": "Village name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "management",
+          "label": {
+            "en": "Independent or jointly with others?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "independent",
+              "label": {
+                "en": "Independently"
+              }
+            },
+            {
+              "id": "joint",
+              "label": {
+                "en": "Jointly with others"
+              }
+            }
+          ]
+        },
+        {
+          "id": "status",
+          "label": {
+            "en": "Status"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "active",
+              "label": {
+                "en": "Active"
+              }
+            },
+            {
+              "id": "inactive",
+              "label": {
+                "en": "Currently inactive"
+              }
+            }
+          ]
+        },
+        {
+          "id": "visitFrequency",
+          "label": {
+            "en": "Typical visit frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "every2to3Months",
+              "label": {
+                "en": "Once in 2–3 months"
+              }
+            },
+            {
+              "id": "lessFrequently",
+              "label": {
+                "en": "Less frequently"
+              }
+            },
+            {
+              "id": "none6Months",
+              "label": {
+                "en": "No visits in the last six months"
+              }
+            }
+          ]
+        },
+        {
+          "id": "activities",
+          "label": {
+            "en": "Main activities"
+          },
+          "type": "multi",
+          "required": true,
+          "options": [
+            {
+              "id": "houseBhajans",
+              "label": {
+                "en": "Residential (House) Bhajans"
+              }
+            },
+            {
+              "id": "nagaraSankeertan",
+              "label": {
+                "en": "Nagara Sankeertan"
+              }
+            },
+            {
+              "id": "studyCircles",
+              "label": {
+                "en": "Study Circles"
+              }
+            },
+            {
+              "id": "communityBhajans",
+              "label": {
+                "en": "Community Bhajans (Samithi)"
+              }
+            },
+            {
+              "id": "residentialGroupI",
+              "label": {
+                "en": "Residential Bal Vikas – Group I"
+              }
+            },
+            {
+              "id": "residentialGroupII",
+              "label": {
+                "en": "Residential Bal Vikas – Group II"
+              }
+            },
+            {
+              "id": "residentialGroupIII",
+              "label": {
+                "en": "Residential Bal Vikas – Group III"
+              }
+            },
+            {
+              "id": "narayanaSeva",
+              "label": {
+                "en": "Narayana Seva"
+              }
+            },
+            {
+              "id": "cleaning",
+              "label": {
+                "en": "Cleaning and Sanitation at Public Place"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Other activity (specify)"
+              },
+              "detail": true
+            }
+          ],
+          "help": {
+            "en": "Select all that apply. Use “Other activity” for activities missing from this demo list."
+          }
+        }
+      ],
+      "source": "vidyaJyotiSchools",
+      "minRows": 0,
+      "help": {
+        "en": "Confirm registered schools, update their details and add missing schools."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-CENTRES",
+      "label": {
+        "en": "Permanent and continuing service activity centres"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "type",
+          "label": {
+            "en": "Centre type"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "skill",
+              "label": {
+                "en": "Skill Development Centre"
+              }
+            },
+            {
+              "id": "homeopathic",
+              "label": {
+                "en": "Homoeopathic Centre"
+              }
+            },
+            {
+              "id": "medical",
+              "label": {
+                "en": "Medical Centre"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Other continuing service centre (specify)"
+              },
+              "detail": true
+            }
+          ]
+        },
+        {
+          "id": "operational",
+          "label": {
+            "en": "Operational"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "inactive",
+          "label": {
+            "en": "Inactive"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "number",
+          "label": {
+            "en": "Number of centres"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "operational",
+            "inactive"
+          ]
+        }
+      ],
+      "initialRows": [
+        {
+          "type": "skill"
+        },
+        {
+          "type": "homeopathic"
+        },
+        {
+          "type": "medical"
+        }
+      ],
+      "minRows": 0,
+      "source": "continuingServiceCentres",
+      "help": {
+        "en": "Confirm operational and inactive counts by centre type. Add other types where applicable."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-CONTINUITY",
+      "label": {
+        "en": "Growth, continuity and decline"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "type",
+          "label": {
+            "en": "Adopted place or activity centre"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "communityBhajan",
+              "label": {
+                "en": "Community Bhajan centres"
+              }
+            },
+            {
+              "id": "balVikas",
+              "label": {
+                "en": "Bal Vikas centres"
+              }
+            },
+            {
+              "id": "serviceCentre",
+              "label": {
+                "en": "Service activity centres"
+              }
+            },
+            {
+              "id": "village",
+              "label": {
+                "en": "Adopted villages"
+              }
+            },
+            {
+              "id": "vidyaJyoti",
+              "label": {
+                "en": "Adopted Vidya Jyoti schools"
+              }
+            }
+          ]
+        },
+        {
+          "id": "functional",
+          "label": {
+            "en": "Currently functional"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "started",
+          "label": {
+            "en": "Started in the last 12 months"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "stopped",
+          "label": {
+            "en": "Stopped in the last 12 months"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        }
+      ],
+      "initialRows": [
+        {
+          "type": "communityBhajan"
+        },
+        {
+          "type": "balVikas"
+        },
+        {
+          "type": "serviceCentre"
+        },
+        {
+          "type": "village"
+        },
+        {
+          "type": "vidyaJyoti"
+        }
+      ],
+      "fixedRowsBy": "type",
+      "uniqueBy": [
+        "type"
+      ],
+      "minRows": 5,
+      "help": {
+        "en": "Report current and past-year counts separately for each type of place or centre."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-PREMISES",
+      "label": {
+        "en": "Where does the Samithi primarily operate from?"
+      },
+      "type": "choice",
+      "required": true,
+      "options": [
+        {
+          "id": "own",
+          "label": {
+            "en": "Own Samithi centre"
+          }
+        },
+        {
+          "id": "offered",
+          "label": {
+            "en": "Premises offered by others"
+          }
+        },
+        {
+          "id": "rented",
+          "label": {
+            "en": "Rented premises"
+          }
+        },
+        {
+          "id": "residences",
+          "label": {
+            "en": "Members’ residences"
+          }
+        }
+      ],
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SP-1",
+      "label": {
+        "en": "Residential (House) Bhajans"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.spiritual.houseBhajans",
+      "help": {
+        "en": "Spiritual Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SP-2",
+      "label": {
+        "en": "Nagara Sankeertan"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.spiritual.nagaraSankeertan",
+      "help": {
+        "en": "Spiritual Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SP-3",
+      "label": {
+        "en": "Study Circles"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.spiritual.studyCircles",
+      "help": {
+        "en": "Spiritual Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SP-4",
+      "label": {
+        "en": "Community Bhajans (Samithi)"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.spiritual.communityBhajans",
+      "help": {
+        "en": "Spiritual Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SP-ADD",
+      "label": {
+        "en": "Spiritual Wing · Additional regular activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Additional activity name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.spiritual.additional",
+      "minRows": 0,
+      "help": {
+        "en": "Add other regular activities from this wing. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-ED-1",
+      "label": {
+        "en": "Residential Bal Vikas – Group I"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "boys",
+          "label": {
+            "en": "Boys"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "girls",
+          "label": {
+            "en": "Girls"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "boys",
+            "girls"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.education.residentialGroupI",
+      "help": {
+        "en": "Education Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-ED-2",
+      "label": {
+        "en": "Residential Bal Vikas – Group II"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "boys",
+          "label": {
+            "en": "Boys"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "girls",
+          "label": {
+            "en": "Girls"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "boys",
+            "girls"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.education.residentialGroupII",
+      "help": {
+        "en": "Education Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-ED-3",
+      "label": {
+        "en": "Residential Bal Vikas – Group III"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "boys",
+          "label": {
+            "en": "Boys"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "girls",
+          "label": {
+            "en": "Girls"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "boys",
+            "girls"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.education.residentialGroupIII",
+      "help": {
+        "en": "Education Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-ED-ADD",
+      "label": {
+        "en": "Education Wing · Additional regular activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Additional activity name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "mode",
+          "label": {
+            "en": "Mode"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "physical",
+              "label": {
+                "en": "Physical"
+              }
+            },
+            {
+              "id": "online",
+              "label": {
+                "en": "Online"
+              }
+            },
+            {
+              "id": "mixed",
+              "label": {
+                "en": "Mixed (Hybrid)"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "boys",
+          "label": {
+            "en": "Boys"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "girls",
+          "label": {
+            "en": "Girls"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "boys",
+            "girls"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.education.additional",
+      "minRows": 0,
+      "help": {
+        "en": "Add other regular activities from this wing. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SV-1",
+      "label": {
+        "en": "Narayana Seva"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.service.narayanaSeva",
+      "help": {
+        "en": "Service Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SV-2",
+      "label": {
+        "en": "Cleaning and Sanitation at Public Place"
+      },
+      "type": "group",
+      "required": true,
+      "fields": [
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.service.cleaning",
+      "help": {
+        "en": "Service Wing · Regular activities over the last 12 months. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-REG-SV-ADD",
+      "label": {
+        "en": "Service Wing · Additional regular activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Additional activity name"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "conducted",
+          "label": {
+            "en": "Was this activity conducted during the last 12 months?"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "yes",
+              "label": {
+                "en": "Yes"
+              }
+            },
+            {
+              "id": "no",
+              "label": {
+                "en": "No"
+              }
+            }
+          ]
+        },
+        {
+          "id": "frequency",
+          "label": {
+            "en": "Planned frequency"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "daily",
+              "label": {
+                "en": "Daily"
+              }
+            },
+            {
+              "id": "weekly",
+              "label": {
+                "en": "Weekly"
+              }
+            },
+            {
+              "id": "fortnightly",
+              "label": {
+                "en": "Fortnightly"
+              }
+            },
+            {
+              "id": "monthly",
+              "label": {
+                "en": "Monthly"
+              }
+            },
+            {
+              "id": "quarterly",
+              "label": {
+                "en": "Quarterly"
+              }
+            },
+            {
+              "id": "annual",
+              "label": {
+                "en": "Annual"
+              }
+            },
+            {
+              "id": "needBased",
+              "label": {
+                "en": "Need-based"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "regularity",
+          "label": {
+            "en": "Regularity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "every",
+              "label": {
+                "en": "Every time as planned"
+              }
+            },
+            {
+              "id": "most",
+              "label": {
+                "en": "Most of the time as planned"
+              }
+            },
+            {
+              "id": "sometimesMissed",
+              "label": {
+                "en": "Sometimes missed"
+              }
+            },
+            {
+              "id": "oftenMissed",
+              "label": {
+                "en": "Often missed"
+              }
+            }
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true,
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ],
+          "when": {
+            "id": "conducted",
+            "values": [
+              "yes"
+            ]
+          }
+        }
+      ],
+      "source": "regularActivities.service.additional",
+      "minRows": 0,
+      "help": {
+        "en": "Add other regular activities from this wing. Report average participation."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-OCC-SP",
+      "label": {
+        "en": "Spiritual Wing · Occasional activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Activity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "houseBhajans",
+              "label": {
+                "en": "Residential (House) Bhajans"
+              }
+            },
+            {
+              "id": "nagaraSankeertan",
+              "label": {
+                "en": "Nagara Sankeertan"
+              }
+            },
+            {
+              "id": "studyCircles",
+              "label": {
+                "en": "Study Circles"
+              }
+            },
+            {
+              "id": "communityBhajans",
+              "label": {
+                "en": "Community Bhajans (Samithi)"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Activity missing from list (specify)"
+              },
+              "detail": true
+            }
+          ],
+          "optionsSource": "activityMasters.spiritual"
+        },
+        {
+          "id": "times",
+          "label": {
+            "en": "Number of times conducted during the last 12 months"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ]
+        },
+        {
+          "id": "beneficiaries",
+          "label": {
+            "en": "Beneficiaries, where applicable"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "remarks",
+          "label": {
+            "en": "Remarks (optional)"
+          },
+          "type": "text",
+          "required": false
+        }
+      ],
+      "source": "occasionalActivities.spiritual",
+      "minRows": 0,
+      "help": {
+        "en": "Select from the wing activity list or enter an activity missing from the list. Enter typical participation for each group."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-OCC-ED",
+      "label": {
+        "en": "Education Wing · Occasional activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Activity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "residentialGroupI",
+              "label": {
+                "en": "Residential Bal Vikas – Group I"
+              }
+            },
+            {
+              "id": "residentialGroupII",
+              "label": {
+                "en": "Residential Bal Vikas – Group II"
+              }
+            },
+            {
+              "id": "residentialGroupIII",
+              "label": {
+                "en": "Residential Bal Vikas – Group III"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Activity missing from list (specify)"
+              },
+              "detail": true
+            }
+          ],
+          "optionsSource": "activityMasters.education"
+        },
+        {
+          "id": "times",
+          "label": {
+            "en": "Number of times conducted during the last 12 months"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ]
+        },
+        {
+          "id": "beneficiaries",
+          "label": {
+            "en": "Beneficiaries, where applicable"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "remarks",
+          "label": {
+            "en": "Remarks (optional)"
+          },
+          "type": "text",
+          "required": false
+        }
+      ],
+      "source": "occasionalActivities.education",
+      "minRows": 0,
+      "help": {
+        "en": "Select from the wing activity list or enter an activity missing from the list. Enter typical participation for each group."
+      },
+      "section": "profile"
+    },
+    {
+      "id": "PR-OCC-SV",
+      "label": {
+        "en": "Service Wing · Occasional activities"
+      },
+      "type": "records",
+      "required": true,
+      "fields": [
+        {
+          "id": "activity",
+          "label": {
+            "en": "Activity"
+          },
+          "type": "choice",
+          "required": true,
+          "options": [
+            {
+              "id": "narayanaSeva",
+              "label": {
+                "en": "Narayana Seva"
+              }
+            },
+            {
+              "id": "cleaning",
+              "label": {
+                "en": "Cleaning and Sanitation at Public Place"
+              }
+            },
+            {
+              "id": "other",
+              "label": {
+                "en": "Activity missing from list (specify)"
+              },
+              "detail": true
+            }
+          ],
+          "optionsSource": "activityMasters.service"
+        },
+        {
+          "id": "times",
+          "label": {
+            "en": "Number of times conducted during the last 12 months"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsSenior",
+          "label": {
+            "en": "Gents – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesSenior",
+          "label": {
+            "en": "Ladies – Senior"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "gentsYouth",
+          "label": {
+            "en": "Gents – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "ladiesYouth",
+          "label": {
+            "en": "Ladies – Youth"
+          },
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "totalParticipants",
+          "label": {
+            "en": "Total typical participants"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true,
+          "readOnly": true,
+          "totalOf": [
+            "gentsSenior",
+            "ladiesSenior",
+            "gentsYouth",
+            "ladiesYouth"
+          ]
+        },
+        {
+          "id": "beneficiaries",
+          "label": {
+            "en": "Beneficiaries, where applicable"
+          },
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "unknown": true
+        },
+        {
+          "id": "remarks",
+          "label": {
+            "en": "Remarks (optional)"
+          },
+          "type": "text",
+          "required": false
+        }
+      ],
+      "source": "occasionalActivities.service",
+      "minRows": 0,
+      "help": {
+        "en": "Select from the wing activity list or enter an activity missing from the list. Enter typical participation for each group."
+      },
+      "section": "profile"
+    }
+  ]
+}

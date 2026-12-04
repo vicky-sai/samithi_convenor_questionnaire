@@ -9,7 +9,10 @@ import {
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
-import { Assessment, Report } from './Assessment.jsx'
+import { Assessment } from './Assessment.jsx'
+import { RegionalReport } from './RegionalReport.jsx'
+import { FrameworkAdmin } from './FrameworkAdmin.jsx'
+import './framework.css'
 import {
   FlowTitle,
   Footer,
@@ -56,7 +59,9 @@ export default function App() {
     [error, setError] = useState('')
   const [profile, setProfile] = useState(null),
     [a, setA] = useState(null),
-    [report, setReport] = useState([]),
+    [workspace, setWorkspace] = useState(null),
+    [operator, setOperator] = useState(false),
+    [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false)
   const [returned, setReturned] = useState(false),
     [sound, setSound] = useState(false)
@@ -78,9 +83,15 @@ export default function App() {
   }, [lang])
   function enter(state) {
     setProfile(state.profile)
-    if (state.profile.role === 'dp') {
-      setReport(state.report)
-      setPage('report')
+    setWorkspace(state)
+    if (state.profile.role !== 'convenor') {
+      setPage(
+        state.rights.some((r) =>
+          ['users', 'configure', 'publish', 'reopen', 'audit'].includes(r),
+        )
+          ? 'admin'
+          : 'report',
+      )
       return
     }
     const record = state.assessment
@@ -123,7 +134,7 @@ export default function App() {
       setError(e.message || 'Unable to connect. Please try again.')
       if (e.status === 409) {
         try {
-          enter(await api('state'))
+          enter(await api('state', { unit: a?.unit.phone }))
         } catch {}
       }
       if (e.status === 401 && profile) {
@@ -163,6 +174,7 @@ export default function App() {
     run(async () => {
       const r = await api('requestOtp', { phone })
       setChallenge(r.challenge)
+      setOperator(r.operator)
       setOtp('')
       setPage('otp')
     })
@@ -173,7 +185,11 @@ export default function App() {
     })
   function change(action, data) {
     return run(async () => {
-      const r = await api(action, { revision: a.revision, ...data })
+      const r = await api(action, {
+        unit: a.unit.phone,
+        revision: a.revision,
+        ...data,
+      })
       setA(r.assessment)
     })
   }
@@ -182,14 +198,13 @@ export default function App() {
       await api('logout')
       setProfile(null)
       setA(null)
-      setReport([])
+      setWorkspace(null)
       setPhone('')
       setOtp('')
       setChallenge('')
       setPage('welcome')
     })
-  const title =
-    page === 'report' ? 'District overview' : t('newTitle')
+  const title = page === 'report' ? 'Unit monitoring' : t('newTitle')
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
@@ -199,14 +214,22 @@ export default function App() {
         {...{ lang, sound, profile }}
         onSound={toggleSound}
         onGuide={() => setModal('guide')}
-        onLogout={logout}
+        onLogout={() =>
+          dirty
+            ? setError('Save or discard your current edit before signing out.')
+            : logout()
+        }
       />
       <main>
         <div className="page-heading">
           <div>
             <div className="eyebrow">
               <span />
-              Convenor Portal
+              {page === 'admin'
+                ? 'Administrator portal'
+                : page === 'report'
+                  ? 'Office bearer portal'
+                  : 'Convenor portal'}
             </div>
             <h1>{title}</h1>
             <p>
@@ -227,6 +250,26 @@ export default function App() {
             </button>
           )}
         </div>
+        {workspace?.units?.length > 1 && profile && (
+          <label className="sdf-unit-switch">
+            Authorised unit
+            <select
+              disabled={dirty || busy}
+              value={a.unit.phone}
+              onChange={(e) =>
+                run(async () =>
+                  enter(await api('state', { unit: e.target.value })),
+                )
+              }
+            >
+              {workspace.units.map((u) => (
+                <option key={u.phone} value={u.phone}>
+                  {u.samithi}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -267,7 +310,9 @@ export default function App() {
                   description={
                     page === 'phone'
                       ? 'Use the mobile number registered with your Samithi.'
-                      : t('enter')
+                      : operator
+                        ? 'Enter the access code supplied by your portal operator.'
+                        : t('enter')
                   }
                 />
                 {page === 'phone' ? (
@@ -303,19 +348,29 @@ export default function App() {
                     <input
                       id="otp"
                       className="otp"
-                      inputMode="numeric"
+                      inputMode={operator ? 'text' : 'numeric'}
                       autoComplete="one-time-code"
                       required
-                      pattern="[0-9]{6}"
-                      maxLength="6"
-                      placeholder="000000"
+                      pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
+                      maxLength={operator ? 16 : 6}
+                      placeholder={operator ? 'Operator code' : '000000'}
                       value={otp}
                       onChange={(e) =>
-                        setOtp(e.target.value.replace(/\D/g, ''))
+                        setOtp(
+                          operator
+                            ? e.target.value.trim().toLowerCase()
+                            : e.target.value.replace(/\D/g, ''),
+                        )
                       }
                     />
                     <p className="fine">
-                      Demo OTP <b>123456</b> · Valid for 5 minutes
+                      {operator ? (
+                        'Use the current operator access code.'
+                      ) : (
+                        <>
+                          Demo OTP <b>123456</b> · Valid for 5 minutes
+                        </>
+                      )}
                     </p>
                   </>
                 )}
@@ -323,7 +378,9 @@ export default function App() {
                   className="primary wide"
                   disabled={
                     busy ||
-                    (page === 'phone' ? phone.length !== 10 : otp.length !== 6)
+                    (page === 'phone'
+                      ? phone.length !== 10
+                      : otp.length !== (operator ? 16 : 6))
                   }
                 >
                   {busy ? '…' : page === 'phone' ? t('request') : t('verify')}
@@ -360,18 +417,26 @@ export default function App() {
         )}
         {page === 'form' && a && (
           <Assessment
+            key={a.unit.phone}
+            onDirty={setDirty}
+            catalog={workspace.catalog}
             {...{ a, lang, t, busy }}
             onProfile={() => go('details')}
             save={(id, value) => change('answer', { id, value })}
             onSubmit={() => setModal('submit')}
           />
         )}
-        {page === 'report' && (
-          <Report
-            {...{ profile, report, lang, t, busy }}
-            reload={() => run(async () => enter(await api('state')))}
+        {page === 'admin' && (
+          <FrameworkAdmin
+            state={workspace}
+            api={api}
+            refresh={async () => setWorkspace(await api('state'))}
           />
         )}
+        {['admin', 'report'].includes(page) &&
+          workspace?.rights?.some((r) =>
+            ['dashboard', 'export', 'responses'].includes(r),
+          ) && <RegionalReport state={workspace} api={api} lang={lang} />}
         {cardPage && (
           <Journey
             step={
@@ -427,8 +492,8 @@ export default function App() {
           }}
         >
           <p>
-            Submitting will close this form and share your grade with your
-            District President. You can sign in again to see your receipt.
+            Submitting will save this version of your responses for authorised
+            office bearers. You can sign in again to see your receipt.
           </p>
           <div className="question-actions">
             <button

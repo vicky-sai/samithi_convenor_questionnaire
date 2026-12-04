@@ -3,36 +3,28 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { questions, sections, languages } from '../src/data/catalog.js'
-import { progress, visibleQuestions, gradeAnswers } from '../src/assessment.js'
 import { databaseUrl, databaseUrlKeys } from '../server/config.js'
+import { baseline, grants } from '../server/fixtures.js'
+import { operatorCode } from '../server/access.js'
+import { validateCatalog } from '../server/definitions.js'
+import { materialize, issue, progress } from '../src/framework.js'
+import { portal } from '../server/portal.js'
 
-const phone = '9000000101'
-const temp = mkdtempSync(join(tmpdir(), 'samithi-sqlite-'))
-process.env.DEMO_DB_DIR = temp
-for (const name of databaseUrlKeys) delete process.env[name]
+process.env.DEMO_DB_DIR = mkdtempSync(join(tmpdir(), 'sdf-v13-'))
+for (const key of databaseUrlKeys) delete process.env[key]
 delete process.env.VERCEL
-const { portal } = await import('../server/portal.js')
-test('reads the project-prefixed pooled Neon URL and supports an explicit override', () => {
-  const env = { SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL: 'pooled' }
-  assert.equal(databaseUrl(env), 'pooled')
-  assert.equal(databaseUrl({ ...env, DATABASE_URL: 'override' }), 'override')
-  assert.equal(databaseUrl({ POSTGRES_URL: 'legacy' }), 'legacy')
-  assert.equal(databaseUrl({}), undefined)
-})
-
+process.env.SESSION_SECRET = 'integration-test-only-secret-123456789'
 async function call(action, params = {}, cookie = '') {
   const req = {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
-    body: { ...params, action },
+    body: { action, ...params },
   }
   const res = {
     statusCode: 200,
     headers: {},
-    setHeader(name, value) {
-      this.headers[name] = value
+    setHeader(k, v) {
+      this.headers[k] = v
     },
     end(raw) {
       this.body = JSON.parse(raw)
@@ -41,194 +33,333 @@ async function call(action, params = {}, cookie = '') {
   await portal(req, res)
   return res
 }
-async function login(number) {
-  const request = await call('requestOtp', { phone: number })
+async function login(phone, operator = false) {
+  const request = await call('requestOtp', { phone })
   assert.equal(request.statusCode, 200)
+  const challenge = request.body.challenge
+  if (operator)
+    assert.equal(
+      (await call('verifyOtp', { challenge, otp: '123456' })).statusCode,
+      401,
+    )
   const verified = await call('verifyOtp', {
-    challenge: request.body.challenge,
-    otp: '123456',
+    challenge,
+    otp: operator ? operatorCode(phone, process.env.SESSION_SECRET) : '123456',
   })
   assert.equal(verified.statusCode, 200)
-  return verified.headers['Set-Cookie'].split(';')[0]
+  const cookie = verified.headers['Set-Cookie'].split(';')[0]
+  return async (action, params = {}) => call(action, params, cookie)
 }
-
-test('all question and option IDs resolve in every supported language', () => {
-  assert.equal(languages.length, 23)
-  assert.equal(questions.length, 50)
-  assert.equal(sections.length, 5)
-  assert.equal(questions.filter((q) => q.type === 'text').length, 1)
-  assert.equal(new Set(questions.map((q) => q.id)).size, 50)
-  for (const q of questions) {
-    for (const lang of languages) {
-      assert.ok(q.label[lang.id]?.trim())
-      for (const option of q.options) assert.ok(option.label[lang.id]?.trim())
-    }
-  }
+test('amended V1.3 structure, configuration constraints and input semantics', () => {
+  assert.equal(
+    databaseUrl({
+      DATABASE_URL: 'legacy',
+      SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL: 'custom',
+    }),
+    'custom',
+  )
+  assert.equal(baseline.sections.filter((s) => s.kind === 'pillar').length, 9)
+  assert.equal(baseline.questions.length, 127)
+  assert.equal(
+    baseline.questions.some((q) => q.id === 'OD-06'),
+    false,
+  )
+  assert.ok(baseline.questions.some((q) => q.id === 'OD-13'))
+  validateCatalog(baseline, null, true)
+  const q = baseline.questions.find((q) => q.id === 'PR-MEMBERSHIP'),
+    source = { data: { membership: { gentsSenior: 34 } } }
+  const values = materialize(
+    q,
+    { gentsSeniorSai: 999, gentsSeniorActual: 3, gentsSeniorActive: 4 },
+    source,
+  )
+  assert.equal(values.gentsSeniorSai, 34)
+  assert.equal(values.totalActual, null)
+  assert.match(issue(q, values, source, {}, false), /exceeds/)
+  assert.equal(issue({ type: 'decimal', required: true }, 0, source), '')
+  assert.equal(
+    issue({ type: 'date' }, '2025-02-31', source),
+    'Choose a valid date.',
+  )
+  assert.ok(
+    issue(
+      {
+        type: 'multi',
+        min: 2,
+        options: [{ id: 'a' }, { id: 'b', exclusive: true }],
+      },
+      ['a', 'b'],
+    ),
+  )
+  assert.equal(
+    issue(
+      {
+        type: 'multi',
+        min: 2,
+        options: [{ id: 'a' }, { id: 'b', exclusive: true }],
+      },
+      ['b'],
+    ),
+    '',
+  )
 })
-
-test('eligibility, conditional autosaves, concurrent edits, resume, grading and locked submission', async () => {
+test('role workflows, scope, versions, immutable submission and resume', async () => {
   assert.equal((await call('state')).statusCode, 401)
   assert.equal(
     (await call('requestOtp', { phone: '9000000100' })).statusCode,
     403,
   )
-  const { body } = await call('requestOtp', { phone })
+  const convenor = await login('9000000101'),
+    dp = await login('9000000104'),
+    admin = await login('9000000109', true),
+    editor = await login('9000000107', true),
+    approver = await login('9000000108', true)
+  const fresh = (await convenor('state')).body
+  assert.equal(fresh.assessment.version, 1)
   assert.equal(
-    (await call('verifyOtp', { otp: '999999', challenge: body.challenge }))
-      .statusCode,
-    401,
+    (await convenor('state', { unit: '9000000102' })).statusCode,
+    403,
   )
-  const cookie = await login(phone)
-  let state = (await call('state', {}, cookie)).body.assessment
-  assert.equal(progress(state.answers).done, 0)
-  const change = async (action, params = {}) => {
-    const res = await call(
-      action,
-      { revision: state.revision, ...params },
-      cookie,
-    )
-    assert.equal(res.statusCode, 200, JSON.stringify(res.body))
-    state = res.body.assessment
-  }
-  assert.equal(
-    (await call('answer', { id: 'q01', value: 'none', revision: 0 }, cookie))
-      .statusCode,
-    400,
-  )
-  for (const field of ['state', 'district', 'samithi'])
-    await change('confirm', { field, value: field !== 'district' })
-  assert.equal(
-    (await call('submit', { revision: state.revision }, cookie)).statusCode,
-    400,
-  )
-  const follow = questions.find((q) => q.when)
-  assert.equal(
-    (
-      await call(
-        'answer',
-        {
-          id: follow.id,
-          value: follow.options[0].id,
-          revision: state.revision,
-        },
-        cookie,
-      )
-    ).statusCode,
-    400,
-  )
-  const parent = questions.find((q) => q.id === follow.when.id)
-  await change('answer', { id: parent.id, value: follow.when.values[0] })
-  await change('answer', { id: follow.id, value: follow.options[0].id })
-  const stale = state.revision
-  await change('answer', {
-    id: parent.id,
-    value: parent.options.find((o) => !follow.when.values.includes(o.id)).id,
-  })
-  assert.equal(state.answers[follow.id], undefined)
-  assert.equal(
-    (
-      await call(
-        'answer',
-        { id: parent.id, value: follow.when.values[0], revision: stale },
-        cookie,
-      )
-    ).statusCode,
-    409,
-  )
-  assert.equal(
-    (
-      await call(
-        'answer',
-        { id: parent.id, value: 'bogus', revision: state.revision },
-        cookie,
-      )
-    ).statusCode,
-    400,
-  )
-  const again = await login(phone)
-  assert.deepEqual((await call('state', {}, again)).body.assessment, state)
-  for (const q of questions) {
-    if (!visibleQuestions(state.answers).some((item) => item.id === q.id))
-      continue
-    await change('answer', {
-      id: q.id,
-      value:
-        q.type === 'text'
-          ? 'Monthly volunteer orientation'
-          : q.options.at(-1).id,
+  let revision = fresh.assessment.revision
+  for (const field of ['state', 'district', 'samithi']) {
+    const r = await convenor('confirm', {
+      revision,
+      field,
+      value: field !== 'district',
     })
+    assert.equal(r.statusCode, 200)
+    revision++
   }
-  assert.equal(progress(state.answers).done, 50)
-  await change('submit', { grade: { percent: 0 }, has_submitted: false })
-  assert.equal(state.has_submitted, true)
-  assert.equal(state.grade.percent, 100)
-  assert.equal(state.grade.band, 'Established')
-  assert.equal(Object.keys(state.grade.sections).length, 5)
-  const firstReceipt = state.submitted_at
-  await change('submit')
-  assert.equal(firstReceipt, state.submitted_at)
+  const at = await convenor('answer', {
+    id: 'PR-ESTABLISHED',
+    value: 22,
+    revision,
+  })
+  assert.equal(at.statusCode, 200)
   assert.equal(
-    (
-      await call(
-        'answer',
-        { id: 'q01', value: 'none', revision: state.revision },
-        again,
-      )
-    ).statusCode,
+    (await convenor('answer', { id: 'PR-ESTABLISHED', value: 12, revision }))
+      .statusCode,
     409,
   )
+  const resumed = (await (await login('9000000101'))('state')).body.assessment
+  assert.equal(resumed.answers['PR-ESTABLISHED'], 22)
   assert.equal(
-    (await call('state', {}, await login(phone))).body.assessment.has_submitted,
+    (await convenor('submit', { revision: resumed.revision })).statusCode,
+    400,
+  )
+  assert.equal((await dp('saveConfig')).statusCode, 403)
+  assert.equal((await dp('exportReport')).statusCode, 403)
+  const result = (await dp('viewResponse', { phone: '9000000103' })).body
+  assert.equal(
+    progress(result.catalog, result.record.answers, result.record.source)
+      .percent,
+    100,
+  )
+  const submitter = await login('9000000103')
+  assert.equal(
+    (await submitter('answer', { id: 'FV-01a', value: 'x', revision: 0 }))
+      .statusCode,
+    409,
+  )
+  const f = (await editor('state')).body.frameworks.find(
+    (f) => f.id === 'samithi',
+  )
+  const change = structuredClone(f.live)
+  change.sections.push({
+    id: 'local-support',
+    kind: 'pillar',
+    label: { en: 'Local support' },
+  })
+  change.questions.push({
+    id: 'local-1',
+    section: 'local-support',
+    label: { en: 'Local response' },
+    type: 'decimal',
+    required: false,
+  })
+  assert.equal(
+    (
+      await editor('saveConfig', {
+        id: f.id,
+        revision: f.draftRevision,
+        catalog: change,
+      })
+    ).statusCode,
+    200,
+  )
+  assert.equal(
+    (await editor('publishConfig', { id: f.id, revision: 1 })).statusCode,
+    403,
+  )
+  assert.equal(
+    (await approver('publishConfig', { id: f.id, revision: 1 })).statusCode,
+    200,
+  )
+  assert.equal(
+    (await convenor('state')).body.catalog.sections.length,
+    f.live.sections.length,
+  )
+  assert.equal(
+    (await editor('restoreConfig', { id: f.id, revision: 2, version: 1 }))
+      .statusCode,
+    200,
+  )
+  const district = 'Another District',
+    phone = '9999999901'
+  const custom = {
+    phone,
+    role: 'convenor',
+    active: true,
+    name: 'Test User',
+    state: 'Tamil Nadu',
+    district,
+    samithi: 'Test unit',
+    category: 'samithi',
+    rights: [],
+  }
+  assert.equal(
+    (await admin('saveAccount', { account: custom })).statusCode,
+    200,
+  )
+  const managed = await login(phone, true)
+  assert.equal((await managed('state')).body.assessment.version, 2)
+  assert.equal((await dp('viewResponse', { phone })).statusCode, 404)
+  assert.equal(
+    (await dp('state')).body.report.some((r) => r.phone === phone),
+    false,
+  )
+  assert.equal(
+    (
+      await admin('reopenForm', {
+        phone: '9000000103',
+        revision: 0,
+        reason: 'Requested correction',
+      })
+    ).statusCode,
+    200,
+  )
+  const history = await admin('viewResponse', {
+    phone: '9000000103',
+    versionRevision: 0,
+  })
+  assert.equal(history.body.record.submitted_at, result.record.submitted_at)
+  const open = (await submitter('state')).body.assessment
+  assert.equal(open.has_submitted, false)
+  assert.deepEqual(open.source, result.record.source)
+  assert.equal(
+    (await submitter('submit', { revision: open.revision })).body.assessment
+      .has_submitted,
     true,
   )
-  const db = new DatabaseSync(join(temp, 'samithi.sqlite'), { readOnly: true })
-  assert.equal(
-    db.prepare('SELECT has_submitted FROM assessments WHERE phone=?').get(phone)
-      .has_submitted,
-    1,
+  assert.ok(
+    (await approver('state')).body.audit.some(
+      (e) => e.detail === 'Requested correction',
+    ),
   )
-  db.close()
+  assert.equal(
+    (
+      await editor('cloneFramework', {
+        id: f.id,
+        newId: 'local-unit',
+        label: 'Local unit',
+      })
+    ).statusCode,
+    200,
+  )
+  assert.equal(
+    (await approver('publishConfig', { id: 'local-unit', revision: 0 }))
+      .statusCode,
+    200,
+  )
+  assert.deepEqual((await admin('state')).body.rights, grants.admin)
 })
 
-test('seeded accounts and district-scoped read-only results', async () => {
-  const half = (await call('state', {}, await login('9000000102'))).body
-    .assessment
-  assert.equal(progress(half.answers).percent, 50)
-  const done = (await call('state', {}, await login('9000000103'))).body
-    .assessment
-  assert.equal(done.has_submitted, true)
-  assert.deepEqual(gradeAnswers(done.answers), done.grade)
-  const db = new DatabaseSync(join(temp, 'samithi.sqlite'))
-  db.prepare('INSERT INTO convenors VALUES (?,?,?,?,?,?)').run(
-    '9000000109',
-    'Other',
-    'Tamil Nadu',
-    'Chennai',
-    'Sample',
-    'convenor',
+test('nested visibility, dependent value cleanup, locked source fields and stale edits', async () => {
+  const { matches, sourceLocked } = await import('../src/framework.js')
+  const s = { data: { category: 'samithi', available: 0 } }
+  assert.ok(
+    matches(
+      {
+        all: [
+          { id: 'source.category', values: ['samithi'] },
+          {
+            any: [
+              { id: 'first', values: ['yes'] },
+              { id: 'second', values: ['x'] },
+            ],
+          },
+        ],
+      },
+      { first: 'yes' },
+      s,
+    ),
   )
-  db.prepare('INSERT INTO assessments (phone,updated_at) VALUES (?,?)').run(
-    '9000000109',
-    new Date().toISOString(),
-  )
-  // A submitted form from the six-activity catalog is still readable by the DP.
-  db.prepare('UPDATE assessments SET grade=? WHERE phone=?').run(
-    JSON.stringify({ ...done.grade, sections: { veda: 100, youth: 100 } }),
-    '9000000103',
-  )
-  db.close()
-  const cookie = await login('9000000104')
-  const response = (await call('state', { district: 'Chennai' }, cookie)).body
-  assert.equal(response.profile.role, 'dp')
-  assert.equal(response.report.length, 3)
-  assert.deepEqual(
-    response.report.find((r) => r.phone === '9000000103').grade,
-    done.grade,
-  )
+  assert.ok(sourceLocked({ source: 'available', sourceMode: 'readOnly' }, s))
   assert.equal(
-    response.report.find((r) => r.phone === '9000000103').prior_score,
-    72,
+    sourceLocked(
+      { source: 'missing', sourceMode: 'readOnly', fallback: 'manual' },
+      s,
+    ),
+    false,
   )
-  assert.ok(!response.report.some((r) => r.phone === '9000000109'))
-  assert.equal((await call('submit', { phone }, cookie)).statusCode, 403)
+  const unit = await login('9000000110')
+  const state = (await unit('state')).body
+  const parent = state.catalog.questions.find((q) => q.id === 'FV-05'),
+    child = state.catalog.questions.find((q) => q.id === 'FV-06')
+  let rev = state.assessment.revision
+  for (const field of ['state', 'district', 'samithi'])
+    assert.equal(
+      (await unit('confirm', { revision: rev++, field, value: true }))
+        .statusCode,
+      200,
+    )
+  const save = async (id, value) => {
+    const r = await unit('answer', { id, value, revision: rev++ })
+    assert.equal(r.statusCode, 200, r.body.error)
+    return r.body.assessment
+  }
+  await save(parent.id, child.when.values[0])
+  await save(child.id, child.options[0].id)
+  const changed = await save(
+    parent.id,
+    parent.options.find((o) => !child.when.values.includes(o.id)).id,
+  )
+  assert.equal(changed.answers[child.id], undefined)
+  const readonly = await save('PR-IDENTITY', { unitName: 'Different unit' })
+  assert.equal(readonly.answers['PR-IDENTITY'].unitName, 'Whitefield')
+  const before = readonly.revision
+  const results = await Promise.all([
+    unit('answer', { id: 'PR-ESTABLISHED', value: 1999, revision: before }),
+    unit('answer', { id: 'PR-ESTABLISHED', value: 2000, revision: before }),
+  ])
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409])
+})
+test('private source mappings stay on the server while source-based display works', async () => {
+  const { formView, formCatalog } = await import('../server/presentation.js')
+  const { visible } = await import('../src/framework.js')
+  const catalog = {
+    sections: [{ id: 's' }],
+    questions: [
+      { id: 'secret', section: 's', source: 'private', sourceMode: 'backend' },
+      {
+        id: 'regular',
+        section: 's',
+        type: 'text',
+        when: { id: 'source.private', values: ['yes'] },
+      },
+    ],
+  }
+  const f = formView(
+    {
+      source: { data: { private: 'yes' } },
+      answers: { secret: 'hidden', regular: 'visible' },
+    },
+    catalog,
+  )
+  assert.deepEqual(f.source.data, {})
+  assert.deepEqual(f.answers, { regular: 'visible' })
+  assert.equal(
+    visible(formCatalog(catalog), f.answers, f.source)[0].id,
+    'regular',
+  )
 })

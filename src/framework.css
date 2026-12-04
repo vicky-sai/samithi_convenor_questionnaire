@@ -1,0 +1,184 @@
+.sdf-flow {
+  max-width: 58rem;
+  margin: 1rem auto;
+  display: grid;
+  gap: 1rem;
+  color: var(--text);
+}
+.sdf-top,
+.sdf-question,
+.sdf-unit,
+.sdf-nav {
+  padding: clamp(1rem, 3vw, 2rem);
+  min-width: 0;
+}
+.sdf-top {
+  display: grid;
+  gap: 0.65rem;
+}
+.sdf-top > div:first-child,
+.sdf-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+.sdf-flow progress {
+  width: 100%;
+  height: 0.65rem;
+  accent-color: #795890;
+}
+.sdf-flow h2 {
+  line-height: 1.2;
+  margin: 0.6rem 0 1rem;
+}
+.sdf-flow small,
+.sdf-kicker {
+  color: #66566c;
+}
+.sdf-kicker {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.sdf-flow button {
+  min-height: 44px;
+}
+.sdf-flow input,
+.sdf-flow select,
+.sdf-flow textarea,
+.sdf-unit-switch select,
+.sdf-input input,
+.sdf-input select,
+.sdf-input textarea {
+  display: block;
+  background: white;
+  color: #34293d;
+  border: 1px solid #c9bdcf;
+  border-radius: 0.55rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.sdf-group,
+.sdf-input,
+.sdf-unit,
+.sdf-options,
+.sdf-detail {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.sdf-options button,
+.sdf-markers button {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #cdbed3;
+  border-radius: 0.6rem;
+  background: #fff;
+  text-align: start;
+  color: #392c43;
+  font: inherit;
+}
+.sdf-options button[aria-pressed='true'],
+.sdf-markers button[aria-pressed='true'] {
+  background: #ede3fa;
+  border-color: #79538b;
+  color: #48325e;
+  font-weight: bold;
+}
+.sdf-markers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.sdf-group {
+  gap: 1rem;
+}
+.sdf-subfield {
+  min-width: 0;
+}
+.sdf-flow summary {
+  cursor: pointer;
+  padding: 0.75rem 0.35rem;
+  color: #533963;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sdf-record,
+.sdf-read,
+.sdf-provenance {
+  padding: 0.4rem 0.65rem;
+  background: #f6f3f8;
+  border-radius: 0.65rem;
+}
+.sdf-read {
+  display: block;
+  min-height: 2rem;
+  overflow-wrap: anywhere;
+}
+.sdf-actions {
+  margin: 1.25rem 0 0.65rem;
+}
+.sdf-question > small {
+  display: block;
+}
+.sdf-response-list > details {
+  border-bottom: 1px solid #d9cde0;
+}
+.sdf-response-list article {
+  padding: 0.8rem 0;
+  overflow-wrap: anywhere;
+}
+.sdf-response-list article > div {
+  margin: 0.4rem 0;
+}
+.sdf-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.25rem 0.6rem;
+  font-size: 0.88rem;
+}
+.sdf-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sdf-unit-grid {
+  display: grid;
+  gap: 1rem;
+}
+.sdf-unit h2,
+.sdf-unit p {
+  margin: 0;
+}
+.sdf-unit small {
+  display: block;
+}
+.sdf-unit-switch {
+  display: block;
+  max-width: 35rem;
+}
+.sdf-nav.section-nav {
+  position: static;
+  display: block;
+}
+.sdf-nav button {
+  width: 100%;
+}
+.sdf-nav .primary {
+  margin-top: 1rem;
+}
+.sdf-nav .section-links button span {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 720px) {
+  .sdf-unit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sdf-nav .section-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+}

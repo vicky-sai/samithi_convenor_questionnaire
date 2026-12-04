@@ -1,103 +1,101 @@
 # Samithi Development Framework
 
-A multilingual web form for Sri Sathya Sai Seva Organisations, India. Samithi Convenors record local activities and District Presidents (DPs) review progress across their district. [Open the live demo](https://samithiconvenorquestionnaire.vercel.app/)
+Sri Sathya Sai Seva Organisations, India · National IT demonstration
 
-## Team update · 3 December 2026
+[Open the portal](https://samithiconvenorquestionnaire.vercel.app/)
 
-- **Name and greeting.** The app is called **Samithi Development Framework**. The welcome card greets convenors with **Sairam**.
-- **Mobile-first form.** On a phone, convenors can open Profile, choose a pillar and answer one question at a time. The portal saves each answer and lets them resume where they left off.
-- **Five pillars.** Profile details are verified separately. The questionnaire and district reports use the same five pillars, listed below in display order.
-- **District President view.** Each Samithi has an expandable card showing its convenor, progress, submission status and demo grade. Opening the card reveals individual responses, pillar scores for submitted forms and any roster details flagged for correction.
-- **Question bank.** The demo contains 50 mock questions. Once National IT shares the approved questions, we will replace the mock set.
+## Team update · 4 December 2026
 
-### Development pillars
+- Convenors and Bhajan Mandali convenors can use the V1.3 questionnaire on a phone. Each card saves to the database and a returning convenor can resume or view a submission receipt.
+- The questionnaire contains 32 profile cards, 91 questions across nine developmental pillars and four reflections. The visible count depends on earlier responses. The V1.1 amendment removes OD-06 and retains OD-13.
+- District Presidents see a card per unit with progress, submission status and details flagged for correction. State and national users can filter district summaries. Permissions govern individual responses, dashboard access and export separately.
+- Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
+- Sai Connect data and sign-in are simulated. The V1.3 English wording appears where a translation is pending. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
 
-1. Functional Vibrancy
-2. Member Participation and Engagement
-3. Spiritual Orientation and Samithi Culture
-4. Leadership and Collective Functioning
-5. Youth Engagement and Sustainability
+## Questionnaire and scope
 
-## Run locally
+The Word questionnaire provides the content. Sections 01–10 of Developer Specification V1.1 inform the implementation, subject to National IT’s explicit scope. The release covers convenor capture, configuration and review. The rule engine, indicator evaluation, gradation and periodic support are excluded. A completion percentage measures form completion. Each published configuration has one reference period.
 
-Use Node.js 22.13 or later. Node.js 24 is a suitable choice for both local development and Vercel.
+| Section | What the convenor records |
+| --- | --- |
+| Unit profile | Identity, membership, Sevadal, Bal Vikas, office bearers, villages, schools, service centres, growth and continuity, premises, regular and occasional wing activities |
+| Nine pillars | Functional Vibrancy; Member Participation and Engagement; Spiritual Orientation and Samithi Culture; Leadership and Collective Functioning; Youth Engagement and Sustainability; Societal Connect and Impact; Planning and Organisational Discipline; Planning Autonomy and Local Initiative; Financial Discipline |
+| Reflections | Strength, challenge, support needed and an optional practice worth sharing |
+
+Some document items share a card. For example, YS-07a contains six youth counts, and MP-09 preserves the two Centenary years. Office positions and other fixed rows retain their identities. Configurable questions support multi-select limits, exclusive answers, extra details, repeatable records, conditional subfields, explicit unknowns, calculated totals and subset validation. Blank counts, unknown counts and zero have distinct meanings.
+
+## Try the demo
+
+These shared synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
+
+| Contact | Initial scenario |
+| --- | --- |
+| 9000000100 | Unregistered |
+| 9000000101 | New Samithi convenor |
+| 9000000102 | Partially filled Samithi form |
+| 9000000103 | Submitted form and receipt |
+| 9000000104 | District President |
+| 9000000105 | State office |
+| 9000000106 | National office |
+| 9000000110 | Bhajan Mandali convenor |
+
+### Administrator demonstration
+
+Use **9000000107** for configuration, **9000000108** for approval and reopening, or **9000000109** for system administration. On an operator machine with the deployment’s signing secret, generate a short-lived, account-specific code. Enter the number and code through the normal sign-in screen. The same procedure applies to additional accounts created by an administrator.
+
+```sh
+npm run access:code -- 9000000109
+```
+
+The command reads the server-side SESSION_SECRET from the environment or local .env file. Give the reviewer only the temporary code. Public demo office accounts see synthetic demo units. An operator can create accounts with a role, permissions, jurisdiction, unit category and additional authorised units. A convenor can switch among assigned units.
+
+1. Open **Frameworks** and select Samithi or Bhajan Mandali. Each starts with the supplied baseline and has independent publication history.
+2. Add, edit, reorder or deactivate questions, options, subfields, pillars, data points and indicator metadata. Use **Use existing** to copy a definition from another framework. Edit a language’s text and review status. Source mappings support read-only, prefill-and-correct, parallel source/manual values, manual and backend-only fields.
+3. Preview the draft, then sign in with publication permission to publish. Existing forms keep their version. Use **Version history** to restore an earlier configuration to draft for review and republication.
+4. Under **Submissions**, reopen a submitted unit with a reason. Authorised users can inspect the submitted revision in the unit’s response history. Administrative changes are recorded under **Audit history**.
+
+## Run and deploy
+
+Use Node.js 22.13 or later. The Vite development and preview servers mount the same API handler as Vercel.
 
 ```sh
 npm ci
+npm test
 npm run dev
 ```
 
-Open the local address printed by Vite. The same API handler runs in Vite development, Vite preview, and Vercel Functions. With the environment variables unset, local runs create a SQLite database at `.local/samithi.sqlite`. Answers survive page refreshes, sign-outs and server restarts. Local sessions using the generated signing key need a new sign-in after a server restart.
+For a local database-free setup, leave the three PostgreSQL URL variables unset. The API creates a SQLite database in .local/samithi.sqlite. DEMO_DB_DIR changes the location. Set a server-only SESSION_SECRET of at least 32 characters to use the operator-code workflow. When using Neon, the API requires the signing secret. The automated tests use their own temporary SQLite database.
 
 ```sh
-npm test
 npm run build
 npm run preview
 ```
 
-## Demo accounts
+The existing Vercel project is connected to vicky-sai/samithi_convenor_questionnaire on main. The framework preset is Vite, build command is npm run build and the output directory is dist. The API is deployed from api/portal.js. Configure these variables in the deployment environment and deploy the new commit.
 
-Enter any registered sample number and use **123456** within five minutes. The **Demo guide** in the header can fill in a sample number. The numbers and profiles are fixtures. SMS is simulated.
-
-| Mobile | Initial state | What to try |
-| --- | --- | --- |
-| 9000000100 | Unregistered | Check the convenor-only eligibility message |
-| 9000000101 | New convenor | Verify the three details and begin a new assessment |
-| 9000000102 | Half complete | Resume at the next unanswered question with 23 of 46 applicable questions saved |
-| 9000000103 | Submitted | See the Sairam receipt and already-filled message |
-| 9000000104 | District President | View district results, individual answers, correction flags, pillar scores and growth |
-
-These are shared accounts. Each database seeds them once, and later sessions see the changes made by previous reviewers. A fresh demo database starts with the initial states above.
-
-## Deploy on Vercel with free Neon Postgres
-
-1. Put the source folder in a Git repository and import the repository into Vercel. Set the project root to the directory containing `package.json`, `api/` and `db/`. Select the **Vite** preset and Node.js **24.x**. The build command is `npm run build` and the output directory is `dist`. Import the full project so Vercel can deploy the function alongside the frontend.
-2. Open the Neon integration in the Vercel Marketplace, select **Free**, create a dedicated demo database, and connect it to the project. Verify that **Production** has `SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL`, the pooled connection variable created by this project’s integration. The server reads it directly. An explicit `DATABASE_URL` takes precedence, and `POSTGRES_URL` is also supported. [Neon on Vercel](https://vercel.com/marketplace/neon)
-3. Generate a session signing key on your own machine and save its value as `SESSION_SECRET` in the project's environment settings. Both the connection string and the signing key belong in server environment variables. A `VITE_` prefix would expose them to the browser.
-
-   ```sh
-   openssl rand -hex 32
-   ```
-
-4. Deploy or redeploy after setting both variables. The first registered demo sign-in creates the three tables and seeds the fixtures. Use a database role with permission to create tables and read and write rows in the demo schema. No manual SQL import is required. For preview deployments, set the same variable names in **Preview** and connect a separate demo database or Neon branch if independent sample data is desired.
-5. Open the deployed URL with the in-progress account. Answer a question, wait for **Progress saved**, sign out, and sign in again. The DP account can inspect the updated progress. The submitted account demonstrates a completed result without filling all 50 questions.
-
-Neon currently offers a $0 plan with 1 GB of database storage and 100 CU-hours per month per project. Vercel Hobby is free for qualifying personal, non-commercial use. Confirm hosting eligibility with Vercel for an organisation-owned rollout. [Neon pricing](https://neon.com/pricing) · [Vercel Hobby](https://vercel.com/docs/plans/hobby)
-
-**What National IT needs to supply for the hosted demo:** a Vercel project connected to the source repository, its linked Neon Free database, the two server-side environment variables, and confirmation of the intended use of the official centenary artwork. Keep secret values inside Vercel.
-
-## How responses persist
-
-The server authenticates the registered demo mobile number and OTP challenge, then sets a signed eight-hour HTTP-only session cookie. Each answer is written to the database through `POST /api/portal`. The server derives the account and district from that session. Each State, District and Samithi verification is saved separately. A **No** flags the roster detail for DP follow-up and allows the convenor to continue.
-
-| Table | Purpose |
+| Server variable | Purpose |
 | --- | --- |
-| `convenors` | Demo roster, Samithi assignment, State, District and role |
-| `assessments` | One assessment per convenor for this demo cycle, with JSONB answers and confirmations, rubric/catalog version, revision, grade, `has_submitted` and timestamps |
-| `prior_assessments` | Historical score and rubric version used to compute the change from an earlier assessment |
+| SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL | Project-specific pooled Neon PostgreSQL URL. The server also accepts DATABASE_URL or POSTGRES_URL as fallbacks. |
+| SESSION_SECRET | Signs HttpOnly sessions, five-minute sign-in challenges and operator demo codes. Generate a value with openssl rand -hex 32. |
 
-Selections are stored as stable question and option IDs, for example `{"q01":"two_three"}`. The one short-text question stores the convenor's own text. Each selection saves immediately. Short text saves after a brief typing pause. The UI waits for confirmation before moving forward. Revision checks catch competing edits. Changing a parent answer removes hidden follow-up answers. Returning convenors resume at the first unanswered applicable question.
+The first database-backed request creates the SDF tables and seeds the demo. The database role needs table creation, selection, insertion and update privileges. Keep real secrets in Vercel or in the ignored local .env file. Check the **Ready** deployment for the pushed commit and sign in as a synthetic reviewer to confirm the function can read Neon.
 
-Submission checks every applicable response on the server, calculates the grade and writes the result and `has_submitted = true` in one update. Further edits are locked. Repeating a successful submission returns the existing receipt.
+## Storage and source provenance
 
-## Questionnaire and demo grading
-
-The JSON catalog in `src/data/questionnaire.json` contains 50 questions across five development pillars. Six questions are conditional, so a convenor sees 44–50 questions. All question and option labels are available in English and the 22 Scheduled Indian languages. The progress percentage uses the current count of applicable questions. A newly revealed follow-up can change the denominator. Each completed pillar earns a checkmark.
-
-The catalog holds stable IDs, locale maps, option sets, question types, branch rules and option scores. `src/copy.js` holds translated text for the main convenor controls. The demo guide, some supporting UI text, service errors and DP reporting use English. Native-speaker review is needed before official use. Support for any additional regional languages requires their locale labels.
-
-The **illustrative rubric** divides awarded points by the maximum possible points for applicable scored questions, rounds to the nearest percentage, and applies these bands. The short-text question is excluded from scoring.
-
-| Score | Demo grade |
+| Table | Contents |
 | --- | --- |
-| 75–100% | Established |
-| 45–74% | Developing |
-| 0–44% | Emerging |
+| sdf_accounts | Account, jurisdiction, unit access, grants and account-change audit |
+| sdf_frameworks | Category, current draft, draft revision, publication pointer and framework audit |
+| sdf_versions | Immutable questionnaire catalogue keyed by framework and publication version |
+| sdf_forms | Unit, bound framework version, reference period, source snapshot, labelled answers, verification, revision history, save timestamps and has_submitted |
 
-The DP can inspect each pillar's score. Growth uses the change in percentage points from a previous result under the same rubric. The submitted sample has an earlier score of 72% and a current score of 100%. A first submission establishes a baseline.
+Response keys are stable question, option and field IDs. The API checks role, unit scope, display conditions and revision numbers before saving. A revision conflict prevents simultaneous edits from overwriting one another. Final submission freezes the responses. Reopening archives the prior answers and original source snapshot. Old demo rows with mock question IDs are retained in their original tables and kept out of V1.3 reports.
 
-## Inputs for an official rollout
+The demo source is consolidated per unit and reporting period. It stores the retrieval time, field availability and original values alongside the convenor’s responses. Corrections carry the actor and last edit time. The signed-in browser receives displayed source mappings and the visibility results it needs. Published master definitions apply to newly started forms. The approved Sai Connect contract and operational integration are pending.
 
-National IT would supply the approved question bank and translations, branching rules, grade thresholds and weights, assessment cycle dates, authorised roster and DP assignments, and SMS provider details for real OTP delivery. Replace the public demo accounts and static OTP flow before collecting actual responses.
+## Implementation
 
-The greeting uses the official centenary emblem and a photograph of Swami with his hand raised in blessing. The Sri Sathya Sai Media Centre requests prior written consent from the Central Trust for use of the emblem. Confirm the organisation's permission before sharing. Both images and the fonts are served locally. The **Sound** control plays an original, optional bell and drone phrase using Web Audio. [Artwork sources and usage notice](public/media/SOURCES.md)
+- src/data/v13-profile.json and src/data/v13-pillars.json contain the imported definitions. src/framework.js implements input validation, display conditions and progress.
+- src/Assessment.jsx and src/Fields.jsx render the convenor flow. src/RegionalReport.jsx contains office-bearer cards. src/FrameworkAdmin.jsx contains the configuration and administration workspace.
+- server/portal.js handles sign-in. server/workspace.js enforces permissions, versions, submissions and scope. server/store.js supports SQLite and Neon.
+- public/media/SOURCES.md records the centenary greeting artwork sources.

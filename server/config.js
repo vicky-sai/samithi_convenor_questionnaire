@@ -1,6 +1,6 @@
 export const databaseUrlKeys = [
-  'DATABASE_URL',
   'SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL',
+  'DATABASE_URL',
   'POSTGRES_URL',
 ]
 

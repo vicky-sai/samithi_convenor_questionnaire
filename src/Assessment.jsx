@@ -1,506 +1,301 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
-  BarChart3,
-  FileUser,
-  LayoutGrid,
+  Check,
+  CircleCheck,
+  ChevronRight,
+  Layers,
+  FileText,
+  Users,
+  Flower2,
+  Sprout,
+  Flag,
+  HandHeart,
+  ClipboardList,
+  Compass,
+  Wallet,
+} from 'lucide-react'
+import { FieldEditor, AnswerText } from './Fields.jsx'
+import { issue, label, progress } from './framework.js'
+const icons = [
+  FileText,
+  BookOpen,
+  Users,
+  Flower2,
   Flag,
   Sprout,
-  Check,
-  CheckCheck,
-  ChevronRight,
-  CircleCheck,
-  ClipboardCheck,
-  Flower2,
-  Landmark,
-  ListChecks,
-  Save,
-  Sparkles,
-  Users,
-} from 'lucide-react'
-import { navigation, sections } from './data/catalog.js'
-import { progress, visibleQuestions, isFilled } from './assessment.js'
-
-const icons = [BarChart3, Users, Flower2, Flag, Sprout]
-export function Progress({ answers, t }) {
-  const { done, total, percent } = progress(answers)
-  return (
-    <div className="progress">
-      <div>
-        <b>
-          {percent}% {t('done')}
-        </b>
-        <small>
-          {done} / {total} {t('questions')}
-        </small>
-      </div>
-      <progress max="100" value={percent} aria-label="Form completion" />
-    </div>
+  HandHeart,
+  ClipboardList,
+  Compass,
+  Wallet,
+  Layers,
+]
+export function Assessment({
+  a,
+  catalog,
+  lang,
+  t,
+  busy,
+  save,
+  onSubmit,
+  onProfile,
+  onDirty,
+}) {
+  const { items, done, percent } = progress(catalog, a.answers, a.source),
+    doneIds = new Set(done.map((q) => q.id))
+  const last = items.findIndex((q) => q.id === a.cursor)
+  const first =
+    [
+      ...items.slice(Math.max(0, last)),
+      ...items.slice(0, Math.max(0, last)),
+    ].find((q) => !doneIds.has(q.id))?.id || 'review'
+  const [current, setCurrent] = useState(() =>
+    Object.keys(a.edits).length || a.unit.phone === '9000000102'
+      ? first
+      : 'overview',
   )
-}
-export function Assessment({ a, lang, t, busy, save, onSubmit, onProfile }) {
-  const items = visibleQuestions(a.answers)
-  const [current, setCurrent] = useState(
-    () => items.find((q) => !isFilled(a.answers[q.id]))?.id || 'review',
-  )
-  const [overview, setOverview] = useState(() => !Object.keys(a.answers).length)
-  const layout = useRef(null)
-  function navigate(id) {
-    setCurrent(id)
-    setOverview(false)
-    if (window.matchMedia('(max-width: 740px)').matches) {
-      requestAnimationFrame(() =>
-        layout.current?.querySelector('.question-card h2')?.focus(),
-      )
-    }
+  const q = items.find((q) => q.id === current),
+    idx = items.indexOf(q)
+  const [draft, setDraft] = useState(),
+    [dirty, setDirty] = useState(false),
+    [failed, setFailed] = useState(false)
+  const seq = useRef(0),
+    timer = useRef(),
+    sent = useRef(false),
+    saveRef = useRef(save)
+  saveRef.current = save
+  const stored = q && a.answers[q.id],
+    value = dirty ? draft : stored
+  const problem = q && issue(q, value, a.source, a.answers, false)
+  function update(v) {
+    seq.current++
+    setDraft(v)
+    setDirty(true)
+    setFailed(false)
   }
-  function showOverview() {
-    setOverview(true)
-    requestAnimationFrame(() =>
-      layout.current?.querySelector('.section-nav h2')?.focus(),
-    )
-  }
-  const q = items.find((q) => q.id === current)
-  const review = !q
-  const [draft, setDraft] = useState('')
-  const [textFailed, setTextFailed] = useState(false)
-  const send = useRef(save)
-  send.current = save
-  const stored = q ? a.answers[q.id] || '' : ''
-  const dirty = q?.type === 'text' && draft.trim() !== stored
   useEffect(() => {
-    setDraft(stored)
-    setTextFailed(false)
-  }, [current])
-  useEffect(() => {
-    if (
-      !q ||
-      q.type !== 'text' ||
-      !dirty ||
-      !draft.trim() ||
-      busy ||
-      textFailed
-    )
-      return
-    const timer = setTimeout(async () => {
-      if (!(await send.current(q.id, draft.trim()))) setTextFailed(true)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [current, dirty, draft, busy, textFailed])
-  const locked = busy || dirty
-  const index = items.findIndex((x) => x.id === current)
-  const section = sections.find((s) => s.id === q?.section)
-  const sectionItems = items.filter((item) => item.section === q?.section)
-  const chapterComplete =
-    sectionItems.length > 0 &&
-    sectionItems.every((item) => isFilled(a.answers[item.id]))
-  function firstInSection(id) {
-    const group = items.filter((x) => x.section === id)
-    navigate((group.find((x) => !isFilled(a.answers[x.id])) || group[0]).id)
-  }
-  return (
-    <div
-      ref={layout}
-      className={
-        'assessment-layout ' + (overview ? 'show-overview' : 'show-question')
+    if (!dirty || busy || failed || problem || !q || sent.current) return
+    const snapshot = seq.current
+    timer.current = setTimeout(async () => {
+      sent.current = true
+      const ok = await saveRef.current(q.id, draft)
+      sent.current = false
+      if (seq.current === snapshot) {
+        if (ok) setDirty(false)
+        else setFailed(true)
       }
-    >
-      <aside className="card section-nav">
-        <h2 tabIndex={-1}>{navigation.pillars[lang]}</h2>
-        <Progress answers={a.answers} t={t} />
-        <div className="section-links">
-          <button onClick={onProfile} disabled={locked}>
-            <FileUser size={20} />
-            <span>
-              {navigation.profile[lang]}
-              <small>
-                {t('samithi')} · {t('district')}
-              </small>
-            </span>
-            <CircleCheck size={17} />
-          </button>
-          {sections.map((s, i) => {
-            const group = items.filter((x) => x.section === s.id)
-            const done = group.filter((x) => isFilled(a.answers[x.id])).length
-            const Icon = icons[i] || BookOpen
-            return (
-              <button
-                className={s.id === q?.section ? 'active' : ''}
-                disabled={locked}
-                key={s.id}
-                onClick={() => firstInSection(s.id)}
-              >
-                <Icon size={19} />
-                <span>
-                  {s.label[lang]}
-                  <small>
-                    {done} / {group.length} {t('questions')}
-                  </small>
-                </span>
-                {done === group.length ? (
-                  <CircleCheck size={16} />
-                ) : (
-                  <ChevronRight size={16} />
-                )}
-              </button>
-            )
-          })}
-          <button
-            className={review ? 'active' : ''}
-            onClick={() => navigate('review')}
-            disabled={locked}
-          >
-            <ListChecks size={19} />
-            {t('review')}
-          </button>
+    }, 350)
+    return () => clearTimeout(timer.current)
+  }, [dirty, draft, busy, failed, problem, q?.id])
+  useEffect(() => {
+    onDirty(dirty)
+    return () => onDirty(false)
+  }, [dirty, onDirty])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  function go(id) {
+    setCurrent(id)
+    setDirty(false)
+    setFailed(false)
+    window.scrollTo({ top: 0 })
+  }
+  const locked = dirty || busy
+  const sections = catalog.sections.filter((s) =>
+    items.some((i) => s.id === i.section),
+  )
+  const fallback = lang !== 'en' && items.some((q) => !q.label[lang])
+  return (
+    <section className="sdf-flow">
+      <div className="card sdf-top">
+        <div>
+          <strong>Overall progress</strong>
+          <span>
+            {percent}% {t('done')}
+          </span>
         </div>
-      </aside>
-      <button
-        className="mobile-pillars secondary"
-        disabled={locked}
-        onClick={showOverview}
-      >
-        <LayoutGrid size={17} />
-        {navigation.pillars[lang]}
-      </button>
-      {review ? (
-        <section className="card question-card">
-          <div className="iconBox">
-            <ClipboardCheck size={24} />
-          </div>
-          <h2 tabIndex={-1}>{t('review')}</h2>
-          <p className="subtext">{t('reviewHelp')}</p>
-          <div className="review-list">
-            {sections.map((s) => {
-              const group = items.filter((x) => x.section === s.id)
+        <progress aria-label="Overall progress" value={percent} max="100" />
+        <small>
+          {done.length} / {items.length} cards complete · Framework v{a.version}{' '}
+          · {a.source.provider}
+        </small>
+        <small>
+          Reporting period · {a.source.period.from} – {a.source.period.to}
+        </small>
+        {fallback && (
+          <small>English appears wherever a translation is pending.</small>
+        )}
+      </div>
+      {current === 'overview' && (
+        <div className="card section-nav sdf-nav">
+          <h2>Your framework</h2>
+          <div className="section-links">
+            <button onClick={onProfile}>
+              <CircleCheck />
+              <span>
+                Verified unit details<small>{a.unit.samithi}</small>
+              </span>
+              <ChevronRight />
+            </button>
+            {sections.map((s, i) => {
+              const group = items.filter((q) => q.section === s.id),
+                count = group.filter((q) => doneIds.has(q.id)).length,
+                Icon = icons[i] || BookOpen
               return (
-                <details key={s.id}>
-                  <summary>
-                    {s.label[lang]}{' '}
+                <button
+                  key={s.id}
+                  onClick={() =>
+                    go((group.find((q) => !doneIds.has(q.id)) || group[0]).id)
+                  }
+                >
+                  <Icon />
+                  <span>
+                    {label(s.label, lang)}
                     <small>
-                      {group.filter((x) => isFilled(a.answers[x.id])).length}/
-                      {group.length}
+                      {count} of {group.length} cards complete
                     </small>
-                  </summary>
-                  {group.map((x) => (
-                    <button key={x.id} onClick={() => navigate(x.id)}>
-                      <span>
-                        <small className="topic-label">{x.topic[lang]}</small>
-                        {x.label[lang]}
-                        <b>
-                          {x.options.find((o) => o.id === a.answers[x.id])
-                            ?.label[lang] ||
-                            a.answers[x.id] ||
-                            '—'}
-                        </b>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                </details>
+                  </span>
+                  {count === group.length ? <Check /> : <ChevronRight />}
+                </button>
               )
             })}
           </div>
-          <button
-            className="primary wide"
-            disabled={busy || progress(a.answers).percent !== 100}
-            onClick={onSubmit}
-          >
-            {t('submit')}
+          <button className="primary" onClick={() => go(first)}>
+            {first === 'review' ? t('review') : 'Continue form'}
           </button>
-        </section>
-      ) : (
-        <section className="card question-card">
-          <div className="question-meta">
-            <span>
-              <Sparkles size={15} /> {section.label[lang]}
-            </span>
-            <small>
-              {sectionItems.findIndex((x) => x.id === q.id) + 1} /{' '}
-              {sectionItems.length}
-            </small>
+        </div>
+      )}
+      {q && (
+        <article className="card sdf-question" key={q.id}>
+          <button
+            className="back"
+            disabled={locked}
+            onClick={() => go('overview')}
+          >
+            ‹ All sections
+          </button>
+          <div className="sdf-kicker">
+            {label(sections.find((s) => s.id === q.section)?.label, lang)} ·{' '}
+            {q.id}
           </div>
-          <ol className="question-steps" aria-label={section.label[lang]}>
-            {sectionItems.map((item, i) => (
-              <li
-                key={item.id}
-                aria-current={item.id === q.id ? 'step' : undefined}
-                className={
-                  item.id === q.id
-                    ? 'current-step'
-                    : isFilled(a.answers[item.id])
-                      ? 'answered-step'
-                      : ''
-                }
-              >
-                <span>
-                  {item.id !== q.id && isFilled(a.answers[item.id]) ? (
-                    <Check size={13} aria-label={t('saved')} />
-                  ) : (
-                    i + 1
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <div className="topic-label">{q.topic[lang]}</div>
-          <h2 tabIndex={-1}>{q.label[lang]}</h2>
-          {q.type === 'text' ? (
-            <>
-              <label className="input-label" htmlFor="text-answer">
-                {t('response')}
-              </label>
-              <textarea
-                id="text-answer"
-                rows="4"
-                maxLength="300"
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value)
-                  setTextFailed(false)
-                }}
-              />
-              <small>{draft.length} / 300</small>
-              {dirty && !draft.trim() && (
-                <p>Enter a response to save this field.</p>
-              )}
-              {textFailed && (
-                <button onClick={() => setTextFailed(false)}>Retry save</button>
-              )}
-            </>
-          ) : q.type === 'select' ? (
-            <select
-              aria-label={t('response')}
-              disabled={busy}
-              value={stored}
-              onChange={(e) => save(q.id, e.target.value)}
-            >
-              <option value="" disabled>
-                {t('select')}
-              </option>
-              {q.options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label[lang]}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div role="group" aria-label={t('response')}>
-              {q.type === 'scale' && (
-                <input
-                  className="score-slider"
-                  type="range"
-                  aria-label={q.label[lang]}
-                  aria-valuetext={
-                    q.options.find((o) => o.id === stored)?.label[lang] ||
-                    t('select')
-                  }
-                  min="0"
-                  max={q.options.length - 1}
-                  step="1"
-                  disabled={busy}
-                  value={Math.max(
-                    0,
-                    q.options.findIndex((o) => o.id === stored),
-                  )}
-                  onChange={(e) =>
-                    save(q.id, q.options[Number(e.target.value)].id)
-                  }
-                />
-              )}
-              <div className={q.type === 'scale' ? 'scale choices' : 'choices'}>
-                {q.options.map((o) => (
-                  <button
-                    disabled={busy}
-                    className={stored === o.id ? 'selected' : ''}
-                    aria-pressed={stored === o.id}
-                    key={o.id}
-                    onClick={() => save(q.id, o.id)}
-                  >
-                    {q.type !== 'scale' && (
-                      <span className="radio">{stored === o.id && <i />}</span>
-                    )}
-                    {o.label[lang]}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <small>
+            Card {idx + 1} of {items.length}
+            {!q.required && ' · Optional'}
+          </small>
+          <h2>{label(q.label, lang)}</h2>
+          {q.help && <p>{label(q.help, lang)}</p>}
+          <FieldEditor
+            {...{ q, value, source: a.source, lang }}
+            change={update}
+          />
+          {problem && (
+            <p className="error" role="alert">
+              {problem}
+            </p>
           )}
-          <p className="save-status" aria-live="polite">
-            {busy || dirty ? <Save size={15} /> : <CheckCheck size={16} />}{' '}
-            {busy ? t('saving') : dirty ? 'Unsaved response' : t('saved')}
-          </p>
-          {chapterComplete && q.id === sectionItems.at(-1).id && (
-            <div className="milestone" role="status">
-              <CircleCheck size={19} />
-              <strong>
-                {section.label[lang]} · 100% {t('done')}
-              </strong>
-            </div>
-          )}
-          <div className="question-actions">
+          <div className="sdf-actions">
             <button
               className="secondary"
-              disabled={locked || index <= 0}
-              onClick={() => navigate(items[index - 1].id)}
+              disabled={locked}
+              onClick={() => go(items[idx - 1]?.id || 'overview')}
             >
               {t('previous')}
             </button>
             <button
               className="primary"
-              disabled={locked || !isFilled(stored)}
-              onClick={() => navigate(items[index + 1]?.id || 'review')}
+              disabled={locked || Boolean(issue(q, value, a.source, a.answers))}
+              onClick={() => go(items[idx + 1]?.id || 'review')}
             >
-              {items[index + 1] ? t('next') : t('review')}
+              {idx === items.length - 1 ? t('review') : t('next')}
             </button>
           </div>
-          <p className="fine">{t('note')}</p>
-        </section>
+          <small aria-live="polite">
+            {failed
+              ? 'Save failed. Your edit is still here.'
+              : problem
+                ? 'Edit the highlighted response to save.'
+                : dirty || busy
+                  ? t('saving')
+                  : t('saved')}
+          </small>
+          {failed && (
+            <button className="secondary" onClick={() => setFailed(false)}>
+              Retry save
+            </button>
+          )}
+          {dirty && !busy && (
+            <button
+              className="text-button"
+              onClick={() => {
+                setDirty(false)
+                setFailed(false)
+              }}
+            >
+              Discard unsaved edit
+            </button>
+          )}
+        </article>
       )}
-    </div>
-  )
-}
-export function Report({ profile, report, lang, t, reload, busy }) {
-  const [filter, setFilter] = useState('all')
-  const rows = report.filter(
-    (row) =>
-      filter === 'all' ||
-      (filter === 'submitted' ? row.has_submitted : !row.has_submitted),
-  )
-  return (
-    <section className="report" aria-label="District development report">
-      <div className="card district-summary">
-        <div className="report-title">
-          <div>
-            <div className="eyebrow">District President</div>
-            <h2>{profile.district}</h2>
-            <p className="subtext">{profile.state}</p>
-          </div>
-          <button disabled={busy} className="secondary" onClick={reload}>
-            Refresh
+      {current === 'review' && (
+        <div className="card sdf-question">
+          <button className="back" onClick={() => go('overview')}>
+            ‹ All sections
+          </button>
+          <h2>{t('review')}</h2>
+          <ResponseList {...{ catalog, record: a, lang }} edit={go} />
+          <button
+            className="primary wide"
+            disabled={busy || done.length !== items.length}
+            onClick={onSubmit}
+          >
+            {t('submit')}
           </button>
         </div>
-        <div className="report-tools">
-          <strong>
-            {report.filter((row) => row.has_submitted).length} of{' '}
-            {report.length} Samithis submitted
-          </strong>
-          <label>
-            Submission status
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="all">All Samithis</option>
-              <option value="submitted">Submitted</option>
-              <option value="drafts">Open forms</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <div className="samithi-grid">
-        {rows.map((row) => (
-          <SamithiCard key={row.phone} row={row} lang={lang} t={t} />
-        ))}
-      </div>
-      {!rows.length && (
-        <p className="card empty-report" role="status">
-          No Samithis match this status.
-        </p>
       )}
     </section>
   )
 }
-
-function SamithiCard({ row, lang, t }) {
-  const { percent } = progress(row.answers)
-  const corrections = Object.keys(row.confirmations).filter(
-    (k) => row.confirmations[k] === false,
-  )
-  const status = row.has_submitted
-    ? 'Submitted'
-    : percent
-      ? 'In progress'
-      : 'Not started'
-  const change =
-    row.grade && row.prior_score != null
-      ? row.grade.percent - row.prior_score
-      : null
-  const items = visibleQuestions(row.answers)
+export function ResponseList({ catalog, record, lang, edit }) {
+  const { items } = progress(catalog, record.answers, record.source)
   return (
-    <article className="card samithi-card" aria-label={row.samithi}>
-      <div className="samithi-heading">
-        <span className="samithi-icon">
-          <Landmark size={21} />
-        </span>
-        <span
-          className={
-            'submission-status ' + (row.has_submitted ? 'submitted' : '')
-          }
-        >
-          {status}
-        </span>
-      </div>
-      <h3>{row.samithi}</h3>
-      <p className="convenor-name">{row.name} · Convenor</p>
-      <Progress answers={row.answers} t={t} />
-      <div className="grade-line">
-        <span>Demo grade</span>
-        <strong>
-          {row.grade
-            ? row.grade.band + ' · ' + row.grade.percent + '%'
-            : 'Pending'}
-        </strong>
-      </div>
-      {corrections.length > 0 && (
-        <p className="notice">
-          Marked for correction: {corrections.map(t).join(', ')}
-        </p>
-      )}
-      <details className="samithi-disclosure">
-        <summary aria-label={'Responses for ' + row.samithi}>
-          View responses
-          <ChevronRight size={17} />
-        </summary>
-        <div className="report-detail">
-          {!corrections.length && <p>Details marked for correction: None</p>}
-          {row.grade && (
-            <p>
-              {change === null
-                ? 'First assessment under this rubric. This score establishes the baseline.'
-                : change === 0
-                  ? 'Score unchanged since the previous assessment.'
-                  : 'Score ' +
-                    (change > 0 ? 'increased' : 'decreased') +
-                    ' by ' +
-                    Math.abs(change) +
-                    ' percentage points from the previous assessment (' +
-                    row.prior_score +
-                    '%).'}
-            </p>
-          )}
-          {sections.map((section) => (
-            <details key={section.id}>
-              <summary>
-                {section.label[lang]}
-                {row.grade && <b>{row.grade.sections[section.id]}%</b>}
-              </summary>
-              {items
-                .filter((q) => q.section === section.id)
-                .map((q) => (
-                  <p key={q.id}>
-                    <small className="topic-label">{q.topic[lang]}</small>
-                    {q.label[lang]}
-                    <b>
-                      {q.options.find((o) => o.id === row.answers[q.id])?.label[
-                        lang
-                      ] ||
-                        row.answers[q.id] ||
-                        '—'}
-                    </b>
-                  </p>
-                ))}
-            </details>
-          ))}
-        </div>
-      </details>
-    </article>
+    <div className="sdf-response-list">
+      {catalog.sections
+        .filter((s) => items.some((q) => q.section === s.id))
+        .map((s) => (
+          <details key={s.id}>
+            <summary>{label(s.label, lang)}</summary>
+            {items
+              .filter((q) => q.section === s.id)
+              .map((q) => (
+                <article key={q.id}>
+                  <strong>
+                    {q.id} · {label(q.label, lang)}
+                  </strong>
+                  <div>
+                    <AnswerText
+                      {...{
+                        q,
+                        lang,
+                        value: record.answers[q.id],
+                        source: record.source,
+                      }}
+                    />
+                  </div>
+                  {edit && (
+                    <button className="text-button" onClick={() => edit(q.id)}>
+                      Edit response
+                    </button>
+                  )}
+                </article>
+              ))}
+          </details>
+        ))}
+    </div>
   )
 }

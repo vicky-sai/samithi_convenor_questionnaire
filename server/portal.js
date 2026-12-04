@@ -1,19 +1,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { assessment, districtReport, member, persist } from './store.js'
+import { get } from './store.js'
 import { databaseUrl, PortalConfigurationError } from './config.js'
-import { roster } from './fixtures.js'
-import { questions } from '../src/data/catalog.js'
-import {
-  eligible,
-  gradeAnswers,
-  progress,
-  validAnswer,
-} from '../src/assessment.js'
-
+import { publicNumbers } from './fixtures.js'
+import { operatorCode } from './access.js'
+import { workspace, reject } from './workspace.js'
 const localKey = randomBytes(32)
-const reject = (status, message) => {
-  throw Object.assign(new Error(message), { status })
-}
 function key() {
   if (process.env.SESSION_SECRET?.length >= 32)
     return process.env.SESSION_SECRET
@@ -63,7 +54,7 @@ async function bodyOf(req) {
   let raw = ''
   for await (const chunk of req) {
     raw += chunk
-    if (raw.length > 8192) reject(413, 'Request too large.')
+    if (raw.length > 1500000) reject(413, 'Request too large.')
   }
   return JSON.parse(raw || '{}')
 }
@@ -75,21 +66,32 @@ async function handle(req, res, body) {
   }
   if (action === 'requestOtp') {
     const phone = String(body.phone || '')
-    if (!roster.some((row) => row[0] === phone) || !(await member(phone)))
+    if (!/^\d{10}$/.test(phone) || !(await get('account', phone))?.active)
       reject(
         403,
-        'Only the registered Samithi convenor can sign in and fill this form. Please check the number with your District President.',
+        'Only a registered convenor or authorised office bearer can sign in. Please check with your District President.',
       )
-    return { challenge: token(phone, 'otp', 300) }
+    return {
+      challenge: token(phone, 'otp', 300),
+      operator: !publicNumbers.has(phone),
+    }
   }
   if (action === 'verifyOtp') {
     const phone = verify(body.challenge, 'otp')
-    if (!phone || body.otp !== '123456')
-      reject(
-        401,
-        'Incorrect or expired code. Check the demo OTP or request a fresh code.',
-      )
-    res.setHeader('Set-Cookie', cookie(token(phone, 'session', 28800), 28800))
+    const slot = Math.floor(Date.now() / 300000)
+    const valid =
+      phone &&
+      (publicNumbers.has(phone)
+        ? body.otp === '123456'
+        : [slot, slot - 1].some(
+            (n) => operatorCode(phone, key(), n) === body.otp,
+          ))
+    if (!valid || !(await get('account', phone))?.active)
+      reject(401, 'Incorrect or expired sign-in code.')
+    res.setHeader(
+      'Set-Cookie',
+      cookie(token(phone, 'session-v13', 28800), 28800),
+    )
     return { ok: true }
   }
   const session = (req.headers.cookie || '')
@@ -97,60 +99,11 @@ async function handle(req, res, body) {
     .map((v) => v.trim())
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
-  const phone = verify(session, 'session')
+  const phone = verify(session, 'session-v13')
   if (!phone) reject(401, 'Please sign in to continue.')
-  const profile = await member(phone)
-  if (!profile) reject(401, 'Please sign in to continue.')
-  if (profile.role === 'dp') {
-    if (action !== 'state') reject(403, 'District review is read-only.')
-    return { profile, report: await districtReport(profile) }
-  }
-  let a = await assessment(phone)
-  if (action === 'state') return { profile, assessment: a }
-  if (a.has_submitted && action === 'submit') return { assessment: a }
-  if (a.has_submitted)
-    reject(409, 'This self-assessment has already been submitted.')
-  if (body.revision !== a.revision)
-    reject(
-      409,
-      'The saved form changed. The latest answers have been restored. Please check and try again.',
-    )
-  if (action === 'confirm') {
-    if (
-      !['state', 'district', 'samithi'].includes(body.field) ||
-      typeof body.value !== 'boolean'
-    )
-      reject(400, 'Choose Yes or No for this detail.')
-    a.confirmations[body.field] = body.value
-  } else {
-    if (
-      !['state', 'district', 'samithi'].every(
-        (f) => typeof a.confirmations[f] === 'boolean',
-      )
-    )
-      reject(400, 'Please verify all three Samithi details first.')
-    if (action === 'answer') {
-      const q = questions.find((q) => q.id === body.id)
-      if (!q || !eligible(q, a.answers) || !validAnswer(q, body.value))
-        reject(400, 'Please choose a valid response.')
-      a.answers[q.id] = body.value.trim()
-      for (const entry of questions)
-        if (!eligible(entry, a.answers)) delete a.answers[entry.id]
-    } else if (action === 'submit') {
-      if (progress(a.answers).percent !== 100)
-        reject(400, 'Answer each applicable question before submitting.')
-      a.has_submitted = true
-      a.submitted_at = new Date().toISOString()
-      a.grade = gradeAnswers(a.answers)
-    } else reject(400, 'Unknown operation.')
-  }
-  const saved = await persist(phone, a.revision, a)
-  if (!saved)
-    reject(
-      409,
-      'Another session updated the form. Please check the restored answers and try again.',
-    )
-  return { assessment: saved }
+  const profile = await get('account', phone)
+  if (!profile?.active) reject(401, 'Please sign in to continue.')
+  return workspace(profile, body)
 }
 export async function portal(req, res) {
   res.setHeader('Content-Type', 'application/json')
