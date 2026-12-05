@@ -120,12 +120,11 @@
 }
 @media (min-width: 1100px) {
   .fa-frame-name {
-    grid-template-columns: minmax(12rem, 15rem) auto;
-    align-items: center;
-    gap: 1.25rem;
+    min-width: 15rem;
   }
 }
 .fa-frame-name select {
+  max-width: min(100%, 26rem);
   font-weight: 600;
 }
 .fa-kicker {

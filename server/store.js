@@ -5,6 +5,7 @@ import {
   questionId,
 } from '../src/data/definition-codes.js'
 import { query, transaction, json } from './database.js'
+import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { readCatalog, writeCatalog, clearDraft } from './catalog-store.js'
 import { readForms, saveForm } from './form-store.js'
@@ -15,7 +16,7 @@ const frameworkSql = `SELECT f.id AS dbId,f.code AS id,f.portal_revision AS revi
   FROM framework f JOIN category c ON c.id=f.category_id`
 const accountSql =
   'SELECT external_subject AS id,active,portal_revision AS revision,portal_profile FROM app_user WHERE portal_profile IS NOT NULL'
-async function readFrames(q, id, draftFor) {
+async function readFrames(q, id, draftFor, editionId, selectMaster = false) {
   const frames = await q(
     frameworkSql + (id ? ' WHERE f.code=?' : ' ORDER BY f.code'),
     id ? [id] : [],
@@ -26,7 +27,7 @@ async function readFrames(q, id, draftFor) {
   const editions = await q(
     'SELECT * FROM framework_version WHERE framework_id IN (' +
       slots +
-      ') ORDER BY version_no DESC',
+      ') ORDER BY version_no DESC,id',
     ids,
   )
   const events = await q(
@@ -43,13 +44,29 @@ async function readFrames(q, id, draftFor) {
       .reverse()
     f.published =
       versions.find((v) => v.status === 'PUBLISHED')?.version_no || 0
-    f.draft =
-      !draftFor || f.id === draftFor
-        ? await readCatalog(
-            q,
-            versions.find((v) => v.status === 'DRAFT'),
-          )
-        : null
+    const primaryDraft = versions.find((v) => v.status === 'DRAFT' && v.version_no === 0)
+    let selected = primaryDraft
+    if (f.id === masterFrameworkId && (selectMaster || editionId != null)) {
+      const choices = versions.filter((v) => ['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(v.status))
+      selected = editionId == null
+        ? primaryDraft || choices.find((v) => v.status === 'DRAFT') || choices.find((v) => v.status === 'PUBLISHED')
+        : choices.find((v) => v.id === editionId)
+      if (editionId != null && !selected)
+        throw Object.assign(Error('Framework edition was not found.'), { status: 404 })
+      f.editions = choices.map((v) => ({
+        id: v.id, version: v.version_no, name: v.edition_name,
+        status: v.status, revision: v.lock_version,
+      }))
+      f.selectedId = selected?.id
+      if (editionId != null && id) {
+        f.editionId = selected.id
+        f.revision = selected.lock_version
+      }
+    }
+    f.draft = selected?.status === 'DRAFT' && (draftFor == null || draftFor === f.id)
+      ? await readCatalog(q, selected) : null
+    if (selected && selected.status !== 'DRAFT' && (draftFor == null || draftFor === f.id) && (id || selected.status === 'ARCHIVED'))
+      f.inspection = await readCatalog(q, selected)
     f.audit = events
       .filter((r) => r.object_id === String(f.dbId))
       .map((r) => json(r.details))
@@ -66,7 +83,7 @@ function account(r) {
     revision: r.revision,
   }
 }
-export async function get(kind, id) {
+export async function get(kind, id, editionId) {
   if (kind === 'account') {
     const [row] = await query(accountSql + ' AND external_subject=?', [id])
     return row && account(row)
@@ -74,18 +91,18 @@ export async function get(kind, id) {
   return transaction(
     async (q) =>
       (kind === 'framework'
-        ? await readFrames(q, id)
+        ? await readFrames(q, id, null, editionId)
         : await readForms(q, { id }))[0],
     true,
   )
 }
-export async function list(kind, cycleId, draftFor) {
+export async function list(kind, cycleId, draftFor, editionId, selectMaster) {
   if (kind === 'account')
     return (await query(accountSql + ' ORDER BY external_subject')).map(account)
   return transaction(
     (q) =>
       kind === 'framework'
-        ? readFrames(q, null, draftFor)
+        ? readFrames(q, null, draftFor, editionId, selectMaster)
         : readForms(q, { cycleId }),
     true,
   )
@@ -126,6 +143,15 @@ async function saveFrame(q, code, data, revision, publishing = false) {
         [c.insertId, code, data.label],
       )
     ).insertId
+  } else if (data.editionId != null) {
+    const [locked] = await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [code])
+    if (!locked) return false
+    frameId = locked.id
+    const changed = await q(`UPDATE framework_version SET lock_version=lock_version+1
+      WHERE id=? AND framework_id=? AND status='DRAFT' AND lock_version=?`,
+      [data.editionId, frameId, revision])
+    if (!changed.affectedRows) return false
+    await q('UPDATE framework SET portal_revision=portal_revision+1 WHERE id=?', [frameId])
   } else {
     const result = await q(
       'UPDATE framework SET portal_revision=portal_revision+1 WHERE code=? AND portal_revision=?',
@@ -134,23 +160,26 @@ async function saveFrame(q, code, data, revision, publishing = false) {
     if (!result.affectedRows) return false
     frameId = (await q('SELECT id FROM framework WHERE code=?', [code]))[0].id
   }
+  const [draft] = await q(
+    "SELECT id FROM framework_version WHERE framework_id=? AND status='DRAFT' AND " +
+      (data.editionId != null ? 'id=?' : 'version_no=0'),
+    data.editionId != null ? [frameId, data.editionId] : [frameId],
+  )
+  let versionId = draft?.id
   if (publishing) {
+    const [latest] = await q("SELECT MAX(version_no) AS number FROM framework_version WHERE framework_id=? AND status IN ('PUBLISHED','ARCHIVED')", [frameId])
+    if (data.published !== (latest.number || 0) + 1)
+      throw Object.assign(Error('Another version was published. Reload and try again.'), { status: 409 })
     await q(
       "UPDATE framework_version SET status='ARCHIVED' WHERE framework_id=? AND status='PUBLISHED'",
       [frameId],
     )
     const result = await q(
-      `UPDATE framework_version SET version_no=?,status='PUBLISHED',published_at=UTC_TIMESTAMP(6)
-      WHERE framework_id=? AND status='DRAFT' AND version_no=0`,
-      [data.published, frameId],
+      "UPDATE framework_version SET version_no=?,status='PUBLISHED',published_at=UTC_TIMESTAMP(6) WHERE id=? AND status='DRAFT'",
+      [data.published, versionId],
     )
     if (!result.affectedRows) throw Error('Missing draft')
   } else if (data.draft) {
-    const [draft] = await q(
-      "SELECT id FROM framework_version WHERE framework_id=? AND version_no=0 AND status='DRAFT'",
-      [frameId],
-    )
-    let versionId = draft?.id
     let patched = false
     if (draft && data.definitionPatch) {
       const { kind, item, changed } = data.definitionPatch
@@ -197,10 +226,15 @@ async function saveFrame(q, code, data, revision, publishing = false) {
           )
         ).insertId
       }
+      if (draft && data.draft.translationReleaseId)
+        await q('UPDATE framework_version SET translation_release_id=? WHERE id=?', [data.draft.translationReleaseId, versionId])
       await writeCatalog(q, versionId, data.draft)
     }
   }
+  if (data.editionId == null && versionId)
+    await q('UPDATE framework_version SET lock_version=lock_version+1 WHERE id=?', [versionId])
   const event = data.audit.at(-1)
+  if (event && data.editionId != null) event.editionId = data.editionId
   if (event)
     await q(
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)

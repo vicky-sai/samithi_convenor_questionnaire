@@ -58,6 +58,9 @@ const actionNames = {
   saveConfig: 'Saved a framework draft',
   publishConfig: 'Published a framework',
   restoreConfig: 'Restored a previous version',
+  createMasterDraft: 'Created a working draft',
+  replaceMasterDraft: 'Replaced a working draft',
+  renameMasterDraft: 'Renamed a working draft',
   cloneFramework: 'Copied a framework',
   saveAccount: 'Updated an account',
   reopenForm: 'Reopened a submission',
@@ -1245,11 +1248,13 @@ function DefinitionEditor({ editor, setEditor }) {
       ) : null}
     </div>
   )
-  if (!numbered) return details
+  const readOnly = editor.mode === 'inspect'
+  if (!numbered) return readOnly ? <fieldset disabled className="fa-unset">{details}</fieldset> : details
   if (kind === 'indicator') {
     return (
       <EditorTabs
         label="Indicator settings"
+        readOnly={readOnly}
         tabs={[
           { label: 'Details', content: details },
           {
@@ -1351,6 +1356,7 @@ function DefinitionEditor({ editor, setEditor }) {
   return (
     <EditorTabs
       label="Indicator settings"
+      readOnly={readOnly}
       tabs={[
         { label: 'Details', content: details },
         { label: 'Answers', content: answers },
@@ -1708,15 +1714,11 @@ function Definitions({
                                 ? sectionTitle(item)
                                 : title(item.label)}
                             </b>
-                            {!editable &&
-                              (item.indicator || rowKind === 'indicator') && (
-                                <Action
-                                  icon={Eye}
-                                  onClick={() => edit(item, rowKind)}
-                                >
-                                  View indicator settings
-                                </Action>
-                              )}
+                            {!editable && (
+                              <Action icon={Eye} onClick={() => edit(item, rowKind)}>
+                                View details
+                              </Action>
+                            )}
                             {rowKind === 'indicator' && (
                               <small>Evidence only</small>
                             )}
@@ -1953,7 +1955,11 @@ function withoutEditorKeys(value) {
     )
   return value
 }
-function VersionSummary({ api, current, onEdit }) {
+function editionLabel(edition) {
+  if (edition.status === 'DRAFT') return edition.name || 'Working draft'
+  return 'Version ' + edition.version + (edition.name ? ' · ' + edition.name : '')
+}
+function VersionSummary({ api, onEdit, onView }) {
   const [versions, setVersions] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -1975,13 +1981,13 @@ function VersionSummary({ api, current, onEdit }) {
       {error && <p role="alert">{error}</p>}
       {!versions && !error && <p role="status">Loading versions…</p>}
       {versions?.map((v) => (
-        <article className="fa-record" key={v.version}>
+        <article className="fa-record" key={v.id}>
           <div className="fa-record-info">
             <b>
-              {v.version ? 'Version ' + v.version : 'Working draft'} ·{' '}
-              {v.version === 0
+              {editionLabel(v)} ·{' '}
+              {v.status === 'DRAFT'
                 ? 'Unpublished'
-                : v.version === current
+                : v.status === 'PUBLISHED'
                   ? 'Active'
                   : 'Inactive'}
             </b>
@@ -1993,8 +1999,9 @@ function VersionSummary({ api, current, onEdit }) {
               <small>Published {v.publishedAt.slice(0, 10)}</small>
             )}
           </div>
-          {onEdit && v.version > 0 && (
-            <button className="fa-action" onClick={() => onEdit(v.version)}>
+          <button className="fa-action" onClick={() => onView(v.id)}>Open</button>
+          {onEdit && (
+            <button className="fa-action" onClick={() => onEdit(v)}>
               Use for a draft
             </button>
           )}
@@ -2044,8 +2051,14 @@ export function FrameworkAdmin({
   ].filter((t) => t.show)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
-  const frame = frameworks.find((f) => f.id === masterFrameworkId)
-  const catalog = frame?.draft || frame?.live
+  const editions = state.masterEditions || []
+  const edition = editions.find((v) => v.id === state.selectedEditionId)
+  const isDraft = edition?.status === 'DRAFT'
+  const configurable = isDraft && can('configure')
+  const storedFrame = frameworks.find((f) => f.id === masterFrameworkId)
+  const frame = storedFrame && { ...storedFrame, draftRevision: edition?.revision ?? storedFrame.draftRevision }
+  const catalog = frame?.draft || frame?.inspection || frame?.live
+  const [translationEditing, setTranslationEditing] = useState(false)
   const [kind, setKind] = useState('question')
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState('all')
@@ -2072,6 +2085,26 @@ export function FrameworkAdmin({
     )
     setEditor(next)
   }
+  async function switchEdition(id) {
+    if (lock.current || translationEditing) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await refresh(id)
+      setSection('')
+      setEditor(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+  function useForDraft(source) {
+    open({ mode: 'restore', source, destination: 'create', name: '' })
+  }
   const close = () => {
     if (!lock.current) {
       setEditor(null)
@@ -2095,7 +2128,7 @@ export function FrameworkAdmin({
         !data.isNew
       )
         onQuestionSaved(result.edit)
-      else await refresh()
+      else await refresh(result.editionId)
     } catch (e) {
       setError(e?.message || 'The request could not be completed.')
     } finally {
@@ -2114,7 +2147,7 @@ export function FrameworkAdmin({
   }
   const edit = (item, rowKind) =>
     open({
-      mode: can('configure') ? 'definition' : 'inspect',
+      mode: configurable ? 'definition' : 'inspect',
       kind: rowKind,
       item: structuredClone(item),
       ...base(),
@@ -2235,17 +2268,17 @@ export function FrameworkAdmin({
           'Question removed from the master draft.',
         )
         break
-      case 'restore':
-        run(
-          'restoreConfig',
-          {
-            id: editor.id,
-            version: Number(editor.version),
-            revision: editor.revision,
-          },
-          'The selected version has been restored to a new draft.',
-        )
+      case 'rename':
+      case 'restore': {
+        const rename = editor.mode === 'rename'
+        const target = editions.find((v) => v.id === Number(editor.targetId))
+        run('manageMasterDraft', {
+          mode: rename ? 'rename' : editor.destination,
+          sourceId: editor.source.id, sourceRevision: editor.source.revision,
+          name: editor.name, targetId: target?.id, targetRevision: target?.revision,
+        }, rename ? 'Draft renamed.' : editor.destination === 'create' ? 'Working draft created.' : 'Selected draft replaced.')
         break
+      }
       case 'publish':
         run(
           'publishConfig',
@@ -2324,14 +2357,30 @@ export function FrameworkAdmin({
       (editor?.isNew ? 'Add ' : 'Edit ') +
       (editor?.kind === 'question' ? 'indicator' : editor?.kind || ''),
     preview: 'Questionnaire preview',
-    inspect: 'Indicator settings',
+    inspect: 'View details',
     publish: 'Publish framework version',
     versions: 'Version summary',
-    restore: 'Start a draft from a version',
+    restore: 'Use for a draft',
+    rename: 'Rename draft',
     import: 'Copy an existing item',
     reopen: 'Reopen submission',
     account: editor?.isNew ? 'Add account' : 'Edit account',
   }
+  const editionSelector = edition && (
+    <Field label="Framework version or draft">
+      <select value={edition.id} disabled={busy || translationEditing}
+        onChange={(e) => switchEdition(Number(e.target.value))}>
+        {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((status) => {
+          const options = editions.filter((v) => v.status === status)
+          return options.length > 0 && (
+            <optgroup key={status} label={{DRAFT: 'Working drafts', PUBLISHED: 'Active version', ARCHIVED: 'Earlier versions'}[status]}>
+              {options.map((v) => <option key={v.id} value={v.id}>{editionLabel(v)}</option>)}
+            </optgroup>
+          )
+        })}
+      </select>
+    </Field>
+  )
   return (
     <section className="fa-workspace" aria-label="Framework administration">
       <nav className="fa-tabs" aria-label="Administration areas">
@@ -2340,6 +2389,7 @@ export function FrameworkAdmin({
             type="button"
             key={id}
             aria-current={tab === id ? 'page' : undefined}
+            disabled={busy || translationEditing}
             onClick={() => changeTab(id)}
           >
             <Icon size={17} />
@@ -2363,30 +2413,37 @@ export function FrameworkAdmin({
           <div className="fa-frame">
             <div className="fa-frame-name">
               <h2>Master framework</h2>
-              <div className="fa-line">
-                <span className="fa-pill">Published v{frame.published}</span>
-                <span className="fa-pill warm">
-                  {frame.draft
-                    ? 'Draft ' + frame.draftRevision
-                    : 'Live version'}
-                </span>
-              </div>
+              {editionSelector}
+              {edition && <small>{isDraft ? 'Working draft · Revision ' + edition.revision :
+                edition.status === 'PUBLISHED' ? 'Active published version · Read only' : 'Earlier published version · Read only'}</small>}
             </div>
             <div className="fa-actions">
-              <Action icon={History} onClick={() => open({ mode: 'versions' })}>
+              <Action icon={History} disabled={busy || translationEditing} onClick={() => open({ mode: 'versions' })}>
                 Version summary
               </Action>
+              {edition && can('configure') && (
+                <Action icon={Copy} disabled={busy || translationEditing} onClick={() => useForDraft(edition)}>
+                  Use for a draft
+                </Action>
+              )}
+              {configurable && (
+                <Action icon={Pencil} disabled={busy || translationEditing} onClick={() =>
+                  open({ mode: 'rename', source: edition, name: editionLabel(edition) })}>
+                  Rename draft
+                </Action>
+              )}
               <Action
                 icon={Eye}
+                disabled={busy}
                 onClick={() => open({ mode: 'preview', catalog })}
               >
                 Preview
               </Action>
-              {can('publish') && (
+              {isDraft && can('publish') && (
                 <Action
                   icon={ShieldCheck}
                   tone="accent"
-                  disabled={!frame.draft || busy}
+                  disabled={busy || translationEditing}
                   onClick={() => open({ mode: 'publish', ...base() })}
                 >
                   Publish draft
@@ -2394,7 +2451,7 @@ export function FrameworkAdmin({
               )}
             </div>
           </div>
-          <div className="fa-layout">
+          <div className="fa-layout" inert={busy}>
             <aside className="fa-index">
               <h2>Configuration</h2>
               {[
@@ -2406,6 +2463,7 @@ export function FrameworkAdmin({
                 <button
                   key={k}
                   type="button"
+                  disabled={busy || translationEditing}
                   aria-pressed={k === kind}
                   onClick={() => {
                     setKind(k)
@@ -2424,10 +2482,12 @@ export function FrameworkAdmin({
             </aside>
             {kind === 'translations' ? (
               <Translations
-                key={frame.id + kind}
+                key={kind + edition?.id}
+                editionId={edition?.id}
+                onEditingChange={setTranslationEditing}
                 frame={frame.id}
-                editable={canEditTranslations(state.profile)}
-                canApprove={can('publish')}
+                editable={isDraft && canEditTranslations(state.profile)}
+                canApprove={isDraft && can('publish')}
                 onSaved={refresh}
               />
             ) : (
@@ -2480,7 +2540,7 @@ export function FrameworkAdmin({
                 <fieldset className="fa-unset" disabled={busy}>
                   <Definitions
                     key={JSON.stringify([
-                      frame.id,
+                      edition?.id,
                       kind,
                       term.trim(),
                       section,
@@ -2488,7 +2548,7 @@ export function FrameworkAdmin({
                     ])}
                     kind={kind}
                     catalog={catalog}
-                    editable={can('configure')}
+                    editable={configurable}
                     edit={edit}
                     changeOrder={reorder}
                     filter={filter}
@@ -2535,12 +2595,17 @@ export function FrameworkAdmin({
         />
       )}
       {tab === 'translations' && (
-        <Translations
-          key={tab}
-          frame={frame?.id}
-          assignedLanguages={state.profile.translationLanguages || []}
-          editable={canEditTranslations(state.profile)}
-        />
+        <>
+          {editionSelector}
+          <Translations
+            key={tab + edition?.id}
+            editionId={edition?.id}
+            onEditingChange={setTranslationEditing}
+            frame={frame?.id}
+            assignedLanguages={state.profile.translationLanguages || []}
+            editable={isDraft && canEditTranslations(state.profile)}
+          />
+        </>
       )}
       {['audit', 'submissions'].includes(tab) && cycleSelector}
       {['accounts', 'audit', 'submissions'].includes(tab) && (
@@ -2672,12 +2737,8 @@ export function FrameworkAdmin({
           {editor.mode === 'versions' ? (
             <VersionSummary
               api={api}
-              current={frame.published}
-              onEdit={
-                can('configure')
-                  ? (version) => open({ mode: 'restore', ...base(), version })
-                  : null
-              }
+              onView={switchEdition}
+              onEdit={can('configure') ? useForDraft : null}
             />
           ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
@@ -2693,14 +2754,7 @@ export function FrameworkAdmin({
             </div>
           ) : editor.mode === 'inspect' ? (
             <div className="fa-dialog-body">
-              <h3>{title(editor.item.label)}</h3>
-              <fieldset className="fa-unset" disabled>
-                <IndicatorSettings
-                  item={editor.item.indicator || editor.item}
-                  catalog={editor.catalog}
-                  owner={editor.kind === 'question' ? editor.item : undefined}
-                />
-              </fieldset>
+              <DefinitionEditor editor={editor} setEditor={setEditor} />
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -2739,18 +2793,36 @@ export function FrameworkAdmin({
                 )}
                 {editor.mode === 'restore' && (
                   <>
-                    <p>
-                      Restore a published snapshot into the working draft. This
-                      replaces any existing draft. The changes take effect when
-                      an approver publishes the draft.
-                    </p>
-                    <strong>Version {editor.version}</strong>
+                    <p>Copy from <strong>{editionLabel(editor.source)}</strong>.</p>
+                    <Field label="Destination">
+                      <select value={editor.destination} onChange={(e) => updateEditor('destination', e.target.value)}>
+                        <option value="create">Create a new working draft</option>
+                        <option value="replace" disabled={!editions.some((v) => v.status === 'DRAFT' && v.id !== editor.source.id)}>
+                          Replace an existing working draft
+                        </option>
+                      </select>
+                    </Field>
+                    {editor.destination === 'replace' && (
+                      <Field label="Draft to replace">
+                        <select required value={editor.targetId || ''} onChange={(e) => updateEditor('targetId', e.target.value)}>
+                          <option value="">Choose a working draft</option>
+                          {editions.filter((v) => v.status === 'DRAFT' && v.id !== editor.source.id).map((v) =>
+                            <option key={v.id} value={v.id}>{editionLabel(v)}</option>)}
+                        </select>
+                        <small>Replacing this draft overwrites its unpublished contents and keeps its name.</small>
+                      </Field>
+                    )}
                   </>
+                )}
+                {(editor.mode === 'rename' || (editor.mode === 'restore' && editor.destination === 'create')) && (
+                  <Field label="Draft name">
+                    <input required maxLength={100} value={editor.name} onChange={(e) => updateEditor('name', e.target.value)} />
+                  </Field>
                 )}
                 {editor.mode === 'publish' && (
                   <p>
                     Publish draft revision {editor.revision} of{' '}
-                    <b>the master framework</b> as the next published version?
+                    <b>{editionLabel(edition)}</b> as the next active master version?
                   </p>
                 )}
                 {editor.mode === 'account' && (
@@ -2833,7 +2905,8 @@ export function FrameworkAdmin({
                         deleteQuestion: 'Delete from draft',
                         deletePoint: 'Delete from draft',
                         definition: 'Save draft',
-                        restore: 'Restore to draft',
+                        restore: editor.destination === 'replace' ? 'Replace selected draft' : 'Create draft',
+                        rename: 'Save name',
                         publish: 'Publish version',
                         account: 'Save account',
                         reopen: 'Reopen submission',

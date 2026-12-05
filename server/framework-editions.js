@@ -1,0 +1,157 @@
+import { transaction } from './database.js'
+import { clearDraft } from './catalog-store.js'
+import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+
+function fail(status, message) {
+  throw Object.assign(new Error(message), { status })
+}
+
+// Copy the stored definitions directly so source bindings, rules and translation
+// keys retain their exact values even for editions imported before the portal.
+async function copyContents(q, source, target) {
+  await q(
+    `INSERT INTO version_definition(version_id,entity_id,active,display_order,definition,applicable)
+    SELECT ?,entity_id,active,display_order,definition,applicable FROM version_definition WHERE version_id=?`,
+    [target, source],
+  )
+  await q(
+    `UPDATE version_definition dest JOIN version_definition src ON src.entity_id=dest.entity_id
+    SET dest.parent_entity_id=src.parent_entity_id WHERE dest.version_id=? AND src.version_id=?
+    AND src.parent_entity_id IS NOT NULL`,
+    [target, source],
+  )
+  for (const [table, columns] of [
+    ['definition_source', 'entity_id,binding_kind,data_point_id'],
+    [
+      'indicator_setting',
+      'indicator_id,pillar_id,classification_code,critical,assess_indicator,include_in_pillar,include_in_overall,include_in_findings',
+    ],
+    [
+      'indicator_input',
+      'indicator_id,input_entity_id,active,source_selection,display_order,field_code',
+    ],
+    [
+      'rule_definition',
+      'stable_code,stage,target_code,priority,active,condition_ast,outcome',
+    ],
+  ]) {
+    await q(
+      `INSERT INTO ${table}(version_id,${columns})
+      SELECT ?,${columns} FROM ${table} WHERE version_id=?`,
+      [target, source],
+    )
+  }
+}
+
+export function manageMasterDraft(b, actor) {
+  const name = typeof b.name === 'string' ? b.name.trim() : ''
+  if (
+    (b.mode === 'create' || b.mode === 'rename') &&
+    (!name || name.length > 100)
+  )
+    fail(400, 'Enter a draft name of up to 100 characters.')
+  if (!['create', 'replace', 'rename'].includes(b.mode))
+    fail(400, 'Choose a draft action.')
+  return transaction(async (q) => {
+    const [frame] = await q(
+      'SELECT id FROM framework WHERE code=? FOR UPDATE',
+      [masterFrameworkId],
+    )
+    if (!frame) fail(404, 'The master framework is unavailable.')
+    const versions = await q(
+      'SELECT * FROM framework_version WHERE framework_id=?',
+      [frame.id],
+    )
+    const source = versions.find((v) => v.id === b.sourceId)
+    if (!source || !['PUBLISHED', 'ARCHIVED', 'DRAFT'].includes(source.status))
+      fail(404, 'The source edition is unavailable.')
+    if (source.lock_version !== b.sourceRevision)
+      fail(
+        409,
+        'The source edition changed. Reload the versions and try again.',
+      )
+    const target =
+      b.mode === 'rename' ? source : versions.find((v) => v.id === b.targetId)
+    if (
+      b.mode !== 'create' &&
+      (target?.status !== 'DRAFT' ||
+        (b.mode === 'replace' &&
+          (source.id === target.id ||
+            target.lock_version !== b.targetRevision)))
+    )
+      fail(
+        409,
+        'Choose a different working draft and check its latest revision.',
+      )
+    if (
+      b.mode !== 'replace' &&
+      versions.some(
+        (v) =>
+          v.status === 'DRAFT' &&
+          (b.mode !== 'rename' || v.id !== source.id) &&
+          (v.edition_name || 'Working draft').toLowerCase() ===
+            name.toLowerCase(),
+      )
+    )
+      fail(409, 'A working draft already has that name.')
+    let id = target?.id
+    if (b.mode === 'rename') {
+      await q(
+        'UPDATE framework_version SET edition_name=?,lock_version=lock_version+1 WHERE id=?',
+        [name, id],
+      )
+    } else {
+      if (b.mode === 'create') {
+        id = (
+          await q(
+            `INSERT INTO framework_version(framework_id,version_no,edition_name,status,translation_release_id,portal_metadata)
+          SELECT framework_id,?,?, 'DRAFT',translation_release_id,portal_metadata FROM framework_version WHERE id=?`,
+            [
+              versions.some((v) => v.version_no === 0) ? null : 0,
+              name,
+              source.id,
+            ],
+          )
+        ).insertId
+      } else {
+        await clearDraft(q, id)
+        await q('DELETE FROM rule_definition WHERE version_id=?', [id])
+        await q(
+          `UPDATE framework_version dest JOIN framework_version src ON src.id=?
+          SET dest.translation_release_id=src.translation_release_id,dest.portal_metadata=src.portal_metadata,
+          dest.lock_version=dest.lock_version+1 WHERE dest.id=?`,
+          [source.id, id],
+        )
+      }
+      await copyContents(q, source.id, id)
+    }
+    await q(
+      'UPDATE framework SET portal_revision=portal_revision+1 WHERE id=?',
+      [frame.id],
+    )
+    const action = b.mode + 'MasterDraft'
+    await q(
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
+      VALUES ((SELECT id FROM app_user WHERE external_subject=?),?,'FRAMEWORK',?,?)`,
+      [
+        actor,
+        action,
+        String(frame.id),
+        JSON.stringify({
+          actor,
+          action,
+          created_at: new Date().toISOString(),
+          detail: {
+            name:
+              b.mode === 'replace'
+                ? target.edition_name || 'Working draft'
+                : name,
+            sourceId: source.id,
+            draftId: id,
+          },
+        }),
+      ],
+    )
+    return { editionId: id }
+  })
+}

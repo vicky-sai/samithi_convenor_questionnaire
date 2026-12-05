@@ -125,6 +125,8 @@ function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
 
 export function Translations({
   assignedLanguages,
+  editionId,
+  onEditingChange,
   frame,
   editable = false,
   canApprove = false,
@@ -153,7 +155,7 @@ export function Translations({
     setData(null)
     setError('')
     if (frame && locale)
-      api('translationList', { id: frame, locale }).then(
+      api('translationList', { id: frame, locale, editionId }).then(
         (result) => {
           if (current) {
             setData(result)
@@ -177,7 +179,7 @@ export function Translations({
     return () => {
       current = false
     }
-  }, [frame, locale, reload])
+  }, [frame, locale, editionId, reload])
   const matches = (f) =>
     filter === 'all' ||
     (filter === 'attention' && (!f.text.trim() || f.status === 'changed')) ||
@@ -216,6 +218,10 @@ export function Translations({
   }
   const dirty =
     Object.keys(changes).length > 0 || Object.keys(reviews).length > 0
+  useEffect(() => {
+    onEditingChange?.(dirty || busy)
+    return () => onEditingChange?.(false)
+  }, [dirty, busy, onEditingChange])
   const savingApprovals = canApprove && Object.keys(changes).length === 0 &&
     Object.values(reviews).every((status) => status === 'approved') &&
     (dirty || !editable)
@@ -251,7 +257,7 @@ export function Translations({
     setNotice('')
     try {
       await api('saveTranslation', {
-        id: frame,
+        id: frame, editionId,
         locale,
         group: item.group,
         itemId: item.id,

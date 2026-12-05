@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-export function EditorTabs({ tabs, label }) {
+export function EditorTabs({ tabs, label, readOnly = false }) {
   const id = useId()
   const [selected, setSelected] = useState(0)
 
@@ -74,7 +74,7 @@ export function EditorTabs({ tabs, label }) {
           data-index={index}
           hidden={selected !== index}
         >
-          {content}
+          {readOnly ? <fieldset disabled className="fa-unset">{content}</fieldset> : content}
         </div>
       ))}
     </div>

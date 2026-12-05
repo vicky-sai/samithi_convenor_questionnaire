@@ -63,15 +63,19 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
+  useEffect(() => {
+    if (!workspace) return
+    try {
+      sessionStorage.setItem('sdf-cycle-selection', JSON.stringify({
+        unit: workspace.selectedUnit,
+        cycleId: workspace.cycle?.id,
+        editionId: workspace.selectedEditionId,
+      }))
+    } catch {}
+  }, [workspace?.selectedUnit, workspace?.cycle?.id, workspace?.selectedEditionId, workspace?.profile.phone])
   function enter(state) {
     setProfile(state.profile)
     setWorkspace(state)
-    try {
-      sessionStorage.setItem(
-        'sdf-cycle-selection',
-        JSON.stringify({ unit: state.selectedUnit, cycleId: state.cycle?.id }),
-      )
-    } catch {}
     if (state.profile.role !== 'convenor') {
       setPage(
         state.rights.some((r) =>
@@ -107,7 +111,7 @@ export default function App() {
     } catch {}
     api('state', selection)
       .catch((e) => {
-        if (selection?.cycleId && [403, 404].includes(e.status))
+        if ((selection?.cycleId || selection?.editionId) && [403, 404].includes(e.status))
           return api('state')
         throw e
       })
@@ -140,6 +144,7 @@ export default function App() {
             await api('state', {
               unit: workspace?.selectedUnit,
               cycleId: workspace?.cycle?.id,
+              editionId: workspace?.selectedEditionId,
             }),
           )
         } catch {}
@@ -208,10 +213,12 @@ export default function App() {
       setPage('welcome')
     })
   const cycleApi = (action, data = {}) =>
-    api(action, { cycleId: workspace.cycle?.id, ...data })
+    api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, ...data })
   function questionSaved(edit) {
     setWorkspace((current) => ({
       ...current,
+      masterEditions: current.masterEditions?.map((v) =>
+        v.id === current.selectedEditionId ? { ...v, revision: edit.revision } : v),
       frameworks: current.frameworks.map((f) => {
         if (f.id !== masterFrameworkId) return f
         const draft = f.draft || f.live
@@ -259,6 +266,7 @@ export default function App() {
             enter(
               await api('state', {
                 unit: workspace.selectedUnit,
+                editionId: workspace.selectedEditionId,
                 cycleId,
               }),
             ),
@@ -576,7 +584,7 @@ export default function App() {
             cycleSelector={cycleSelector}
             onCycleSaved={cycleSaved}
             onQuestionSaved={questionSaved}
-            refresh={async () => setWorkspace(await cycleApi('state'))}
+            refresh={async (editionId = workspace.selectedEditionId) => setWorkspace(await cycleApi('state', { editionId }))}
           />
         )}
         {cardPage && (

@@ -2209,3 +2209,69 @@ test('deleting a master data point unlinks its draft answer and survives a catal
   )
   assert.deepEqual(await versionCatalog(frame.id, frame.published), live)
 })
+
+test('named master drafts isolate edits, replacement, translations and publication', async () => {
+  const admin = await login('9000000109', true)
+  const state = async (editionId) => {
+    const response = await admin('state', { masterWorkspace: true, editionId })
+    assert.equal(response.statusCode, 200, response.body.error)
+    return response.body
+  }
+  const initial = await state()
+  const live = initial.masterEditions.find((v) => v.status === 'PUBLISHED')
+  const create = (name) => admin('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.revision, name,
+  })
+  const [first, second] = await Promise.all([create('Outreach'), create('Pilot')])
+  for (const r of [first, second]) assert.equal(r.statusCode, 200, r.body.error)
+  const a = first.body.editionId, b = second.body.editionId
+  assert.equal((await create('pilot')).statusCode, 409)
+  const load = async (id) => (await state(id)).frameworks.find((f) => f.id === 'samithi')
+  const frame = await load(a)
+  const original = frame.draft.questions.find((q) => q.id === 'PR-ESTABLISHED')
+  const changed = { ...original, required: !original.required }
+  const edit = (editionId, revision) => admin('saveMasterDefinition', {
+    editionId, kind: 'question', item: changed, revisions: { samithi: revision },
+  })
+  const [update, rename] = await Promise.all([
+    edit(a, 0),
+    admin('manageMasterDraft', { mode: 'rename', sourceId: b, sourceRevision: 0, name: 'Field pilot' }),
+  ])
+  assert.equal(update.statusCode, 200, update.body.error)
+  assert.equal(rename.statusCode, 200, rename.body.error)
+  assert.equal((await edit(a, 0)).statusCode, 409)
+  assert.equal((await edit(live.id, live.revision)).statusCode, 409)
+  const value = async (id) => (await load(id)).draft.questions.find((q) => q.id === changed.id).required
+  assert.equal(await value(a), changed.required)
+  assert.equal(await value(b), original.required)
+  const replace = (revision) => admin('manageMasterDraft', {
+    mode: 'replace', sourceId: a, sourceRevision: 1, targetId: b, targetRevision: revision,
+  })
+  assert.equal((await replace(0)).statusCode, 409)
+  const copied = await replace(1)
+  assert.equal(copied.statusCode, 200, copied.body.error)
+  assert.equal(copied.body.editionId, b)
+  assert.equal(await value(b), changed.required)
+  const read = async (editionId) => (await admin('translationList', { id: 'samithi', editionId, locale: 'hi' })).body
+  const wording = await read(b)
+  const section = wording.items.find((i) => i.group === 'sections')
+  const phrase = section.fields[0]
+  const translation = {
+    id: 'samithi', locale: 'hi', group: section.group, itemId: section.id,
+    changes: [{ key: phrase.key, text: 'परीक्षण संस्करण' }], reviews: [],
+  }
+  assert.equal((await admin('saveTranslation', { ...translation, editionId: live.id, revision: live.revision })).statusCode, 409)
+  assert.equal((await admin('saveTranslation', { ...translation, editionId: b, revision: wording.revision })).statusCode, 200)
+  const regional = async (id) => (await read(id)).items.find((i) => i.group === section.group && i.id === section.id).fields[0].text
+  assert.equal(await regional(b), 'परीक्षण संस्करण')
+  assert.equal(await regional(a), phrase.text)
+  const published = await admin('publishConfig', { id: 'samithi', editionId: a, revision: 1 })
+  assert.equal(published.statusCode, 200, published.body.error)
+  const latest = await state(a)
+  assert.deepEqual(latest.masterEditions.filter((v) => v.status === 'PUBLISHED').map((v) => v.id), [a])
+  assert.equal(latest.masterEditions.find((v) => v.id === a).name, 'Outreach')
+  assert.equal(latest.masterEditions.find((v) => v.id === b).name, 'Field pilot')
+  assert.equal((await load(live.id)).inspection.questions.find((q) => q.id === changed.id).required, original.required)
+  assert.equal(await regional(b), 'परीक्षण संस्करण')
+  assert.deepEqual(latest.cycles.map((c) => c.bindings), initial.cycles.map((c) => c.bindings))
+})
