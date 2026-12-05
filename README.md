@@ -123,6 +123,8 @@ Response keys are stable question, option and field IDs. The API checks role, un
 
 Set `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` in the server environment, including Vercel Production. The server requests the unit profile using the assessment cycle dates and loads the activity master when a field uses it. Under **Accounts**, assign the numeric **Sai Connect Samithi ID** to each managed convenor. In **Frameworks → Preview**, administrators can load Samithi **3912** to check a mapping without starting an assessment.
 
+To import the schema 1.0 profile mappings into the master draft, run `node --env-file-if-exists=.env scripts/map-sai-connect.js`. Review them under **Frameworks → Sai Connect Data Points** and use the usual framework publishing workflow. Paths such as `officeBearers[].designationName` select that field from each row in API order.
+
 Choose a Sai Connect data point as the **Answer source** on a question or a nested answer. Its configured location can be a profile response path such as `membershipProfile.gentsYouth`. The portal displays a disabled value and marks an absent value as unavailable. The source snapshot is saved with the assessment. Submitted revisions retain their original values.
 
 ## Implementation

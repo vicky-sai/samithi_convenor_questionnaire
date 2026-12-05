@@ -12,6 +12,9 @@ export const validId = (id) =>
     'valueOf',
     'hasOwnProperty',
   ].includes(id)
+const validSourcePath = (path) =>
+  typeof path === 'string' &&
+  path.split('.').every((key) => validId(key.replace(/\[\]$/, '')))
 export function validateCatalog(c, old, publish = false) {
   const fail = (msg) => {
     throw Object.assign(new Error(msg), { status: 400 })
@@ -84,7 +87,7 @@ export function validateCatalog(c, old, publish = false) {
   const points = c.dataPoints || []
   definitions(points, old?.dataPoints)
   for (const p of points)
-    if (typeof p.path !== 'string' || !p.path.split('.').every(validId))
+    if (!validSourcePath(p.path))
       fail('Enter a valid response path for ' + p.id + '.')
   function field(q, prior, previous, depth = 0) {
     if (q.required != null && typeof q.required !== 'boolean')
@@ -126,11 +129,7 @@ export function validateCatalog(c, old, publish = false) {
       (q.min != null && q.max != null && q.max < q.min)
     )
       fail('Invalid minimum or maximum.')
-    if (
-      q.source &&
-      (typeof q.source !== 'string' ||
-        q.source.split('.').some((k) => !validId(k)))
-    )
+    if (q.source && !validSourcePath(q.source))
       fail('Invalid source mapping path.')
     if (q.options) definitions(q.options, prior?.options)
     if (q.type === 'multi') {

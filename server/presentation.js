@@ -2,6 +2,7 @@ import {
   fields,
   matches,
   pathValue,
+  sourcePathKeys,
   projectSourceValue,
 } from '../src/framework.js'
 
@@ -37,7 +38,7 @@ export function formView(form, catalog) {
     if (q.source && form.source.availability?.[q.source])
       availability[q.source] = form.source.availability[q.source]
     if (q.source && q.sourceMode !== 'manual' && raw !== undefined) {
-      const keys = q.source.split('.'),
+      const keys = sourcePathKeys(q.source),
         last = keys.pop()
       let cursor = data
       for (const k of keys) cursor = cursor[k] ??= {}

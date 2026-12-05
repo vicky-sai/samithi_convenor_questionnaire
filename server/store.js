@@ -204,8 +204,8 @@ async function saveFrame(q, code, data, revision, publishing = false) {
   if (event)
     await q(
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
-    SELECT id,?,'FRAMEWORK',?,? FROM app_user WHERE external_subject=?`,
-      [event.action, String(frameId), JSON.stringify(event), event.actor],
+    VALUES ((SELECT id FROM app_user WHERE external_subject=?),?,'FRAMEWORK',?,?)`,
+      [event.actor, event.action, String(frameId), JSON.stringify(event)],
     )
   return true
 }

@@ -26,15 +26,35 @@ export const fields = (q) =>
 export const number = (v) =>
   (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) &&
   Number.isFinite(Number(v))
+// Projected list columns are stored by exact path so returning a column never
+// requires exposing the other properties of a row.
+export function sourcePathKeys(path) {
+  return path.includes('[]') ? [path] : path.split('.')
+}
+
 export function pathValue(object, path) {
-  if (!path) return undefined
-  return path
-    .split('.')
-    .reduce(
-      (v, k) =>
-        v && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined,
-      object,
-    )
+  if (!path || object == null) return undefined
+  if (Object.hasOwn(object, path)) return object[path]
+  const keys = path.split('.')
+  function read(value, index) {
+    if (index === keys.length) return value
+    if (value == null || typeof value !== 'object') return undefined
+    const segment = keys[index]
+    if (segment.endsWith('[]')) {
+      const key = segment.slice(0, -2)
+      if (!Object.hasOwn(value, key) || !Array.isArray(value[key]))
+        return undefined
+      const rows = value[key]
+      const values = rows
+        .map((row) => read(row, index + 1))
+        .filter((v) => v !== undefined)
+      return rows.length && !values.length ? undefined : values.flat()
+    }
+    return Object.hasOwn(value, segment)
+      ? read(value[segment], index + 1)
+      : undefined
+  }
+  return read(object, 0)
 }
 // Only fields declared in this answer may leave the server as respondent data.
 export function projectSourceValue(q, value) {
@@ -57,10 +77,16 @@ export function projectSourceValue(q, value) {
       ? row(value)
       : undefined
   }
+  if (q.type === 'text' && q.source?.includes('[]') && Array.isArray(value)) {
+    const values = value.filter((v) =>
+      ['string', 'number', 'boolean'].includes(typeof v),
+    )
+    return values.length ? values.join(', ') : undefined
+  }
   if (q.type === 'multi')
     return Array.isArray(value)
       ? value
-          .filter((v) => typeof v === 'string' || typeof v === 'number')
+          .filter((v) => ['string', 'number', 'boolean'].includes(typeof v))
           .map(String)
       : undefined
   if (

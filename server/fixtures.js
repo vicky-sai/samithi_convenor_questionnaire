@@ -121,6 +121,15 @@ export function sourceSnapshot(unit, period, points = []) {
         : {}),
     },
   }
+  snapshot.data.samithiProfile = {
+    samithiName: unit.samithi,
+    samithiCategoryName: unit.category,
+    districtName: unit.district,
+    stateName: unit.state,
+    convenorSaiConnectId: unit.phone,
+  }
+  if (snapshot.data.membership)
+    snapshot.data.membershipProfile = snapshot.data.membership
   snapshot.availability = Object.fromEntries(
     points.map((p) => [
       p.path,

@@ -2057,3 +2057,69 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
   assert.equal((await state()).body.assessment.source.status, 'available')
   assert.equal(requested.length, before)
 })
+
+test('profile catalogue import updates only the master draft and preserves existing links', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const { get, versionCatalog } = await import('../server/store.js')
+  const { saiConnectProfilePoints } =
+    await import('../server/sai-connect-catalog.js')
+  const { pathValue, projectSourceValue, bindSources } =
+    await import('../src/framework.js')
+  const { formView } = await import('../server/presentation.js')
+  const before = await get('framework', 'samithi')
+  const published = await versionCatalog(before.id, before.published)
+  const original = before.draft || published
+  const point = original.dataPoints.find(
+    (p) => p.path === 'membership.gentsSenior',
+  )
+  execFileSync(process.execPath, ['scripts/map-sai-connect.js'])
+  const saved = await get('framework', 'samithi')
+  const points = saved.draft.dataPoints
+  assert.equal(
+    points.find((p) => p.id === point.id).path,
+    'membershipProfile.gentsSenior',
+  )
+  assert.equal(
+    saved.draft.questions
+      .find((q) => q.id === 'PR-MEMBERSHIP')
+      .fields.find((f) => f.dataPoint === point.id).source,
+    'membershipProfile.gentsSenior',
+  )
+  for (const { path } of saiConnectProfilePoints)
+    assert.ok(
+      points.some((p) => p.path === path),
+      path,
+    )
+  assert.deepEqual(await versionCatalog(before.id, before.published), published)
+  execFileSync(process.execPath, ['scripts/map-sai-connect.js'])
+  assert.equal((await get('framework', 'samithi')).revision, saved.revision)
+
+  const path = 'activityProfile[].activities[].occurrences[].totalParticipants'
+  const occurrences = [
+    { totalParticipants: 0, privateField: 'hidden' },
+    { totalParticipants: 8 },
+  ]
+  const data = {
+    activityProfile: [{ activities: [{ occurrences }] }, { activities: [] }],
+  }
+  assert.deepEqual(pathValue(data, path), [0, 8])
+  assert.equal(pathValue({}, path), undefined)
+  assert.deepEqual(pathValue({ activityProfile: [] }, path), [])
+  const q = {
+    id: 'sample',
+    section: 'profile',
+    label: { en: 'Attendance' },
+    type: 'text',
+    dataPoint: points.find((p) => p.path === path).id,
+  }
+  const source = { data, provider: 'Sai Connect' }
+  const catalog = bindSources({ ...saved.draft, questions: [q] }, source)
+  validateCatalog({ ...catalog, indicators: [] }, null)
+  const view = formView({ source, answers: {} }, catalog)
+  assert.equal(pathValue(view.source.data, path), '0, 8')
+  assert.equal(
+    projectSourceValue(catalog.questions[0], pathValue(data, path)),
+    '0, 8',
+  )
+  assert.ok(!JSON.stringify(view.source.data).includes('hidden'))
+})

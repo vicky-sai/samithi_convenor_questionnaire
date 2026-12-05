@@ -1,4 +1,4 @@
-import { pathValue } from '../src/framework.js'
+import { pathValue, sourcePathKeys } from '../src/framework.js'
 
 function unavailable(message) {
   return Object.assign(Error(message), { status: 503 })
@@ -127,8 +127,15 @@ export async function saiConnectSnapshot(unit, catalog) {
   if (!/^[1-9]\d{0,14}$/.test(id))
     throw unavailable('Check the Sai Connect Samithi ID for this account.')
   const paths = new Set()
+  const points = new Map((catalog.dataPoints || []).map((p) => [p.id, p]))
+  function includePoint(id) {
+    const point = points.get(id)
+    if (point && point.active !== false) paths.add(point.path)
+  }
   function visit(field) {
-    if (field.source) paths.add(field.source)
+    if (field.dataPoint) includePoint(field.dataPoint)
+    else if (field.source) paths.add(field.source)
+    field.indicator?.dataPoints?.forEach(includePoint)
     if (field.optionsSource) paths.add(field.optionsSource)
     function condition(w) {
       if (w?.id?.startsWith('source.')) paths.add(w.id.slice(7))
@@ -138,9 +145,8 @@ export async function saiConnectSnapshot(unit, catalog) {
     field.fields?.forEach(visit)
   }
   catalog.questions.forEach(visit)
-  catalog.dataPoints
-    ?.filter((p) => p.active !== false)
-    .forEach((p) => paths.add(p.path))
+  for (const indicator of catalog.indicators || [])
+    indicator.dataPoints?.forEach(includePoint)
   const needMaster = [...paths].some((p) => /^activityMasters?(\.|$)/.test(p))
   const [profile, master] = await Promise.all([
     request('/api/v1/samithis/' + id + '/profile', {
@@ -166,7 +172,7 @@ export async function saiConnectSnapshot(unit, catalog) {
   // Select configured branches before freezing the profile for this cycle.
   const data = Object.create(null)
   for (const path of [...paths].sort((a, b) => a.length - b.length)) {
-    const parts = path.split('.')
+    const parts = sourcePathKeys(path)
     if (
       parts.some((key) =>
         ['__proto__', 'prototype', 'constructor'].includes(key),

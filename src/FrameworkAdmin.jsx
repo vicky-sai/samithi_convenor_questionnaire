@@ -36,6 +36,7 @@ import {
   label as title,
   choiceLayout,
   pathValue,
+  sourcePathKeys,
   sectionTitle,
   visible,
   bindSources,
@@ -70,6 +71,13 @@ const types = {
   date: 'Date',
   group: 'Related answers together',
   records: 'A list of entries',
+}
+function pointAnswerType(point) {
+  if (point.path.includes('[]')) {
+    return ['group', 'records'].includes(point.dataType) ? 'records' : 'text'
+  }
+  if (['boolean', 'datetime'].includes(point.dataType)) return 'text'
+  return point.dataType
 }
 const roles = {
   convenor: 'Convenor',
@@ -636,13 +644,14 @@ function ValueEditor({
                 readOnly: Boolean(point),
                 fallback: point ? 'unavailable' : undefined,
               }
+              const answerType = point && pointAnswerType(point)
               if (
                 point &&
-                [...Object.keys(types), 'choice'].includes(point.dataType) &&
-                !['radio', 'dropdown'].includes(point.dataType) &&
-                point.dataType !== item.type
+                [...Object.keys(types), 'choice'].includes(answerType) &&
+                !['radio', 'dropdown'].includes(answerType) &&
+                answerType !== item.type
               ) {
-                next.type = point.dataType
+                next.type = answerType
                 delete next.choiceDisplay
                 delete next.max
                 delete next.min
@@ -1380,13 +1389,15 @@ function SampleData({ catalog, source, change }) {
   const field =
     point &&
     (findField(catalog.questions) || {
-      type: Object.hasOwn(types, point.dataType) ? point.dataType : 'text',
+      type: Object.hasOwn(types, pointAnswerType(point))
+        ? pointAnswerType(point)
+        : 'text',
       label: point.label,
     })
   function setValue(value) {
     const data = structuredClone(source.data)
     let parent = data
-    const path = point.path.split('.')
+    const path = sourcePathKeys(point.path)
     for (const key of path.slice(0, -1)) {
       if (
         !Object.hasOwn(parent, key) ||
@@ -1577,6 +1588,8 @@ function Definitions({
         (kind === 'section' ? sectionAbbreviation(x.id) + ' ' : '') +
         displayCode(x) +
         ' ' +
+        (kind === 'point' ? x.path : '') +
+        ' ' +
         title(x.label)
       )
         .toLowerCase()
@@ -1687,7 +1700,9 @@ function Definitions({
                             <small>
                               {rowKind === 'section'
                                 ? sectionAbbreviation(item.id)
-                                : displayCode(item)}
+                                : rowKind === 'point'
+                                  ? item.path
+                                  : displayCode(item)}
                             </small>
                             <b>
                               {kind === 'section'
@@ -2420,7 +2435,7 @@ export function FrameworkAdmin({
                             ? 'Name or section abbreviation'
                             : kind === 'question'
                               ? 'Name, indicator number or question ID'
-                              : 'Name or data point code'
+                              : 'Name, code or response path'
                         }
                         value={term}
                         onChange={(e) => setTerm(e.target.value)}
