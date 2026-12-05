@@ -715,7 +715,17 @@ export async function workspace(p, b) {
   if (b.action === 'questionLanguage') {
     if (!questionLanguages.some((l) => l.id === b.locale))
       reject(400, 'Choose a supported question language.')
-    const packs = await languagePacks(query, b.locale)
+    if (b.release != null) {
+      if (!Number.isSafeInteger(b.release) || b.release <= 0)
+        reject(400, 'Choose a valid translation release.')
+      const rows = await query(
+        "SELECT id FROM translation_release WHERE id=? AND status IN ('PUBLISHED','ARCHIVED')",
+        [b.release],
+      )
+      if (!rows.length)
+        reject(404, 'Published translation release was not found.')
+    }
+    const packs = await languagePacks(query, b.locale, b.release)
     if (!packs[b.locale])
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }

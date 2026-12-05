@@ -44,7 +44,7 @@ import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { CycleAdmin } from './CycleAdmin.jsx'
-import { FieldEditor } from './Fields.jsx'
+import { FieldEditor, QuestionGuidance } from './Fields.jsx'
 import './admin.css'
 
 const actionNames = {
@@ -719,6 +719,14 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                     label="Help for this answer"
                     change={(n) => update('fields', setItem(fields, i, n))}
                   />
+                  <LocalText
+                    record={f}
+                    prop="instructions"
+                    locale={locale}
+                    label="Answer instructions"
+                    multiline
+                    change={(n) => update('fields', setItem(fields, i, n))}
+                  />
                   <ValueEditor
                     item={f}
                     locale={locale}
@@ -1128,10 +1136,20 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
         record={item}
         prop={kind === 'question' ? 'help' : 'description'}
         locale={locale}
-        label={kind === 'question' ? 'Help text' : 'Description'}
+        label={kind === 'question' ? 'Explanatory notes' : 'Description'}
         multiline
         change={change}
       />
+      {kind === 'question' && (
+        <LocalText
+          record={item}
+          prop="instructions"
+          locale={locale}
+          label="Answer instructions"
+          multiline
+          change={change}
+        />
+      )}
       <label className="fa-active-switch">
         <input
           type="checkbox"
@@ -1329,7 +1347,7 @@ function Preview({ catalog }) {
   return (
     <div className="fa-stack">
       <LocaleSelector locale={locale} setLocale={setLocale} />
-      <QuestionLanguage locale={locale}>
+      <QuestionLanguage locale={locale} release={catalog.translationReleaseId}>
         <PreviewQuestions catalog={catalog} locale={locale} />
       </QuestionLanguage>
     </div>
@@ -1424,7 +1442,7 @@ function PreviewQuestions({ catalog, locale }) {
             · {position + 1} of {list.length}
           </span>
           <h3>{title(q.label, locale, dictionary)}</h3>
-          {q.help && <p>{title(q.help, locale, dictionary)}</p>}
+          <QuestionGuidance q={q} lang={locale} />
           <FieldEditor
             key={q.id}
             q={q}

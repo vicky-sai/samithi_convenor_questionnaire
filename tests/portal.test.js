@@ -1584,3 +1584,126 @@ test('cycle rules preserve eligible master choices on version changes and valida
     /at least one question/,
   )
 })
+
+test('published question edits preserve submitted choices, wording, sequence and translation release', async () => {
+  const admin = await login('9000000109', true)
+  const id = 'samithi'
+  const history = async () =>
+    (
+      await admin('viewResponse', {
+        cycleId: 'initial',
+        phone: '9000000103',
+        versionRevision: 0,
+      })
+    ).body
+  const before = await history()
+  const choiceId = 'PA-04'
+  const question = before.catalog.questions.find((q) => q.id === choiceId)
+  const submittedOption = before.record.answers[choiceId][0]
+  assert.ok(question.options.find((o) => o.id === submittedOption))
+  const frame = async () =>
+    (await admin('state', { cycleId: 'initial' })).body.frameworks.find(
+      (f) => f.id === id,
+    )
+  const save = async (action, data) => {
+    const f = await frame()
+    const r = await admin(action, { id, revision: f.draftRevision, ...data })
+    assert.equal(r.statusCode, 200, r.body.error)
+  }
+  await save('restoreConfig', { version: 1 })
+  const catalog = (await frame()).draft
+  const hidden = catalog.questions.find((q) => q.id === 'PA-01')
+  hidden.active = false
+  hidden.label.en = 'Retired wording'
+  hidden.help = { en: 'Notes for the retired question.' }
+  const q = catalog.questions.find((q) => q.id === choiceId)
+  const retired = q.options.find((o) => o.id === submittedOption)
+  retired.active = false
+  retired.label.en = 'Retired choice'
+  q.required = false
+  q.instructions = { en: 'Unit identity' }
+  q.min = 2
+  q.max = 2
+  q.options.unshift({
+    id: 'another-choice',
+    label: { en: 'Unit identity' },
+    active: true,
+  })
+  q.options.reverse()
+  const newOrder = q.options.map((o) => o.id)
+  catalog.questions.splice(catalog.questions.indexOf(q), 1)
+  catalog.questions.splice(catalog.questions.indexOf(hidden), 0, q)
+  await save('saveConfig', { catalog })
+  await save('publishConfig', {})
+  const published = (await frame()).live
+  const current = formCatalog(published)
+  assert.ok(!current.questions.some((q) => q.id === hidden.id))
+  const edited = current.questions.find((item) => item.id === choiceId)
+  assert.deepEqual(
+    edited.options.map((o) => o.id),
+    newOrder,
+  )
+  assert.equal(edited.required, false)
+  assert.equal(edited.instructions.en, 'Unit identity')
+  assert.equal(
+    published.questions.filter((item) => item.section === q.section)[0].id,
+    choiceId,
+  )
+  assert.equal(issue(edited, []), '')
+  assert.match(issue(edited, [submittedOption]), /available option/)
+  assert.match(issue(edited, ['another-choice']), /exactly 2/)
+  assert.deepEqual(await history(), before)
+  const release = before.catalog.translationReleaseId
+  assert.ok(Number.isSafeInteger(release))
+  const word = 'Unit identity'
+  const getPack = async (params = {}) =>
+    (await admin('questionLanguage', { locale: 'ta', ...params })).body.entries
+  const original = (await getPack({ release }))[word]
+  const newer = (
+    await query("INSERT INTO translation_release(status) VALUES ('PUBLISHED')")
+  ).insertId
+  await query(
+    "INSERT INTO translation_release_locale(release_id,locale_code) VALUES (?,'en'),(?,'ta')",
+    [newer, newer],
+  )
+  await query(
+    `INSERT INTO translation_entry(release_id,key_id,locale_code,content,source_hash,status)
+    SELECT ?,t.key_id,t.locale_code,CASE WHEN t.locale_code='ta' THEN 'புதிய சொற்றொடர்' ELSE t.content END,t.source_hash,t.status
+    FROM translation_entry t JOIN translation_entry en ON en.key_id=t.key_id AND en.release_id=t.release_id
+    WHERE en.locale_code='en' AND en.content=? AND t.release_id=? AND t.locale_code IN ('en','ta')`,
+    [newer, word, release],
+  )
+  assert.notEqual((await getPack())[word], original)
+  assert.equal((await getPack({ release }))[word], original)
+})
+
+test('optional groups can be skipped and inactive options cannot return through source defaults', () => {
+  const group = {
+    type: 'group',
+    fields: [{ id: 'n', type: 'number', required: true }],
+  }
+  assert.equal(issue(group, {}), '')
+  assert.ok(issue({ ...group, required: true }, {}))
+  assert.equal(issue({ ...group, required: true }, { n: 0 }), '')
+  assert.equal(
+    issue(
+      {
+        type: 'group',
+        required: true,
+        fields: [{ id: 'source', type: 'text', readOnly: true }],
+      },
+      {},
+    ),
+    '',
+  )
+  assert.equal(issue({ type: 'records', minRows: 2, required: false }, []), '')
+  const choice = {
+    type: 'multi',
+    source: 'answer',
+    options: [{ id: 'old', active: false }, { id: 'new' }],
+  }
+  assert.deepEqual(
+    materialize(choice, undefined, { data: { answer: ['old', 'new'] } }),
+    ['new'],
+  )
+})

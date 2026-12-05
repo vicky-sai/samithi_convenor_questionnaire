@@ -16,6 +16,18 @@ import {
   total,
 } from './framework.js'
 
+export function QuestionGuidance({ q, lang = 'en' }) {
+  const dictionary = useQuestionDictionary()
+  const notes = label(q.help, lang, dictionary)
+  const instructions = label(q.instructions, lang, dictionary)
+  return (
+    <>
+      {notes && <p>{notes}</p>}
+      {instructions && <p>{instructions}</p>}
+    </>
+  )
+}
+
 export function AnswerText({ q, value, lang = 'en', source }) {
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary)
@@ -99,6 +111,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 {L(f.label)}
                 {f.required && ' *'}
               </span>
+              <QuestionGuidance q={f} lang={lang} />
               {lockedField === f.id ? (
                 <AnswerText q={f} value={local[f.id]} lang={lang} />
               ) : (

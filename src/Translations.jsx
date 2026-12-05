@@ -11,7 +11,8 @@ const groups = {
 const captions = {
   label: 'Name or wording',
   description: 'Description',
-  help: 'Help text',
+  help: 'Explanatory notes',
+  instructions: 'Answer instructions',
   subsection: 'Subheading',
   detailLabel: 'Follow-up prompt',
   unknownLabel: 'Unknown answer',

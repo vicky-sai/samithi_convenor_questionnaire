@@ -1,6 +1,7 @@
 export const wordingKeys = [
   'label',
   'help',
+  'instructions',
   'subsection',
   'unknownLabel',
   'detailLabel',

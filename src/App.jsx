@@ -545,7 +545,7 @@ export default function App() {
           </section>
         )}
         {page === 'form' && a && (
-          <QuestionLanguage locale={lang}>
+          <QuestionLanguage locale={lang} release={workspace.catalog.translationReleaseId}>
             <Assessment
               key={a.id}
               onDirty={setDirty}

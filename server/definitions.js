@@ -87,6 +87,8 @@ export function validateCatalog(c, old, publish = false) {
     if (typeof p.path !== 'string' || !p.path.split('.').every(validId))
       fail('Enter a valid response path for ' + p.id + '.')
   function field(q, prior, previous, depth = 0) {
+    if (q.required != null && typeof q.required !== 'boolean')
+      fail('Choose whether a response is required for ' + q.id + '.')
     if (
       q.choiceDisplay != null &&
       (q.type !== 'choice' || !['radio', 'dropdown'].includes(q.choiceDisplay))

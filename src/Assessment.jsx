@@ -17,7 +17,7 @@ import {
   Compass,
   Wallet,
 } from 'lucide-react'
-import { FieldEditor, AnswerText } from './Fields.jsx'
+import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
 import { issue, label, progress, sectionTitle } from './framework.js'
 const icons = [
   FileText,
@@ -216,7 +216,7 @@ export function Assessment({
             {!q.required && ' · Optional'}
           </small>
           <h2 ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
-          {q.help && <p>{label(q.help, lang, dictionary)}</p>}
+          <QuestionGuidance q={q} lang={lang} />
           <FieldEditor
             {...{ q, value, source: a.source, lang }}
             change={update}
@@ -301,7 +301,7 @@ export function Assessment({
 }
 export function ResponseList(props) {
   return (
-    <QuestionLanguage locale={props.lang}>
+    <QuestionLanguage locale={props.lang} release={props.catalog.translationReleaseId}>
       <ResponseContent {...props} />
     </QuestionLanguage>
   )

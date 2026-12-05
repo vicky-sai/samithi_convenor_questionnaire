@@ -5,42 +5,44 @@ const LanguageContext = createContext({})
 export const useQuestionDictionary = () => useContext(LanguageContext)
 
 // Each signed-in browser loads only the languages it opens.
-const loaded = new Map([['en', {}]])
+const english = {}
+const loaded = new Map()
 const pending = new Map()
-function dictionary(locale) {
-  if (!pending.has(locale)) {
+function dictionary(locale, release, key) {
+  if (!pending.has(key)) {
     pending.set(
-      locale,
-      api('questionLanguage', { locale })
+      key,
+      api('questionLanguage', { locale, release })
         .then(({ entries }) => {
-          loaded.set(locale, entries)
+          loaded.set(key, entries)
         })
-        .finally(() => pending.delete(locale)),
+        .finally(() => pending.delete(key)),
     )
   }
-  return pending.get(locale)
+  return pending.get(key)
 }
 
-export function QuestionLanguage({ locale, children }) {
+export function QuestionLanguage({ locale, release, children }) {
   const [, refresh] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [failure, setFailure] = useState('')
-  const entries = loaded.get(locale)
+  const key = locale + '/' + (release ?? 'latest')
+  const entries = locale === 'en' ? english : loaded.get(key)
   useEffect(() => {
     if (entries) return
     let current = true
-    dictionary(locale).then(
+    dictionary(locale, release, key).then(
       () => current && refresh((n) => n + 1),
-      () => current && setFailure(locale),
+      () => current && setFailure(key),
     )
     return () => {
       current = false
     }
-  }, [locale, entries, attempt])
+  }, [locale, release, key, entries, attempt])
   return (
     <LanguageContext.Provider value={entries || {}}>
       {!entries &&
-        (failure === locale ? (
+        (failure === key ? (
           <div role="alert">
             The question language could not be loaded.{' '}
             <button

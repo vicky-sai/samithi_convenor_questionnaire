@@ -44,13 +44,17 @@ export function sourceValue(q, source) {
   )
     return undefined
   const v = pathValue(source?.data, q.source)
-  if (v == null || (!q.optionMap && !q.cycleDisabledOptions)) return v
+  if (v == null) return v
+  // Imported defaults must respect the same option status as a manual selection.
+  const disabled = new Set(
+    (q.options || []).filter((o) => o.active === false).map((o) => o.id),
+  )
+  if (!q.optionMap && !disabled.size) return v
   const map = (v) =>
     q.optionMap && Object.hasOwn(q.optionMap, v) ? q.optionMap[v] : v
-  if (Array.isArray(v))
-    return v.map(map).filter((id) => !q.cycleDisabledOptions?.includes(id))
+  if (Array.isArray(v)) return v.map(map).filter((id) => !disabled.has(id))
   const id = map(v)
-  return q.cycleDisabledOptions?.includes(id) ? undefined : id
+  return disabled.has(id) ? undefined : id
 }
 export function matches(w, values, source) {
   if (!w) return true
@@ -141,6 +145,12 @@ function rowValues(q, row, source) {
   }
   return values
 }
+// Computed blanks and empty nested groups do not count as answers. Zero does.
+function hasAnswer(value) {
+  if (!present(value)) return false
+  return typeof value === 'object' ? Object.values(value).some(hasAnswer) : true
+}
+
 export function issue(q, value, source, siblings = {}, complete = true) {
   if (sourceLocked(q, source)) return ''
   if ((value?.unknown && q.unknown) || (value?.notApplicable && q.applicable))
@@ -148,9 +158,23 @@ export function issue(q, value, source, siblings = {}, complete = true) {
   if (!present(value))
     return complete && q.required ? 'Please enter a response.' : ''
   if (q.type === 'records' || q.type === 'group') {
+    if (
+      q.type === 'group' &&
+      (typeof value !== 'object' || Array.isArray(value))
+    )
+      return 'Enter the record details.'
+    if (q.type === 'group' && !hasAnswer(value)) {
+      const canAnswer = fields(q).some(
+        (f) => matches(f.when, value, source) && !sourceLocked(f, source),
+      )
+      return complete && q.required && canAnswer
+        ? 'Please enter a response.'
+        : ''
+    }
     if (q.type === 'records' && (!Array.isArray(value) || value.length > 500))
       return 'Choose a valid set of records.'
     const rows = q.type === 'records' ? value : [value]
+    if (!q.required && !rows.length) return ''
     if (complete && rows.length < (q.minRows || 0))
       return 'Some required records are missing.'
     if (

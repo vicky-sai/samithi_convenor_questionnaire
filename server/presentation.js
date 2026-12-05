@@ -72,6 +72,7 @@ export function formCatalog(catalog) {
     return result
   }
   return {
+    translationReleaseId: catalog.translationReleaseId,
     sections: catalog.sections.filter((s) => s.active !== false).map(strip),
     questions: catalog.questions
       .filter(
