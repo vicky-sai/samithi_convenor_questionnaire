@@ -69,8 +69,8 @@ const types = {
   decimal: 'Decimal number',
   text: 'Text',
   date: 'Date',
-  group: 'Related answers together',
-  records: 'A list of entries',
+  group: 'Grouped fields',
+  records: 'Repeatable records',
 }
 function pointAnswerType(point) {
   if (point.path.includes('[]')) {
@@ -741,7 +741,7 @@ function ValueEditor({
         <details className="fa-disclosure" open>
           <summary>
             {item.type === 'group'
-              ? 'Related answers together'
+              ? types.group
               : 'Details for each entry'}{' '}
             ({fields.length})
           </summary>
