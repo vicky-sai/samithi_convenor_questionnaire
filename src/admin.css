@@ -673,6 +673,9 @@
   color: var(--fa-accent);
   padding: 0;
 }
+.fa-inventory td.fa-question-item {
+  padding-inline-start: 1.75rem;
+}
 .fa-group-toggle {
   display: flex;
   align-items: center;
@@ -700,4 +703,56 @@
     display: block;
     border-radius: 8px;
   }
+}
+
+.fa-number-input {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fa-number-input > span {
+  font-weight: 600;
+}
+.fa-number-input > input {
+  max-width: 10rem;
+}
+.fa-active-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  position: relative;
+  width: fit-content;
+  min-height: 44px;
+  cursor: pointer;
+}
+.fa-active-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.fa-switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 2.65rem;
+  height: 1.5rem;
+  padding: 0.18rem;
+  box-sizing: border-box;
+  border-radius: 1rem;
+  background: #746c7a;
+}
+.fa-switch-track::after {
+  content: '';
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: white;
+}
+.fa-active-switch input:checked + .fa-switch-track {
+  background: var(--fa-accent);
+  justify-content: flex-end;
+}
+.fa-active-switch input:focus-visible + .fa-switch-track {
+  outline: 3px solid var(--fa-accent);
+  outline-offset: 3px;
 }

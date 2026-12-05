@@ -1,3 +1,4 @@
+import { displayCode, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
 import { options } from '../src/framework.js'
 export const validId = (id) =>
@@ -151,6 +152,24 @@ export function validateCatalog(c, old, publish = false) {
   }
   for (const key of ['sections', 'questions', 'indicators'])
     definitions(c[key], old?.[key])
+  for (const group of ['questions', 'indicators']) {
+    const existing = new Map((old?.[group] || []).map((q) => [q.id, q]))
+    for (const q of c[group]) {
+      const prior = existing.get(q.id)
+      if (prior && prior.section !== q.section)
+        fail(
+          'The section or pillar is locked. To use another section, copy the indicator.',
+        )
+      if (
+        q.indicatorNumber !== undefined &&
+        (typeof q.indicatorNumber !== 'string' ||
+          !q.indicatorNumber ||
+          displayCode(q).length > 120 ||
+          questionId(q.section, q.indicatorNumber) !== displayCode(q))
+      )
+        fail('Enter an indicator number such as 04 or 01a.')
+    }
+  }
   const questionIds = new Set(c.questions.map((q) => q.id))
   if (
     old &&

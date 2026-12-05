@@ -1,3 +1,9 @@
+import {
+  sectionAbbreviation,
+  displayCode,
+  indicatorNumber,
+  questionId,
+} from '../src/data/definition-codes.js'
 import { query, transaction, json } from './database.js'
 import { readCatalog, writeCatalog, clearDraft } from './catalog-store.js'
 import { readForms, saveForm } from './form-store.js'
@@ -180,8 +186,89 @@ export async function put(kind, id, data, revision) {
     throw error
   }
 }
-export async function saveDrafts(frames) {
+// The immutable entity code is used by responses. Number assignments are versioned
+// with the question and recorded in the audit history, including discarded drafts.
+export async function indicatorCodeOwners(q = query) {
+  return q(`SELECT code, entity_type AS kind, code AS entity FROM master_entity
+    WHERE entity_type IN ('QUESTION','INDICATOR')
+    UNION ALL SELECT object_id AS code, JSON_UNQUOTE(JSON_EXTRACT(details,'$.kind')) AS kind, JSON_UNQUOTE(JSON_EXTRACT(details,'$.entity')) AS entity
+    FROM audit_event WHERE object_type='INDICATOR_NUMBER'`)
+}
+
+async function reserveCodes(q, definitions, actor) {
+  if (!definitions.length) return
+  await q('SELECT id FROM framework ORDER BY id LIMIT 1 FOR UPDATE')
+  const owners = await indicatorCodeOwners(q)
+  const sectionRows = await q(
+    "SELECT code FROM master_entity WHERE entity_type IN ('PILLAR','SECTION')",
+  )
+  const sections = new Set(
+    sectionRows.flatMap(({ code }) => [
+      sectionAbbreviation(code),
+      code.toUpperCase(),
+    ]),
+  )
+  for (const { kind, item, renumber, existingMapping } of definitions) {
+    if (kind === 'section') {
+      if (!/^[A-Z][A-Z0-9]*$/.test(item.id) || item.id.length > 116)
+        throw Object.assign(
+          Error('Enter a section abbreviation starting with a letter.'),
+          { status: 400 },
+        )
+      if (sections.has(item.id))
+        throw Object.assign(
+          Error('This section abbreviation is already in use.'),
+          { status: 409 },
+        )
+      sections.add(item.id)
+      continue
+    }
+    const code = renumber ? displayCode(item) : item.id
+    const entityType = kind === 'indicator' ? 'INDICATOR' : 'QUESTION'
+    if (
+      !renumber &&
+      !existingMapping &&
+      (code.length > 120 ||
+        questionId(
+          item.section,
+          indicatorNumber({ section: item.section, id: code }),
+        ) !== code)
+    )
+      throw Object.assign(
+        Error(
+          'Use the section abbreviation and indicator number for the question ID.',
+        ),
+        { status: 400 },
+      )
+    const matches = owners.filter(
+      (row) => row.code.toUpperCase() === code.toUpperCase(),
+    )
+    if (
+      matches.some(
+        (row) =>
+          !(renumber || existingMapping) ||
+          row.kind !== entityType ||
+          row.entity !== item.id,
+      )
+    )
+      throw Object.assign(
+        Error(code + ' is already assigned. Choose another indicator number.'),
+        { status: 409 },
+      )
+    if (matches.length) continue
+    owners.push({ code, kind: entityType, entity: item.id })
+    if (renumber)
+      await q(
+        `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
+        VALUES ((SELECT id FROM app_user WHERE external_subject=?),'assignIndicatorNumber','INDICATOR_NUMBER',?,?)`,
+        [actor, code, JSON.stringify({ kind: entityType, entity: item.id })],
+      )
+  }
+}
+
+export async function saveDrafts(frames, definitions = []) {
   await transaction(async (q) => {
+    await reserveCodes(q, definitions, frames[0]?.audit.at(-1)?.actor)
     for (const f of frames.sort((a, b) => a.id.localeCompare(b.id)))
       if (!(await saveFrame(q, f.id, f, f.revision)))
         throw Object.assign(

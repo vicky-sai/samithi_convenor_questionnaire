@@ -232,14 +232,16 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     (f) => f.id === 'samithi',
   )
   const change = structuredClone(f.live)
+  const established = change.questions.find((q) => q.id === 'PR-ESTABLISHED')
+  established.indicatorNumber = '44'
   change.sections.push({
-    id: 'local-support',
+    id: 'LS',
     kind: 'pillar',
     label: { en: 'Reflections' },
   })
   change.questions.push({
-    id: 'local-1',
-    section: 'local-support',
+    id: 'LS-01',
+    section: 'LS',
     label: { en: 'Unit identity' },
     type: 'decimal',
     required: false,
@@ -266,6 +268,21 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     (await convenor('state')).body.catalog.sections.length,
     f.live.sections.length,
   )
+  const liveAfterRename = (await editor('state')).body.frameworks.find(
+    (frame) => frame.id === f.id,
+  ).live
+  assert.equal(
+    liveAfterRename.questions.find((q) => q.id === established.id)
+      .indicatorNumber,
+    '44',
+  )
+  const pinned = (await convenor('state')).body
+  assert.equal(
+    pinned.catalog.questions.find((q) => q.id === established.id)
+      .indicatorNumber,
+    undefined,
+  )
+  assert.equal(pinned.assessment.answers[established.id], 22)
   assert.equal(
     (await editor('restoreConfig', { id: f.id, revision: 2, version: 1 }))
       .statusCode,
@@ -438,7 +455,7 @@ test('category drafts, independent indicator inputs and published question histo
   const id = 'samithi'
   const categories = [id, 'bhajan-mandali']
   const item = {
-    id: 'qa-activity',
+    id: 'FV-07',
     section: 'FV',
     type: 'choice',
     choiceDisplay: 'dropdown',
@@ -948,6 +965,9 @@ test('publish reports a missing translation on an active answer choice and keeps
     (i) => i.group === 'questions' && i.id === q.id,
   )
   const field = row.fields.find((x) => x.english === option.label.en)
+  assert.equal(field.status, 'changed')
+  assert.ok(field.previousEnglish)
+  assert.equal(row.fields.filter((f) => f.status === 'changed').length, 1)
   const args = {
     id,
     locale: 'ta',
@@ -1001,4 +1021,293 @@ test('publish reports a missing translation on an active answer choice and keeps
   assert.match(r.body.error, /Hindi/)
   assert.doesNotMatch(r.body.error, /Tamil/)
   assert.equal((await getFrame()).published, 0)
+
+  async function review(actor, status) {
+    return actor('saveTranslation', {
+      ...args,
+      revision: (await getFrame()).draftRevision,
+      status: undefined,
+      changes: [],
+      reviews: [{ key: field.key, status }],
+    })
+  }
+  assert.equal((await review(admin, 'approved')).statusCode, 400)
+  assert.equal((await review(translator, 'reviewed')).statusCode, 200)
+  assert.equal((await review(translator, 'approved')).statusCode, 403)
+  assert.equal((await review(admin, 'approved')).statusCode, 200)
+  const current = await getFrame()
+  const target = current.draft.questions.find((i) => i.id === row.id)
+  assert.equal(target.reviewByPhrase[field.key].ta, 'approved')
+  assert.equal(target.reviewByPhrase[field.key].hi, 'changed')
+  delete target.reviewByPhrase
+  assert.equal(
+    (
+      await admin('saveConfig', {
+        id,
+        revision: current.draftRevision,
+        catalog: current.draft,
+      })
+    ).statusCode,
+    403,
+  )
+})
+
+test('a changed phrase with complete regional wording needs approval before publication', async () => {
+  const {
+    missingQuestionTranslation,
+    trackEnglishChanges,
+    questionLanguages,
+    setPhraseStatus,
+  } = await import('../server/question-languages.js')
+  const regional = Object.fromEntries(
+    questionLanguages.map(({ id }) => [id, 'Existing wording']),
+  )
+  const section = { id: 'p', label: { en: 'Section', ...regional } }
+  const prior = {
+    id: 'q',
+    section: 'p',
+    label: { en: 'Old wording', ...regional },
+  }
+  const item = structuredClone(prior)
+  item.label.en = 'New wording'
+  const catalog = { sections: [section], questions: [item] }
+  trackEnglishChanges(item, prior)
+  assert.match(
+    missingQuestionTranslation(catalog, {}),
+    /needs translation approval/,
+  )
+  for (const { id } of questionLanguages)
+    setPhraseStatus(item, '["label"]', id, 'reviewed')
+  assert.match(
+    missingQuestionTranslation(catalog, {}),
+    /needs translation approval/,
+  )
+  for (const { id } of questionLanguages)
+    setPhraseStatus(item, '["label"]', id, 'approved')
+  assert.equal(missingQuestionTranslation(catalog, {}), undefined)
+  const approved = structuredClone(item)
+  item.label.en = 'Revised again'
+  trackEnglishChanges(item, approved)
+  assert.equal(item.reviewByPhrase['["label"]'].ta, 'changed')
+  assert.equal(approved.reviewByPhrase['["label"]'].ta, 'approved')
+})
+
+test('shared questions keep one item code, independent mappings and category-specific drafts', async () => {
+  const admin = await login('9000000109', true)
+  const categories = ['shared-test-a', 'shared-test-b']
+  for (const newId of categories) {
+    assert.equal(
+      (await admin('cloneFramework', { id: 'samithi', newId, label: newId }))
+        .statusCode,
+      200,
+    )
+  }
+  const frames = async () =>
+    (await admin('state')).body.frameworks.filter((f) =>
+      categories.includes(f.id),
+    )
+  const question = {
+    id: 'FV-08',
+    section: 'FV',
+    type: 'text',
+    label: { en: 'Shared wording' },
+  }
+  const edit = (id, item, scope, list, isNew = false) =>
+    admin('saveDefinition', {
+      id,
+      kind: 'question',
+      item,
+      scope,
+      isNew,
+      categories,
+      revisions: Object.fromEntries(list.map((f) => [f.id, f.draftRevision])),
+    })
+  const get = (list, index) =>
+    list
+      .find((f) => f.id === categories[index])
+      .draft.questions.find((q) => q.id === question.id)
+  let list = await frames()
+  assert.equal(
+    (await edit(categories[0], question, 'shared', list, true)).statusCode,
+    200,
+  )
+  list = await frames()
+  assert.equal(get(list, 1).label.en, question.label.en)
+  assert.equal(
+    (await edit(categories[0], question, 'shared', list, true)).statusCode,
+    409,
+  )
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...get(list, 0), indicatorNumber: '01a' },
+        'shared',
+        list,
+      )
+    ).statusCode,
+    409,
+  )
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...get(list, 0), section: 'MP' },
+        'category',
+        list,
+      )
+    ).statusCode,
+    400,
+  )
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...get(list, 0), indicatorNumber: '09' },
+        'shared',
+        list,
+      )
+    ).statusCode,
+    200,
+  )
+  list = await frames()
+  assert.equal(get(list, 0).indicatorNumber, '09')
+  assert.equal(get(list, 1).indicatorNumber, '09')
+  assert.equal(get(list, 0).id, question.id)
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...question, id: 'FV-09' },
+        'shared',
+        list,
+        true,
+      )
+    ).statusCode,
+    409,
+  )
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...get(list, 0), indicatorNumber: '10' },
+        'shared',
+        list,
+      )
+    ).statusCode,
+    200,
+  )
+  list = await frames()
+  assert.equal(
+    (
+      await edit(
+        categories[0],
+        { ...question, id: 'FV-09' },
+        'shared',
+        list,
+        true,
+      )
+    ).statusCode,
+    409,
+  )
+  const shared = {
+    ...get(list, 0),
+    label: { en: 'Shared revision' },
+    required: true,
+  }
+  assert.equal(
+    (await edit(categories[0], shared, 'shared', list)).statusCode,
+    200,
+  )
+  assert.equal(
+    (await edit(categories[0], shared, 'shared', list)).statusCode,
+    409,
+  )
+  list = await frames()
+  assert.equal(get(list, 1).label.en, 'Shared revision')
+  assert.equal(Boolean(get(list, 1).required), false)
+  assert.equal(get(list, 1).reviewByPhrase['["label"]'].ta, 'changed')
+  assert.equal(
+    (
+      await edit(
+        categories[1],
+        { ...get(list, 1), label: { en: 'Category wording' } },
+        'category',
+        list,
+      )
+    ).statusCode,
+    200,
+  )
+  list = await frames()
+  const result = await edit(
+    categories[0],
+    { ...get(list, 0), label: { en: 'Shared revision two' } },
+    'shared',
+    list,
+  )
+  assert.equal(result.statusCode, 200)
+  assert.deepEqual(result.body.keptVariants, [categories[1]])
+  list = await frames()
+  assert.equal(get(list, 0).label.en, 'Shared revision two')
+  assert.equal(get(list, 1).label.en, 'Category wording')
+  assert.ok(list.every((f) => f.published === 0))
+})
+
+test('section abbreviations and indicator numbers use a stable namespace across drafts', async () => {
+  const { sectionAbbreviation, indicatorNumber, questionId, suggestedNumber } =
+    await import('../src/data/definition-codes.js')
+  assert.equal(sectionAbbreviation('profile'), 'PR')
+  assert.equal(sectionAbbreviation('reflections'), 'REF')
+  assert.equal(questionId('FV', '1A'), 'FV-01a')
+  assert.equal(questionId('OD', '04'), 'OD-04')
+  assert.equal(questionId('OD', '0'), '')
+  assert.equal(indicatorNumber({ section: 'FV', id: 'FV-01a' }), '01a')
+  assert.equal(
+    suggestedNumber('FV', ['FV-01a', 'FV-02', 'MP-10', 'FV-04b']),
+    '05',
+  )
+  const admin = await login('9000000109', true)
+  const id = 'samithi'
+  async function request(kind, item, action = 'saveDefinition') {
+    const { body } = await admin('state')
+    return admin(action, {
+      id,
+      kind,
+      item,
+      isNew: action === 'saveDefinition',
+      categories: [id],
+      revisions: Object.fromEntries(
+        body.frameworks.map((f) => [f.id, f.draftRevision]),
+      ),
+    })
+  }
+  const section = {
+    id: 'QA',
+    kind: 'pillar',
+    label: { en: 'Quality assurance' },
+  }
+  for (const code of ['PR', 'REF'])
+    assert.equal(
+      (await request('section', { ...section, id: code })).statusCode,
+      409,
+    )
+  assert.equal((await request('section', section)).statusCode, 200)
+  const question = {
+    id: 'QA-01a',
+    section: 'QA',
+    type: 'text',
+    label: { en: 'Details' },
+  }
+  assert.equal(
+    (await request('question', { ...question, id: 'FV-999' })).statusCode,
+    400,
+  )
+  assert.equal((await request('question', question)).statusCode, 200)
+  assert.equal(
+    (await request('question', question, 'deleteQuestion')).statusCode,
+    200,
+  )
+  const { body } = await admin('state')
+  assert.ok(body.indicatorCodes.includes(question.id))
+  assert.equal((await request('question', question)).statusCode, 409)
 })

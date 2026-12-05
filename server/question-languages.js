@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { englishCopy } from '../src/data/translation-text.js'
 import {
   wordingKeys as textKeys,
   localizedKeys as localizedProperties,
@@ -75,6 +77,34 @@ export function missingQuestionTranslation(catalog, dictionaries) {
       if (issue) return issue
     }
   }
+  const sections = new Set(
+    catalog.sections
+      .filter((s) => s.active !== false && s.categoryEnabled !== false)
+      .map((s) => s.id),
+  )
+  for (const item of [
+    ...catalog.sections,
+    ...catalog.questions.filter((q) => sections.has(q.section)),
+    ...(catalog.indicators || []).filter((i) => sections.has(i.section)),
+    ...(catalog.dataPoints || []),
+  ]) {
+    if (!item.reviewByPhrase) continue
+    for (const field of wordingFields(item).filter((f) => f.active)) {
+      const pending = questionLanguages.filter(({ id }) => {
+        const status = item.reviewByPhrase[field.key]?.[id]
+        return status && status !== 'approved'
+      })
+      if (pending.length)
+        return (
+          item.id +
+          ' needs translation approval for “' +
+          field.english +
+          '” in ' +
+          pending.map((l) => l.english).join(', ') +
+          '.'
+        )
+    }
+  }
 }
 
 // Compare by stable item code so reordering choices does not move translations.
@@ -89,8 +119,13 @@ export function checkEnglishEdits(next, prior) {
     )
     return
   }
+  if (!isDeepStrictEqual(next.reviewByPhrase, prior?.reviewByPhrase))
+    throw Object.assign(Error('Use Translations to change a review status.'), {
+      status: 403,
+    })
   for (const [key, value] of Object.entries(next)) {
     const old = prior?.[key]
+    if (key === 'reviewByPhrase') continue
     if (key === 'translationKey' && old !== value)
       throw Object.assign(
         Error('Translation references cannot be changed here.'),
@@ -130,7 +165,12 @@ export const translationGroups = [
 // Keys come from the stored draft. Clients can submit text for those keys only.
 export function wordingFields(item) {
   const result = []
-  function visit(node, path, context) {
+  function visit(node, path, context, parentActive = true) {
+    const active =
+      parentActive &&
+      node.active !== false &&
+      node.categoryEnabled !== false &&
+      node.sourceMode !== 'backend'
     for (const prop of [...textKeys, 'description']) {
       const value = node[prop]
       const english = typeof value === 'string' ? value : value?.en
@@ -141,6 +181,7 @@ export function wordingFields(item) {
         prop,
         english,
         context,
+        active,
       })
     }
     for (const [group, caption] of [
@@ -153,9 +194,89 @@ export function wordingFields(item) {
           child,
           [...path, group, child.id ?? i],
           [context, caption + ' ' + (i + 1)].filter(Boolean).join(' · '),
+          active,
         )
     }
   }
   visit(item, [], '')
   return result
+}
+
+export function setPhraseStatus(item, key, locale, status) {
+  item.reviewByPhrase ??= {}
+  const reviews = (item.reviewByPhrase[key] ??= {})
+  reviews[locale] = status
+}
+
+export function trackEnglishChanges(item, prior) {
+  if (!prior) return
+  const old = new Map(wordingFields(prior).map((f) => [f.key, f.english]))
+  const current = wordingFields(item)
+  for (const { key, english, node, prop } of current) {
+    if (!old.has(key)) {
+      for (const { id } of questionLanguages)
+        if (item.translationStatus?.[id] || node[prop]?.[id])
+          setPhraseStatus(item, key, id, 'draft')
+      continue
+    }
+    if (old.get(key) === english) continue
+    for (const { id } of questionLanguages)
+      setPhraseStatus(item, key, id, 'changed')
+    item.reviewByPhrase[key].previousEnglish = old.get(key)
+  }
+  if (item.reviewByPhrase) {
+    const keys = new Set(current.map((f) => f.key))
+    for (const key of Object.keys(item.reviewByPhrase))
+      if (!keys.has(key)) delete item.reviewByPhrase[key]
+  }
+}
+
+// Regional wording belongs to each framework version, including when the English question is shared.
+export function sharedQuestion(item, prior) {
+  if (!prior) {
+    const next = structuredClone(item)
+    delete next.categoryOverride
+    return next
+  }
+  const next = englishCopy(item)
+  const old = new Map(wordingFields(prior).map((f) => [f.key, f]))
+  for (const { key, node, prop, english } of wordingFields(next)) {
+    const field = old.get(key)
+    const value = field?.node[prop]
+    if (value && typeof value === 'object')
+      node[prop] = { ...value, en: english }
+  }
+  // Activation, placement, source bindings and evaluation belong to the category.
+  function preserveMapping(node, old) {
+    if (!old) return
+    for (const key of [
+      'active',
+      'categoryEnabled',
+      'section',
+      'indicator',
+      'source',
+      'sourceMode',
+      'dataPoint',
+      'fallback',
+      'optionMap',
+      'optionsSource',
+      'when',
+      'required',
+      'readOnly',
+    ]) {
+      if (Object.hasOwn(old, key)) node[key] = structuredClone(old[key])
+      else delete node[key]
+    }
+    for (const group of ['fields', 'options']) {
+      const byId = new Map((old[group] || []).map((child) => [child.id, child]))
+      for (const child of node[group] || [])
+        preserveMapping(child, byId.get(child.id))
+    }
+  }
+  preserveMapping(next, prior)
+  if (prior.reviewByPhrase)
+    next.reviewByPhrase = structuredClone(prior.reviewByPhrase)
+  if (prior.translationStatus)
+    next.translationStatus = { ...prior.translationStatus }
+  return next
 }

@@ -1,3 +1,6 @@
+import { displayCode } from '../src/data/definition-codes.js'
+import { isDeepStrictEqual } from 'node:util'
+import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights } from '../src/data/roles.js'
 import { query } from './database.js'
 import { languagePacks } from './catalog-store.js'
@@ -5,6 +8,9 @@ import {
   checkEnglishEdits,
   translationGroups,
   wordingFields,
+  setPhraseStatus,
+  sharedQuestion,
+  trackEnglishChanges,
   missingQuestionTranslation,
   questionLanguages,
 } from './question-languages.js'
@@ -15,6 +21,7 @@ import {
   versionCatalog,
   publish,
   saveDrafts,
+  indicatorCodeOwners,
   hasUnitForm,
 } from './store.js'
 import { listCycles, saveCycle, covers, formKey, cycleAudit } from './cycles.js'
@@ -120,6 +127,10 @@ async function reviewerState(p, cycle) {
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const audit = permits(p, 'audit')
   const frames = configure || audit ? await list('framework') : []
+  if (permits(p, 'configure'))
+    result.indicatorCodes = [
+      ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
+    ]
   if (configure)
     result.frameworks = await Promise.all(
       frames.map(async (f) => ({
@@ -175,9 +186,16 @@ async function manage(p, b, cycle) {
   const { action, id } = b
   if (action === 'translationList' || action === 'saveTranslation') {
     const editing = action === 'saveTranslation'
+    const translating = p.role === 'translator' && permits(p, 'translate')
+    const approving =
+      permits(p, 'publish') &&
+      Array.isArray(b.reviews) &&
+      b.reviews.length > 0 &&
+      b.changes?.length === 0 &&
+      b.status === undefined
     if (
       editing
-        ? p.role !== 'translator' || !permits(p, 'translate')
+        ? !translating && !approving
         : !['translate', 'configure', 'publish'].some((right) =>
             permits(p, right),
           )
@@ -206,6 +224,7 @@ async function manage(p, b, cycle) {
             group,
             id: item.id,
             name: item.label?.en || item.id,
+            code: displayCode(item),
             status: item.translationStatus?.[b.locale] || 'draft',
             fields: wordingFields(item).map(
               ({ key, node, prop, english, context }) => ({
@@ -214,6 +233,19 @@ async function manage(p, b, cycle) {
                 english,
                 context,
                 text: node[prop]?.[b.locale] ?? dictionary[english] ?? '',
+                previousEnglish:
+                  item.reviewByPhrase?.[key]?.[b.locale] === 'changed'
+                    ? item.reviewByPhrase[key].previousEnglish
+                    : undefined,
+                previousText:
+                  item.reviewByPhrase?.[key]?.[b.locale] === 'changed'
+                    ? (node[prop]?.[b.locale] ??
+                      dictionary[item.reviewByPhrase[key].previousEnglish])
+                    : undefined,
+                status:
+                  item.reviewByPhrase?.[key]?.[b.locale] ||
+                  item.translationStatus?.[b.locale] ||
+                  'draft',
               }),
             ),
           })),
@@ -228,7 +260,9 @@ async function manage(p, b, cycle) {
     if (
       !item ||
       !Array.isArray(b.changes) ||
-      !['draft', 'reviewed'].includes(b.status)
+      (b.reviews === undefined
+        ? !['draft', 'reviewed'].includes(b.status)
+        : !Array.isArray(b.reviews) || b.status !== undefined)
     )
       reject(400, 'Choose an item and a review status.')
     const fields = new Map(wordingFields(item).map((f) => [f.key, f]))
@@ -251,30 +285,67 @@ async function manage(p, b, cycle) {
       else delete value[b.locale]
       node[prop] = value
     }
-    if (b.status === 'reviewed') {
-      const packs = await languagePacks(
-        query,
-        b.locale,
-        catalog.translationReleaseId,
-      )
-      for (const { node, prop, english } of fields.values())
-        if (!(node[prop]?.[b.locale] || packs[b.locale]?.[english])?.trim())
-          reject(
-            400,
-            'Translate each phrase in this item before marking it reviewed.',
-          )
+    // Older clients send a single status for the whole item.
+    const reviews =
+      b.reviews ??
+      Array.from(fields.keys(), (key) => ({ key, status: b.status }))
+    const edited = new Set(b.changes.map((change) => change.key))
+    for (const key of edited) setPhraseStatus(item, key, b.locale, 'draft')
+    const packs = await languagePacks(
+      query,
+      b.locale,
+      catalog.translationReleaseId,
+    )
+    for (const review of reviews) {
+      const field = fields.get(review?.key)
+      if (!field) reject(400, 'Select a phrase to review.')
+      const current =
+        item.reviewByPhrase?.[field.key]?.[b.locale] ||
+        item.translationStatus?.[b.locale] ||
+        'draft'
+      if (approving) {
+        if (review.status !== 'approved' || current !== 'reviewed')
+          reject(400, 'Only reviewed translations can be approved.')
+      } else if (!['draft', 'reviewed'].includes(review.status))
+        reject(403, 'Only an approver can approve a reviewed translation.')
+      const text =
+        field.node[field.prop]?.[b.locale] || packs[b.locale]?.[field.english]
+      if (review.status !== 'draft' && !text?.trim())
+        reject(400, 'Enter a translation before sending it for approval.')
+      setPhraseStatus(item, field.key, b.locale, review.status)
     }
-    item.translationStatus = { ...item.translationStatus, [b.locale]: b.status }
+    if (b.status)
+      item.translationStatus = {
+        ...item.translationStatus,
+        [b.locale]: b.status,
+      }
     frame.draft = catalog
     frame.audit.push(
-      event(p, action, [id, b.group, item.id, b.locale, b.status].join(' · ')),
+      event(
+        p,
+        action,
+        [
+          id,
+          b.group,
+          item.id,
+          b.locale,
+          approving ? 'approved' : b.status || 'updated',
+        ].join(' · '),
+      ),
     )
     await write('framework', id, frame, frame.revision)
     return { ok: true }
   }
   if (action === 'saveDefinition' || action === 'deleteQuestion') {
     requireRight(p, 'configure')
-    if (!validId(b.item?.id) || !['question', 'section'].includes(b.kind))
+    if (!validId(b.item?.id))
+      reject(
+        400,
+        b.kind === 'section'
+          ? 'Enter a valid section abbreviation.'
+          : 'Enter a valid indicator number.',
+      )
+    if (!['question', 'section'].includes(b.kind))
       reject(400, 'Choose a question or section.')
     const key = b.kind === 'question' ? 'questions' : 'sections'
     const all = await list('framework')
@@ -288,14 +359,56 @@ async function manage(p, b, cycle) {
         !b.categories.every((id) => all.some((f) => f.id === id)))
     )
       reject(400, 'Choose valid categories.')
+    if (
+      b.scope !== undefined &&
+      (key !== 'questions' || !['shared', 'category'].includes(b.scope))
+    )
+      reject(400, 'Choose where the question edits apply.')
+    const sourceCatalog =
+      origin.draft || (await versionCatalog(id, origin.published))
+    const sourceItem = sourceCatalog[key].find((item) => item.id === b.item.id)
+    const assignments = []
+    if (action === 'saveDefinition' && b.isNew)
+      assignments.push({ kind: b.kind, item: b.item })
+    const keptVariants = []
     const changed = []
     for (const f of all) {
       if (action === 'deleteQuestion' && f.id !== id) continue
-      const c = f.draft || (await versionCatalog(f.id, f.published))
+      const c =
+        f.id === id
+          ? sourceCatalog
+          : f.draft || (await versionCatalog(f.id, f.published))
       const prior = c[key].find((item) => item.id === b.item.id)
       const belongs = Boolean(prior && prior.categoryEnabled !== false)
       const wanted = b.categories?.includes(f.id)
-      if (f.id !== id && wanted === belongs) continue
+      if (action === 'saveDefinition' && b.isNew && prior)
+        reject(
+          409,
+          (key === 'sections'
+            ? 'This section abbreviation'
+            : 'This indicator number') +
+            ' is already in use in ' +
+            f.label +
+            '.',
+        )
+      let share =
+        f.id !== id && key === 'questions' && b.scope === 'shared' && wanted
+      if (
+        share &&
+        prior &&
+        (prior.categoryOverride ||
+          (prior.categoryOverride === undefined &&
+            sourceItem &&
+            !sourceItem.categoryOverride &&
+            !isDeepStrictEqual(
+              englishCopy(sharedQuestion(sourceItem, prior)),
+              englishCopy(prior),
+            )))
+      ) {
+        keptVariants.push(f.label)
+        share = false
+      }
+      if (f.id !== id && wanted === belongs && !share) continue
       if (f.revision !== b.revisions?.[f.id]) conflict()
       let draft
       if (action === 'deleteQuestion') {
@@ -333,15 +446,23 @@ async function manage(p, b, cycle) {
         }
         validateCatalog(draft, { ...c, questions: draft.questions })
       } else {
-        if (f.id === id && b.isNew && prior)
-          reject(409, 'A definition already has that ID.')
         if (f.id === id && !b.isNew && !prior)
           reject(404, 'Definition was not found.')
         if (f.id === id) checkEnglishEdits(b.item, prior)
-        const entry = {
-          ...(f.id === id || !prior ? b.item : prior),
-          categoryEnabled: wanted,
-        }
+        let entry = f.id === id ? structuredClone(b.item) : prior
+        if (f.id !== id && (share || !prior))
+          entry = sharedQuestion(b.item, prior)
+        entry = { ...entry, categoryEnabled: wanted }
+        if (f.id === id && key === 'questions' && b.scope)
+          entry.categoryOverride = b.scope === 'category'
+        trackEnglishChanges(entry, prior || sourceItem)
+        if (
+          key === 'questions' &&
+          (entry.indicatorNumber || prior?.indicatorNumber) &&
+          (!prior || displayCode(entry) !== displayCode(prior))
+        )
+          assignments.push({ kind: 'question', item: entry, renumber: true })
+        if (f.id !== id && isDeepStrictEqual(entry, prior)) continue
         if (
           key === 'questions' &&
           !c.sections.some((s) => s.id === entry.section)
@@ -356,11 +477,16 @@ async function manage(p, b, cycle) {
         validateCatalog(draft, c)
       }
       f.draft = draft
-      f.audit.push(event(p, action, f.id + ' · ' + b.item.id))
+      const code = displayCode(b.item)
+      const detail =
+        prior && code !== displayCode(prior)
+          ? displayCode(prior) + ' → ' + code
+          : code
+      f.audit.push(event(p, action, f.id + ' · ' + detail))
       changed.push(f)
     }
-    await saveDrafts(changed)
-    return { ok: true }
+    await saveDrafts(changed, assignments)
+    return { ok: true, keptVariants }
   }
   if (
     ['saveConfig', 'restoreConfig', 'publishConfig', 'cloneFramework'].includes(
@@ -387,12 +513,41 @@ async function manage(p, b, cycle) {
       return { ok: true }
     }
     if (f.revision !== b.revision) conflict()
+    const newDefinitions = []
     if (action === 'saveConfig') {
       const prior = f.draft || (await versionCatalog(f.id, f.published))
       validateCatalog(b.catalog, prior)
       checkEnglishEdits(b.catalog, prior)
       if (b.catalog.translationReleaseId !== prior.translationReleaseId)
         reject(403, 'Keep the translation version assigned to this framework.')
+      for (const group of translationGroups) {
+        const previous = new Map(
+          (prior[group] || []).map((item) => [item.id, item]),
+        )
+        for (const item of b.catalog[group] || []) {
+          trackEnglishChanges(item, previous.get(item.id))
+          if (!['questions', 'indicators', 'sections'].includes(group)) continue
+          const kind = {
+            questions: 'question',
+            indicators: 'indicator',
+            sections: 'section',
+          }[group]
+          const old = previous.get(item.id)
+          if (!old)
+            newDefinitions.push({
+              kind,
+              item,
+              existingMapping:
+                kind === 'indicator' && b.newIndicator !== item.id,
+            })
+          if (
+            kind !== 'section' &&
+            (item.indicatorNumber || old?.indicatorNumber) &&
+            (!old || displayCode(old) !== displayCode(item))
+          )
+            newDefinitions.push({ kind, item, renumber: true })
+        }
+      }
       f.draft = b.catalog
     } else if (action === 'restoreConfig') {
       const restored =
@@ -426,7 +581,7 @@ async function manage(p, b, cycle) {
             : 'revision ' + (f.revision + 1)),
       ),
     )
-    await write('framework', id, f, f.revision)
+    await saveDrafts([f], newDefinitions)
     return { ok: true }
   }
   if (action === 'saveAccount') {

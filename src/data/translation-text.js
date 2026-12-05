@@ -16,7 +16,12 @@ export const localizedKeys = new Set([
 export function englishCopy(item) {
   return JSON.parse(
     JSON.stringify(item, (key, value) => {
-      if (key === 'translationStatus') return undefined
+      if (
+        ['translationStatus', 'reviewByPhrase', 'categoryOverride'].includes(
+          key,
+        )
+      )
+        return undefined
       if (localizedKeys.has(key) && value && typeof value === 'object')
         return { en: value.en }
       return value

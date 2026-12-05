@@ -1,3 +1,4 @@
+import { displayCode } from './data/definition-codes.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -208,7 +209,7 @@ export function Assessment({
               lang,
               dictionary,
             )}{' '}
-            · {q.id}
+            · {displayCode(q)}
           </div>
           <small>
             Card {idx + 1} of {items.length}
@@ -320,7 +321,7 @@ function ResponseContent({ catalog, record, lang, edit }) {
               .map((q) => (
                 <article key={q.id}>
                   <strong>
-                    {q.id} · {label(q.label, lang, dictionary)}
+                    {displayCode(q)} · {label(q.label, lang, dictionary)}
                   </strong>
                   <div>
                     <AnswerText

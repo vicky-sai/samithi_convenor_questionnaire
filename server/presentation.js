@@ -60,12 +60,19 @@ export function formView(form, catalog) {
 }
 export function formCatalog(catalog) {
   const strip = (q) => {
-    const { inputLinks, indicator, ...result } = q
+    const {
+      inputLinks,
+      indicator,
+      reviewByPhrase,
+      translationStatus,
+      categoryOverride,
+      ...result
+    } = q
     if (q.fields) result.fields = fields(q).map(strip)
     return result
   }
   return {
-    sections: catalog.sections.filter((s) => s.active !== false),
+    sections: catalog.sections.filter((s) => s.active !== false).map(strip),
     questions: catalog.questions
       .filter(
         (q) =>

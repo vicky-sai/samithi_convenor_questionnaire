@@ -168,6 +168,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                     )}
                     {!locked && (
                       <button
+                        type="button"
                         className="text-button"
                         onClick={() =>
                           change(records.filter((_, j) => j !== i))
@@ -180,13 +181,18 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 )
               })}
               <button
+                type="button"
                 className="secondary"
                 onClick={() => change([...records, {}])}
               >
                 {L('Add record')}
               </button>
               {!records.length && !q.minRows && (
-                <button className="text-button" onClick={() => change([])}>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => change([])}
+                >
                   {Array.isArray(value)
                     ? L('No records confirmed')
                     : L('Confirm no records')}
@@ -319,6 +325,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
         <div className="sdf-markers">
           {q.unknown && (
             <button
+              type="button"
               aria-pressed={Boolean(value?.unknown)}
               onClick={() => change(value?.unknown ? null : { unknown: true })}
             >
@@ -327,6 +334,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
           )}
           {q.applicable && (
             <button
+              type="button"
               aria-pressed={Boolean(value?.notApplicable)}
               onClick={() =>
                 change(value?.notApplicable ? null : { notApplicable: true })

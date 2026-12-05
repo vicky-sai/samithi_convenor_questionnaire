@@ -1,8 +1,15 @@
+import {
+  sectionAbbreviation,
+  displayCode,
+  indicatorNumber,
+  questionId,
+  suggestedNumber,
+} from './data/definition-codes.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
 import { grants as roleDefaults, allowedRights } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   ArchiveRestore,
   BookOpen,
@@ -26,6 +33,7 @@ import { languages } from './data/catalog.js'
 import {
   label as title,
   choiceLayout,
+  pathValue,
   sectionTitle,
   visible,
   bindSources,
@@ -94,15 +102,22 @@ function newCode(list, stem, key = 'id') {
   while (list.some((item) => item[key] === stem + n)) n++
   return stem + n
 }
-const newItemId = (kind) =>
-  (kind === 'question' ? 'indicator' : kind) + '-' + crypto.randomUUID()
 const blank = {
   section: { kind: 'pillar' },
   question: {
     type: 'choice',
     choiceDisplay: 'radio',
     required: true,
-    indicator: { classification: 'C', questions: [] },
+    indicator: {
+      classification: 'C',
+      questions: [],
+      evaluationEnabled: true,
+      pillarIncluded: true,
+      overallIncluded: true,
+      findingsIncluded: true,
+      inclusionEnabled: true,
+      critical: false,
+    },
   },
 }
 function Field({ label, children, hint }) {
@@ -211,49 +226,113 @@ function LocalText({
     </Field>
   )
 }
-function ExtraJson({
-  label,
-  value,
-  change,
-  shape = Array.isArray(value) ? 'array' : 'object',
-  nullable = value == null,
-}) {
-  const [raw, setRaw] = useState(() => JSON.stringify(value ?? null, null, 2))
-  const [error, setError] = useState('')
-  useEffect(() => setRaw(JSON.stringify(value ?? null, null, 2)), [value])
+// Sample values and starting rows use the same answer controls as the convenor form.
+function editableExample(item) {
+  return {
+    ...item,
+    source: undefined,
+    sourceMode: 'manual',
+    readOnly: false,
+    unknown: false,
+    applicable: false,
+    fixedRowsBy: undefined,
+    totalOf: undefined,
+    initialRows: undefined,
+    summaries: undefined,
+    fields: item.fields?.map(editableExample),
+  }
+}
+function RecordSettings({ item, change }) {
+  const summaries = item.summaries || []
+  const choices = (item.fields || []).filter((f) => f.type === 'choice')
+  const setSummaries = (next) => change({ ...item, summaries: next })
   return (
-    <Field
-      label={label}
-      hint={
-        error || 'Keep the format shown when changing these advanced settings.'
-      }
-    >
-      <textarea
-        rows={5}
-        value={raw}
-        spellCheck="false"
-        onChange={(e) => {
-          setRaw(e.target.value)
-          try {
-            const parsed = JSON.parse(e.target.value)
-            const isExpected =
-              shape === 'array'
-                ? Array.isArray(parsed)
-                : parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-            if (!(isExpected || (parsed === null && nullable)))
-              throw new Error('shape')
-            change(parsed)
-            setError('')
-            e.target.setCustomValidity('')
-          } catch {
-            const feedback =
-              'Check the brackets, commas and quotation marks before saving.'
-            setError(feedback)
-            e.target.setCustomValidity(feedback)
+    <>
+      <fieldset className="fa-stack">
+        <legend>Starting entries</legend>
+        <FieldEditor
+          q={editableExample(item)}
+          value={item.initialRows || []}
+          change={(rows) => change({ ...item, initialRows: rows })}
+        />
+      </fieldset>
+      <fieldset className="fa-stack">
+        <legend>Summaries to show</legend>
+        {summaries.map((summary, index) => {
+          const update = (value) =>
+            setSummaries(setItem(summaries, index, value))
+          const field = choices.find((f) => f.id === summary.field)
+          return (
+            <div key={summary.id} className="fa-child fa-stack">
+              <LocalText
+                record={summary}
+                locale="en"
+                label="Summary name"
+                required
+                change={update}
+              />
+              <Field label="Answer to count">
+                <select
+                  required
+                  value={summary.field || ''}
+                  onChange={(e) =>
+                    update({ ...summary, field: e.target.value, values: [] })
+                  }
+                >
+                  <option value="">Choose an answer</option>
+                  {choices.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {title(f.label)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <fieldset>
+                <legend>Count entries with these choices</legend>
+                {(field?.options || []).map((o) => (
+                  <Tick
+                    key={o.id}
+                    label={title(o.label)}
+                    checked={summary.values.includes(o.id)}
+                    onChange={(yes) =>
+                      update({
+                        ...summary,
+                        values: yes
+                          ? [...summary.values, o.id]
+                          : summary.values.filter((v) => v !== o.id),
+                      })
+                    }
+                  />
+                ))}
+              </fieldset>
+              <Action
+                onClick={() =>
+                  setSummaries(summaries.filter((s) => s.id !== summary.id))
+                }
+              >
+                Remove summary
+              </Action>
+            </div>
+          )
+        })}
+        <Action
+          disabled={!choices.length}
+          onClick={() =>
+            setSummaries([
+              ...summaries,
+              {
+                id: newCode(summaries, 'summary-'),
+                label: { en: '' },
+                field: choices[0].id,
+                values: [],
+              },
+            ])
           }
-        }}
-      />
-    </Field>
+        >
+          Add summary
+        </Action>
+      </fieldset>
+    </>
   )
 }
 function Condition({ value, choices, change }) {
@@ -314,7 +393,7 @@ function Condition({ value, choices, change }) {
                 <option value="">Choose a question</option>
                 {choices.map((q) => (
                   <option key={q.id} value={q.id}>
-                    {q.id} · {title(q.label)}
+                    {displayCode(q)} · {title(q.label)}
                   </option>
                 ))}
               </select>
@@ -680,16 +759,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                       }
                     />
                   </Field>
-                  <ExtraJson
-                    label="Starting entries"
-                    value={item.initialRows || []}
-                    change={(v) => update('initialRows', v)}
-                  />
-                  <ExtraJson
-                    label="Summaries to show"
-                    value={item.summaries || []}
-                    change={(v) => update('summaries', v)}
-                  />
+                  <RecordSettings item={item} change={change} />
                 </div>
               </details>
             )}
@@ -738,50 +808,6 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
     </>
   )
 }
-const primaryProperties = new Set([
-  'id',
-  'label',
-  'description',
-  'help',
-  'translationStatus',
-  'active',
-  'categoryEnabled',
-  'choiceDisplay',
-  'requiredFrequency',
-  'pillarIncluded',
-  'overallIncluded',
-  'findingsIncluded',
-  'evaluationEnabled',
-  'inclusionEnabled',
-  'pillarNumber',
-  'kind',
-  'type',
-  'section',
-  'required',
-  'readOnly',
-  'source',
-  'dataPoint',
-  'sourceMode',
-  'fallback',
-  'optionMap',
-  'options',
-  'min',
-  'max',
-  'unknown',
-  'when',
-  'fields',
-  'initialRows',
-  'minRows',
-  'fixedRowsBy',
-  'uniqueBy',
-  'summaries',
-  'indicator',
-  'classification',
-  'questions',
-  'critical',
-  'applicable',
-  '_new',
-])
 function IndicatorSettings({ item, change, catalog, owner }) {
   const update = (key, value) => change({ ...item, [key]: value })
   return (
@@ -896,7 +922,7 @@ function IndicatorSettings({ item, change, catalog, owner }) {
           .map((q) => (
             <Tick
               key={q.id}
-              label={q.id + ' · ' + title(q.label)}
+              label={displayCode(q) + ' · ' + title(q.label)}
               checked={(item.questions || []).includes(q.id)}
               onChange={(v) =>
                 update(
@@ -922,7 +948,10 @@ function IndicatorSettings({ item, change, catalog, owner }) {
         const q = own ? owner : catalog.questions.find((v) => v.id === id)
         return (
           <details key={id} className="fa-disclosure">
-            <summary>{own ? 'This response' : id} · Evidence settings</summary>
+            <summary>
+              {own ? 'This response' : q ? displayCode(q) : id} · Evidence
+              settings
+            </summary>
             <Tick
               label="Use this evidence"
               checked={rule.active !== false}
@@ -982,6 +1011,9 @@ function IndicatorSettings({ item, change, catalog, owner }) {
 function DefinitionEditor({ editor, setEditor, frameworks }) {
   const locale = 'en'
   const { kind, item, catalog } = editor
+  const numbered = kind === 'question' || kind === 'indicator'
+  const parent = numbered && catalog.sections.find((s) => s.id === item.section)
+  const savedNumber = numbered && (indicatorNumber(item) || item.id)
   const change = (next) => setEditor({ ...editor, item: next })
   const update = (k, v) => change({ ...item, [k]: v })
   const ordered = catalog.sections.flatMap((s) =>
@@ -999,6 +1031,66 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
           </strong>
         </p>
       )}
+      {numbered ? (
+        <div className="fa-stack">
+          <div className="fa-field">
+            <span>Section / pillar</span>
+            <strong>{sectionTitle(parent)}</strong>
+          </div>
+          <Field label="Indicator number">
+            <span className="fa-number-input">
+              <span aria-hidden="true">
+                {sectionAbbreviation(item.section)}-
+              </span>
+              <input
+                aria-label="Indicator number"
+                required
+                value={editor.number ?? savedNumber}
+                maxLength={Math.max(
+                  1,
+                  119 - sectionAbbreviation(item.section).length,
+                )}
+                pattern={
+                  !editor.isNew && editor.number === undefined
+                    ? undefined
+                    : '0*[1-9][0-9]*[A-Za-z]?'
+                }
+                onChange={(e) =>
+                  setEditor({
+                    ...editor,
+                    number:
+                      !editor.isNew && e.target.value === savedNumber
+                        ? undefined
+                        : e.target.value,
+                  })
+                }
+              />
+            </span>
+          </Field>
+        </div>
+      ) : (
+        <Field
+          label={
+            kind === 'section' ? 'Section abbreviation' : 'Data point code'
+          }
+        >
+          <input
+            required
+            readOnly={!editor.isNew}
+            value={kind === 'section' ? sectionAbbreviation(item.id) : item.id}
+            maxLength={kind === 'section' ? 116 : 250}
+            pattern={kind === 'section' ? '[A-Z][A-Z0-9]*' : undefined}
+            onChange={(e) =>
+              update(
+                'id',
+                kind === 'section'
+                  ? e.target.value.toUpperCase()
+                  : e.target.value,
+              )
+            }
+          />
+        </Field>
+      )}
       <LocalText
         record={item}
         locale={locale}
@@ -1015,11 +1107,16 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
         multiline
         change={change}
       />
-      <Tick
-        label="Active in this framework"
-        checked={active(item)}
-        onChange={(v) => update('active', v)}
-      />
+      <label className="fa-active-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={active(item)}
+          onChange={(e) => update('active', e.target.checked)}
+        />
+        <span className="fa-switch-track" aria-hidden="true" />
+        Active in this framework
+      </label>
       {['question', 'section'].includes(kind) && (
         <fieldset className="fa-checks">
           <legend>Which units use this?</legend>
@@ -1043,6 +1140,21 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
             forms.
           </small>
         </fieldset>
+      )}
+      {kind === 'question' && (
+        <Field
+          label="Where should these edits apply?"
+          hint="Shared edits update the English question and answer setup in each selected category. Each category keeps its own source, scoring and activation settings. Categories with their own version keep it."
+        >
+          <Select
+            value={editor.scope}
+            options={{
+              shared: 'Share across selected categories',
+              category: 'Keep a version for this category only',
+            }}
+            onChange={(scope) => setEditor({ ...editor, scope })}
+          />
+        </Field>
       )}
       {kind === 'section' ? (
         <Field label="Type of section">
@@ -1075,31 +1187,7 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
             </Field>
           ))}
         </div>
-      ) : (
-        <Field label={kind === 'indicator' ? 'Associated pillar' : 'Section'}>
-          <select
-            required
-            value={item.section || ''}
-            onChange={(e) => update('section', e.target.value)}
-          >
-            <option value="">
-              {kind === 'indicator' ? 'Choose a pillar' : 'Choose section'}
-            </option>
-            {catalog.sections
-              .filter(
-                (s) =>
-                  kind !== 'indicator' ||
-                  s.kind === 'pillar' ||
-                  s.id === item.section,
-              )
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {sectionTitle(s) || s.id}
-                </option>
-              ))}
-          </select>
-        </Field>
-      )}
+      ) : null}
       {kind === 'question' && (
         <>
           <Tick
@@ -1142,27 +1230,38 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
       {kind === 'indicator' && (
         <IndicatorSettings catalog={catalog} item={item} change={change} />
       )}
-      <details className="fa-disclosure">
-        <summary>Advanced setup</summary>
-        <ExtraJson
-          label="Additional properties"
-          value={Object.fromEntries(
-            Object.entries(item).filter(([key]) => !primaryProperties.has(key)),
-          )}
-          change={(more) => {
-            if (Object.keys(more).some((key) => primaryProperties.has(key)))
-              throw new Error('Use the matching field in this editor.')
-            change({
-              ...Object.fromEntries(
-                Object.entries(item).filter(([key]) =>
-                  primaryProperties.has(key),
-                ),
-              ),
-              ...more,
-            })
-          }}
-        />
-      </details>
+      {kind === 'question' && (
+        <details className="fa-disclosure">
+          <summary>More wording options</summary>
+          <div className="fa-stack">
+            <LocalText
+              record={item}
+              prop="subsection"
+              label="Subheading"
+              locale="en"
+              change={change}
+            />
+            {item.unknown && (
+              <LocalText
+                record={item}
+                prop="unknownLabel"
+                label="Unknown answer label"
+                locale="en"
+                change={change}
+              />
+            )}
+            {item.type === 'group' && (
+              <LocalText
+                record={item}
+                prop="totalLabel"
+                label="Total label"
+                locale="en"
+                change={change}
+              />
+            )}
+          </div>
+        </details>
+      )}
     </div>
   )
 }
@@ -1174,6 +1273,69 @@ function Preview({ catalog }) {
       <QuestionLanguage locale={locale}>
         <PreviewQuestions catalog={catalog} locale={locale} />
       </QuestionLanguage>
+    </div>
+  )
+}
+function SampleData({ catalog, source, change }) {
+  const points = catalog.dataPoints || []
+  const [id, setId] = useState('')
+  const point = points.find((p) => p.id === id)
+  function findField(items) {
+    for (const item of items || []) {
+      if (point && (item.dataPoint === point.id || item.source === point.path))
+        return item
+      const child = findField(item.fields)
+      if (child) return child
+    }
+  }
+  const field =
+    point &&
+    (findField(catalog.questions) || {
+      type: Object.hasOwn(types, point.dataType) ? point.dataType : 'text',
+      label: point.label,
+    })
+  function setValue(value) {
+    const data = structuredClone(source.data)
+    let parent = data
+    const path = point.path.split('.')
+    for (const key of path.slice(0, -1)) {
+      if (
+        !Object.hasOwn(parent, key) ||
+        !parent[key] ||
+        typeof parent[key] !== 'object'
+      )
+        parent[key] = {}
+      parent = parent[key]
+    }
+    if (value === undefined) delete parent[path.at(-1)]
+    else parent[path.at(-1)] = value
+    change({ data })
+  }
+  return (
+    <div className="fa-stack">
+      <Field label="Sample data point">
+        <select value={id} onChange={(e) => setId(e.target.value)}>
+          <option value="">Choose a data point</option>
+          {points.map((p) => (
+            <option key={p.id} value={p.id}>
+              {title(p.label)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {field && (
+        <>
+          <FieldEditor
+            key={id}
+            q={editableExample(field)}
+            value={pathValue(source.data, point.path)}
+            change={setValue}
+          />
+          <Action onClick={() => setValue(undefined)}>
+            Clear sample value
+          </Action>
+        </>
+      )}
     </div>
   )
 }
@@ -1190,11 +1352,7 @@ function PreviewQuestions({ catalog, locale }) {
       <p className="fa-note">Preview responses stay in this window.</p>
       <details className="fa-disclosure">
         <summary>Try sample Sai Connect information</summary>
-        <ExtraJson
-          label="Sample unit data for preview"
-          value={source.data}
-          change={(v) => setSource({ data: v })}
-        />
+        <SampleData catalog={catalog} source={source} change={setSource} />
       </details>
       {q ? (
         <>
@@ -1280,7 +1438,12 @@ function Definitions({
   const visible = group.filter(
     (x) =>
       (filter === 'all' || (filter === 'active') === active(x)) &&
-      (x.id + ' ' + title(x.label))
+      (
+        (kind === 'section' ? sectionAbbreviation(x.id) + ' ' : '') +
+        displayCode(x) +
+        ' ' +
+        title(x.label)
+      )
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   )
@@ -1307,7 +1470,7 @@ function Definitions({
             <Action icon={Copy} onClick={copyFrom}>
               Use existing
             </Action>
-            <Action icon={Plus} onClick={create}>
+            <Action icon={Plus} onClick={() => create()}>
               Add{' '}
               {kind === 'question'
                 ? 'indicator'
@@ -1386,8 +1549,15 @@ function Definitions({
                       const i = sameGroup.findIndex((v) => v.id === item.id)
                       return (
                         <tr key={rowKind + ':' + item.id}>
-                          <td data-label="Item">
-                            <small>{item.id}</small>
+                          <td
+                            data-label="Item"
+                            className={parent ? 'fa-question-item' : undefined}
+                          >
+                            <small>
+                              {rowKind === 'section'
+                                ? sectionAbbreviation(item.id)
+                                : displayCode(item)}
+                            </small>
                             <b>
                               {kind === 'section'
                                 ? sectionTitle(item)
@@ -1451,7 +1621,7 @@ function Definitions({
                               <div className="fa-line">
                                 {rowKind !== 'indicator' && (
                                   <Order
-                                    name={item.id}
+                                    name={displayCode(item)}
                                     index={i}
                                     count={sameGroup.length}
                                     onMove={(d) =>
@@ -1465,14 +1635,14 @@ function Definitions({
                                 )}
                                 <Action
                                   icon={Pencil}
-                                  aria-label={'Edit ' + item.id}
+                                  aria-label={'Edit ' + displayCode(item)}
                                   onClick={() => edit(item, rowKind)}
                                 >
                                   Edit
                                 </Action>
                                 {rowKind === 'question' && (
                                   <Action
-                                    aria-label={'Delete ' + item.id}
+                                    aria-label={'Delete ' + displayCode(item)}
                                     onClick={() => remove(item)}
                                   >
                                     Delete
@@ -1654,13 +1824,24 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const lock = useRef(false)
+  const usedCodes = state.indicatorCodes || []
   const open = (next) => {
     setError('')
     setMessage('')
+    if (next.mode === 'definition' && next.isNew) {
+      if (next.kind === 'question' || next.kind === 'indicator') {
+        next.number = suggestedNumber(next.item.section, usedCodes)
+        next.item.id = questionId(next.item.section, next.number)
+      } else
+        next.item.id =
+          next.kind === 'section' ? '' : 'point-' + crypto.randomUUID()
+    }
     if (
       next.mode === 'definition' &&
       ['section', 'question'].includes(next.kind)
     ) {
+      if (next.kind === 'question')
+        next.scope = next.item.categoryOverride ? 'category' : 'shared'
       const key = collection[next.kind]
       next.categories = frameworks
         .filter(
@@ -1690,9 +1871,16 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
     setError('')
     setMessage('')
     try {
-      await api(action, data)
+      const result = await api(action, data)
       setEditor(null)
-      setMessage(success)
+      setMessage(
+        result.keptVariants?.length
+          ? success +
+              ' Kept category-specific versions for ' +
+              result.keptVariants.map((label) => title(label)).join(', ') +
+              '.'
+          : success,
+      )
       after?.()
       await refresh()
     } catch (e) {
@@ -1718,15 +1906,18 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
       item: structuredClone(item),
       ...base(),
     })
-  function create() {
+  function create(targetSection = section) {
+    if (kind === 'question' && !targetSection) {
+      open({ mode: 'chooseSection', section: '' })
+      return
+    }
     const item = {
       ...blank[kind],
-      id: newItemId(kind),
       label: { en: '' },
       active: true,
     }
     if (!['section', 'point'].includes(kind))
-      item.section = section || catalog.sections[0]?.id || ''
+      item.section = targetSection || catalog.sections[0]?.id || ''
     if (kind === 'question')
       item.options = [
         { id: 'yes', label: { en: 'Yes' } },
@@ -1755,10 +1946,29 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
   function submit(e) {
     e.preventDefault()
     switch (editor.mode) {
+      case 'chooseSection':
+        create(editor.section)
+        break
       case 'definition': {
         const key = collection[editor.kind]
         const items = editor.catalog[key] || []
         const next = withoutEditorKeys(editor.item)
+        if (
+          ['question', 'indicator'].includes(editor.kind) &&
+          editor.number !== undefined
+        ) {
+          const code = questionId(next.section, editor.number)
+          if (!code) {
+            setError('Enter a number such as 04 or 01a.')
+            return
+          }
+          if (editor.isNew) next.id = code
+          if (next.id === code) delete next.indicatorNumber
+          else
+            next.indicatorNumber = code.slice(
+              sectionAbbreviation(next.section).length + 1,
+            )
+        }
         if (!title(next.label).trim()) {
           setError('Enter a name or question in English.')
           return
@@ -1772,6 +1982,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
               item: next,
               isNew: Boolean(editor.isNew),
               categories: editor.categories,
+              scope: editor.scope,
               revisions: editor.revisions,
             },
             'Category drafts saved.',
@@ -1787,6 +1998,8 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
             id: editor.id,
             revision: editor.revision,
             catalog: { ...editor.catalog, [key]: newList },
+            newIndicator:
+              editor.kind === 'indicator' && editor.isNew ? next.id : undefined,
           },
           'Item saved to the draft.',
         )
@@ -1876,7 +2089,10 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
           return
         }
         const kind = definitionKind(sourceCatalog, editor.kind, selected)
-        const item = { ...englishCopy(selected), id: newItemId(kind) }
+        const item = englishCopy(selected)
+        delete item.indicatorNumber
+        if (section && ['question', 'indicator'].includes(kind))
+          item.section = section
         if (
           !['section', 'point'].includes(kind) &&
           !editor.catalog.sections.some((s) => s.id === item.section)
@@ -1910,6 +2126,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
       ),
     )
   const modalTitles = {
+    chooseSection: 'Choose a section or pillar',
     deleteQuestion: 'Delete indicator',
     period: 'Reporting period',
     definition:
@@ -2063,7 +2280,12 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
               ))}
             </aside>
             {kind === 'translations' ? (
-              <Translations frame={frame.id} />
+              <Translations
+                key={frame.id}
+                frame={frame.id}
+                canApprove={can('publish')}
+                onSaved={refresh}
+              />
             ) : (
               <div className="fa-panel fa-config-panel">
                 <div className="fa-filters">
@@ -2072,7 +2294,13 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                       <Search size={16} />
                       <input
                         type="search"
-                        placeholder="Name or item code"
+                        placeholder={
+                          kind === 'section'
+                            ? 'Name or section abbreviation'
+                            : kind === 'question'
+                              ? 'Name, indicator number or question ID'
+                              : 'Name or data point code'
+                        }
                         value={term}
                         onChange={(e) => setTerm(e.target.value)}
                       />
@@ -2309,6 +2537,22 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
           ) : (
             <form onSubmit={submit}>
               <div className="fa-dialog-body fa-stack">
+                {editor.mode === 'chooseSection' && (
+                  <Field label="Section / pillar">
+                    <select
+                      required
+                      value={editor.section}
+                      onChange={(e) => updateEditor('section', e.target.value)}
+                    >
+                      <option value="">Choose a section or pillar</option>
+                      {catalog.sections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {sectionTitle(s)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
                 {editor.mode === 'definition' && (
                   <DefinitionEditor
                     frameworks={frameworks}
@@ -2318,8 +2562,9 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                 )}
                 {editor.mode === 'deleteQuestion' && (
                   <p>
-                    Remove {editor.item.id} from the {title(frame.label)} draft?
-                    Existing published forms keep their copy.
+                    Remove {displayCode(editor.item)} from the{' '}
+                    {title(frame.label)} draft? Existing published forms keep
+                    their copy.
                   </p>
                 )}
                 {editor.mode === 'clone' && (
@@ -2470,7 +2715,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                             d.id
                           return (
                             <option key={key} value={key}>
-                              {d.id} · {title(d.label)}
+                              {displayCode(d)} · {title(d.label)}
                             </option>
                           )
                         })}
@@ -2496,6 +2741,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                   {busy
                     ? 'Saving…'
                     : {
+                        chooseSection: 'Continue',
                         deleteQuestion: 'Delete from draft',
                         definition: 'Save draft',
                         restore: 'Restore to draft',
