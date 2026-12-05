@@ -67,7 +67,7 @@ export function projectSourceValue(q, value) {
           return child === undefined ? [] : [[f.id, child]]
         }),
       )
-    if (q.type === 'records')
+    if (q.type === 'records' || (q.allowAddRecords && Array.isArray(value)))
       return Array.isArray(value)
         ? value
             .filter((v) => v && typeof v === 'object' && !Array.isArray(v))
@@ -189,12 +189,23 @@ export function total(values, ids) {
     ? ids.reduce((s, id) => s + Number(values[id]), 0)
     : null
 }
+// Fixed lists expose their supplied rows, with enough empty slots to enter the minimum.
+export function startingRecords(q, source) {
+  const original = q.sourceMode !== 'manual' && q.sourceMode !== 'parallel' && sourceValue(q, source)
+  const rows = Array.isArray(original) ? original : q.initialRows || []
+  if (q.allowAddRecords !== false) return rows
+  const minimum = Math.min(500, Math.max(1, q.minRows || 0))
+  return rows.length >= minimum ? rows : [...rows, ...Array.from({ length: minimum - rows.length }, () => ({}))]
+}
+
 // Materialize only current, visible fields. Calculations and immutable source values
 // are reconstructed on the server for every write regardless of client contents.
 export function materialize(q, raw, source, siblings = {}) {
   const original = sourceValue(q, source)
   if (q.totalOf) return total(siblings, q.totalOf)
   if (sourceLocked(q, source)) return original ?? null
+  if (q.type === 'records' && q.allowAddRecords === false && raw == null)
+    raw = startingRecords(q, source)
   if (
     raw === undefined &&
     q.sourceMode !== 'manual' &&
@@ -203,7 +214,11 @@ export function materialize(q, raw, source, siblings = {}) {
     raw = original
   if (raw?.unknown && q.unknown) return { unknown: true }
   if (raw?.notApplicable && q.applicable) return { notApplicable: true }
-  if (q.type === 'group') return rowValues(q, raw, source)
+  if (q.type === 'group') {
+    if (Array.isArray(raw))
+      return q.allowAddRecords ? raw.map((row) => rowValues(q, row, source)) : raw
+    return rowValues(q, raw, source)
+  }
   if (q.type === 'records') {
     const rows = raw ?? q.initialRows
     if (!Array.isArray(rows)) return raw
@@ -233,6 +248,14 @@ export function issue(q, value, source, siblings = {}, complete = true) {
   if (!present(value))
     return complete && q.required ? 'Please enter a response.' : ''
   if (q.type === 'records' || q.type === 'group') {
+    if (q.type === 'group' && q.allowAddRecords && Array.isArray(value)) {
+      if (!value.length || value.length > 500) return 'Choose a valid set of records.'
+      for (const [i, row] of value.entries()) {
+        const error = issue({ ...q, allowAddRecords: false }, row, source, siblings, complete)
+        if (error) return 'Record ' + (i + 1) + ' · ' + error
+      }
+      return ''
+    }
     if (
       q.type === 'group' &&
       (typeof value !== 'object' || Array.isArray(value))
@@ -249,16 +272,23 @@ export function issue(q, value, source, siblings = {}, complete = true) {
     if (q.type === 'records' && (!Array.isArray(value) || value.length > 500))
       return 'Choose a valid set of records.'
     const rows = q.type === 'records' ? value : [value]
+    if (q.type === 'records' && q.allowAddRecords === false &&
+        rows.length !== startingRecords(q, source).length)
+      return 'Keep the configured number of records.'
     if (!q.required && !rows.length) return ''
     if (complete && rows.length < (q.minRows || 0))
       return 'Some required records are missing.'
     if (
       q.fixedRowsBy &&
-      !q.initialRows.every((r) =>
+      !(q.initialRows || []).every((r) =>
         rows.some((v) => v?.[q.fixedRowsBy] === r[q.fixedRowsBy]),
       )
     )
       return 'Keep each listed record.'
+    if (q.type === 'records' && q.allowAddRecords === false && !hasAnswer(rows)) {
+      if (!q.required || !complete) return ''
+      return 'Please enter a response.'
+    }
     const seen = new Set()
     for (const [i, row] of rows.entries()) {
       if (!row || typeof row !== 'object' || Array.isArray(row))

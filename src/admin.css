@@ -847,9 +847,6 @@
 }
 
 .fa-editor-tablist {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -875,8 +872,74 @@
   background: white;
   box-shadow: 0 1px 3px #30223a18;
 }
-.fa-drawer .fa-dialog-body:has(.fa-editor-tabs) {
-  scroll-padding-block-start: 64px;
+.fa-drawer .fa-dialog-body:has(> .fa-editor-tabs),
+.fa-drawer .fa-editor-tabs {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fa-drawer .fa-editor-tabs {
+  flex: 1;
+  min-height: 0;
+}
+.fa-editor-tablist {
+  flex-shrink: 0;
+}
+.fa-drawer .fa-editor-tabs > [role="tabpanel"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.fa-compound-fields {
+  border-block-start: 1px solid var(--fa-stroke);
+  padding-block-start: 1rem;
+}
+.fa-compound-fields > h3 {
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 1.05rem;
+}
+.fa-record-permission {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+.fa-record-permission input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--fa-accent);
+}
+.fa-record-permission small,
+.fa-field-card summary small {
+  display: block;
+  color: var(--fa-muted);
+  font-weight: 400;
+  font-size: 0.83rem;
+}
+.fa-field-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--fa-stroke);
+  border-radius: 9px;
+}
+.fa-field-card > details > summary {
+  padding: 0.8rem 6rem 0.8rem 0.85rem;
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fa-field-card > details > summary small {
+  margin-inline-start: 1rem;
+}
+.fa-field-card > details > .fa-stack {
+  padding: 1rem;
+  border-top: 1px solid var(--fa-stroke);
+}
+.fa-field-card > .fa-order {
+  position: absolute;
+  inset: 0.65rem 0.65rem auto auto;
 }
 
 .fa-cycle-line {

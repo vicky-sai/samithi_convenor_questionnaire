@@ -13,6 +13,7 @@ import {
   selected,
   sourceLocked,
   sourceValue,
+  startingRecords,
   total,
 } from './framework.js'
 
@@ -35,7 +36,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
   if (value?.unknown) return L(q.unknownLabel || 'Unknown')
   if (!present(value)) return '—'
   if (q.type === 'records' || q.type === 'group') {
-    const rows = q.type === 'records' ? value : [value]
+    const rows = q.type === 'records' || (q.allowAddRecords && Array.isArray(value)) ? value : [value]
     if (!Array.isArray(rows)) return '—'
     if (!rows.length) return L('No records')
     return rows.map((row, i) => (
@@ -120,7 +121,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
     )
     change(needs ? { selection: next, detail: value?.detail || '' } : next)
   }
-  function rowEditor(row, index, update, lockedField) {
+  function rowEditor(row, update, lockedField) {
     const local = materialize(
       { ...q, type: 'group', source: undefined },
       row,
@@ -150,6 +151,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
               )}
             </div>
           ))}
+        {q.totalLabel && <p>{L(q.totalLabel)} · {total(local, fields(q).map((f) => f.id)) ?? '—'}</p>}
       </div>
     )
   }
@@ -160,7 +162,9 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
   const exclusiveSelected = choices.some(
     (o) => o.exclusive && ids.includes(o.id),
   )
-  const records = Array.isArray(value) ? value : q.initialRows || []
+  const repeatingGroup = q.type === 'group' && q.allowAddRecords === true
+  const records = Array.isArray(value) ? value : repeatingGroup ? [value || {}]
+    : q.type === 'records' ? startingRecords(q, source) : []
   const none = value?.unknown || value?.notApplicable
   return (
     <div className="sdf-input">
@@ -179,8 +183,8 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
         )}
       {!none && (
         <>
-          {q.type === 'group' && rowEditor(value, 0, change)}
-          {q.type === 'records' && (
+          {q.type === 'group' && !repeatingGroup && rowEditor(value, change)}
+          {(q.type === 'records' || repeatingGroup) && (
             <>
               {records.map((row, i) => {
                 const locked =
@@ -190,7 +194,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                   )
                 const headline = fields(q).find((f) => present(row[f.id]))
                 return (
-                  <details className="sdf-record" key={i}>
+                  <details className="sdf-record" key={i} open={repeatingGroup && i === 0 ? true : undefined}>
                     <summary>
                       {L('Record')} {i + 1}
                       {headline && (
@@ -207,12 +211,11 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                     </summary>
                     {rowEditor(
                       row,
-                      i,
                       (next) =>
                         change(records.map((r, j) => (j === i ? next : r))),
                       locked ? q.fixedRowsBy : null,
                     )}
-                    {!locked && (
+                    {!locked && q.allowAddRecords !== false && (!repeatingGroup || records.length > 1) && (
                       <button
                         type="button"
                         className="text-button"
@@ -226,13 +229,16 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                   </details>
                 )
               })}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => change([...records, {}])}
-              >
-                {L('Add record')}
-              </button>
+              {q.allowAddRecords !== false && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={records.length >= 500}
+                  onClick={() => change([...records, {}])}
+                >
+                  {L('Add record')}
+                </button>
+              )}
               {!records.length && !q.minRows && (
                 <button
                   type="button"
@@ -366,15 +372,6 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
               value={value || ''}
               onChange={(e) => change(e.target.value)}
             />
-          )}
-          {q.totalLabel && (
-            <p>
-              {L(q.totalLabel)} ·{' '}
-              {total(
-                value || {},
-                fields(q).map((f) => f.id),
-              ) ?? '—'}
-            </p>
           )}
         </>
       )}

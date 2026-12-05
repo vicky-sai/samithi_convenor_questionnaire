@@ -5,9 +5,9 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
   const id = useId()
   const [selected, setSelected] = useState(0)
 
-  function select(index, element) {
-    setSelected(index)
-    element.closest('.fa-dialog-body').scrollTop = 0
+  function select(index) {
+    flushSync(() => setSelected(index))
+    document.getElementById(id + '-panel-' + index).scrollTop = 0
   }
 
   function navigate(event, index) {
@@ -20,7 +20,7 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
     if (next === undefined) return
     event.preventDefault()
     const button = event.currentTarget.parentElement.children[next]
-    select(next, button)
+    select(next)
     button.focus()
   }
 
@@ -58,7 +58,7 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
             aria-controls={id + '-panel-' + index}
             aria-selected={selected === index}
             tabIndex={selected === index ? 0 : -1}
-            onClick={(event) => select(index, event.currentTarget)}
+            onClick={() => select(index)}
             onKeyDown={(event) => navigate(event, index)}
           >
             {label}

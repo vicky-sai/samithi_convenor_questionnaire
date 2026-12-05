@@ -147,7 +147,7 @@ function example(q, source, existing) {
         if (matches(f.when, r, source)) r[f.id] = example(f, source, r[f.id])
       return r
     }
-    return q.type === 'group'
+    return q.type === 'group' && !Array.isArray(existing)
       ? row(existing)
       : Array.from(
           existing ||

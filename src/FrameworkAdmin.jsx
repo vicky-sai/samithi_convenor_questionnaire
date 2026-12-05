@@ -264,7 +264,7 @@ function RecordSettings({ item, change }) {
       <fieldset className="fa-stack">
         <legend>Starting entries</legend>
         <FieldEditor
-          q={editableExample(item)}
+          q={{ ...editableExample(item), allowAddRecords: true }}
           value={item.initialRows || []}
           change={(rows) => change({ ...item, initialRows: rows })}
         />
@@ -635,6 +635,7 @@ function ValueEditor({
     if (type && (Object.hasOwn(types, type) || type === 'choice') &&
         !['radio', 'dropdown'].includes(type) && type !== item.type) {
       next.type = type
+      delete next.allowAddRecords
       delete next.choiceDisplay
       delete next.max
       delete next.min
@@ -716,6 +717,7 @@ function ValueEditor({
                 choiceDisplay: explicit ? v : undefined,
               }
               if (type !== item.type) {
+                delete next.allowAddRecords
                 delete next.min
                 delete next.max
               }
@@ -775,85 +777,58 @@ function ValueEditor({
         </div>
       )}
       {['group', 'records'].includes(item.type) && (
-        <details className="fa-disclosure" open>
-          <summary>
-            {item.type === 'group' ? types.group : 'Details for each entry'} (
-            {fields.length})
-          </summary>
+        <section className="fa-compound-fields fa-stack">
+          <label className="fa-record-permission">
+            <input type="checkbox"
+              checked={item.allowAddRecords ?? (item.type === 'records')}
+              disabled={Boolean(item.readOnly || item.dataPoint)}
+              onChange={(e) => update('allowAddRecords', e.target.checked)} />
+            <span>Allow respondents to add records
+              <small>{item.readOnly || item.dataPoint ? 'This answer is read-only.'
+                : item.type === 'group' ? 'Each additional record repeats the fields in this group.'
+                : 'Turn off to keep a fixed set of editable rows.'}</small>
+            </span>
+          </label>
+          <h3>{item.type === 'group' ? 'Fields in this group' : 'Fields in each record'} ({fields.length})</h3>
           <div className="fa-stack">
             {fields.map((f, i) => (
-              <details key={i} className="fa-child">
-                <summary>
-                  {title(f.label, locale, dictionary) || f.id}{' '}
-                  <small>{f.id}</small>
-                </summary>
-                <div className="fa-stack">
-                  <Field label="Answer code">
-                    <input
-                      required
-                      readOnly={!f._new}
-                      value={f.id}
-                      onChange={(e) =>
-                        update(
-                          'fields',
-                          setItem(fields, i, { ...f, id: e.target.value }),
-                        )
-                      }
-                    />
-                  </Field>
-                  <LocalText
-                    record={f}
-                    locale={locale}
-                    label="Name of this answer"
-                    change={(n) => update('fields', setItem(fields, i, n))}
-                  />
-                  <LocalText
-                    record={f}
-                    prop="help"
-                    locale={locale}
-                    label="Help for this answer"
-                    change={(n) => update('fields', setItem(fields, i, n))}
-                  />
-                  <LocalText
-                    record={f}
-                    prop="instructions"
-                    locale={locale}
-                    label="Answer instructions"
-                    multiline
-                    change={(n) => update('fields', setItem(fields, i, n))}
-                  />
-                  <ValueEditor
-                    item={f}
-                    locale={locale}
-                    points={points}
-                    nested
-                    preceding={fields.slice(0, i)}
-                    change={(n) => update('fields', setItem(fields, i, n))}
-                  />
-                  <Order
-                    name={f.id}
-                    index={i}
-                    count={fields.length}
-                    onMove={(d) => update('fields', move(fields, i, i + d))}
-                  />
-                </div>
-              </details>
+              <div className="fa-field-card" key={f._new ? 'new:' + f._new : f.id}>
+                <details open={f._new ? true : undefined}>
+                  <summary>
+                    <span>{title(f.label, locale, dictionary) || 'New field'}</span>
+                    <small>{types[f.type === 'choice' ? choiceLayout(f) : f.type]}{f.required && ' · Required'}</small>
+                  </summary>
+                  <div className="fa-stack">
+                    <LocalText record={f} locale={locale} label="Field name" required
+                      autoFocus={Boolean(f._new)}
+                      change={(n) => update('fields', setItem(fields, i, n))} />
+                    <ValueEditor item={f} locale={locale} points={points} nested
+                      preceding={fields.slice(0, i)}
+                      change={(n) => update('fields', setItem(fields, i, n))} />
+                    <details className="fa-disclosure">
+                      <summary>Help text and instructions</summary>
+                      <div className="fa-stack">
+                        <LocalText record={f} prop="help" locale={locale} label="Help for this field"
+                          change={(n) => update('fields', setItem(fields, i, n))} />
+                        <LocalText record={f} prop="instructions" locale={locale} label="Answer instructions" multiline
+                          change={(n) => update('fields', setItem(fields, i, n))} />
+                      </div>
+                    </details>
+                    <Field label="Field code">
+                      <input required readOnly={!f._new} value={f.id}
+                        onChange={(e) => update('fields', setItem(fields, i, { ...f, id: e.target.value }))} />
+                    </Field>
+                  </div>
+                </details>
+                <Order name={title(f.label, locale, dictionary) || f.id} index={i} count={fields.length}
+                  onMove={(d) => update('fields', move(fields, i, i + d))} />
+              </div>
             ))}
-            <Action
-              icon={Plus}
-              onClick={() =>
-                update('fields', [
-                  ...fields,
-                  {
-                    id: newCode(fields, 'field-'),
-                    label: { en: '' },
-                    type: 'text',
-                    _new: true,
-                  },
-                ])
-              }
-            >
-              Add another answer
+            <Action icon={Plus} onClick={() => update('fields', [...fields, {
+              id: newCode(fields, 'field-'), label: { en: '' }, type: 'text',
+              _new: newCode(fields, 'draft-', '_new'),
+            }])}>
+              Add field
             </Action>
             {item.type === 'records' && (
               <details className="fa-disclosure">
@@ -877,7 +852,7 @@ function ValueEditor({
               </details>
             )}
           </div>
-        </details>
+        </section>
       )}
       {nested && (
         <details className="fa-disclosure">

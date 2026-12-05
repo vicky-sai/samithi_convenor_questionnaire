@@ -1766,6 +1766,33 @@ test('published question edits preserve submitted choices, wording, sequence and
   assert.equal((await getPack({ release }))[word], original)
 })
 
+test('record permissions preserve single groups, validate repeated groups and limit fixed lists', () => {
+  const group = { type: 'group', required: true, fields: [{ id: 'n', type: 'number', required: true }] }
+  const first = { n: 0 }, second = { n: 2 }
+  const repeating = { ...group, allowAddRecords: true }
+  assert.deepEqual(materialize(group, first), first)
+  assert.ok(issue(group, materialize(group, [first, second])))
+  assert.deepEqual(materialize(repeating, [first, { ...second, hidden: 1 }]), [first, second])
+  assert.equal(issue(repeating, [first, second]), '')
+  assert.match(issue(repeating, [first, {}]), /Record 2/)
+  assert.equal(issue(repeating, [first, {}], undefined, {}, false), '')
+
+  const fixed = { ...group, type: 'records', allowAddRecords: false, initialRows: [first] }
+  assert.deepEqual(materialize(fixed, undefined), [first])
+  assert.equal(issue(fixed, [second]), '')
+  assert.ok(issue(fixed, [first, second], undefined, {}, false))
+  assert.ok(issue(fixed, []))
+  const prefilled = { ...fixed, source: 'members', sourceMode: 'prefill' }
+  const source = { data: { members: [first, second] } }
+  assert.deepEqual(materialize(prefilled, undefined, source), [first, second])
+  assert.equal(issue(prefilled, [second, first], source), '')
+  const blank = { ...fixed, initialRows: [], minRows: 2 }
+  assert.deepEqual(materialize(blank, undefined), [{}, {}])
+  assert.ok(issue(blank, [{}, {}]))
+  assert.equal(issue({ ...blank, required: false }, [{}, {}]), '')
+  assert.equal(issue({ ...fixed, allowAddRecords: undefined }, [first, second]), '')
+})
+
 test('optional groups can be skipped and inactive options cannot return through source defaults', () => {
   const group = {
     type: 'group',

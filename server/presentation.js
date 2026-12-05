@@ -22,7 +22,7 @@ export function formView(form, catalog) {
         )
       : row
   const scrubValue = (q, v) =>
-    q.type === 'records' && Array.isArray(v)
+    (q.type === 'records' || (q.type === 'group' && q.allowAddRecords)) && Array.isArray(v)
       ? v.map((r) => scrubRow(q, r))
       : q.type === 'group' && !v?.unknown && !v?.notApplicable
         ? scrubRow(q, v)

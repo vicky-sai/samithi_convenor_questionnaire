@@ -90,6 +90,11 @@ export function validateCatalog(c, old, publish = false) {
     if (!validSourcePath(p.path))
       fail('Enter a valid response path for ' + p.id + '.')
   function field(q, prior, previous, depth = 0) {
+    if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
+      fail('Choose whether respondents can add records for ' + q.id + '.')
+    if (q.type === 'records' && q.allowAddRecords === false &&
+        (q.minRows != null && (!Number.isInteger(q.minRows) || q.minRows < 0 || q.minRows > 500)))
+      fail('Choose a minimum from 0 to 500 records for ' + q.id + '.')
     if (q.required != null && typeof q.required !== 'boolean')
       fail('Choose whether a response is required for ' + q.id + '.')
     if (
