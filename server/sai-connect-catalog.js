@@ -8,10 +8,7 @@ const counts = {
 }
 const coordinates = { latitude: 'decimal', longitude: 'decimal' }
 const profile = {
-  success: 'boolean',
-  schemaVersion: 'text',
   generatedAt: 'datetime',
-  referencePeriod: { fromDate: 'date', toDate: 'date' },
   samithiProfile: {
     samithiId: 'number',
     samithiName: 'text',
@@ -185,7 +182,7 @@ function profilePoints(object, prefix = '', labels = []) {
 
 export const saiConnectProfilePoints = profilePoints(profile)
 
-function mapProfilePoints(existing) {
+function mapProfilePoints(existing, excludedPaths) {
   const contract = new Map(saiConnectProfilePoints.map((p) => [p.path, p]))
   const points = []
   for (const point of existing) {
@@ -202,7 +199,7 @@ function mapProfilePoints(existing) {
   const paths = new Set(points.map((p) => p.path))
   const ids = new Set(points.map((p) => p.id))
   for (const point of saiConnectProfilePoints) {
-    if (paths.has(point.path)) continue
+    if (paths.has(point.path) || excludedPaths.includes(point.path)) continue
     if (ids.has(point.id))
       throw Error('Data point code already in use: ' + point.id)
     points.push(point)
@@ -210,12 +207,15 @@ function mapProfilePoints(existing) {
   return points
 }
 
-export function syncProfileCatalog(catalog) {
+function updateProfilePoints(catalog, points) {
   const draft = structuredClone(catalog)
-  draft.dataPoints = mapProfilePoints(catalog.dataPoints)
+  draft.dataPoints = points
   const retained = new Set(draft.dataPoints.map((p) => p.id))
   const removed = catalog.dataPoints.filter((p) => !retained.has(p.id))
-  const paths = new Set(removed.map((p) => p.path))
+  const remainingPaths = new Set(points.map((p) => p.path))
+  const paths = new Set(
+    removed.map((p) => p.path).filter((path) => !remainingPaths.has(path)),
+  )
   function unlinkIndicator(indicator) {
     if (indicator?.dataPoints)
       indicator.dataPoints = indicator.dataPoints.filter((id) =>
@@ -251,4 +251,29 @@ export function syncProfileCatalog(catalog) {
   draft.questions.forEach(unlinkField)
   draft.indicators.forEach(unlinkIndicator)
   return { draft, removed }
+}
+
+export function syncProfileCatalog(catalog) {
+  return updateProfilePoints(
+    catalog,
+    mapProfilePoints(catalog.dataPoints, catalog.excludedProfilePaths || []),
+  )
+}
+
+export function deleteProfilePoint(catalog, id) {
+  const point = catalog.dataPoints.find((p) => p.id === id)
+  if (!point)
+    throw Object.assign(Error('This data point was already removed.'), {
+      status: 404,
+    })
+  const { draft } = updateProfilePoints(
+    catalog,
+    catalog.dataPoints.filter((p) => p.id !== id),
+  )
+  if (saiConnectProfilePoints.some((p) => p.path === point.path)) {
+    draft.excludedProfilePaths = [
+      ...new Set([...(catalog.excludedProfilePaths || []), point.path]),
+    ]
+  }
+  return draft
 }

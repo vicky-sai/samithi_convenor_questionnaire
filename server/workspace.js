@@ -1,4 +1,5 @@
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { deleteProfilePoint } from './sai-connect-catalog.js'
 import { saiConnectSnapshot } from './sai-connect.js'
 import { formSummaries, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
@@ -406,6 +407,22 @@ async function manage(p, b, cycle) {
       ),
     )
     await write('framework', id, frame, frame.revision)
+    return { ok: true }
+  }
+  if (action === 'deleteMasterDataPoint') {
+    requireRight(p, 'configure')
+    const frame = await get('framework', masterFrameworkId)
+    if (!frame) reject(404, 'Master framework was not found.')
+    if (frame.revision !== b.revision) conflict()
+    const prior =
+      frame.draft || (await versionCatalog(frame.id, frame.published))
+    frame.draft = deleteProfilePoint(prior, b.pointId)
+    validateCatalog(frame.draft, {
+      ...prior,
+      dataPoints: frame.draft.dataPoints,
+    })
+    frame.audit.push(event(p, action, b.pointId))
+    await saveDrafts([frame])
     return { ok: true }
   }
   if (action === 'saveDefinition' || action === 'deleteQuestion') {

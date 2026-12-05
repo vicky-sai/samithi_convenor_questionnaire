@@ -25,6 +25,7 @@ import {
   Layers,
   ListChecks,
   Pencil,
+  Trash2,
   Plus,
   Search,
   ShieldCheck,
@@ -52,6 +53,7 @@ import './admin.css'
 const actionNames = {
   saveDefinition: 'Updated an item',
   deleteQuestion: 'Removed an indicator from a draft',
+  deleteMasterDataPoint: 'Removed a Sai Connect data point',
   saveTranslation: 'Saved a translation',
   saveConfig: 'Saved a framework draft',
   publishConfig: 'Published a framework',
@@ -740,10 +742,8 @@ function ValueEditor({
       {['group', 'records'].includes(item.type) && (
         <details className="fa-disclosure" open>
           <summary>
-            {item.type === 'group'
-              ? types.group
-              : 'Details for each entry'}{' '}
-            ({fields.length})
+            {item.type === 'group' ? types.group : 'Details for each entry'} (
+            {fields.length})
           </summary>
           <div className="fa-stack">
             {fields.map((f, i) => (
@@ -1767,6 +1767,14 @@ function Definitions({
                                 >
                                   Edit
                                 </Action>
+                                {rowKind === 'point' && (
+                                  <Action
+                                    icon={Trash2}
+                                    title="Delete data point"
+                                    aria-label={'Delete ' + item.path}
+                                    onClick={() => remove(item, rowKind)}
+                                  />
+                                )}
                                 {rowKind === 'question' && (
                                   <Action
                                     aria-label={'Delete ' + displayCode(item)}
@@ -2215,6 +2223,13 @@ export function FrameworkAdmin({
         )
         break
       }
+      case 'deletePoint':
+        run(
+          'deleteMasterDataPoint',
+          { pointId: editor.item.id, revision: editor.revisions[frame.id] },
+          'Data point removed from the master draft.',
+        )
+        break
       case 'deleteQuestion':
         run(
           'deleteMasterQuestion',
@@ -2311,6 +2326,7 @@ export function FrameworkAdmin({
   const modalTitles = {
     chooseSection: 'Choose a section or pillar',
     deleteQuestion: 'Delete indicator',
+    deletePoint: 'Delete data point',
     definition:
       (editor?.isNew ? 'Add ' : 'Edit ') +
       (editor?.kind === 'question' ? 'indicator' : editor?.kind || ''),
@@ -2487,7 +2503,15 @@ export function FrameworkAdmin({
                     search={term}
                     section={section}
                     create={create}
-                    remove={(item) => open({ mode: 'deleteQuestion', item })}
+                    remove={(item, rowKind) =>
+                      open({
+                        mode:
+                          rowKind === 'point'
+                            ? 'deletePoint'
+                            : 'deleteQuestion',
+                        item,
+                      })
+                    }
                     copyFrom={() =>
                       open({
                         mode: 'import',
@@ -2709,6 +2733,13 @@ export function FrameworkAdmin({
                 {editor.mode === 'definition' && (
                   <DefinitionEditor editor={editor} setEditor={setEditor} />
                 )}
+                {editor.mode === 'deletePoint' && (
+                  <p>
+                    Delete <strong>{title(editor.item.label)}</strong> (
+                    {editor.item.path}) from the master draft? This also removes
+                    its links to questions and indicator settings.
+                  </p>
+                )}
                 {editor.mode === 'deleteQuestion' && (
                   <p>
                     Remove {displayCode(editor.item)} from the master draft?
@@ -2809,6 +2840,7 @@ export function FrameworkAdmin({
                     : {
                         chooseSection: 'Continue',
                         deleteQuestion: 'Delete from draft',
+                        deletePoint: 'Delete from draft',
                         definition: 'Save draft',
                         restore: 'Restore to draft',
                         publish: 'Publish version',

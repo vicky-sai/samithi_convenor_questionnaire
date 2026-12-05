@@ -2089,6 +2089,15 @@ test('profile catalogue import updates only the master draft and preserves exist
     points.map((p) => p.path).sort(),
     saiConnectProfilePoints.map((p) => p.path).sort(),
   )
+  assert.equal(points.length, 123)
+  for (const path of [
+    'success',
+    'schemaVersion',
+    'referencePeriod',
+    'referencePeriod.fromDate',
+    'referencePeriod.toDate',
+  ])
+    assert.ok(!points.some((point) => point.path === path), path)
   const sevadal = saved.draft.questions.find((q) => q.id === 'PR-SEVADAL')
   const external = sevadal.fields.find((f) => f.id === 'trainedSai')
   assert.equal(external.source, undefined)
@@ -2134,4 +2143,46 @@ test('profile catalogue import updates only the master draft and preserves exist
     '0, 8',
   )
   assert.ok(!JSON.stringify(view.source.data).includes('hidden'))
+})
+
+test('deleting a master data point unlinks its draft answer and survives a catalogue import', async () => {
+  const { get, versionCatalog } = await import('../server/store.js')
+  const { syncProfileCatalog } =
+    await import('../server/sai-connect-catalog.js')
+  const admin = await login('9000000109')
+  const reviewer = await login('9000000104')
+  const frame = await get('framework', 'samithi')
+  const live = await versionCatalog(frame.id, frame.published)
+  const point = frame.draft.dataPoints.find(
+    (p) => p.path === 'membershipProfile.gentsSenior',
+  )
+  const request = { pointId: point.id, revision: frame.revision }
+  assert.equal(
+    (await reviewer('deleteMasterDataPoint', request)).statusCode,
+    403,
+  )
+  assert.equal(
+    (
+      await admin('deleteMasterDataPoint', {
+        ...request,
+        revision: frame.revision - 1,
+      })
+    ).statusCode,
+    409,
+  )
+  assert.equal((await admin('deleteMasterDataPoint', request)).statusCode, 200)
+  const next = await get('framework', 'samithi')
+  assert.equal(next.draft.dataPoints.length, frame.draft.dataPoints.length - 1)
+  const field = next.draft.questions
+    .find((q) => q.id === 'PR-MEMBERSHIP')
+    .fields.find((f) => f.id === 'gentsSeniorSai')
+  assert.equal(field.source, undefined)
+  assert.equal(field.dataPoint, undefined)
+  assert.equal(field.fallback, 'unavailable')
+  assert.ok(
+    !syncProfileCatalog(next.draft).draft.dataPoints.some(
+      (p) => p.path === point.path,
+    ),
+  )
+  assert.deepEqual(await versionCatalog(frame.id, frame.published), live)
 })
