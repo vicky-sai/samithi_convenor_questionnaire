@@ -494,7 +494,7 @@ function OptionsEditor({ item, change, locale }) {
   const patch = (i, option) =>
     change({ ...item, options: setItem(options, i, option) })
   return (
-    <div className="fa-stack">
+    <div className="fa-stack fa-answer-choices">
       {options.map((o, i) => (
         <div
           key={o._new ? 'new:' + o._new : o.id}
@@ -591,6 +591,23 @@ function OptionsEditor({ item, change, locale }) {
     </div>
   )
 }
+// Group by the API path so renamed labels and stable legacy IDs stay selectable.
+function groupedDataPoints(points, selectedId) {
+  const groups = new Map()
+  for (const point of points) {
+    if (!active(point) && point.id !== selectedId) continue
+    const parts = point.path.replaceAll('[]', '').split('.')
+    const group = parts.length > 1 || ['records', 'group'].includes(point.dataType)
+      ? parts[0].replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+      : 'Other data points'
+    const name = title(point.label) || point.path
+    const prefix = group + ' · '
+    const label = name.toLowerCase().startsWith(prefix.toLowerCase()) ? name.slice(prefix.length) : name
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group).push({ point, label })
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b, 'en'))
+}
 function ValueEditor({
   item,
   change,
@@ -602,6 +619,28 @@ function ValueEditor({
   const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
+  const legacySource = item.dataPoint == null && item.source
+  const selectedPoint = item.dataPoint ?? (legacySource && points.find((p) => p.path === item.source)?.id)
+  const linked = item.dataPoint != null || Boolean(legacySource)
+  function setSource(point, useConnect) {
+    const next = {
+      ...item,
+      dataPoint: useConnect ? point?.id ?? '' : undefined,
+      source: point?.path,
+      sourceMode: useConnect ? 'readOnly' : 'manual',
+      readOnly: useConnect,
+      fallback: useConnect ? 'unavailable' : undefined,
+    }
+    const type = point && pointAnswerType(point)
+    if (type && (Object.hasOwn(types, type) || type === 'choice') &&
+        !['radio', 'dropdown'].includes(type) && type !== item.type) {
+      next.type = type
+      delete next.choiceDisplay
+      delete next.max
+      delete next.min
+    }
+    change(next)
+  }
   const idsInput = (label, key) => (
     <Field label={label} hint="Enter the answer codes, separated by commas.">
       <input
@@ -635,53 +674,39 @@ function ValueEditor({
   )
   return (
     <>
-      <div className="fa-cols">
+      <div className="fa-answer-setup fa-stack">
         <Field label="Answer source">
-          <select
-            aria-label="Answer source"
-            value={item.dataPoint || ''}
-            onChange={(e) => {
-              const point = points.find((p) => p.id === e.target.value)
-              const next = {
-                ...item,
-                dataPoint: point?.id,
-                source: point?.path,
-                sourceMode: point ? 'readOnly' : 'manual',
-                readOnly: Boolean(point),
-                fallback: point ? 'unavailable' : undefined,
-              }
-              const answerType = point && pointAnswerType(point)
-              if (
-                point &&
-                [...Object.keys(types), 'choice'].includes(answerType) &&
-                !['radio', 'dropdown'].includes(answerType) &&
-                answerType !== item.type
-              ) {
-                next.type = answerType
-                delete next.choiceDisplay
-                delete next.max
-                delete next.min
-              }
-              change(next)
-            }}
-          >
-            <option value="">Entered by the respondent</option>
-            <optgroup label="Sai Connect data points">
-              {points
-                .filter((p) => p.active !== false || p.id === item.dataPoint)
-                .map((p) => (
-                  <option key={p.id} value={p.id} disabled={p.active === false}>
-                    {title(p.label) || p.path}
-                  </option>
-                ))}
-            </optgroup>
+          <select aria-label="Answer source" value={linked ? 'connect' : 'manual'}
+            onChange={(e) => setSource(null, e.target.value === 'connect')}>
+            <option value="manual">Entered by the respondent</option>
+            <option value="connect">Sai Connect data point</option>
           </select>
         </Field>
+        {linked && (
+          <Field label="Sai Connect data point">
+            <select aria-label="Sai Connect data point" required value={selectedPoint || (legacySource ? item.source : '')}
+              onChange={(e) => setSource(points.find((p) => p.id === e.target.value), true)}>
+              <option value="" disabled>Choose a data point</option>
+              {(selectedPoint || legacySource) && !points.some((p) => p.id === selectedPoint) && (
+                <option disabled value={selectedPoint || item.source}>{item.source || selectedPoint} · Existing mapping</option>
+              )}
+              {groupedDataPoints(points, selectedPoint).map(([group, entries]) => (
+                <optgroup key={group} label={group}>
+                  {entries.map(({ point, label }) => (
+                    <option key={point.id} value={point.id} disabled={!active(point)}>
+                      {label}{!active(point) && ' · Inactive'}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="How should people answer?">
           <Select
             value={item.type === 'choice' ? choiceLayout(item) : item.type}
             options={types}
-            disabled={Boolean(item.dataPoint)}
+            disabled={linked && !legacySource}
             onChange={(v) => {
               const explicit = ['radio', 'dropdown'].includes(v)
               const type = explicit ? 'choice' : v
@@ -698,7 +723,7 @@ function ValueEditor({
             }}
           />
         </Field>
-        <div className="fa-line">
+        <div className="fa-line fa-answer-flags">
           <Tick
             label="Required"
             checked={item.required}
@@ -706,20 +731,20 @@ function ValueEditor({
           />
           <Tick
             label="Read only"
-            checked={Boolean(item.dataPoint || item.readOnly)}
-            disabled={Boolean(item.dataPoint)}
+            checked={Boolean((linked && !legacySource) || item.readOnly)}
+            disabled={linked && !legacySource}
             onChange={(v) => update('readOnly', v)}
           />
+          {!nested && (
+            <Tick label="Allow “Not applicable”" checked={item.applicable} onChange={(v) => update('applicable', v)} />
+          )}
+          {['number', 'decimal'].includes(item.type) && (
+            <Tick label="Allow “I don’t know”" checked={item.unknown} onChange={(v) => update('unknown', v)} />
+          )}
         </div>
       </div>
-      {['choice', 'multi'].includes(item.type) && (
-        <details className="fa-disclosure" open>
-          <summary>Answer choices ({item.options?.length || 0})</summary>
-          <OptionsEditor item={item} change={change} locale={locale} />
-        </details>
-      )}
       {item.type === 'multi' && (
-        <fieldset className="fa-stack">
+        <fieldset className="fa-stack fa-selection-limits">
           <legend>How many options can people select?</legend>
           <div className="fa-cols">
             {numberInput('Minimum selections', 'min', {
@@ -736,6 +761,12 @@ function ValueEditor({
           </small>
           <span aria-live="polite">{selectionInstruction(item)}</span>
         </fieldset>
+      )}
+      {['choice', 'multi'].includes(item.type) && (
+        <details className="fa-disclosure" open>
+          <summary>Answer choices ({item.options?.length || 0})</summary>
+          <OptionsEditor item={item} change={change} locale={locale} />
+        </details>
       )}
       {['decimal', 'number'].includes(item.type) && (
         <div className="fa-cols">
@@ -847,13 +878,6 @@ function ValueEditor({
             )}
           </div>
         </details>
-      )}
-      {['number', 'decimal'].includes(item.type) && (
-        <Tick
-          label="Allow “I don’t know”"
-          checked={item.unknown}
-          onChange={(v) => update('unknown', v)}
-        />
       )}
       {nested && (
         <details className="fa-disclosure">
@@ -1120,43 +1144,42 @@ function DefinitionEditor({ editor, setEditor }) {
   const position = ordered.findIndex((q) => q.id === item.id)
   const preceding = position < 0 ? ordered : ordered.slice(0, position)
   const details = (
-    <div className="fa-stack">
+    <div className={numbered ? 'fa-stack fa-indicator-details' : 'fa-stack'}>
       {numbered ? (
-        <div className="fa-stack">
-          <div className="fa-field">
+        <div className="fa-indicator-identity">
+          <div className="fa-pillar-name">
             <span>Section / pillar</span>
             <strong>{sectionTitle(parent)}</strong>
           </div>
-          <Field label="Indicator number">
-            <span className="fa-number-input">
-              <span aria-hidden="true">
-                {sectionAbbreviation(item.section)}-
-              </span>
-              <input
-                aria-label="Indicator number"
-                required
-                value={editor.number ?? savedNumber}
-                maxLength={Math.max(
-                  1,
-                  119 - sectionAbbreviation(item.section).length,
-                )}
-                pattern={
-                  !editor.isNew && editor.number === undefined
-                    ? undefined
-                    : '0*[1-9][0-9]*[A-Za-z]?'
-                }
-                onChange={(e) =>
-                  setEditor({
-                    ...editor,
-                    number:
-                      !editor.isNew && e.target.value === savedNumber
-                        ? undefined
-                        : e.target.value,
-                  })
-                }
-              />
+          <label className="fa-number-input">
+            <span className="fa-number-label">Indicator number</span>
+            <span className="fa-number-prefix" aria-hidden="true">
+              {sectionAbbreviation(item.section)}-
             </span>
-          </Field>
+            <input
+              aria-label="Indicator number"
+              required
+              value={editor.number ?? savedNumber}
+              maxLength={Math.max(
+                1,
+                119 - sectionAbbreviation(item.section).length,
+              )}
+              pattern={
+                !editor.isNew && editor.number === undefined
+                  ? undefined
+                  : '0*[1-9][0-9]*[A-Za-z]?'
+              }
+              onChange={(e) =>
+                setEditor({
+                  ...editor,
+                  number:
+                    !editor.isNew && e.target.value === savedNumber
+                      ? undefined
+                      : e.target.value,
+                })
+              }
+            />
+          </label>
         </div>
       ) : (
         <Field
@@ -1284,12 +1307,7 @@ function DefinitionEditor({ editor, setEditor }) {
     )
   }
   const answers = (
-    <div className="fa-stack">
-      <Tick
-        label="Allow “Not applicable”"
-        checked={item.applicable}
-        onChange={(v) => update('applicable', v)}
-      />
+    <div className="fa-stack fa-answer-settings">
       <ValueEditor
         item={item}
         change={change}
