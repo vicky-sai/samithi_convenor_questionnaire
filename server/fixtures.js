@@ -165,9 +165,14 @@ function example(q, source, existing) {
     picks[0]
   )?.id
 }
-export function newForm(unit, version, catalog, seed = false) {
-  const source = sourceSnapshot(unit, catalog.period, catalog.dataPoints),
-    answers = {}
+export function newForm(
+  unit,
+  version,
+  catalog,
+  seed = false,
+  source = sourceSnapshot(unit, catalog.period, catalog.dataPoints),
+) {
+  const answers = {}
   catalog = bindSources(catalog, source)
   const full = seed && unit.phone.endsWith('103'),
     half = seed && unit.phone.endsWith('102')

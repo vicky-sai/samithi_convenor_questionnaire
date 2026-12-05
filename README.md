@@ -12,7 +12,7 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 - Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
 - Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
 - Questions / Indicators is one inventory. Each response-bearing indicator has one stable ID for its wording, answer choices, responses and configuration. Additional evidence inputs have independent source and activation settings.
-- Sai Connect data and sign-in are simulated. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. The regional-language wording starts as a machine-translated draft for review by the language teams. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
+- Public demonstration accounts use synthetic unit data and demo sign-in. Managed convenors use their assigned Sai Connect unit. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. Regional wording starts as a machine-translated draft for review.
 
 ## Questionnaire languages
 
@@ -121,7 +121,9 @@ The portal reconstructs questionnaires from the database rows for each published
 
 Response keys are stable question, option and field IDs. The API checks role, unit scope, display conditions and revision numbers before saving. A revision conflict prevents simultaneous edits from overwriting one another. Final submission freezes the responses. Reopening archives the prior answers and original source snapshot.
 
-The demo source is consolidated per unit and reporting period. It stores the retrieval time, field availability and original values alongside the convenor’s responses. Corrections carry the actor and last edit time. The signed-in browser receives displayed source mappings and the visibility results it needs. Published master definitions apply to newly started forms. The approved Sai Connect contract and operational integration are pending.
+Set `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` in the server environment, including Vercel Production. The server requests the unit profile using the assessment cycle dates and loads the activity master when a field uses it. Under **Accounts**, assign the numeric **Sai Connect Samithi ID** to each managed convenor. In **Frameworks → Preview**, administrators can load Samithi **3912** to check a mapping without starting an assessment.
+
+Choose a Sai Connect data point as the **Answer source** on a question or a nested answer. Its configured location can be a profile response path such as `membershipProfile.gentsYouth`. The portal displays a disabled value and marks an absent value as unavailable. The source snapshot is saved with the assessment. Submitted revisions retain their original values.
 
 ## Implementation
 

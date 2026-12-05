@@ -1,10 +1,11 @@
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
-import { formSummaries } from './form-store.js'
+import { saiConnectSnapshot } from './sai-connect.js'
+import { formSummaries, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights } from '../src/data/roles.js'
-import { query } from './database.js'
+import { query, transaction } from './database.js'
 import { languagePacks } from './catalog-store.js'
 import {
   checkEnglishEdits,
@@ -105,13 +106,50 @@ async function unitForm(unit, cycle, create) {
     from: cycle.dateFrom,
     to: cycle.dateTo,
   }
-  if (!form) {
-    await put(
-      'form',
-      key,
-      { ...newForm(unit, v, catalog), cycleId: cycle.id },
-      null,
-    )
+  const liveUnit = !publicNumbers.has(unit.phone)
+  const upgrade =
+    form &&
+    liveUnit &&
+    create &&
+    cycle.writable &&
+    !form.has_submitted &&
+    !form.history.length &&
+    unit.saiConnectSamithiId &&
+    (form.source.provider !== 'Sai Connect' ||
+      form.source.status === 'unlinked')
+  if (!form || upgrade) {
+    const source = liveUnit
+      ? await saiConnectSnapshot(unit, catalog)
+      : undefined
+    if (upgrade) {
+      const bound = bindSources(catalog, source)
+      const answers = { ...form.answers }
+      for (const q of bound.questions) {
+        const value = materialize(q, answers[q.id], source)
+        if (value !== undefined) answers[q.id] = value
+      }
+      const visibleIds = new Set(
+        visible(bound, answers, source).map((q) => q.id),
+      )
+      for (const key of Object.keys(answers))
+        if (!visibleIds.has(key)) delete answers[key]
+      const next = {
+        ...form,
+        source,
+        answers,
+        percent: progress(bound, answers, source).percent,
+        updated_at: now(),
+      }
+      if (!(await transaction((q) => saveForm(q, next, form.revision, true))))
+        conflict()
+    } else {
+      await put(
+        'form',
+        key,
+        { ...newForm(unit, v, catalog, false, source), cycleId: cycle.id },
+        null,
+      )
+    }
     form = await get('form', key)
   }
   return {
@@ -710,7 +748,22 @@ async function manage(p, b, cycle) {
       (!a.samithi || !(await get('framework', a.category))?.published)
     )
       reject(400, 'Assign a unit and a published category.')
+    const samithiId =
+      a.role === 'convenor'
+        ? String(a.saiConnectSamithiId ?? old?.saiConnectSamithiId ?? '').trim()
+        : ''
+    if (samithiId && !/^[1-9]\d{0,14}$/.test(samithiId))
+      reject(400, 'Enter the numeric Sai Connect Samithi ID.')
     const existing = await hasUnitForm(a.phone)
+    if (
+      existing &&
+      old?.saiConnectSamithiId &&
+      old.saiConnectSamithiId !== samithiId
+    )
+      reject(
+        400,
+        'This account already has an assessment linked to its Sai Connect unit.',
+      )
     if (
       existing &&
       ['category', 'state', 'district', 'samithi', 'role'].some(
@@ -729,6 +782,7 @@ async function manage(p, b, cycle) {
     )
     Object.assign(account, {
       rights,
+      ...(samithiId && { saiConnectSamithiId: samithiId }),
       ...(a.role === 'translator' && {
         translationLanguages: [...new Set(a.translationLanguages)],
       }),
@@ -834,6 +888,31 @@ export async function workspace(p, b) {
     if (!packs[b.locale])
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
+  }
+  if (b.action === 'previewSaiConnect') {
+    requireRight(p, 'configure')
+    if (p.role !== 'admin')
+      reject(403, 'Administrator access required for the live unit preview.')
+    const [cycle] = await query(
+      'SELECT reference_start AS dateFrom,reference_end AS dateTo FROM assessment_cycle WHERE source_code=?',
+      [b.cycleId || 'initial'],
+    )
+    if (!cycle) reject(400, 'Choose an assessment cycle for this preview.')
+    const master = await get('framework', masterFrameworkId)
+    const catalog =
+      master.draft ||
+      (await versionCatalog(masterFrameworkId, master.published))
+    const source = await saiConnectSnapshot(
+      { saiConnectSamithiId: '3912' },
+      { ...catalog, period: { from: cycle.dateFrom, to: cycle.dateTo } },
+    )
+    const projected = formView(
+      { source, answers: {} },
+      bindSources(catalog, source),
+    ).source
+    if (source.data.activityMasters)
+      projected.data.activityMasters = source.data.activityMasters
+    return { source: projected }
   }
   if (b.action === 'masterVersions') {
     if (!permits(p, 'configure') && !permits(p, 'publish'))

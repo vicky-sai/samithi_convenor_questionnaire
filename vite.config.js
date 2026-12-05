@@ -5,7 +5,13 @@ import { mysqlEnvKeys } from './server/config.js'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  for (const name of [...mysqlEnvKeys, 'SESSION_SECRET', 'ADMIN_PASSWORD']) {
+  for (const name of [
+    ...mysqlEnvKeys,
+    'SESSION_SECRET',
+    'ADMIN_PASSWORD',
+    'SAICONNECT_BASE_URL',
+    'SAICONNECT_API_KEY',
+  ]) {
     if (env[name] && !process.env[name]) process.env[name] = env[name]
   }
   const mount = (server) => {

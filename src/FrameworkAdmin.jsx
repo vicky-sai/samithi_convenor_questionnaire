@@ -577,7 +577,14 @@ function OptionsEditor({ item, change, locale }) {
     </div>
   )
 }
-function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
+function ValueEditor({
+  item,
+  change,
+  locale,
+  points,
+  nested = false,
+  preceding = [],
+}) {
   const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
@@ -615,10 +622,51 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
   return (
     <>
       <div className="fa-cols">
+        <Field label="Answer source">
+          <select
+            aria-label="Answer source"
+            value={item.dataPoint || ''}
+            onChange={(e) => {
+              const point = points.find((p) => p.id === e.target.value)
+              const next = {
+                ...item,
+                dataPoint: point?.id,
+                source: point?.path,
+                sourceMode: point ? 'readOnly' : 'manual',
+                readOnly: Boolean(point),
+                fallback: point ? 'unavailable' : undefined,
+              }
+              if (
+                point &&
+                [...Object.keys(types), 'choice'].includes(point.dataType) &&
+                !['radio', 'dropdown'].includes(point.dataType) &&
+                point.dataType !== item.type
+              ) {
+                next.type = point.dataType
+                delete next.choiceDisplay
+                delete next.max
+                delete next.min
+              }
+              change(next)
+            }}
+          >
+            <option value="">Entered by the respondent</option>
+            <optgroup label="Sai Connect data points">
+              {points
+                .filter((p) => p.active !== false || p.id === item.dataPoint)
+                .map((p) => (
+                  <option key={p.id} value={p.id} disabled={p.active === false}>
+                    {title(p.label) || p.path}
+                  </option>
+                ))}
+            </optgroup>
+          </select>
+        </Field>
         <Field label="How should people answer?">
           <Select
             value={item.type === 'choice' ? choiceLayout(item) : item.type}
             options={types}
+            disabled={Boolean(item.dataPoint)}
             onChange={(v) => {
               const explicit = ['radio', 'dropdown'].includes(v)
               const type = explicit ? 'choice' : v
@@ -643,7 +691,8 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
           />
           <Tick
             label="Read only"
-            checked={item.readOnly}
+            checked={Boolean(item.dataPoint || item.readOnly)}
+            disabled={Boolean(item.dataPoint)}
             onChange={(v) => update('readOnly', v)}
           />
         </div>
@@ -732,6 +781,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                   <ValueEditor
                     item={f}
                     locale={locale}
+                    points={points}
                     nested
                     preceding={fields.slice(0, i)}
                     change={(n) => update('fields', setItem(fields, i, n))}
@@ -1172,8 +1222,6 @@ function DefinitionEditor({ editor, setEditor }) {
             ['path', 'Location in Sai Connect'],
             ['dataType', 'Value type'],
             ['schemaVersion', 'Sai Connect data version'],
-            ['unit', 'Measurement unit'],
-            ['referencePeriod', 'Reporting period'],
             ['endpoint', 'Sai Connect service'],
           ].map(([key, text]) => (
             <Field key={key} label={text}>
@@ -1227,7 +1275,12 @@ function DefinitionEditor({ editor, setEditor }) {
         checked={item.applicable}
         onChange={(v) => update('applicable', v)}
       />
-      <ValueEditor item={item} change={change} locale={locale} />
+      <ValueEditor
+        item={item}
+        change={change}
+        locale={locale}
+        points={catalog.dataPoints || []}
+      />
       <details className="fa-disclosure">
         <summary>When to show this question</summary>
         <Condition
@@ -1297,13 +1350,17 @@ function DefinitionEditor({ editor, setEditor }) {
     />
   )
 }
-function Preview({ catalog }) {
+function Preview({ catalog, loadLive }) {
   const [locale, setLocale] = useState('en')
   return (
     <div className="fa-stack">
       <LocaleSelector locale={locale} setLocale={setLocale} />
       <QuestionLanguage locale={locale} release={catalog.translationReleaseId}>
-        <PreviewQuestions catalog={catalog} locale={locale} />
+        <PreviewQuestions
+          catalog={catalog}
+          locale={locale}
+          loadLive={loadLive}
+        />
       </QuestionLanguage>
     </div>
   )
@@ -1371,21 +1428,67 @@ function SampleData({ catalog, source, change }) {
     </div>
   )
 }
-function PreviewQuestions({ catalog, locale }) {
+function PreviewQuestions({ catalog, locale, loadLive }) {
   const dictionary = useQuestionDictionary()
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [source, setSource] = useState({ data: {} })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  async function previewLive() {
+    setError('')
+    setLoading(true)
+    try {
+      const { source } = await loadLive()
+      setSource(source)
+      setAnswers({})
+      setIndex(0)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }
   const list = visible(bindSources(catalog, source), answers, source)
   const position = Math.max(0, Math.min(index, list.length - 1))
   const q = list[position]
   return (
     <div className="fa-stack">
       <p className="fa-note">Preview responses stay in this window.</p>
-      <details className="fa-disclosure">
-        <summary>Try sample Sai Connect information</summary>
-        <SampleData catalog={catalog} source={source} change={setSource} />
-      </details>
+      {loadLive && (
+        <div className="fa-line">
+          {source.provider === 'Sai Connect' ? (
+            <>
+              <strong>Sai Connect · Samithi 3912</strong>
+              <Action
+                onClick={() => {
+                  setSource({ data: {} })
+                  setAnswers({})
+                }}
+              >
+                Use sample data
+              </Action>
+            </>
+          ) : (
+            <Action disabled={loading} onClick={previewLive}>
+              {loading
+                ? 'Loading unit profile…'
+                : 'Load Sai Connect data for Samithi 3912'}
+            </Action>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="fa-error">
+          {error}
+        </p>
+      )}
+      {!source.provider && (
+        <details className="fa-disclosure">
+          <summary>Try sample Sai Connect information</summary>
+          <SampleData catalog={catalog} source={source} change={setSource} />
+        </details>
+      )}
       {q ? (
         <>
           <span className="fa-kicker">
@@ -1758,6 +1861,20 @@ function AccountEditor({ item, change, isNew, frameworks }) {
               )
             })}
         </fieldset>
+      )}
+      {item.role === 'convenor' && (
+        <Field
+          label="Sai Connect Samithi ID"
+          hint="Enter the numeric unit ID used by Sai Connect to load this unit’s profile."
+        >
+          <input
+            inputMode="numeric"
+            pattern="[1-9][0-9]{0,14}"
+            maxLength={15}
+            value={item.saiConnectSamithiId || ''}
+            onChange={(e) => update('saiConnectSamithiId', e.target.value)}
+          />
+        </Field>
       )}
       {item.role === 'convenor' && (
         <Field
@@ -2534,7 +2651,15 @@ export function FrameworkAdmin({
             />
           ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
-              <Preview catalog={editor.catalog} />
+              <Preview
+                catalog={editor.catalog}
+                loadLive={
+                  state.profile.role === 'admin' && can('configure')
+                    ? () =>
+                        api('previewSaiConnect', { cycleId: state.cycle?.id })
+                    : undefined
+                }
+              />
             </div>
           ) : editor.mode === 'inspect' ? (
             <div className="fa-dialog-body">

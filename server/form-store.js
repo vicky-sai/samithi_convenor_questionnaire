@@ -84,7 +84,7 @@ export async function readForms(q, { id, cycleId }) {
   return result
 }
 
-export async function saveForm(q, data, revision) {
+export async function saveForm(q, data, revision, replaceSource = false) {
   const {
     unit,
     cycleId = 'initial',
@@ -201,6 +201,19 @@ export async function saveForm(q, data, revision) {
       'UPDATE assessment_revision SET lock_version=?,status=?,submitted_at=?,portal_details=? WHERE id=?',
       [nextRevision, status, stamp, meta, revisionId],
     )
+    if (replaceSource)
+      await q(
+        'UPDATE source_snapshot SET contract_version=?,retrieved_at=?,status=?,payload=?,reference_start=?,reference_end=? WHERE revision_id=?',
+        [
+          source.schema,
+          new Date(source.retrievedAt),
+          source.status,
+          JSON.stringify(source),
+          source.period.from,
+          source.period.to,
+          revisionId,
+        ],
+      )
     await q('DELETE FROM response WHERE revision_id=?', [revisionId])
   }
   const fields = await q(

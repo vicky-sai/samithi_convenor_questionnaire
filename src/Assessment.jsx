@@ -151,6 +151,11 @@ export function Assessment({
         <small>
           Reporting period · {a.source.period.from} – {a.source.period.to}
         </small>
+        {a.source.status === 'unlinked' && (
+          <small>
+            Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.
+          </small>
+        )}
         {fallback && (
           <small>English appears wherever a translation is pending.</small>
         )}

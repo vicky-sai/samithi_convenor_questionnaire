@@ -1936,3 +1936,124 @@ test('cycle overrides track individual indicator changes and revert to inherited
   )
   assert.equal(indicatorOverrides(question, defaults), null)
 })
+
+test('Sai Connect preview and managed forms use scoped, frozen read-only values', async (t) => {
+  const admin = await login('9000000109')
+  const demo = await login('9000000101')
+  const originalBase = process.env.SAICONNECT_BASE_URL
+  const originalKey = process.env.SAICONNECT_API_KEY
+  Object.assign(process.env, {
+    SAICONNECT_BASE_URL: 'https://sai.example',
+    SAICONNECT_API_KEY: 'fixture-token',
+  })
+  t.after(() => {
+    for (const [key, value] of [
+      ['SAICONNECT_BASE_URL', originalBase],
+      ['SAICONNECT_API_KEY', originalKey],
+    ]) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  let requested = [],
+    wrongUnit = false
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer fixture-token')
+    assert.equal(options.redirect, 'error')
+    requested.push(url.pathname)
+    if (url.pathname.endsWith('/masters/activities'))
+      return Response.json({
+        success: true,
+        activityMaster: [
+          {
+            activityTypeName: 'Spiritual Activity',
+            activities: [
+              { activityId: 10, activityName: 'Active choice', isActive: true },
+            ],
+          },
+        ],
+      })
+    const id = url.pathname.split('/')[4]
+    const fromDate = url.searchParams.get('fromDate'),
+      toDate = url.searchParams.get('toDate')
+    assert.ok(fromDate && toDate)
+    return Response.json({
+      success: true,
+      schemaVersion: '1.0',
+      referencePeriod: { fromDate, toDate },
+      samithiProfile: {
+        samithiId: wrongUnit ? 123 : Number(id),
+        samithiName: 'Mapped unit',
+      },
+      membershipProfile: { gentsSenior: 0 },
+      officeBearers: [{ memberName: 'Office holder', memberId: 88222 }],
+    })
+  })
+  assert.equal((await demo('previewSaiConnect')).statusCode, 403)
+  const preview = await admin('previewSaiConnect', { cycleId: 'initial' })
+  assert.equal(preview.statusCode, 200, preview.body.error)
+  assert.ok(requested.includes('/api/v1/samithis/3912/profile'))
+  assert.equal(preview.body.source.data.membership.gentsSenior, 0)
+  assert.equal(preview.body.source.data.activityMasters.spiritual[0].id, '10')
+  assert.ok(!JSON.stringify(preview.body).includes('88222'))
+  const phone = '9000000198'
+  const account = {
+    phone,
+    role: 'convenor',
+    rights: [],
+    name: 'Managed convenor',
+    district: 'Test',
+    state: 'Test',
+    samithi: 'Mapped unit',
+    category: 'samithi',
+  }
+  assert.equal((await admin('saveAccount', { account })).statusCode, 200)
+  await selectUnit(query, phone, 'initial')
+  const convenor = await login(phone, true)
+  const state = () => convenor('state', { cycleId: 'initial' })
+  const unlinked = await state()
+  assert.equal(unlinked.body.assessment.source.status, 'unlinked')
+  const listed = (
+    await admin('state', { cycleId: 'initial' })
+  ).body.accounts.find((a) => a.phone === phone)
+  assert.equal(
+    (
+      await admin('saveAccount', {
+        account: { ...listed, saiConnectSamithiId: '7821' },
+      })
+    ).statusCode,
+    200,
+  )
+  wrongUnit = true
+  assert.equal((await state()).statusCode, 503)
+  wrongUnit = false
+  const ready = await state()
+  assert.equal(ready.statusCode, 200, ready.body.error)
+  assert.equal(ready.body.assessment.source.provider, 'Sai Connect')
+  assert.ok(requested.includes('/api/v1/samithis/7821/profile'))
+  const before = requested.length
+  let form = ready.body.assessment
+  for (const field of ['state', 'district', 'samithi']) {
+    form = (
+      await convenor('confirm', {
+        cycleId: 'initial',
+        field,
+        value: true,
+        revision: form.revision,
+      })
+    ).body.assessment
+  }
+  const res = await convenor('answer', {
+    cycleId: 'initial',
+    id: 'PR-MEMBERSHIP',
+    revision: form.revision,
+    value: { gentsSeniorSai: 77, gentsSeniorActual: 8, ladiesYouthSai: 22 },
+  })
+  assert.equal(res.statusCode, 200, res.body.error)
+  const answer = res.body.assessment.answers['PR-MEMBERSHIP']
+  assert.equal(answer.gentsSeniorSai, 0)
+  assert.equal(answer.gentsSeniorActual, 8)
+  assert.equal(answer.ladiesYouthSai, null)
+  assert.equal((await state()).body.assessment.source.status, 'available')
+  assert.equal(requested.length, before)
+})

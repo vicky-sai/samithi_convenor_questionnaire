@@ -1,4 +1,9 @@
-import { fields, matches, pathValue } from '../src/framework.js'
+import {
+  fields,
+  matches,
+  pathValue,
+  projectSourceValue,
+} from '../src/framework.js'
 
 // Keep the frozen source on the server. A browser receives only displayed mappings
 // and the truth value of source-based display conditions it needs to render.
@@ -36,7 +41,10 @@ export function formView(form, catalog) {
         last = keys.pop()
       let cursor = data
       for (const k of keys) cursor = cursor[k] ??= {}
-      cursor[last] = scrubValue(q, raw)
+      cursor[last] =
+        form.source.provider === 'Sai Connect'
+          ? projectSourceValue(q, raw)
+          : scrubValue(q, raw)
     }
     fields(q).forEach(include)
   }

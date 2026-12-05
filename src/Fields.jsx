@@ -63,7 +63,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
       ids = Array.isArray(v) ? v : [v]
     return (
       ids
-        .map((id) => L(q.options.find((o) => o.id === id)?.label) || id)
+        .map((id) => L(q.options?.find((o) => o.id === id)?.label) || id)
         .join(', ') + (value?.detail ? ' · ' + value.detail : '')
     )
   }
@@ -75,6 +75,31 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
   const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
   const original = sourceValue(q, source)
+  if (q.sourceMode === 'readOnly' && sourceLocked(q, source)) {
+    if (original == null || !['group', 'records'].includes(q.type)) {
+      const display = (v) =>
+        L(q.options?.find((o) => o.id === v)?.label) || String(v)
+      return (
+        <input
+          aria-label={name}
+          type="text"
+          disabled
+          value={
+            original == null
+              ? L('Unavailable from Sai Connect')
+              : Array.isArray(original)
+                ? original.map(display).join(', ')
+                : display(original)
+          }
+        />
+      )
+    }
+    return (
+      <fieldset disabled className="sdf-read" aria-label={name}>
+        <AnswerText q={q} value={original} lang={lang} source={source} />
+      </fieldset>
+    )
+  }
   if (sourceLocked(q, source))
     return (
       <output className="sdf-read">

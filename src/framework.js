@@ -36,6 +36,49 @@ export function pathValue(object, path) {
       object,
     )
 }
+// Only fields declared in this answer may leave the server as respondent data.
+export function projectSourceValue(q, value) {
+  if (value == null) return undefined
+  if (q.type === 'group' || q.type === 'records') {
+    const row = (v) =>
+      Object.fromEntries(
+        fields(q).flatMap((f) => {
+          const child = projectSourceValue(f, v?.[f.id])
+          return child === undefined ? [] : [[f.id, child]]
+        }),
+      )
+    if (q.type === 'records')
+      return Array.isArray(value)
+        ? value
+            .filter((v) => v && typeof v === 'object' && !Array.isArray(v))
+            .map(row)
+        : undefined
+    return typeof value === 'object' && !Array.isArray(value)
+      ? row(value)
+      : undefined
+  }
+  if (q.type === 'multi')
+    return Array.isArray(value)
+      ? value
+          .filter((v) => typeof v === 'string' || typeof v === 'number')
+          .map(String)
+      : undefined
+  if (
+    typeof value !== 'string' &&
+    typeof value !== 'number' &&
+    typeof value !== 'boolean'
+  )
+    return undefined
+  if (q.type === 'number' || q.type === 'decimal') {
+    if (typeof value === 'boolean' || String(value).trim() === '')
+      return undefined
+    const n = Number(value)
+    return Number.isFinite(n) && (q.type === 'decimal' || Number.isInteger(n))
+      ? n
+      : undefined
+  }
+  return String(value)
+}
 export function sourceValue(q, source) {
   if (
     ['stale', 'failed', 'unavailable'].includes(
@@ -43,7 +86,9 @@ export function sourceValue(q, source) {
     )
   )
     return undefined
-  const v = pathValue(source?.data, q.source)
+  const raw = pathValue(source?.data, q.source)
+  const v =
+    source?.provider === 'Sai Connect' ? projectSourceValue(q, raw) : raw
   if (v == null) return v
   // Imported defaults must respect the same option status as a manual selection.
   const disabled = new Set(
@@ -89,7 +134,11 @@ export function visible(catalog, answers, source) {
     )
 }
 export function sourceLocked(q, source) {
-  if (q.totalOf) return true
+  if (
+    q.totalOf ||
+    (q.sourceMode === 'readOnly' && q.fallback === 'unavailable')
+  )
+    return true
   if (q.sourceUnavailable)
     return (
       q.fallback === 'unavailable' || (q.readOnly && q.fallback !== 'manual')
@@ -290,6 +339,12 @@ export function bindSources(catalog, source) {
           ...f,
           source: p.active === false ? undefined : p.path,
           sourceUnavailable: p.active === false,
+          ...(source?.provider === 'Sai Connect' &&
+            !['manual', 'backend'].includes(f.sourceMode) && {
+              sourceMode: 'readOnly',
+              readOnly: true,
+              fallback: 'unavailable',
+            }),
         }
       : f
     const supplied = pathValue(source?.data, f.optionsSource)
