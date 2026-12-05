@@ -237,6 +237,16 @@ export function Translations({
       return next
     })
   }
+  function editTranslation(field, value) {
+    setChanges((previous) => {
+      const next = { ...previous }
+      if (value === field.text) delete next[field.key]
+      else next[field.key] = value
+      return next
+    })
+    setReview(field.key, null)
+    setNotice('')
+  }
   async function save(e) {
     e.preventDefault()
     if (!dirty || busy || !item) return
@@ -431,8 +441,9 @@ export function Translations({
                 {item.name}
               </h3>
             </header>
-            {visibleFields(item).map((f) => {
+            {visibleFields(item).map((f, index) => {
               const text = changes[f.key] ?? f.text
+              const inputId = 'translation-input-' + index
               const status =
                 reviews[f.key] ||
                 (Object.hasOwn(changes, f.key) ? 'draft' : f.status)
@@ -467,31 +478,51 @@ export function Translations({
                     </>
                   )}
                   {f.previousEnglish && (
-                    <details>
+                    <details className="translation-history">
                       <summary>Previous wording</summary>
-                      <p lang="en">{f.previousEnglish}</p>
-                      {f.previousText && <p lang={locale}>{f.previousText}</p>}
+                      <dl>
+                        <div>
+                          <dt>Previous English</dt>
+                          <dd lang="en">{f.previousEnglish}</dd>
+                        </div>
+                        {f.previousText?.trim() && (
+                          <div>
+                            <dt>Previous {language.english} translation</dt>
+                            <dd lang={locale} dir="auto">{f.previousText}</dd>
+                          </div>
+                        )}
+                      </dl>
                     </details>
                   )}
-                  <label className="fa-field">
-                    {language.english} translation
+                  <div className="fa-field translation-entry">
+                    <div className="translation-entry-heading">
+                      <label htmlFor={inputId}>{language.english} translation</label>
+                      {editable && f.previousText?.trim() && (
+                        <button
+                          type="button"
+                          className="translation-reuse"
+                          aria-controls={inputId}
+                          disabled={busy}
+                          onClick={(event) => {
+                            if (text !== f.previousText) editTranslation(f, f.previousText)
+                            event.currentTarget.form.elements.namedItem(inputId)?.focus()
+                          }}
+                        >
+                          Use previous translation
+                        </button>
+                      )}
+                    </div>
                     <textarea
+                      id={inputId}
                       lang={locale}
                       dir="auto"
                       readOnly={!editable}
                       disabled={busy}
                       value={text}
                       maxLength={6000}
-                      onChange={(e) => {
-                        const next = { ...changes }
-                        if (e.target.value === f.text) delete next[f.key]
-                        else next[f.key] = e.target.value
-                        setChanges(next)
-                        setReview(f.key, null)
-                        setNotice('')
-                      }}
+                      onChange={(e) => editTranslation(f, e.target.value)}
                     />
-                  </label>
+                  </div>
                   {!beta && (
                     <p>
                       Review status · <strong>{statuses[status]}</strong>

@@ -842,6 +842,7 @@
   grid-template-columns: minmax(13rem, 1fr) minmax(0, 1.65fr);
   align-items: start;
   gap: clamp(.875rem, 1.5vw, 1.5rem);
+  margin-top: .5rem;
 }
 .translation-queue {
   position: sticky;
@@ -937,16 +938,16 @@
   padding: clamp(.875rem, 1.6vw, 1.5rem);
   background: #fff;
 }
-.translation-workspace form { gap: 1.25rem; }
+.translation-workspace form { gap: 1.5rem; }
 .translation-workspace form > header { background: transparent; border: 0; }
 .translation-workspace header h3 {
-  margin: .3rem 0 0;
-  font-size: clamp(1.4rem, 2vw, 1.875rem);
-  line-height: 1.2;
+  margin: .5rem 0 0;
+  font-size: clamp(1.25rem, 1.7vw, 1.625rem);
+  line-height: 1.35;
 }
 .translation-phrase {
   display: grid;
-  gap: .75rem;
+  gap: 1rem;
   min-width: 0;
   padding-top: 1rem;
   border-top: 1px solid var(--fa-stroke);
@@ -959,10 +960,36 @@
   padding: .6rem .875rem;
   background: #f7f6f3;
 }
-.translation-source p, .translation-phrase textarea { line-height: 1.55; }
-.translation-source p { margin: .2rem 0 0; white-space: pre-line; }
-.translation-phrase details summary { color: var(--fa-muted); cursor: pointer; }
-.translation-phrase textarea { min-height: 5.25rem; }
+.translation-source p, .translation-phrase textarea { line-height: 1.65; }
+.translation-source p { margin: .35rem 0 0; white-space: pre-line; }
+.translation-history {
+  border: 1px solid var(--fa-stroke);
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+}
+.translation-history summary { color: var(--fa-muted); cursor: pointer; }
+.translation-history dl { display: grid; gap: 1rem; margin: .875rem 0 .25rem; }
+.translation-history dt { font-size: .8rem; font-weight: 600; color: var(--fa-muted); }
+.translation-history dd { margin: .25rem 0 0; line-height: 1.65; white-space: pre-line; }
+.translation-entry { gap: .5rem; }
+.translation-entry-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+}
+.translation-reuse {
+  padding: .25rem 0;
+  background: transparent;
+  border: 0;
+  color: var(--fa-accent);
+  font: inherit;
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.translation-phrase textarea { min-height: 6rem; }
 .translation-save {
   background: white;
   border-top: 1px solid var(--fa-stroke);
