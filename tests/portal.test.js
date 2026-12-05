@@ -876,9 +876,33 @@ test('publish reports a missing translation on an active answer choice and keeps
   const getFrame = async () =>
     (await admin('state')).body.frameworks.find((f) => f.id === id)
   const f = await getFrame()
+  const sectionRequest = {
+    id,
+    kind: 'section',
+    isNew: true,
+    categories: [id],
+    revisions: { [id]: f.draftRevision },
+    item: { id: 'NEW-SECTION', label: { en: 'Outreach', ta: 'சேவை' } },
+  }
+  assert.equal((await admin('saveDefinition', sectionRequest)).statusCode, 403)
   const q = f.draft.questions.find((q) => q.id === 'PR-GEOGRAPHY')
   const option = q.options[0]
-  option.label = { en: 'New test option awaiting review', ta: 'சோதனை' }
+  option.label = {
+    ...option.label,
+    en: 'New test option awaiting review',
+    ta: 'சோதனை',
+  }
+  assert.equal(
+    (
+      await admin('saveConfig', {
+        id,
+        revision: f.draftRevision,
+        catalog: f.draft,
+      })
+    ).statusCode,
+    403,
+  )
+  delete option.label.ta
   assert.equal(
     (
       await admin('saveConfig', {
@@ -889,7 +913,85 @@ test('publish reports a missing translation on an active answer choice and keeps
     ).statusCode,
     200,
   )
+  const phone = '9000000117'
+  assert.equal(
+    (
+      await admin('saveAccount', {
+        account: {
+          phone,
+          name: 'Language reviewer',
+          role: 'translator',
+          active: true,
+          rights: ['translate'],
+        },
+      })
+    ).statusCode,
+    200,
+  )
+  assert.equal((await call('requestOtp', { phone })).body.method, 'password')
+  const translator = await login(phone, true)
+  assert.equal(
+    (await translator('saveDefinition', sectionRequest)).statusCode,
+    403,
+  )
+  const { body: workspace } = await translator('state')
+  assert.equal(workspace.accounts, undefined)
+  assert.equal(workspace.submissions, undefined)
+  assert.equal(workspace.audit, undefined)
+  assert.deepEqual(Object.keys(workspace.frameworks[0]).sort(), ['id', 'label'])
+  const translations = await translator('translationList', { id, locale: 'ta' })
+  assert.equal(translations.statusCode, 200)
+  const row = translations.body.items.find(
+    (i) => i.group === 'questions' && i.id === q.id,
+  )
+  const field = row.fields.find((x) => x.english === option.label.en)
+  const args = {
+    id,
+    locale: 'ta',
+    group: row.group,
+    itemId: row.id,
+    revision: translations.body.revision,
+    changes: [{ key: field.key, text: 'சோதனை' }],
+    status: 'draft',
+  }
+  assert.equal((await admin('saveTranslation', args)).statusCode, 403)
+  assert.equal(
+    (await translator('saveTranslation', { ...args, locale: 'en' })).statusCode,
+    400,
+  )
+  assert.equal(
+    (
+      await translator('saveTranslation', {
+        ...args,
+        changes: [{ key: 'active', text: 'false' }],
+      })
+    ).statusCode,
+    400,
+  )
+  assert.equal(
+    (await translator('publishConfig', { id, revision: args.revision }))
+      .statusCode,
+    403,
+  )
+  assert.equal((await translator('saveAccount', {})).statusCode, 403)
+  assert.equal(
+    (
+      await translator('saveConfig', {
+        id,
+        revision: args.revision,
+        catalog: f.draft,
+      })
+    ).statusCode,
+    403,
+  )
+  assert.equal((await translator('saveTranslation', args)).statusCode, 200)
+  assert.equal((await translator('saveTranslation', args)).statusCode, 409)
   const saved = await getFrame()
+  const translated = saved.draft.questions
+    .find((i) => i.id === row.id)
+    .options.find((i) => i.id === option.id)
+  assert.equal(translated.label.ta, 'சோதனை')
+  assert.equal(translated.label.en, option.label.en)
   const r = await admin('publishConfig', { id, revision: saved.draftRevision })
   assert.equal(r.statusCode, 400)
   assert.ok(r.body.error.includes(q.id + ' / ' + option.id))

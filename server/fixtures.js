@@ -1,3 +1,4 @@
+import { grants } from '../src/data/roles.js'
 import profile from '../src/data/v13-profile.json' with { type: 'json' }
 import pillars from '../src/data/v13-pillars.json' with { type: 'json' }
 import {
@@ -45,24 +46,7 @@ for (const q of baseline.questions) {
 }
 // Both questions explicitly refer to the same first-time PN Seva population.
 baseline.questions.find((q) => q.id === 'MP-12').maxField = 'MP-10'
-export const grants = {
-  convenor: [],
-  dp: ['dashboard', 'responses'],
-  state: ['dashboard', 'responses'],
-  national: ['dashboard', 'responses', 'export'],
-  config: ['configure', 'audit'],
-  approver: ['publish', 'reopen', 'audit'],
-  admin: [
-    'configure',
-    'publish',
-    'reopen',
-    'users',
-    'audit',
-    'responses',
-    'dashboard',
-    'export',
-  ],
-}
+export { grants } from '../src/data/roles.js'
 export const roster = [
   ['101', 'Meera Rao', 'convenor', 'Jayanagar'],
   ['102', 'Ravi Kumar', 'convenor', 'Malleswaram'],

@@ -1,6 +1,10 @@
+import { allowedRights } from '../src/data/roles.js'
 import { query } from './database.js'
 import { languagePacks } from './catalog-store.js'
 import {
+  checkEnglishEdits,
+  translationGroups,
+  wordingFields,
   missingQuestionTranslation,
   questionLanguages,
 } from './question-languages.js'
@@ -41,7 +45,8 @@ const event = (actor, action, detail) => ({
   detail,
   created_at: now(),
 })
-const permits = (p, right) => p.rights.includes(right)
+const permits = (p, right) =>
+  p.rights.includes(right) && (p.role !== 'translator' || right === 'translate')
 function requireRight(p, right) {
   if (!permits(p, right))
     reject(403, 'This action needs ' + right + ' permission.')
@@ -106,6 +111,12 @@ function publicAccount(a) {
 }
 async function reviewerState(p, cycle) {
   const result = { profile: publicAccount(p), rights: p.rights }
+  if (p.role === 'translator') {
+    result.frameworks = permits(p, 'translate')
+      ? (await list('framework')).map(({ id, label }) => ({ id, label }))
+      : []
+    return result
+  }
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const audit = permits(p, 'audit')
   const frames = configure || audit ? await list('framework') : []
@@ -162,6 +173,105 @@ async function reviewerState(p, cycle) {
 }
 async function manage(p, b, cycle) {
   const { action, id } = b
+  if (action === 'translationList' || action === 'saveTranslation') {
+    const editing = action === 'saveTranslation'
+    if (
+      editing
+        ? p.role !== 'translator' || !permits(p, 'translate')
+        : !['translate', 'configure', 'publish'].some((right) =>
+            permits(p, right),
+          )
+    )
+      reject(
+        403,
+        'You do not have permission to ' +
+          (editing ? 'edit' : 'view') +
+          ' translations.',
+      )
+    if (!questionLanguages.some((l) => l.id === b.locale))
+      reject(400, 'Choose a regional language.')
+    const frame = await get('framework', id)
+    if (!frame) reject(404, 'Framework was not found.')
+    const catalog = frame.draft || (await versionCatalog(id, frame.published))
+    if (!editing) {
+      const packs = await languagePacks(
+        query,
+        b.locale,
+        catalog.translationReleaseId,
+      )
+      const dictionary = packs[b.locale] || {}
+      const items = translationGroups
+        .flatMap((group) =>
+          (catalog[group] || []).map((item) => ({
+            group,
+            id: item.id,
+            name: item.label?.en || item.id,
+            status: item.translationStatus?.[b.locale] || 'draft',
+            fields: wordingFields(item).map(
+              ({ key, node, prop, english, context }) => ({
+                key,
+                prop,
+                english,
+                context,
+                text: node[prop]?.[b.locale] ?? dictionary[english] ?? '',
+              }),
+            ),
+          })),
+        )
+        .filter((item) => item.fields.length)
+      return { revision: frame.revision, items }
+    }
+    if (frame.revision !== b.revision) conflict()
+    const item =
+      translationGroups.includes(b.group) &&
+      catalog[b.group]?.find((i) => i.id === b.itemId)
+    if (
+      !item ||
+      !Array.isArray(b.changes) ||
+      !['draft', 'reviewed'].includes(b.status)
+    )
+      reject(400, 'Choose an item and a review status.')
+    const fields = new Map(wordingFields(item).map((f) => [f.key, f]))
+    for (const change of b.changes) {
+      const field = fields.get(change?.key)
+      if (
+        !field ||
+        typeof change.text !== 'string' ||
+        change.text.length > 6000
+      )
+        reject(
+          400,
+          'Choose an existing English phrase and enter its translation.',
+        )
+      const { node, prop, english } = field
+      const value =
+        typeof node[prop] === 'string' ? { en: english } : node[prop]
+      const text = change.text.trim()
+      if (text) value[b.locale] = text
+      else delete value[b.locale]
+      node[prop] = value
+    }
+    if (b.status === 'reviewed') {
+      const packs = await languagePacks(
+        query,
+        b.locale,
+        catalog.translationReleaseId,
+      )
+      for (const { node, prop, english } of fields.values())
+        if (!(node[prop]?.[b.locale] || packs[b.locale]?.[english])?.trim())
+          reject(
+            400,
+            'Translate each phrase in this item before marking it reviewed.',
+          )
+    }
+    item.translationStatus = { ...item.translationStatus, [b.locale]: b.status }
+    frame.draft = catalog
+    frame.audit.push(
+      event(p, action, [id, b.group, item.id, b.locale, b.status].join(' · ')),
+    )
+    await write('framework', id, frame, frame.revision)
+    return { ok: true }
+  }
   if (action === 'saveDefinition' || action === 'deleteQuestion') {
     requireRight(p, 'configure')
     if (!validId(b.item?.id) || !['question', 'section'].includes(b.kind))
@@ -227,6 +337,7 @@ async function manage(p, b, cycle) {
           reject(409, 'A definition already has that ID.')
         if (f.id === id && !b.isNew && !prior)
           reject(404, 'Definition was not found.')
+        if (f.id === id) checkEnglishEdits(b.item, prior)
         const entry = {
           ...(f.id === id || !prior ? b.item : prior),
           categoryEnabled: wanted,
@@ -277,10 +388,11 @@ async function manage(p, b, cycle) {
     }
     if (f.revision !== b.revision) conflict()
     if (action === 'saveConfig') {
-      validateCatalog(
-        b.catalog,
-        f.draft || (await versionCatalog(f.id, f.published)),
-      )
+      const prior = f.draft || (await versionCatalog(f.id, f.published))
+      validateCatalog(b.catalog, prior)
+      checkEnglishEdits(b.catalog, prior)
+      if (b.catalog.translationReleaseId !== prior.translationReleaseId)
+        reject(403, 'Keep the translation version assigned to this framework.')
       f.draft = b.catalog
     } else if (action === 'restoreConfig') {
       const restored =
@@ -335,11 +447,9 @@ async function manage(p, b, cycle) {
       )
     const old = await get('account', a.phone)
     if (old && old.revision !== a.revision) conflict()
-    const rights = a.rights
-    const allowed = ['dp', 'state', 'national'].includes(a.role)
-      ? ['dashboard', 'export', 'responses']
-      : grants[a.role]
-    if (rights.some((r) => !allowed.includes(r)))
+    const rights = a.role === 'translator' ? ['translate'] : a.rights
+    const allowed = allowedRights(a.role)
+    if (a.rights.some((r) => !allowed.includes(r)))
       reject(400, 'Choose permissions available to this role.')
     if (
       (!a.state && ['dp', 'state', 'convenor'].includes(a.role)) ||

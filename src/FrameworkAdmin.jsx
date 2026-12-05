@@ -1,3 +1,6 @@
+import { englishCopy } from './data/translation-text.js'
+import { Translations } from './Translations.jsx'
+import { grants as roleDefaults, allowedRights } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -17,7 +20,7 @@ import {
   Search,
   ShieldCheck,
   Users,
-  X,
+  Languages,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import {
@@ -27,21 +30,34 @@ import {
   bindSources,
   materialize,
 } from './framework.js'
+import { AdminDialog } from './AdminDialog.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor } from './Fields.jsx'
 import './admin.css'
 
+const actionNames = {
+  saveDefinition: 'Updated an item',
+  deleteQuestion: 'Removed an indicator from a draft',
+  saveTranslation: 'Saved a translation',
+  saveConfig: 'Saved a framework draft',
+  publishConfig: 'Published a framework',
+  restoreConfig: 'Restored a previous version',
+  cloneFramework: 'Copied a framework',
+  saveAccount: 'Updated an account',
+  reopenForm: 'Reopened a submission',
+  saveCycle: 'Updated an assessment cycle',
+}
 const types = {
-  radio: 'Radio buttons (single select)',
-  dropdown: 'Dropdown (single select)',
-  choice: 'Single select (automatic layout)',
-  multi: 'Multi-select (checkboxes)',
+  radio: 'Single option',
+  dropdown: 'Single option from a list',
+  choice: 'Single option (choose the layout for me)',
+  multi: 'Multiple options',
   number: 'Whole number',
   decimal: 'Decimal number',
   text: 'Text',
   date: 'Date',
-  group: 'Grouped fields',
-  records: 'Repeatable records',
+  group: 'Related answers together',
+  records: 'A list of entries',
 }
 const roles = {
   convenor: 'Convenor',
@@ -51,13 +67,15 @@ const roles = {
   config: 'Configuration administrator',
   approver: 'Approver',
   admin: 'System administrator',
+  translator: 'Translator',
 }
 const grants = {
-  configure: 'Configure frameworks',
+  configure: 'Edit frameworks',
   publish: 'Publish versions',
-  reopen: 'Reopen submissions',
+  reopen: 'Reopen submitted forms',
   users: 'Manage accounts',
-  audit: 'View audit history',
+  translate: 'Edit regional translations',
+  audit: 'See who changed what',
   dashboard: 'View dashboards',
   responses: 'View responses',
   export: 'Export records',
@@ -152,7 +170,7 @@ function Select({ value, options, onChange, ...props }) {
 }
 function LocaleSelector({ locale, setLocale }) {
   return (
-    <Field label="Editing language">
+    <Field label="Preview language">
       <select value={locale} onChange={(e) => setLocale(e.target.value)}>
         {languages.map((l) => (
           <option key={l.id} value={l.id}>
@@ -175,62 +193,20 @@ function LocalText({
 }) {
   const value =
     typeof record[prop] === 'string' ? { en: record[prop] } : record[prop] || {}
-  const dictionary = useQuestionDictionary()
-  const generated = Object.hasOwn(dictionary, value.en)
-    ? dictionary[value.en]
-    : undefined
   const Control = multiline ? 'textarea' : 'input'
   return (
-    <Field
-      label={label}
-      hint={
-        locale !== 'en' && value.en
-          ? [
-              generated && !value[locale] && 'Machine translation',
-              'English · ' + value.en,
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : undefined
-      }
-    >
+    <Field label={label}>
       <Control
         autoFocus={autoFocus}
-        value={value[locale] ?? generated ?? ''}
+        value={value[locale] ?? ''}
         lang={locale}
         dir="auto"
         required={required}
-        placeholder={locale !== 'en' ? value.en || '' : undefined}
         onChange={(e) =>
           change({ ...record, [prop]: { ...value, [locale]: e.target.value } })
         }
       />
     </Field>
-  )
-}
-function Sheet({ title: heading, onClose, children }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const d = ref.current
-    d.showModal()
-    return () => d.close()
-  }, [])
-  return (
-    <dialog
-      className="fa-dialog"
-      aria-label={heading}
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
-      }}
-    >
-      <div className="fa-dialog-head">
-        <h2>{heading}</h2>
-        <Action icon={X} aria-label="Close editor" onClick={onClose} />
-      </div>
-      {children}
-    </dialog>
   )
 }
 function ExtraJson({
@@ -246,7 +222,9 @@ function ExtraJson({
   return (
     <Field
       label={label}
-      hint={error || 'Edit valid JSON to update this definition.'}
+      hint={
+        error || 'Keep the format shown when changing these advanced settings.'
+      }
     >
       <textarea
         rows={5}
@@ -267,7 +245,7 @@ function ExtraJson({
             e.target.setCustomValidity('')
           } catch {
             const feedback =
-              'Enter a valid JSON ' + shape + (nullable ? ' or null' : '') + '.'
+              'Check the brackets, commas and quotation marks before saving.'
             setError(feedback)
             e.target.setCustomValidity(feedback)
           }
@@ -294,10 +272,10 @@ function Condition({ value, choices, change }) {
           value={form}
           options={{
             always: 'Always visible',
-            one: 'A previous response matches',
+            one: 'An earlier answer matches',
             source: 'A Sai Connect value matches',
-            all: 'All conditions match',
-            any: 'Any condition matches',
+            all: 'All of these are true',
+            any: 'At least one is true',
           }}
           onChange={(v) =>
             change(
@@ -416,84 +394,6 @@ function Condition({ value, choices, change }) {
     </div>
   )
 }
-const PointContext = React.createContext([])
-function SourceEditor({ item, change }) {
-  const points = React.useContext(PointContext)
-  const update = (k, v) => change({ ...item, [k]: v })
-  return (
-    <details className="fa-disclosure">
-      <summary>Sai Connect source mapping</summary>
-      <div className="fa-stack">
-        <Field label="Linked data point">
-          <select
-            value={item.dataPoint || ''}
-            onChange={(e) => update('dataPoint', e.target.value || undefined)}
-          >
-            <option value="">Custom mapping</option>
-            {points.map((p) => (
-              <option key={p.id} value={p.id}>
-                {title(p.label)} · {p.path}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {!item.dataPoint && (
-          <Field
-            label="Source path"
-            hint="Use the dotted path in the unit’s approved Sai Connect payload."
-          >
-            <input
-              value={item.source || ''}
-              onChange={(e) => update('source', e.target.value || undefined)}
-            />
-          </Field>
-        )}
-        <div className="fa-cols">
-          <Field label="Input mode">
-            <Select
-              value={
-                item.sourceMode ||
-                (item.readOnly && item.source
-                  ? 'readOnly'
-                  : item.source
-                    ? 'prefill'
-                    : 'manual')
-              }
-              options={{
-                parallel: 'Parallel source and manual values',
-                readOnly: 'Read-only source',
-                prefill: 'Prefill and allow correction',
-                manual: 'Manual only',
-                backend: 'Backend only',
-              }}
-              onChange={(v) => update('sourceMode', v)}
-            />
-          </Field>
-          <Field label="When the source is missing">
-            <Select
-              value={
-                item.fallback || (item.readOnly ? 'unavailable' : 'manual')
-              }
-              options={{
-                manual: 'Allow manual input',
-                unavailable: 'Mark unavailable',
-              }}
-              onChange={(v) => update('fallback', v)}
-            />
-          </Field>
-        </div>
-        <details className="fa-disclosure">
-          <summary>Source-to-option ID mapping</summary>
-          <ExtraJson
-            label="Source value to answer ID"
-            value={item.optionMap || null}
-            change={(v) => update('optionMap', v || undefined)}
-          />
-        </details>
-      </div>
-    </details>
-  )
-}
 function OptionsEditor({ item, change, locale }) {
   const dictionary = useQuestionDictionary()
   const options = item.options || []
@@ -529,7 +429,7 @@ function OptionsEditor({ item, change, locale }) {
           <details>
             <summary>Choice settings</summary>
             <div className="fa-stack">
-              <Field label="Option ID">
+              <Field label="Choice code">
                 <input
                   required
                   value={o.id}
@@ -544,12 +444,12 @@ function OptionsEditor({ item, change, locale }) {
                   onChange={(v) => patch(i, { ...o, active: v })}
                 />
                 <Tick
-                  label="Exclusive answer"
+                  label="Must be chosen on its own"
                   checked={o.exclusive}
                   onChange={(v) => patch(i, { ...o, exclusive: v })}
                 />
                 <Tick
-                  label="Ask for supporting text"
+                  label="Ask for more details"
                   checked={o.detail}
                   onChange={(v) => patch(i, { ...o, detail: v })}
                 />
@@ -557,7 +457,7 @@ function OptionsEditor({ item, change, locale }) {
                   <LocalText
                     record={o}
                     prop="detailLabel"
-                    label="Supporting text prompt"
+                    label="What details should people give?"
                     locale={locale}
                     change={(n) => patch(i, n)}
                   />
@@ -602,7 +502,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
   const idsInput = (label, key) => (
-    <Field label={label} hint="Separate field IDs with commas.">
+    <Field label={label} hint="Enter the answer codes, separated by commas.">
       <input
         value={(item[key] || []).join(',')}
         onChange={(e) =>
@@ -634,7 +534,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
   return (
     <>
       <div className="fa-cols">
-        <Field label="Response type">
+        <Field label="How should people answer?">
           <Select
             value={
               item.type === 'choice'
@@ -694,8 +594,10 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       {['group', 'records'].includes(item.type) && (
         <details className="fa-disclosure" open>
           <summary>
-            {item.type === 'group' ? 'Grouped fields' : 'Record fields'} (
-            {fields.length})
+            {item.type === 'group'
+              ? 'Related answers together'
+              : 'Details for each entry'}{' '}
+            ({fields.length})
           </summary>
           <div className="fa-stack">
             {fields.map((f, i) => (
@@ -705,7 +607,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                   <small>{f.id}</small>
                 </summary>
                 <div className="fa-stack">
-                  <Field label="Field ID">
+                  <Field label="Answer code">
                     <input
                       required
                       readOnly={!f._new}
@@ -721,14 +623,14 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                   <LocalText
                     record={f}
                     locale={locale}
-                    label="Field label"
+                    label="Name of this answer"
                     change={(n) => update('fields', setItem(fields, i, n))}
                   />
                   <LocalText
                     record={f}
                     prop="help"
                     locale={locale}
-                    label="Field help"
+                    label="Help for this answer"
                     change={(n) => update('fields', setItem(fields, i, n))}
                   />
                   <ValueEditor
@@ -761,15 +663,18 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                 ])
               }
             >
-              Add field
+              Add another answer
             </Action>
             {item.type === 'records' && (
               <details className="fa-disclosure">
-                <summary>Record validation and defaults</summary>
+                <summary>Starting entries and rules</summary>
                 <div className="fa-stack">
                   {numberInput('Minimum rows', 'minRows')}
-                  {idsInput('Unique combination of field IDs', 'uniqueBy')}
-                  <Field label="Fixed row field ID">
+                  {idsInput(
+                    'Answer codes that identify a unique entry',
+                    'uniqueBy',
+                  )}
+                  <Field label="Code that identifies fixed entries">
                     <input
                       value={item.fixedRowsBy || ''}
                       onChange={(e) =>
@@ -778,12 +683,12 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                     />
                   </Field>
                   <ExtraJson
-                    label="Initial records"
+                    label="Starting entries"
                     value={item.initialRows || []}
                     change={(v) => update('initialRows', v)}
                   />
                   <ExtraJson
-                    label="Summary definitions"
+                    label="Summaries to show"
                     value={item.summaries || []}
                     change={(v) => update('summaries', v)}
                   />
@@ -795,14 +700,14 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       )}
       {['number', 'decimal'].includes(item.type) && (
         <Tick
-          label="Allow an explicit unknown value"
+          label="Allow “I don’t know”"
           checked={item.unknown}
           onChange={(v) => update('unknown', v)}
         />
       )}
       {nested && (
         <details className="fa-disclosure">
-          <summary>Field conditions and validation</summary>
+          <summary>When to show this answer and what to accept</summary>
           <div className="fa-stack">
             <Condition
               value={item.when}
@@ -810,7 +715,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
               change={(v) => update('when', v)}
             />
             {['choice', 'multi'].includes(item.type) && (
-              <Field label="Source path for dynamic options">
+              <Field label="Where Sai Connect lists the choices">
                 <input
                   value={item.optionsSource || ''}
                   onChange={(e) =>
@@ -819,7 +724,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                 />
               </Field>
             )}
-            <Field label="Maximum from sibling field">
+            <Field label="Answer code that sets the maximum">
               <input
                 value={item.maxField || ''}
                 onChange={(e) =>
@@ -827,12 +732,11 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
                 }
               />
             </Field>
-            {idsInput('Maximum from multiple sibling fields', 'maxFields')}
-            {idsInput('Calculate total from field IDs', 'totalOf')}
+            {idsInput('Other answer codes that limit the maximum', 'maxFields')}
+            {idsInput('Answer codes to add together', 'totalOf')}
           </div>
         </details>
       )}
-      <SourceEditor item={item} change={change} />
     </>
   )
 }
@@ -858,6 +762,7 @@ const primaryProperties = new Set([
   'required',
   'readOnly',
   'source',
+  'dataPoint',
   'sourceMode',
   'fallback',
   'optionMap',
@@ -901,7 +806,7 @@ function IndicatorSettings({ item, change, catalog, owner }) {
             ?.description
         }
       </small>
-      <Field label="Required frequency (illustrative)">
+      <Field label="Expected frequency">
         <input
           list="sdf-frequency-options"
           maxLength={100}
@@ -923,12 +828,12 @@ function IndicatorSettings({ item, change, catalog, owner }) {
         ))}
       </datalist>
       <Tick
-        label="Undertake indicator assessment"
+        label="Assess this indicator"
         checked={item.evaluationEnabled}
         onChange={(v) => update('evaluationEnabled', v)}
       />
       <Tick
-        label="Include in pillar gradation"
+        label="Use in the pillar grade"
         checked={item.pillarIncluded}
         onChange={(v) =>
           change({
@@ -939,12 +844,12 @@ function IndicatorSettings({ item, change, catalog, owner }) {
         }
       />
       <Tick
-        label="Include directly in overall gradation"
+        label="Use directly in the overall grade"
         checked={item.overallIncluded ?? item.pillarIncluded}
         onChange={(v) => update('overallIncluded', v)}
       />
       <Tick
-        label="Include in developmental findings"
+        label="Use when identifying support needs"
         checked={item.findingsIncluded}
         onChange={(v) => update('findingsIncluded', v)}
       />
@@ -973,9 +878,9 @@ function IndicatorSettings({ item, change, catalog, owner }) {
           .join(' · ')}
       </p>
       {[
-        ['applicability', 'Applicable conditions'],
+        ['applicability', 'When this applies'],
         ['formula', 'Formula'],
-        ['outcomeRules', 'Outcome rules'],
+        ['outcomeRules', 'How to interpret the answer'],
         ['findings', 'Findings'],
         ['responsibility', 'Responsibility'],
       ].map(([key, label]) => (
@@ -1019,9 +924,9 @@ function IndicatorSettings({ item, change, catalog, owner }) {
         const q = own ? owner : catalog.questions.find((v) => v.id === id)
         return (
           <details key={id} className="fa-disclosure">
-            <summary>{own ? 'This response' : id} · Input mapping</summary>
+            <summary>{own ? 'This response' : id} · Evidence settings</summary>
             <Tick
-              label="Input active"
+              label="Use this evidence"
               checked={rule.active !== false}
               onChange={(active) => editLink({ active })}
             />
@@ -1055,7 +960,7 @@ function IndicatorSettings({ item, change, catalog, owner }) {
           </details>
         )
       })}
-      <Field label="Additional source data points">
+      <Field label="Other information from Sai Connect">
         <select
           multiple
           value={item.dataPoints || []}
@@ -1076,13 +981,8 @@ function IndicatorSettings({ item, change, catalog, owner }) {
     </div>
   )
 }
-function DefinitionEditor({
-  editor,
-  setEditor,
-  locale,
-  setLocale,
-  frameworks,
-}) {
+function DefinitionEditor({ editor, setEditor, frameworks }) {
+  const locale = 'en'
   const { kind, item, catalog, isNew } = editor
   const change = (next) => setEditor({ ...editor, item: next })
   const update = (k, v) => change({ ...item, [k]: v })
@@ -1102,7 +1002,7 @@ function DefinitionEditor({
         </p>
       )}
       <div className="fa-cols">
-        <Field label="Stable ID">
+        <Field label="Item code">
           <input
             readOnly={!isNew}
             required
@@ -1111,30 +1011,15 @@ function DefinitionEditor({
             onChange={(e) => update('id', e.target.value)}
           />
         </Field>
-        <LocaleSelector locale={locale} setLocale={setLocale} />
       </div>
       <LocalText
         record={item}
         locale={locale}
-        label={kind === 'question' ? 'Question text' : 'Name'}
+        label={kind === 'question' ? 'Question in English' : 'Name in English'}
         multiline={kind === 'question'}
         change={change}
         required={locale === 'en'}
       />
-      {locale !== 'en' && (
-        <Field label="Translation status">
-          <Select
-            value={item.translationStatus?.[locale] || 'draft'}
-            options={{ draft: 'Draft', reviewed: 'Reviewed' }}
-            onChange={(v) =>
-              update('translationStatus', {
-                ...item.translationStatus,
-                [locale]: v,
-              })
-            }
-          />
-        </Field>
-      )}
       <LocalText
         record={item}
         prop={kind === 'question' ? 'help' : 'description'}
@@ -1150,7 +1035,7 @@ function DefinitionEditor({
       />
       {['question', 'section'].includes(kind) && (
         <fieldset className="fa-checks">
-          <legend>Applicable categories</legend>
+          <legend>Which units use this?</legend>
           {frameworks.map((f) => (
             <Tick
               key={f.id}
@@ -1173,7 +1058,7 @@ function DefinitionEditor({
         </fieldset>
       )}
       {kind === 'section' ? (
-        <Field label="Section kind">
+        <Field label="Type of section">
           <Select
             value={item.kind}
             options={{
@@ -1187,12 +1072,12 @@ function DefinitionEditor({
       ) : kind === 'point' ? (
         <div className="fa-stack">
           {[
-            ['path', 'Response path'],
+            ['path', 'Location in Sai Connect'],
             ['dataType', 'Value type'],
-            ['schemaVersion', 'Contract version'],
+            ['schemaVersion', 'Sai Connect data version'],
             ['unit', 'Measurement unit'],
-            ['referencePeriod', 'Reference period'],
-            ['endpoint', 'Endpoint reference'],
+            ['referencePeriod', 'Reporting period'],
+            ['endpoint', 'Sai Connect service'],
           ].map(([key, text]) => (
             <Field key={key} label={text}>
               <input
@@ -1231,15 +1116,13 @@ function DefinitionEditor({
       {kind === 'question' && (
         <>
           <Tick
-            label="Allow a not applicable response"
+            label="Allow “Not applicable”"
             checked={item.applicable}
             onChange={(v) => update('applicable', v)}
           />
-          <PointContext.Provider value={catalog.dataPoints || []}>
-            <ValueEditor item={item} change={change} locale={locale} />
-          </PointContext.Provider>
+          <ValueEditor item={item} change={change} locale={locale} />
           <details className="fa-disclosure">
-            <summary>Conditional display</summary>
+            <summary>When to show this question</summary>
             <Condition
               value={item.when}
               choices={preceding}
@@ -1273,7 +1156,7 @@ function DefinitionEditor({
         <IndicatorSettings catalog={catalog} item={item} change={change} />
       )}
       <details className="fa-disclosure">
-        <summary>Additional definition properties</summary>
+        <summary>Advanced setup</summary>
         <ExtraJson
           label="Additional properties"
           value={Object.fromEntries(
@@ -1319,7 +1202,7 @@ function PreviewQuestions({ catalog, locale }) {
     <div className="fa-stack">
       <p className="fa-note">Preview responses stay in this window.</p>
       <details className="fa-disclosure">
-        <summary>Sample source payload</summary>
+        <summary>Try sample Sai Connect information</summary>
         <ExtraJson
           label="Sample unit data for preview"
           value={source.data}
@@ -1373,7 +1256,8 @@ const collection = {
 const headings = {
   section: 'Sections and pillars',
   question: 'Questions / Indicators',
-  point: 'Sai Connect data points',
+  point: 'Sai Connect Data Points',
+  translations: 'Translations',
 }
 function definitionList(catalog, kind) {
   if (!catalog) return []
@@ -1411,13 +1295,22 @@ function Definitions({
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   )
+  const groups =
+    kind === 'question'
+      ? catalog.sections
+          .map((parent) => ({
+            parent,
+            items: visible.filter((item) => item.section === parent.id),
+          }))
+          .filter(({ items }) => items.length)
+      : [{ items: visible }]
   return (
     <div className="fa-stack">
       <div className="fa-heading-line">
         <div>
           <h3>{headings[kind]}</h3>
           <small>
-            {visible.length} of {all.length} definitions
+            {visible.length} of {all.length} items
           </small>
         </div>
         {editable && (
@@ -1426,129 +1319,153 @@ function Definitions({
               Use existing
             </Action>
             <Action icon={Plus} onClick={create}>
-              Add {kind === 'question' ? 'indicator' : kind}
+              Add{' '}
+              {kind === 'question'
+                ? 'indicator'
+                : kind === 'point'
+                  ? 'information item'
+                  : kind}
             </Action>
           </div>
         )}
       </div>
       {visible.length === 0 && (
-        <p className="fa-note">No definitions match these filters.</p>
+        <p className="fa-note">No items match your search.</p>
       )}
       {visible.length > 0 && (
         <table className="fa-inventory" data-kind={kind}>
           <caption className="fa-sr">{headings[kind]}</caption>
           <colgroup>
             <col />
+            {kind === 'section' && <col className="fa-col-count" />}
             <col className="fa-col-status" />
             <col className="fa-col-details" />
             {editable && <col className="fa-col-actions" />}
           </colgroup>
           <thead>
             <tr>
-              <th>Definition</th>
+              <th>Item</th>
+              {kind === 'section' && <th>Questions</th>}
               <th>Status</th>
               <th>
                 {['question', 'section'].includes(kind)
-                  ? 'Applicable categories'
+                  ? 'Which units use this?'
                   : 'Details'}
               </th>
               {editable && <th>Actions</th>}
             </tr>
           </thead>
-          <tbody>
-            {visible.map((item) => {
-              const rowKind = definitionKind(catalog, kind, item)
-              const sameGroup =
-                rowKind === 'question'
-                  ? catalog.questions.filter((q) => q.section === item.section)
-                  : all
-              const i = sameGroup.findIndex((v) => v.id === item.id)
-              const parent = catalog.sections.find((s) => s.id === item.section)
-              return (
-                <tr key={rowKind + ':' + item.id}>
-                  <td data-label="Definition">
-                    <small>{item.id}</small>
-                    <b>
-                      {kind === 'section'
-                        ? sectionTitle(item)
-                        : title(item.label)}
-                    </b>
-                    {!editable &&
-                      (item.indicator || rowKind === 'indicator') && (
-                        <Action icon={Eye} onClick={() => edit(item, rowKind)}>
-                          View indicator settings
-                        </Action>
-                      )}
-                    {parent && (
-                      <small>
-                        {sectionTitle(parent)}
-                        {rowKind === 'indicator' && ' · Evidence only'}
-                      </small>
-                    )}
-                  </td>
-                  <td data-label="Status">
-                    <span
-                      className={
-                        'fa-status ' + (active(item) ? 'is-active' : '')
-                      }
-                    >
-                      {active(item) ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td
-                    data-label={
-                      ['question', 'section'].includes(kind)
-                        ? 'Applicable categories'
-                        : 'Details'
-                    }
-                  >
-                    {['question', 'section'].includes(kind)
-                      ? frameworks
-                          .filter((f) =>
-                            (f.draft || f.live)?.[collection[rowKind]]?.some(
-                              (d) =>
-                                d.id === item.id && d.categoryEnabled !== false,
-                            ),
-                          )
-                          .map((f) => title(f.label))
-                          .join(', ') || 'None'
-                      : item.path}
-                  </td>
-                  {editable && (
-                    <td data-label="Actions">
-                      <div className="fa-line">
-                        {rowKind !== 'indicator' && (
-                          <Order
-                            name={item.id}
-                            index={i}
-                            count={sameGroup.length}
-                            onMove={(d) =>
-                              changeOrder(kind, item.id, sameGroup[i + d].id)
-                            }
-                          />
-                        )}
-                        <Action
-                          icon={Pencil}
-                          aria-label={'Edit ' + item.id}
-                          onClick={() => edit(item, rowKind)}
-                        >
-                          Edit
-                        </Action>
-                        {rowKind === 'question' && (
+          {groups.map(({ parent, items }) => (
+            <tbody key={parent?.id || kind}>
+              {parent && (
+                <tr className="fa-group-heading">
+                  <th scope="rowgroup" colSpan={editable ? 4 : 3}>
+                    {sectionTitle(parent) || parent.id}
+                  </th>
+                </tr>
+              )}
+              {items.map((item) => {
+                const rowKind = definitionKind(catalog, kind, item)
+                const sameGroup =
+                  rowKind === 'question'
+                    ? catalog.questions.filter(
+                        (q) => q.section === item.section,
+                      )
+                    : all
+                const i = sameGroup.findIndex((v) => v.id === item.id)
+                return (
+                  <tr key={rowKind + ':' + item.id}>
+                    <td data-label="Item">
+                      <small>{item.id}</small>
+                      <b>
+                        {kind === 'section'
+                          ? sectionTitle(item)
+                          : title(item.label)}
+                      </b>
+                      {!editable &&
+                        (item.indicator || rowKind === 'indicator') && (
                           <Action
-                            aria-label={'Delete ' + item.id}
-                            onClick={() => remove(item)}
+                            icon={Eye}
+                            onClick={() => edit(item, rowKind)}
                           >
-                            Delete
+                            View indicator settings
                           </Action>
                         )}
-                      </div>
+                      {rowKind === 'indicator' && <small>Evidence only</small>}
                     </td>
-                  )}
-                </tr>
-              )
-            })}
-          </tbody>
+                    {kind === 'section' && (
+                      <td data-label="Questions">
+                        {
+                          catalog.questions.filter((q) => q.section === item.id)
+                            .length
+                        }
+                      </td>
+                    )}
+                    <td data-label="Status">
+                      <span
+                        className={
+                          'fa-status ' + (active(item) ? 'is-active' : '')
+                        }
+                      >
+                        {active(item) ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td
+                      data-label={
+                        ['question', 'section'].includes(kind)
+                          ? 'Which units use this?'
+                          : 'Details'
+                      }
+                    >
+                      {['question', 'section'].includes(kind)
+                        ? frameworks
+                            .filter((f) =>
+                              (f.draft || f.live)?.[collection[rowKind]]?.some(
+                                (d) =>
+                                  d.id === item.id &&
+                                  d.categoryEnabled !== false,
+                              ),
+                            )
+                            .map((f) => title(f.label))
+                            .join(', ') || 'None'
+                        : item.path}
+                    </td>
+                    {editable && (
+                      <td data-label="Actions">
+                        <div className="fa-line">
+                          {rowKind !== 'indicator' && (
+                            <Order
+                              name={item.id}
+                              index={i}
+                              count={sameGroup.length}
+                              onMove={(d) =>
+                                changeOrder(kind, item.id, sameGroup[i + d].id)
+                              }
+                            />
+                          )}
+                          <Action
+                            icon={Pencil}
+                            aria-label={'Edit ' + item.id}
+                            onClick={() => edit(item, rowKind)}
+                          >
+                            Edit
+                          </Action>
+                          {rowKind === 'question' && (
+                            <Action
+                              aria-label={'Delete ' + item.id}
+                              onClick={() => remove(item)}
+                            >
+                              Delete
+                            </Action>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          ))}
         </table>
       )}
     </div>
@@ -1582,34 +1499,38 @@ function AccountEditor({ item, change, isNew, frameworks }) {
         <Select
           value={item.role}
           options={roles}
-          onChange={(v) => update('role', v)}
+          onChange={(v) =>
+            change({ ...item, role: v, rights: [...roleDefaults[v]] })
+          }
         />
       </Field>
-      <div className="fa-cols">
-        {['state', 'district', 'samithi'].map((k) => (
-          <Field
-            key={k}
-            label={k === 'samithi' ? 'Unit' : k[0].toUpperCase() + k.slice(1)}
-          >
+      {item.role !== 'translator' && (
+        <div className="fa-cols">
+          {['state', 'district', 'samithi'].map((k) => (
+            <Field
+              key={k}
+              label={k === 'samithi' ? 'Unit' : k[0].toUpperCase() + k.slice(1)}
+            >
+              <input
+                value={item[k] || ''}
+                onChange={(e) => update(k, e.target.value)}
+              />
+            </Field>
+          ))}
+          <Field label="Category">
             <input
-              value={item[k] || ''}
-              onChange={(e) => update(k, e.target.value)}
+              list="fa-categories"
+              value={item.category || ''}
+              onChange={(e) => update('category', e.target.value)}
             />
+            <datalist id="fa-categories">
+              {frameworks.map((f) => (
+                <option key={f.id} value={f.id} />
+              ))}
+            </datalist>
           </Field>
-        ))}
-        <Field label="Category">
-          <input
-            list="fa-categories"
-            value={item.category || ''}
-            onChange={(e) => update('category', e.target.value)}
-          />
-          <datalist id="fa-categories">
-            {frameworks.map((f) => (
-              <option key={f.id} value={f.id} />
-            ))}
-          </datalist>
-        </Field>
-      </div>
+        </div>
+      )}
       {item.role === 'convenor' && (
         <Field
           label="Additional authorised unit numbers"
@@ -1627,22 +1548,25 @@ function AccountEditor({ item, change, isNew, frameworks }) {
         </Field>
       )}
       <fieldset className="fa-checks">
-        <legend>Granted permissions</legend>
-        {Object.entries(grants).map(([k, v]) => (
-          <Tick
-            key={k}
-            label={v}
-            checked={(item.rights || []).includes(k)}
-            onChange={(yes) =>
-              update(
-                'rights',
-                yes
-                  ? [...(item.rights || []), k]
-                  : (item.rights || []).filter((x) => x !== k),
-              )
-            }
-          />
-        ))}
+        <legend>What this person can do</legend>
+        {Object.entries(grants)
+          .filter(([key]) => allowedRights(item.role).includes(key))
+          .map(([k, v]) => (
+            <Tick
+              key={k}
+              label={v}
+              checked={(item.rights || []).includes(k)}
+              disabled={item.role === 'translator'}
+              onChange={(yes) =>
+                update(
+                  'rights',
+                  yes
+                    ? [...(item.rights || []), k]
+                    : (item.rights || []).filter((x) => x !== k),
+                )
+              }
+            />
+          ))}
       </fieldset>
       <Tick
         label="Account active"
@@ -1685,8 +1609,14 @@ export function FrameworkAdmin({ state, api, refresh }) {
       icon: ArchiveRestore,
       show: can('reopen'),
     },
+    {
+      id: 'translations',
+      label: 'Translations',
+      icon: BookOpen,
+      show: can('translate') && !can('configure') && !can('publish'),
+    },
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
-    { id: 'audit', label: 'Audit history', icon: History, show: can('audit') },
+    { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
@@ -1697,7 +1627,6 @@ export function FrameworkAdmin({ state, api, refresh }) {
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState('all')
   const [section, setSection] = useState('')
-  const [locale, setLocale] = useState('en')
   const [editor, setEditor] = useState(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -1810,11 +1739,11 @@ export function FrameworkAdmin({ state, api, refresh }) {
         const items = editor.catalog[key] || []
         const next = withoutEditorKeys(editor.item)
         if (!title(next.label).trim()) {
-          setError('Enter an English label for this definition.')
+          setError('Enter a name or question in English.')
           return
         }
         if (editor.isNew && items.some((x) => x.id === next.id)) {
-          setError('That ID is already used in this framework.')
+          setError('This code is already in use. Choose another.')
           return
         }
         if (['section', 'question'].includes(editor.kind)) {
@@ -1842,7 +1771,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
             revision: editor.revision,
             catalog: { ...editor.catalog, [key]: newList },
           },
-          'Definition saved to the draft.',
+          'Item saved to the draft.',
         )
         break
       }
@@ -1866,7 +1795,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
             revision: editor.revision,
             catalog: { ...editor.catalog, period: editor.period },
           },
-          'Reference period saved to draft.',
+          'Reporting period saved to draft.',
         )
         break
       case 'restore':
@@ -1926,11 +1855,11 @@ export function FrameworkAdmin({ state, api, refresh }) {
             editor.definition,
         )
         if (!selected) {
-          setError('Choose an existing definition.')
+          setError('Choose an item to copy.')
           return
         }
         const kind = definitionKind(sourceCatalog, editor.kind, selected)
-        const item = structuredClone(selected)
+        const item = englishCopy(selected)
         if (
           !['section', 'point'].includes(kind) &&
           !editor.catalog.sections.some((s) => s.id === item.section)
@@ -1972,9 +1901,9 @@ export function FrameworkAdmin({ state, api, refresh }) {
     preview: 'Questionnaire preview',
     inspect: 'Indicator settings',
     publish: 'Publish framework version',
-    clone: 'Clone framework',
+    clone: 'Copy framework',
     restore: 'Restore a published version',
-    import: 'Use an existing definition',
+    import: 'Copy an existing item',
     reopen: 'Reopen submission',
     account: editor?.isNew ? 'Add account' : 'Edit account',
   }
@@ -2030,7 +1959,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                 <span className="fa-pill">Published v{frame.published}</span>
                 <span className="fa-pill warm">
                   {frame.draft
-                    ? 'Draft revision ' + frame.draftRevision
+                    ? 'Draft ' + frame.draftRevision
                     : 'Live version'}
                 </span>
               </div>
@@ -2047,7 +1976,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                     })
                   }
                 >
-                  Reference period
+                  Reporting period
                 </Action>
               )}
               {can('configure') && (frame.versions || []).length > 0 && (
@@ -2067,7 +1996,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                     open({ mode: 'clone', id: frame.id, newId: '', label: '' })
                   }
                 >
-                  Clone framework
+                  Copy framework
                 </Action>
               )}
               <Action
@@ -2092,9 +2021,10 @@ export function FrameworkAdmin({ state, api, refresh }) {
             <aside className="fa-index">
               <h2>Configuration</h2>
               {[
-                [ListChecks, 'question'],
                 [BookOpen, 'section'],
+                [ListChecks, 'question'],
                 [GitBranch, 'point'],
+                [Languages, 'translations'],
               ].map(([Icon, k]) => (
                 <button
                   key={k}
@@ -2109,77 +2039,83 @@ export function FrameworkAdmin({ state, api, refresh }) {
                 >
                   <Icon size={17} />
                   <span>{headings[k]}</span>
-                  <small>{definitionList(catalog, k).length}</small>
+                  {k !== 'translations' && (
+                    <small>{definitionList(catalog, k).length}</small>
+                  )}
                 </button>
               ))}
             </aside>
-            <div className="fa-panel fa-config-panel">
-              <div className="fa-filters">
-                <Field label="Search definitions">
-                  <span className="fa-search">
-                    <Search size={16} />
-                    <input
-                      type="search"
-                      placeholder="Name or stable ID"
-                      value={term}
-                      onChange={(e) => setTerm(e.target.value)}
-                    />
-                  </span>
-                </Field>
-                {!['section', 'point'].includes(kind) && (
-                  <Field label="Section">
-                    <select
-                      value={section}
-                      onChange={(e) => setSection(e.target.value)}
-                    >
-                      <option value="">All sections</option>
-                      {catalog.sections.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {sectionTitle(s) || s.id}
-                        </option>
-                      ))}
-                    </select>
+            {kind === 'translations' ? (
+              <Translations frame={frame.id} />
+            ) : (
+              <div className="fa-panel fa-config-panel">
+                <div className="fa-filters">
+                  <Field label="Find an item">
+                    <span className="fa-search">
+                      <Search size={16} />
+                      <input
+                        type="search"
+                        placeholder="Name or item code"
+                        value={term}
+                        onChange={(e) => setTerm(e.target.value)}
+                      />
+                    </span>
                   </Field>
-                )}
-                <Field label="Status">
-                  <Select
-                    value={filter}
-                    options={{
-                      all: 'All statuses',
-                      active: 'Active',
-                      inactive: 'Inactive',
-                    }}
-                    onChange={setFilter}
+                  {!['section', 'point'].includes(kind) && (
+                    <Field label="Section">
+                      <select
+                        value={section}
+                        onChange={(e) => setSection(e.target.value)}
+                      >
+                        <option value="">All sections</option>
+                        {catalog.sections.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {sectionTitle(s) || s.id}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                  <Field label="Status">
+                    <Select
+                      value={filter}
+                      options={{
+                        all: 'All statuses',
+                        active: 'Active',
+                        inactive: 'Inactive',
+                      }}
+                      onChange={setFilter}
+                    />
+                  </Field>
+                </div>
+                <fieldset className="fa-unset" disabled={busy}>
+                  <Definitions
+                    kind={kind}
+                    catalog={catalog}
+                    editable={can('configure')}
+                    edit={edit}
+                    changeOrder={reorder}
+                    filter={filter}
+                    search={term}
+                    section={section}
+                    create={create}
+                    frameworks={frameworks}
+                    remove={(item) => open({ mode: 'deleteQuestion', item })}
+                    copyFrom={() =>
+                      open({
+                        mode: 'import',
+                        kind,
+                        ...base(),
+                        source:
+                          frameworks.find((f) => f.id !== frame.id)?.id ||
+                          frame.id,
+                        definition: '',
+                      })
+                    }
                   />
-                </Field>
+                </fieldset>
               </div>
-              <fieldset className="fa-unset" disabled={busy}>
-                <Definitions
-                  kind={kind}
-                  catalog={catalog}
-                  editable={can('configure')}
-                  edit={edit}
-                  changeOrder={reorder}
-                  filter={filter}
-                  search={term}
-                  section={section}
-                  create={create}
-                  frameworks={frameworks}
-                  remove={(item) => open({ mode: 'deleteQuestion', item })}
-                  copyFrom={() =>
-                    open({
-                      mode: 'import',
-                      kind,
-                      ...base(),
-                      source:
-                        frameworks.find((f) => f.id !== frame.id)?.id ||
-                        frame.id,
-                      definition: '',
-                    })
-                  }
-                />
-              </fieldset>
-            </div>
+            )}
           </div>
         </>
       )}
@@ -2194,7 +2130,15 @@ export function FrameworkAdmin({ state, api, refresh }) {
           refresh={refresh}
         />
       )}
-      {tab && tab !== 'framework' && tab !== 'cycles' && (
+      {tab === 'translations' && (
+        <Translations
+          frameworks={frameworks}
+          frame={frame?.id}
+          onFrameworkChange={setFramework}
+          editable
+        />
+      )}
+      {['accounts', 'audit', 'submissions'].includes(tab) && (
         <div className="fa-panel fa-stack">
           <div className="fa-heading-line">
             <h2>{tabs.find((t) => t.id === tab)?.label}</h2>
@@ -2294,11 +2238,11 @@ export function FrameworkAdmin({ state, api, refresh }) {
                   <div className="fa-id">
                     {new Date(log.created_at).toLocaleString('en-IN')}
                   </div>
-                  <b>{log.action}</b>
+                  <b>{actionNames[log.action] || log.action}</b>
                   <small>{log.actor}</small>
                   {log.detail && (
                     <details>
-                      <summary>Event detail</summary>
+                      <summary>What changed</summary>
                       <pre>
                         {typeof log.detail === 'string'
                           ? log.detail
@@ -2315,7 +2259,13 @@ export function FrameworkAdmin({ state, api, refresh }) {
         </div>
       )}
       {editor && (
-        <Sheet title={modalTitles[editor.mode]} onClose={close}>
+        <AdminDialog
+          title={modalTitles[editor.mode]}
+          onClose={close}
+          drawer={['definition', 'account', 'inspect', 'period'].includes(
+            editor.mode,
+          )}
+        >
           {editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
               <Preview catalog={editor.catalog} />
@@ -2335,15 +2285,11 @@ export function FrameworkAdmin({ state, api, refresh }) {
             <form onSubmit={submit}>
               <div className="fa-dialog-body fa-stack">
                 {editor.mode === 'definition' && (
-                  <QuestionLanguage locale={locale}>
-                    <DefinitionEditor
-                      frameworks={frameworks}
-                      editor={editor}
-                      setEditor={setEditor}
-                      locale={locale}
-                      setLocale={setLocale}
-                    />
-                  </QuestionLanguage>
+                  <DefinitionEditor
+                    frameworks={frameworks}
+                    editor={editor}
+                    setEditor={setEditor}
+                  />
                 )}
                 {editor.mode === 'deleteQuestion' && (
                   <p>
@@ -2357,7 +2303,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                       Copy the framework into an independent category
                       configuration.
                     </p>
-                    <Field label="New framework ID">
+                    <Field label="Code for the new framework">
                       <input
                         required
                         pattern="[A-Za-z0-9_.\-]+"
@@ -2428,7 +2374,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                   <p>
                     Publish draft revision {editor.revision} of{' '}
                     <b>{title(frame.label) || frame.id}</b> as the next
-                    immutable version?
+                    published version?
                   </p>
                 )}
                 {editor.mode === 'account' && (
@@ -2458,7 +2404,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                 )}
                 {editor.mode === 'import' && (
                   <>
-                    <Field label="Source framework">
+                    <Field label="Copy from framework">
                       <select
                         value={editor.source}
                         onChange={(e) =>
@@ -2476,7 +2422,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                         ))}
                       </select>
                     </Field>
-                    <Field label="Existing definition">
+                    <Field label="Item to copy">
                       <select
                         required
                         value={editor.definition}
@@ -2529,17 +2475,17 @@ export function FrameworkAdmin({ state, api, refresh }) {
                         definition: 'Save draft',
                         restore: 'Restore to draft',
                         period: 'Save reference period',
-                        clone: 'Clone framework',
+                        clone: 'Copy framework',
                         publish: 'Publish version',
                         account: 'Save account',
                         reopen: 'Reopen submission',
-                        import: 'Review definition',
+                        import: 'Review item',
                       }[editor.mode]}
                 </button>
               </div>
             </form>
           )}
-        </Sheet>
+        </AdminDialog>
       )}
     </section>
   )

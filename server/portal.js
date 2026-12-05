@@ -55,6 +55,12 @@ async function bodyOf(req) {
   }
   return JSON.parse(raw || '{}')
 }
+function passwordAccount(account) {
+  return (
+    account &&
+    (account.phone === systemAdminPhone || account.role === 'translator')
+  )
+}
 async function handle(req, res, body) {
   const { action } = body
   if (action === 'logout') {
@@ -63,16 +69,17 @@ async function handle(req, res, body) {
   }
   if (action === 'requestOtp') {
     const phone = String(body.phone || '')
-    if (!/^\d{10}$/.test(phone) || !(await get('account', phone))?.active)
+    const account = /^\d{10}$/.test(phone) && (await get('account', phone))
+    if (!account?.active)
       reject(
         403,
-        'Only a registered convenor or authorised office bearer can sign in. Please check with your District President.',
+        'Use the mobile number registered for your portal account. If you need access, contact your District President or portal administrator.',
       )
-    if (phone === systemAdminPhone) {
+    if (passwordAccount(account)) {
       if (!process.env.ADMIN_PASSWORD)
         reject(
           503,
-          'Set ADMIN_PASSWORD on the server and restart it to enable administrator sign-in.',
+          'Set ADMIN_PASSWORD on the server and restart it to enable password sign-in.',
         )
       return {
         challenge: token(phone, 'admin-password', 300),
@@ -90,17 +97,18 @@ async function handle(req, res, body) {
       body.challenge,
       passwordLogin ? 'admin-password' : 'otp',
     )
+    const account = phone && (await get('account', phone))
     const slot = Math.floor(Date.now() / 300000)
     const valid = passwordLogin
-      ? phone === systemAdminPhone && validAdminPassword(body.password)
+      ? passwordAccount(account) && validAdminPassword(body.password)
       : phone &&
-        phone !== systemAdminPhone &&
+        !passwordAccount(account) &&
         (publicNumbers.has(phone)
           ? body.otp === '123456'
           : [slot, slot - 1].some(
               (n) => operatorCode(phone, key(), n) === body.otp,
             ))
-    if (!valid || !(await get('account', phone))?.active)
+    if (!valid || !account?.active)
       reject(
         401,
         passwordLogin
@@ -109,7 +117,14 @@ async function handle(req, res, body) {
       )
     res.setHeader(
       'Set-Cookie',
-      cookie(token(phone, 'session-v13', 28800), 28800),
+      cookie(
+        token(
+          phone,
+          account.role === 'translator' ? 'translator-session' : 'session-v13',
+          28800,
+        ),
+        28800,
+      ),
     )
     return { ok: true }
   }
@@ -118,10 +133,15 @@ async function handle(req, res, body) {
     .map((v) => v.trim())
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
-  const phone = verify(session, 'session-v13')
+  const translator = verify(session, 'translator-session')
+  const phone = translator || verify(session, 'session-v13')
   if (!phone) reject(401, 'Please sign in to continue.')
   const profile = await get('account', phone)
-  if (!profile?.active) reject(401, 'Please sign in to continue.')
+  if (
+    !profile?.active ||
+    Boolean(translator) !== (profile.role === 'translator')
+  )
+    reject(401, 'Please sign in to continue.')
   return workspace(profile, body)
 }
 export async function portal(req, res) {

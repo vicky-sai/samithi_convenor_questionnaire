@@ -70,13 +70,13 @@ export default function App() {
     try {
       sessionStorage.setItem(
         'sdf-cycle-selection',
-        JSON.stringify({ unit: state.selectedUnit, cycleId: state.cycle.id }),
+        JSON.stringify({ unit: state.selectedUnit, cycleId: state.cycle?.id }),
       )
     } catch {}
     if (state.profile.role !== 'convenor') {
       setPage(
         state.rights.some((r) =>
-          ['users', 'configure', 'publish', 'reopen', 'audit'].includes(r),
+          ['users', 'configure', 'publish', 'reopen', 'audit', 'translate'].includes(r),
         )
           ? 'admin'
           : 'report',
@@ -140,7 +140,7 @@ export default function App() {
           enter(
             await api('state', {
               unit: workspace?.selectedUnit,
-              cycleId: workspace?.cycle.id,
+              cycleId: workspace?.cycle?.id,
             }),
           )
         } catch {}
@@ -183,7 +183,7 @@ export default function App() {
     return run(async () => {
       const r = await api(action, {
         unit: a.unit.phone,
-        cycleId: workspace.cycle.id,
+        cycleId: workspace.cycle?.id,
         revision: a.revision,
         ...data,
       })
@@ -205,13 +205,13 @@ export default function App() {
       setPage('welcome')
     })
   const cycleApi = (action, data = {}) =>
-    api(action, { cycleId: workspace.cycle.id, ...data })
+    api(action, { cycleId: workspace.cycle?.id, ...data })
   const cycleSelector = profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
       Assessment cycle
       <select
         disabled={dirty || busy}
-        value={workspace.cycle.id}
+        value={workspace.cycle?.id}
         onChange={(e) => {
           const cycleId = e.target.value
           run(async () =>
@@ -297,11 +297,11 @@ export default function App() {
               {page === 'welcome'
                 ? 'A guided reflection on your Samithi’s journey of service.'
                 : profile
-                  ? profile.name + ' · ' + profile.samithi
+                  ? [profile.name, profile.samithi].filter(Boolean).join(' · ')
                   : t('greeting')}
             </p>
           </div>
-          {page === 'admin' && cycleSelector}
+          {page === 'admin' && profile?.role !== 'translator' && cycleSelector}
           {page !== 'welcome' && (
             <button
               className="secondary locale-switch"
@@ -365,14 +365,14 @@ export default function App() {
                     page === 'phone'
                       ? t('login')
                       : passwordLogin
-                        ? 'Administrator sign-in'
+                        ? 'Staff sign-in'
                         : t('otp')
                   }
                   description={
                     page === 'phone'
                       ? 'Use the mobile number registered with your Samithi.'
                       : passwordLogin
-                        ? 'Enter your administrator password.'
+                        ? 'Enter your staff sign-in password.'
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
                           : t('enter')
@@ -406,7 +406,7 @@ export default function App() {
                   <>
                     <p className="phone-hint">+91 {phone}</p>
                     <label className="input-label" htmlFor="admin-password">
-                      Administrator password
+                      Staff password
                     </label>
                     <input
                       id="admin-password"
@@ -530,7 +530,7 @@ export default function App() {
         )}
         {page === 'admin' && (
           <FrameworkAdmin
-            key={'admin-' + workspace.cycle.id}
+            key={'admin-' + workspace.cycle?.id}
             state={workspace}
             api={cycleApi}
             refresh={async () => setWorkspace(await cycleApi('state'))}
@@ -541,7 +541,7 @@ export default function App() {
             ['dashboard', 'export', 'responses'].includes(r),
           ) && (
             <RegionalReport
-              key={'report-' + workspace.cycle.id}
+              key={'report-' + workspace.cycle?.id}
               state={workspace}
               api={cycleApi}
               lang={lang}
