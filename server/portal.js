@@ -162,8 +162,10 @@ export async function portal(req, res) {
       reject(e.status || 400, 'Invalid request body.')
     }
     if (!body || typeof body !== 'object') reject(400, 'Invalid request body.')
-    const result = await handle(req, res, body)
-    res.end(JSON.stringify(result))
+    const start = performance.now()
+    const response = JSON.stringify(await handle(req, res, body))
+    res.setHeader('Server-Timing', 'app;dur=' + (performance.now() - start).toFixed(1))
+    res.end(response)
   } catch (error) {
     res.statusCode = error.status || 503
     if (!error.status)
