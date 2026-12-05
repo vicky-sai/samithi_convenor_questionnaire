@@ -40,7 +40,8 @@ function normalizeImportedTitles(catalog) {
   return catalog
 }
 const catalogMarker = 'category-catalog-rows-v1'
-const marker = 'assessment-cycles-v1'
+const cycleMarker = 'assessment-cycles-v1'
+const marker = 'question-languages-v1'
 async function initialize() {
   const db = await database.connect()
   try {
@@ -64,6 +65,20 @@ async function initialize() {
         )
           return
         await q('INSERT INTO sdf_migrations (id) VALUES ($1)', [marker])
+        const { default: questionDictionaries } = await import(
+          '../db/question-languages.json',
+          { with: { type: 'json' } }
+        )
+        await q(
+          'INSERT INTO sdf_question_languages(locale,entries) SELECT key,value FROM jsonb_each($1::jsonb) ON CONFLICT(locale) DO UPDATE SET entries=EXCLUDED.entries',
+          [JSON.stringify(questionDictionaries)],
+        )
+        if (
+          (await q('SELECT id FROM sdf_migrations WHERE id=$1', [cycleMarker]))
+            .rows.length
+        )
+          return
+        await q('INSERT INTO sdf_migrations (id) VALUES ($1)', [cycleMarker])
         if (
           !(
             await q('SELECT id FROM sdf_migrations WHERE id=$1', [

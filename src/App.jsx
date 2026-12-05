@@ -1,3 +1,5 @@
+import { api } from './api.js'
+import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
@@ -27,20 +29,6 @@ import {
 } from './components.jsx'
 import { startSound } from './sound.js'
 
-async function api(action, data = {}) {
-  const result = await fetch('/api/portal', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, ...data }),
-  })
-  const body = await result.json()
-  if (!result.ok)
-    throw Object.assign(
-      Error(body.error || 'The request failed. Please retry.'),
-      { status: result.status },
-    )
-  return body
-}
 function initialLang() {
   try {
     const saved = localStorage.getItem('samithi-language')
@@ -539,15 +527,17 @@ export default function App() {
           </section>
         )}
         {page === 'form' && a && (
-          <Assessment
-            key={a.id}
-            onDirty={setDirty}
-            catalog={workspace.catalog}
-            {...{ a, lang, t, busy }}
-            onProfile={() => go('details')}
-            save={(id, value) => change('answer', { id, value })}
-            onSubmit={() => setModal('submit')}
-          />
+          <QuestionLanguage locale={lang}>
+            <Assessment
+              key={a.id}
+              onDirty={setDirty}
+              catalog={workspace.catalog}
+              {...{ a, lang, t, busy }}
+              onProfile={() => go('details')}
+              save={(id, value) => change('answer', { id, value })}
+              onSubmit={() => setModal('submit')}
+            />
+          </QuestionLanguage>
         )}
         {page === 'admin' && (
           <FrameworkAdmin

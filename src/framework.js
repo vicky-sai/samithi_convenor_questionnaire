@@ -1,7 +1,11 @@
-export const label = (value, lang = 'en') =>
-  typeof value === 'string' ? value : value?.[lang] || value?.en || ''
-export function sectionTitle(section, lang = 'en') {
-  const name = label(section?.label, lang)
+export function label(value, lang = 'en', dictionary = {}) {
+  const english = typeof value === 'string' ? value : value?.en || ''
+  const explicit = value?.[lang]
+  if (typeof explicit === 'string' && explicit.trim()) return explicit
+  return Object.hasOwn(dictionary, english) ? dictionary[english] : english
+}
+export function sectionTitle(section, lang = 'en', dictionary) {
+  const name = label(section?.label, lang, dictionary)
   return section?.kind === 'pillar' && section.pillarNumber
     ? 'P' + section.pillarNumber + ': ' + name
     : name

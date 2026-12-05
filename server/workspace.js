@@ -1,4 +1,8 @@
 import {
+  missingQuestionTranslation,
+  questionLanguages,
+} from './question-languages.js'
+import {
   get,
   list,
   put,
@@ -6,6 +10,7 @@ import {
   publish,
   saveDrafts,
   hasUnitForm,
+  connection,
 } from './store.js'
 import { listCycles, saveCycle, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
@@ -279,6 +284,14 @@ async function manage(p, b, cycle) {
     } else {
       if (!f.draft) reject(400, 'Save a draft before publishing.')
       validateCatalog(f.draft, null, true)
+      const { rows } = await (
+        await connection()
+      ).query('SELECT locale,entries FROM sdf_question_languages')
+      const missing = missingQuestionTranslation(
+        f.draft,
+        Object.fromEntries(rows.map((r) => [r.locale, r.entries])),
+      )
+      if (missing) reject(400, missing)
       const approved = f.draft
       f.published++
       f.draft = null
@@ -433,6 +446,18 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  if (b.action === 'questionLanguage') {
+    if (!questionLanguages.some((l) => l.id === b.locale))
+      reject(400, 'Choose a supported question language.')
+    const { rows } = await (
+      await connection()
+    ).query('SELECT entries FROM sdf_question_languages WHERE locale=$1', [
+      b.locale,
+    ])
+    if (!rows.length)
+      reject(503, 'This question language is temporarily unavailable.')
+    return { entries: rows[0].entries }
+  }
   if (b.action === 'saveCycle') {
     requireRight(p, 'configure')
     return saveCycle(b.cycle, p.phone)

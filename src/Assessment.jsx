@@ -1,3 +1,4 @@
+import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
@@ -41,6 +42,7 @@ export function Assessment({
   onProfile,
   onDirty,
 }) {
+  const dictionary = useQuestionDictionary()
   const { items, done, percent } = progress(catalog, a.answers, a.source),
     doneIds = new Set(done.map((q) => q.id))
   const last = items.findIndex((q) => q.id === a.cursor)
@@ -110,7 +112,9 @@ export function Assessment({
   const sections = catalog.sections.filter((s) =>
     items.some((i) => s.id === i.section),
   )
-  const fallback = lang !== 'en' && items.some((q) => !q.label[lang])
+  const fallback =
+    lang !== 'en' &&
+    items.some((q) => !q.label[lang] && !Object.hasOwn(dictionary, q.label.en))
   return (
     <section className="sdf-flow">
       <div className="card sdf-top">
@@ -156,7 +160,7 @@ export function Assessment({
                 >
                   <Icon />
                   <span>
-                    {sectionTitle(s, lang)}
+                    {sectionTitle(s, lang, dictionary)}
                     <small>
                       {count} of {group.length} cards complete
                     </small>
@@ -184,6 +188,7 @@ export function Assessment({
             {sectionTitle(
               sections.find((s) => s.id === q.section),
               lang,
+              dictionary,
             )}{' '}
             · {q.id}
           </div>
@@ -191,8 +196,8 @@ export function Assessment({
             Card {idx + 1} of {items.length}
             {!q.required && ' · Optional'}
           </small>
-          <h2>{label(q.label, lang)}</h2>
-          {q.help && <p>{label(q.help, lang)}</p>}
+          <h2>{label(q.label, lang, dictionary)}</h2>
+          {q.help && <p>{label(q.help, lang, dictionary)}</p>}
           <FieldEditor
             {...{ q, value, source: a.source, lang }}
             change={update}
@@ -251,7 +256,7 @@ export function Assessment({
             ‹ All sections
           </button>
           <h2>{t('review')}</h2>
-          <ResponseList {...{ catalog, record: a, lang }} edit={go} />
+          <ResponseContent {...{ catalog, record: a, lang }} edit={go} />
           <button
             className="primary wide"
             disabled={busy || done.length !== items.length}
@@ -264,7 +269,15 @@ export function Assessment({
     </section>
   )
 }
-export function ResponseList({ catalog, record, lang, edit }) {
+export function ResponseList(props) {
+  return (
+    <QuestionLanguage locale={props.lang}>
+      <ResponseContent {...props} />
+    </QuestionLanguage>
+  )
+}
+function ResponseContent({ catalog, record, lang, edit }) {
+  const dictionary = useQuestionDictionary()
   const { items } = progress(catalog, record.answers, record.source)
   return (
     <div className="sdf-response-list">
@@ -272,13 +285,13 @@ export function ResponseList({ catalog, record, lang, edit }) {
         .filter((s) => items.some((q) => q.section === s.id))
         .map((s) => (
           <details key={s.id}>
-            <summary>{sectionTitle(s, lang)}</summary>
+            <summary>{sectionTitle(s, lang, dictionary)}</summary>
             {items
               .filter((q) => q.section === s.id)
               .map((q) => (
                 <article key={q.id}>
                   <strong>
-                    {q.id} · {label(q.label, lang)}
+                    {q.id} · {label(q.label, lang, dictionary)}
                   </strong>
                   <div>
                     <AnswerText

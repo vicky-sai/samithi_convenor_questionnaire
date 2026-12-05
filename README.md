@@ -12,7 +12,14 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 - Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
 - Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
 - The indicator master records classifications, criticality and independent evaluation and inclusion settings. Each question–indicator link has its own source selection and active setting. Indicators can also draw solely on source data.
-- Sai Connect data and sign-in are simulated. The V1.3 English wording appears where a translation is pending. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
+- Sai Connect data and sign-in are simulated. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English and all 22 scheduled Indian languages. The regional-language wording starts as a machine-translated draft for review by the language teams. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
+
+## Questionnaire languages
+
+- Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers. The same translated wording is available in the administrator preview and the District President’s response view.
+- In **Questions → Edit → Editing language**, administrators can read the draft translation, replace the wording, and set its review status. New wording can be saved as a draft. Publishing checks every active question, option and subfield in the applicable sections and identifies any missing languages.
+- Neon stores the shared wording in `sdf_question_languages`. The application fetches one language at a time. Framework-specific translations take precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
+- Drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
 
 ## Questionnaire and scope
 
@@ -89,6 +96,7 @@ The first database-backed request creates the SDF tables and seeds the demo. The
 
 | Table | Contents |
 | --- | --- |
+| sdf_question_languages | Shared V1.3 question and answer wording for each questionnaire language |
 | sdf_accounts | Account, jurisdiction, unit access, grants and account-change audit |
 | sdf_frameworks | Category, current draft, draft revision, publication pointer and framework audit |
 | sdf_versions | Immutable questionnaire catalogue keyed by framework and publication version |

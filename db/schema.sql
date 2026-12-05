@@ -61,3 +61,7 @@ CREATE TABLE IF NOT EXISTS sdf_cycle_audit (
   id bigserial PRIMARY KEY, cycle_id varchar(64) NOT NULL REFERENCES sdf_cycles(id),
   actor text NOT NULL, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS sdf_question_languages (
+  locale varchar(12) PRIMARY KEY,
+  entries jsonb NOT NULL
+);

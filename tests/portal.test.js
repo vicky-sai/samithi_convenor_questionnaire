@@ -4,6 +4,11 @@ import { database } from '../server/database.js'
 import assert from 'node:assert/strict'
 import { databaseUrl, databaseUrlKeys } from '../server/config.js'
 import { baseline, grants } from '../server/fixtures.js'
+import {
+  questionLanguages,
+  missingQuestionTranslation,
+} from '../server/question-languages.js'
+import { label } from '../src/framework.js'
 import { operatorCode } from '../server/access.js'
 import { validateCatalog } from '../server/definitions.js'
 import { materialize, issue, progress } from '../src/framework.js'
@@ -239,12 +244,12 @@ test('role workflows, scope, versions, immutable submission and resume', async (
   change.sections.push({
     id: 'local-support',
     kind: 'pillar',
-    label: { en: 'Local support' },
+    label: { en: 'Reflections' },
   })
   change.questions.push({
     id: 'local-1',
     section: 'local-support',
-    label: { en: 'Local response' },
+    label: { en: 'Unit identity' },
     type: 'decimal',
     required: false,
   })
@@ -446,7 +451,7 @@ test('category drafts, independent indicator inputs and published question histo
     type: 'choice',
     choiceDisplay: 'dropdown',
     options: [{ id: 'weekly', label: { en: 'Weekly' } }],
-    label: { en: 'Community activities this year' },
+    label: { en: 'Weekly' },
   }
   const frames = async () => (await admin('state')).body.frameworks
   const revisions = (fs) =>
@@ -778,4 +783,87 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
       (e) => e.action === 'Created assessment cycle',
     ),
   )
+})
+
+test('every published V1.3 field and answer has text in each supported question language', async () => {
+  const user = await login('9000000101')
+  const dictionaries = {}
+  for (const { id } of questionLanguages) {
+    const result = await user('questionLanguage', { locale: id })
+    assert.equal(result.statusCode, 200)
+    dictionaries[id] = result.body.entries
+    assert.ok(dictionaries[id]['Unit identity']?.trim())
+    assert.notEqual(dictionaries[id]['Unit identity'], 'Unit identity')
+    for (const [english, translated] of Object.entries(dictionaries[id])) {
+      assert.ok(translated.trim(), id + ': ' + english)
+      if (/[a-z]/i.test(english))
+        assert.match(
+          translated,
+          /[^\u0000-\u02ff\u2000-\u206f]/u,
+          id + ': ' + english,
+        )
+    }
+  }
+  assert.equal(questionLanguages.length, 22)
+  assert.equal(missingQuestionTranslation(baseline, dictionaries), undefined)
+  assert.equal(
+    (await user('questionLanguage', { locale: 'bogus' })).statusCode,
+    400,
+  )
+  const question = structuredClone(
+    baseline.questions.find((q) => q.fields?.length),
+  )
+  const section = baseline.sections.find((s) => s.id === question.section)
+  question.fields[0].label = { en: 'A new question field' }
+  const catalog = { sections: [section], questions: [question] }
+  assert.match(
+    missingQuestionTranslation(catalog, dictionaries),
+    /needs translations/,
+  )
+  assert.equal(
+    label({ en: 'Unit identity', ta: 'திருத்தப்பட்ட உரை' }, 'ta', dictionaries.ta),
+    'திருத்தப்பட்ட உரை',
+  )
+  assert.equal(
+    label({ en: 'Unit identity' }, 'ta', dictionaries.ta),
+    dictionaries.ta['Unit identity'],
+  )
+})
+
+test('publish reports a missing translation on an active answer choice and keeps the draft editable', async () => {
+  const admin = await login('9000000109', true)
+  const id = 'language-review'
+  assert.equal(
+    (
+      await admin('cloneFramework', {
+        id: 'samithi',
+        newId: id,
+        label: 'Language review',
+      })
+    ).statusCode,
+    200,
+  )
+  const getFrame = async () =>
+    (await admin('state')).body.frameworks.find((f) => f.id === id)
+  const f = await getFrame()
+  const q = f.draft.questions.find((q) => q.id === 'PR-GEOGRAPHY')
+  const option = q.options[0]
+  option.label = { en: 'New test option awaiting review', ta: 'சோதனை' }
+  assert.equal(
+    (
+      await admin('saveConfig', {
+        id,
+        revision: f.draftRevision,
+        catalog: f.draft,
+      })
+    ).statusCode,
+    200,
+  )
+  const saved = await getFrame()
+  const r = await admin('publishConfig', { id, revision: saved.draftRevision })
+  assert.equal(r.statusCode, 400)
+  assert.ok(r.body.error.includes(q.id + ' / ' + option.id))
+  assert.match(r.body.error, /Hindi/)
+  assert.doesNotMatch(r.body.error, /Tamil/)
+  assert.equal((await getFrame()).published, 0)
 })

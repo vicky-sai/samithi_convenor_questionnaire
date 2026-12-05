@@ -1,3 +1,4 @@
+import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Activity,
@@ -171,12 +172,29 @@ function LocalText({
 }) {
   const value =
     typeof record[prop] === 'string' ? { en: record[prop] } : record[prop] || {}
+  const dictionary = useQuestionDictionary()
+  const generated = Object.hasOwn(dictionary, value.en)
+    ? dictionary[value.en]
+    : undefined
   const Control = multiline ? 'textarea' : 'input'
   return (
-    <Field label={label}>
+    <Field
+      label={label}
+      hint={
+        locale !== 'en' && value.en
+          ? [
+              generated && !value[locale] && 'Machine translation',
+              'English · ' + value.en,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : undefined
+      }
+    >
       <Control
-        value={value[locale] || ''}
+        value={value[locale] ?? generated ?? ''}
         lang={locale}
+        dir="auto"
         required={required}
         placeholder={locale !== 'en' ? value.en || '' : undefined}
         onChange={(e) =>
@@ -473,6 +491,7 @@ function SourceEditor({ item, change }) {
   )
 }
 function OptionsEditor({ item, change, locale }) {
+  const dictionary = useQuestionDictionary()
   const options = item.options || []
   const patch = (i, option) =>
     change({ ...item, options: setItem(options, i, option) })
@@ -481,7 +500,7 @@ function OptionsEditor({ item, change, locale }) {
       {options.map((o, i) => (
         <details key={i} className="fa-child">
           <summary>
-            {title(o.label, locale) || o.id || 'New option'}{' '}
+            {title(o.label, locale, dictionary) || o.id || 'New option'}{' '}
             <small>
               {o.id} {active(o) ? '' : '· Inactive'}
             </small>
@@ -561,6 +580,7 @@ function OptionsEditor({ item, change, locale }) {
   )
 }
 function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
+  const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
   const idsInput = (label, key) => (
@@ -663,7 +683,8 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
             {fields.map((f, i) => (
               <details key={i} className="fa-child">
                 <summary>
-                  {title(f.label, locale) || f.id} <small>{f.id}</small>
+                  {title(f.label, locale, dictionary) || f.id}{' '}
+                  <small>{f.id}</small>
                 </summary>
                 <div className="fa-stack">
                   <Field label="Field ID">
@@ -1239,6 +1260,17 @@ function DefinitionEditor({
 }
 function Preview({ catalog }) {
   const [locale, setLocale] = useState('en')
+  return (
+    <div className="fa-stack">
+      <LocaleSelector locale={locale} setLocale={setLocale} />
+      <QuestionLanguage locale={locale}>
+        <PreviewQuestions catalog={catalog} locale={locale} />
+      </QuestionLanguage>
+    </div>
+  )
+}
+function PreviewQuestions({ catalog, locale }) {
+  const dictionary = useQuestionDictionary()
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [source, setSource] = useState({ data: {} })
@@ -1247,7 +1279,6 @@ function Preview({ catalog }) {
   const q = list[position]
   return (
     <div className="fa-stack">
-      <LocaleSelector locale={locale} setLocale={setLocale} />
       <p className="fa-note">Preview responses stay in this window.</p>
       <details className="fa-disclosure">
         <summary>Sample source payload</summary>
@@ -1263,11 +1294,12 @@ function Preview({ catalog }) {
             {sectionTitle(
               catalog.sections.find((s) => s.id === q.section),
               locale,
+              dictionary,
             )}{' '}
             · {position + 1} of {list.length}
           </span>
-          <h3>{title(q.label, locale)}</h3>
-          {q.help && <p>{title(q.help, locale)}</p>}
+          <h3>{title(q.label, locale, dictionary)}</h3>
+          {q.help && <p>{title(q.help, locale, dictionary)}</p>}
           <FieldEditor
             key={q.id}
             q={q}
@@ -2302,13 +2334,15 @@ export function FrameworkAdmin({ state, api, refresh }) {
             <form onSubmit={submit}>
               <div className="fa-dialog-body fa-stack">
                 {editor.mode === 'definition' && (
-                  <DefinitionEditor
-                    frameworks={frameworks}
-                    editor={editor}
-                    setEditor={setEditor}
-                    locale={locale}
-                    setLocale={setLocale}
-                  />
+                  <QuestionLanguage locale={locale}>
+                    <DefinitionEditor
+                      frameworks={frameworks}
+                      editor={editor}
+                      setEditor={setEditor}
+                      locale={locale}
+                      setLocale={setLocale}
+                    />
+                  </QuestionLanguage>
                 )}
                 {editor.mode === 'deleteQuestion' && (
                   <p>

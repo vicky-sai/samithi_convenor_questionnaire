@@ -1,3 +1,4 @@
+import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useId } from 'react'
 import {
   fields,
@@ -14,20 +15,22 @@ import {
 } from './framework.js'
 
 export function AnswerText({ q, value, lang = 'en', source }) {
-  if (value?.notApplicable) return 'Not applicable'
-  if (value?.unknown) return label(q.unknownLabel, lang) || 'Unknown'
+  const dictionary = useQuestionDictionary()
+  const L = (v) => label(v, lang, dictionary)
+  if (value?.notApplicable) return L('Not applicable')
+  if (value?.unknown) return L(q.unknownLabel || 'Unknown')
   if (!present(value)) return '—'
   if (q.type === 'records' || q.type === 'group') {
     const rows = q.type === 'records' ? value : [value]
     if (!Array.isArray(rows)) return '—'
-    if (!rows.length) return 'No records'
+    if (!rows.length) return L('No records')
     return rows.map((row, i) => (
       <dl className="sdf-values" key={i}>
         {fields(q)
           .filter((f) => matches(f.when, row, source))
           .map((f) => (
             <React.Fragment key={f.id}>
-              <dt>{label(f.label, lang)}</dt>
+              <dt>{L(f.label)}</dt>
               <dd>
                 <AnswerText
                   q={f}
@@ -46,9 +49,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
       ids = Array.isArray(v) ? v : [v]
     return (
       ids
-        .map(
-          (id) => label(q.options.find((o) => o.id === id)?.label, lang) || id,
-        )
+        .map((id) => L(q.options.find((o) => o.id === id)?.label) || id)
         .join(', ') + (value?.detail ? ' · ' + value.detail : '')
     )
   }
@@ -56,7 +57,8 @@ export function AnswerText({ q, value, lang = 'en', source }) {
 }
 export function FieldEditor({ q, value, change, source, lang = 'en' }) {
   const groupName = useId()
-  const L = (v) => label(v, lang),
+  const dictionary = useQuestionDictionary()
+  const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
   const original = sourceValue(q, source)
   if (sourceLocked(q, source))
@@ -120,11 +122,11 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
           q.sourceMode || (q.readOnly ? 'readOnly' : 'prefill'),
         ) && (
           <details className="sdf-provenance">
-            <summary>Original demo source value</summary>
+            <summary>{L('Original demo source value')}</summary>
             {present(original) ? (
               <AnswerText q={q} value={original} lang={lang} source={source} />
             ) : (
-              'Unavailable for this field'
+              L('Unavailable for this field')
             )}
           </details>
         )}
@@ -143,7 +145,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 return (
                   <details className="sdf-record" key={i}>
                     <summary>
-                      Record {i + 1}
+                      {L('Record')} {i + 1}
                       {headline && (
                         <>
                           {' '}
@@ -170,7 +172,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                           change(records.filter((_, j) => j !== i))
                         }
                       >
-                        Remove record
+                        {L('Remove record')}
                       </button>
                     )}
                   </details>
@@ -180,13 +182,13 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 className="secondary"
                 onClick={() => change([...records, {}])}
               >
-                Add record
+                {L('Add record')}
               </button>
               {!records.length && !q.minRows && (
                 <button className="text-button" onClick={() => change([])}>
                   {Array.isArray(value)
-                    ? 'No records confirmed'
-                    : 'Confirm no records'}
+                    ? L('No records confirmed')
+                    : L('Confirm no records')}
                 </button>
               )}
               {(q.summaries || []).map((s) => (
@@ -205,7 +207,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 value={selected(value) ?? ''}
                 onChange={(e) => setChoice(e.target.value)}
               >
-                <option value="">Choose an option</option>
+                <option value="">{L('Choose an option')}</option>
                 {options(q).map((o) => (
                   <option key={o.id} value={o.id}>
                     {L(o.label)}
@@ -264,7 +266,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
           )}
           {detail && (
             <label className="sdf-detail">
-              {L(detail.detailLabel) || 'Please specify'}
+              {L(detail.detailLabel || 'Please specify')}
               <input
                 value={value?.detail || ''}
                 maxLength={4000}
@@ -320,7 +322,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
               aria-pressed={Boolean(value?.unknown)}
               onClick={() => change(value?.unknown ? null : { unknown: true })}
             >
-              {L(q.unknownLabel) || 'Unknown'}
+              {L(q.unknownLabel || 'Unknown')}
             </button>
           )}
           {q.applicable && (
@@ -330,7 +332,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 change(value?.notApplicable ? null : { notApplicable: true })
               }
             >
-              Not applicable
+              {L('Not applicable')}
             </button>
           )}
         </div>

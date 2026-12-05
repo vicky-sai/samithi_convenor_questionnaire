@@ -1,0 +1,14 @@
+export async function api(action, data = {}) {
+  const result = await fetch('/api/portal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...data }),
+  })
+  const body = await result.json()
+  if (!result.ok)
+    throw Object.assign(
+      Error(body.error || 'The request failed. Please retry.'),
+      { status: result.status },
+    )
+  return body
+}
