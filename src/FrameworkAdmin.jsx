@@ -120,6 +120,25 @@ function newCode(list, stem, key = 'id') {
   while (list.some((item) => item[key] === stem + n)) n++
   return stem + n
 }
+function suggestedFieldCode(name, siblings, field) {
+  const stem = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 240) || 'field'
+  const used = new Set(siblings.filter((s) => s !== field).map((s) => s.id))
+  let code = stem
+  for (let n = 2; used.has(code) || code === 'prototype' || Object.hasOwn(Object.prototype, code); n++)
+    code = stem + '-' + n
+  return code
+}
+function fieldCodeInUse(parent, id) {
+  if (!id) return false
+  const references = (condition) => condition?.id === id ||
+    (condition?.all || condition?.any || []).some(references)
+  return parent.fixedRowsBy === id || parent.uniqueBy?.includes(id) ||
+    parent.summaries?.some((summary) => summary.field === id) ||
+    parent.initialRows?.some((row) => Object.hasOwn(row, id)) ||
+    parent.fields?.some((field) => field.maxField === id || field.maxFields?.includes(id) ||
+      field.totalOf?.includes(id) || references(field.when))
+}
 const blank = {
   section: { kind: 'pillar' },
   question: {
@@ -263,6 +282,7 @@ function RecordSettings({ item, change }) {
     <>
       <fieldset className="fa-stack">
         <legend>Starting entries</legend>
+        <small>Prepare the rows a convenor sees first. For an office bearer list, add one row for President and one for Secretary, then leave the names for the convenor to fill.</small>
         <FieldEditor
           q={{ ...editableExample(item), allowAddRecords: true }}
           value={item.initialRows || []}
@@ -271,6 +291,7 @@ function RecordSettings({ item, change }) {
       </fieldset>
       <fieldset className="fa-stack">
         <legend>Summaries to show</legend>
+        <small>Count rows with selected answers. For example, “Vacant posts” counts rows where Status is Vacant.</small>
         {summaries.map((summary, index) => {
           const update = (value) =>
             setSummaries(setItem(summaries, index, value))
@@ -522,7 +543,26 @@ function OptionsEditor({ item, change, locale }) {
           </div>
           <details>
             <summary>Choice settings</summary>
-            <div className="fa-stack">
+            <div className="fa-stack fa-choice-settings">
+              <div className="fa-choice-behavior">
+                <Tick label="Active" checked={active(o)} onChange={(v) => patch(i, { ...o, active: v })} />
+                {item.type === 'multi' && (
+                  <div>
+                    <Tick label="Must be chosen on its own" checked={o.exclusive}
+                      onChange={(v) => patch(i, { ...o, exclusive: v })} />
+                    <small>Use for “None of the above”. Selecting it clears other choices and satisfies the minimum on its own.</small>
+                  </div>
+                )}
+                <div>
+                  <Tick label="Ask for more details" checked={o.detail}
+                    onChange={(v) => patch(i, { ...o, detail: v })} />
+                  <small>Selecting this choice requires a written response. For “Other”, try “Which activity?” {item.type === 'multi' && 'Selected choices share one response box.'}</small>
+                  {o.detail && (
+                    <LocalText record={o} prop="detailLabel" label="Prompt for the written response"
+                      locale={locale} change={(n) => patch(i, n)} />
+                  )}
+                </div>
+              </div>
               <Field label="Choice code">
                 <input
                   required
@@ -531,32 +571,6 @@ function OptionsEditor({ item, change, locale }) {
                   onChange={(e) => patch(i, { ...o, id: e.target.value })}
                 />
               </Field>
-              <div className="fa-line">
-                <Tick
-                  label="Active"
-                  checked={active(o)}
-                  onChange={(v) => patch(i, { ...o, active: v })}
-                />
-                <Tick
-                  label="Must be chosen on its own"
-                  checked={o.exclusive}
-                  onChange={(v) => patch(i, { ...o, exclusive: v })}
-                />
-                <Tick
-                  label="Ask for more details"
-                  checked={o.detail}
-                  onChange={(v) => patch(i, { ...o, detail: v })}
-                />
-                {o.detail && (
-                  <LocalText
-                    record={o}
-                    prop="detailLabel"
-                    label="What details should people give?"
-                    locale={locale}
-                    change={(n) => patch(i, n)}
-                  />
-                )}
-              </div>
             </div>
           </details>
           {o._new && (
@@ -608,6 +622,49 @@ function groupedDataPoints(points, selectedId) {
   }
   return [...groups].sort(([a], [b]) => a.localeCompare(b, 'en'))
 }
+function DataPointPicker({ points, value, onPick }) {
+  const [query, setQuery] = useState('')
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const groups = groupedDataPoints(points, value).map(([group, entries]) => [
+    group, entries.filter(({ point, label }) => {
+      const text = [group, label, point.path, point.id].join(' ').toLowerCase()
+      return words.every((word) => text.includes(word))
+    }),
+  ]).filter(([, entries]) => entries.length)
+  const selected = points.find((point) => point.id === value)
+  const showSelected = value && !groups.some(([, entries]) => entries.some(({ point }) => point.id === value))
+  const matchCount = groups.reduce((count, [, entries]) => count + entries.length, 0)
+  return (
+    <div className="fa-point-picker fa-stack">
+      <Field label="Find a Sai Connect data point">
+        <input type="search" value={query} placeholder="Search by name, group or API path"
+          onChange={(event) => setQuery(event.target.value)} />
+      </Field>
+      <Field label="Sai Connect data point">
+        <select aria-label="Sai Connect data point" required value={value || ''}
+          size={words.length ? Math.min(9, 1 + matchCount + groups.length + (showSelected ? 2 : 0)) : undefined}
+          onChange={(event) => { onPick(points.find((point) => point.id === event.target.value)); setQuery('') }}>
+          <option value="" disabled>Choose a data point</option>
+          {showSelected && <optgroup label="Current selection"><option value={value} disabled>
+            {title(selected?.label) || value}
+          </option></optgroup>}
+          {groups.map(([group, entries]) => (
+            <optgroup key={group} label={group}>
+              {entries.map(({ point, label }) => (
+                <option key={point.id} value={point.id} disabled={!active(point)}>
+                  {label}{!active(point) && ' · Inactive'}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
+      {words.length > 0 && <small role="status">{groups.length
+        ? matchCount + (matchCount === 1 ? ' matching data point' : ' matching data points')
+        : 'No matching data points. Try another name or path.'}</small>}
+    </div>
+  )
+}
 function ValueEditor({
   item,
   change,
@@ -615,13 +672,14 @@ function ValueEditor({
   points,
   nested = false,
   preceding = [],
+  siblings = [],
 }) {
   const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
-  const legacySource = item.dataPoint == null && item.source
+  const legacySource = item.sourceMode !== 'manual' && item.dataPoint == null && item.source
   const selectedPoint = item.dataPoint ?? (legacySource && points.find((p) => p.path === item.source)?.id)
-  const linked = item.dataPoint != null || Boolean(legacySource)
+  const linked = item.sourceMode !== 'manual' && (item.dataPoint != null || Boolean(legacySource))
   function setSource(point, useConnect) {
     const next = {
       ...item,
@@ -630,6 +688,7 @@ function ValueEditor({
       sourceMode: useConnect ? 'readOnly' : 'manual',
       readOnly: useConnect,
       fallback: useConnect ? 'unavailable' : undefined,
+      totalOf: undefined,
     }
     const type = point && pointAnswerType(point)
     if (type && (Object.hasOwn(types, type) || type === 'choice') &&
@@ -642,23 +701,37 @@ function ValueEditor({
     }
     change(next)
   }
-  const idsInput = (label, key) => (
-    <Field label={label} hint="Enter the answer codes, separated by commas.">
-      <input
-        value={(item[key] || []).join(',')}
-        onChange={(e) =>
-          update(
-            key,
-            e.target.value
-              ? e.target.value.split(',').map((v) => v.trim())
-              : undefined,
-          )
-        }
-      />
-    </Field>
-  )
-  const numberInput = (label, key, bounds) => (
-    <Field label={label}>
+  function ruleFields(label, key, choices, hint, multiple = false) {
+    const selected = multiple ? item[key] || [] : [item[key]].filter(Boolean)
+    const entries = new Map(choices.filter((field) => field.id).map((field) => [
+      field.id, (title(field.label) || 'Unnamed field') + ' · ' + field.id,
+    ]))
+    for (const id of selected) if (!entries.has(id)) entries.set(id, id)
+    if (!multiple) return (
+      <Field label={label} hint={hint}>
+        <select value={item[key] || ''} onChange={(e) => update(key, e.target.value || undefined)}>
+          <option value="">None</option>
+          {[...entries].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </Field>
+    )
+    return (
+      <fieldset className="fa-rule-fields">
+        <legend>{label}</legend>
+        <small>{hint}</small>
+        {[...entries].map(([id, name]) => (
+          <Tick key={id} label={name} checked={selected.includes(id)} onChange={(yes) => {
+            const next = yes ? [...selected, id] : selected.filter((code) => code !== id)
+            update(key, next.length ? next : undefined)
+          }} />
+        ))}
+        {!entries.size && <small>No eligible fields yet.</small>}
+      </fieldset>
+    )
+  }
+  const numeric = (field) => ['number', 'decimal'].includes(field.type)
+  const numberInput = (label, key, bounds, hint) => (
+    <Field label={label} hint={hint}>
       <input
         type="number"
         {...bounds}
@@ -676,33 +749,17 @@ function ValueEditor({
   return (
     <>
       <div className="fa-answer-setup fa-stack">
-        <Field label="Answer source">
+        {item.totalOf?.length && !linked ? <Field label="Answer source">
+          <input readOnly value="Calculated from other fields" />
+        </Field> : <Field label="Answer source">
           <select aria-label="Answer source" value={linked ? 'connect' : 'manual'}
             onChange={(e) => setSource(null, e.target.value === 'connect')}>
             <option value="manual">Entered by the respondent</option>
             <option value="connect">Sai Connect data point</option>
           </select>
-        </Field>
-        {linked && (
-          <Field label="Sai Connect data point">
-            <select aria-label="Sai Connect data point" required value={selectedPoint || (legacySource ? item.source : '')}
-              onChange={(e) => setSource(points.find((p) => p.id === e.target.value), true)}>
-              <option value="" disabled>Choose a data point</option>
-              {(selectedPoint || legacySource) && !points.some((p) => p.id === selectedPoint) && (
-                <option disabled value={selectedPoint || item.source}>{item.source || selectedPoint} · Existing mapping</option>
-              )}
-              {groupedDataPoints(points, selectedPoint).map(([group, entries]) => (
-                <optgroup key={group} label={group}>
-                  {entries.map(({ point, label }) => (
-                    <option key={point.id} value={point.id} disabled={!active(point)}>
-                      {label}{!active(point) && ' · Inactive'}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-        )}
+        </Field>}
+        {linked && <DataPointPicker points={points} value={selectedPoint || item.source}
+          onPick={(point) => setSource(point, true)} />}
         <Field label="How should people answer?">
           <Select
             value={item.type === 'choice' ? choiceLayout(item) : item.type}
@@ -717,6 +774,7 @@ function ValueEditor({
                 choiceDisplay: explicit ? v : undefined,
               }
               if (type !== item.type) {
+                if (!['number', 'decimal'].includes(type)) delete next.totalOf
                 delete next.allowAddRecords
                 delete next.min
                 delete next.max
@@ -731,12 +789,7 @@ function ValueEditor({
             checked={item.required}
             onChange={(v) => update('required', v)}
           />
-          <Tick
-            label="Read only"
-            checked={Boolean((linked && !legacySource) || item.readOnly)}
-            disabled={linked && !legacySource}
-            onChange={(v) => update('readOnly', v)}
-          />
+          {linked && <small>{item.sourceMode === 'readOnly' || item.readOnly ? 'Supplied by Sai Connect · Read only' : 'Linked to Sai Connect'}</small>}
           {!nested && (
             <Tick label="Allow “Not applicable”" checked={item.applicable} onChange={(v) => update('applicable', v)} />
           )}
@@ -781,49 +834,62 @@ function ValueEditor({
           <label className="fa-record-permission">
             <input type="checkbox"
               checked={item.allowAddRecords ?? (item.type === 'records')}
-              disabled={Boolean(item.readOnly || item.dataPoint)}
+              disabled={linked}
               onChange={(e) => update('allowAddRecords', e.target.checked)} />
             <span>Allow respondents to add records
-              <small>{item.readOnly || item.dataPoint ? 'This answer is read-only.'
+              <small>{linked ? 'This answer is read-only.'
                 : item.type === 'group' ? 'Each additional record repeats the fields in this group.'
                 : 'Turn off to keep a fixed set of editable rows.'}</small>
             </span>
           </label>
           <h3>{item.type === 'group' ? 'Fields in this group' : 'Fields in each record'} ({fields.length})</h3>
           <div className="fa-stack">
-            {fields.map((f, i) => (
-              <div className="fa-field-card" key={f._new ? 'new:' + f._new : f.id}>
-                <details open={f._new ? true : undefined}>
-                  <summary>
-                    <span>{title(f.label, locale, dictionary) || 'New field'}</span>
-                    <small>{types[f.type === 'choice' ? choiceLayout(f) : f.type]}{f.required && ' · Required'}</small>
-                  </summary>
-                  <div className="fa-stack">
-                    <LocalText record={f} locale={locale} label="Field name" required
-                      autoFocus={Boolean(f._new)}
-                      change={(n) => update('fields', setItem(fields, i, n))} />
-                    <ValueEditor item={f} locale={locale} points={points} nested
-                      preceding={fields.slice(0, i)}
-                      change={(n) => update('fields', setItem(fields, i, n))} />
-                    <details className="fa-disclosure">
-                      <summary>Help text and instructions</summary>
-                      <div className="fa-stack">
-                        <LocalText record={f} prop="help" locale={locale} label="Help for this field"
-                          change={(n) => update('fields', setItem(fields, i, n))} />
-                        <LocalText record={f} prop="instructions" locale={locale} label="Answer instructions" multiline
-                          change={(n) => update('fields', setItem(fields, i, n))} />
-                      </div>
-                    </details>
-                    <Field label="Field code">
-                      <input required readOnly={!f._new} value={f.id}
-                        onChange={(e) => update('fields', setItem(fields, i, { ...f, id: e.target.value }))} />
-                    </Field>
-                  </div>
-                </details>
-                <Order name={title(f.label, locale, dictionary) || f.id} index={i} count={fields.length}
-                  onMove={(d) => update('fields', move(fields, i, i + d))} />
-              </div>
-            ))}
+            {fields.map((f, i) => {
+              const inUse = f._new && fieldCodeInUse(item, f.id)
+              return (
+                <div className="fa-field-card" key={f._new ? 'new:' + f._new : f.id}>
+                  <details open={f._new ? true : undefined}>
+                    <summary>
+                      <span>{title(f.label, locale, dictionary) || 'New field'}</span>
+                      <small>{types[f.type === 'choice' ? choiceLayout(f) : f.type]}{f.required && ' · Required'}</small>
+                    </summary>
+                    <div className="fa-stack">
+                      <LocalText record={f} locale={locale} label="Field name" required
+                        autoFocus={Boolean(f._new)}
+                        change={(n) => {
+                          if (f._new && !f._customCode && !inUse)
+                            n.id = suggestedFieldCode(title(n.label), fields, f)
+                          update('fields', setItem(fields, i, n))
+                        }} />
+                      <Field label="Field code" hint={inUse ? 'This code is used in a rule or starting entry. Clear that reference to change the code or remove the field.'
+                        : f._new ? 'Suggested from the field name. You can edit it before saving.' : undefined}>
+                        <input aria-label="Field code" required readOnly={!f._new || inUse} value={f.id}
+                          onChange={(e) => update('fields', setItem(fields, i, { ...f, id: e.target.value, _customCode: true }))} />
+                      </Field>
+                      <ValueEditor item={f} locale={locale} points={points} nested
+                        preceding={fields.slice(0, i)} siblings={fields.filter((_, index) => index !== i)}
+                        change={(n) => update('fields', setItem(fields, i, n))} />
+                      <details className="fa-disclosure">
+                        <summary>Help text and instructions</summary>
+                        <div className="fa-stack">
+                          <LocalText record={f} prop="help" locale={locale} label="Help for this field"
+                            change={(n) => update('fields', setItem(fields, i, n))} />
+                          <LocalText record={f} prop="instructions" locale={locale} label="Answer instructions" multiline
+                            change={(n) => update('fields', setItem(fields, i, n))} />
+                        </div>
+                      </details>
+
+                      {f._new && <Action icon={Trash2} disabled={inUse}
+                        onClick={() => update('fields', fields.filter((_, index) => index !== i))}>
+                        Remove field
+                      </Action>}
+                    </div>
+                  </details>
+                  <Order name={title(f.label, locale, dictionary) || f.id} index={i} count={fields.length}
+                    onMove={(d) => update('fields', move(fields, i, i + d))} />
+                </div>
+              )
+            })}
             <Action icon={Plus} onClick={() => update('fields', [...fields, {
               id: newCode(fields, 'field-'), label: { en: '' }, type: 'text',
               _new: newCode(fields, 'draft-', '_new'),
@@ -834,19 +900,14 @@ function ValueEditor({
               <details className="fa-disclosure">
                 <summary>Starting entries and rules</summary>
                 <div className="fa-stack">
-                  {numberInput('Minimum rows', 'minRows')}
-                  {idsInput(
+                  {numberInput('Minimum rows', 'minRows', { min: 0, max: 500 }, 'For example, enter 2 to require at least two rows when this list is filled.')}
+                  {ruleFields(
                     'Answer codes that identify a unique entry',
-                    'uniqueBy',
+                    'uniqueBy', fields,
+                    'For example, Role allows one entry per role. Choose Role and Year together to allow the same role in different years.', true,
                   )}
-                  <Field label="Code that identifies fixed entries">
-                    <input
-                      value={item.fixedRowsBy || ''}
-                      onChange={(e) =>
-                        update('fixedRowsBy', e.target.value || undefined)
-                      }
-                    />
-                  </Field>
+                  {ruleFields('Code that identifies fixed entries', 'fixedRowsBy', fields,
+                    'Choose Role to keep President and Secretary in the starting rows. Convenors can fill their names while those roles stay fixed.')}
                   <RecordSettings item={item} change={change} />
                 </div>
               </details>
@@ -873,16 +934,16 @@ function ValueEditor({
                 />
               </Field>
             )}
-            <Field label="Answer code that sets the maximum">
-              <input
-                value={item.maxField || ''}
-                onChange={(e) =>
-                  update('maxField', e.target.value || undefined)
-                }
-              />
-            </Field>
-            {idsInput('Other answer codes that limit the maximum', 'maxFields')}
-            {idsInput('Answer codes to add together', 'totalOf')}
+            {(['number', 'decimal'].includes(item.type) || item.maxField || item.maxFields || item.totalOf) && (
+              <>
+                {ruleFields('Answer code that sets the maximum', 'maxField', siblings.filter(numeric),
+                  'Choose a numeric field from this row. If Registered is 20, an attendance field limited by Registered accepts at most 20.')}
+                {ruleFields('Other answer codes that limit the maximum', 'maxFields', siblings.filter(numeric),
+                  'Each filled field is a separate cap. If Registered is 20 and Present is 12, the largest allowed value is 12.', true)}
+                {(!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', preceding.filter(numeric),
+                  'Choose earlier fields to calculate a read-only total. For example, 7 adults and 3 youth give 10. Clear all choices to allow manual entry.', true)}
+              </>
+            )}
           </div>
         </details>
       )}
@@ -1944,7 +2005,7 @@ function withoutEditorKeys(value) {
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key]) => key !== '_new')
+        .filter(([key]) => key !== '_new' && key !== '_customCode')
         .map(([key, v]) => [key, withoutEditorKeys(v)]),
     )
   return value

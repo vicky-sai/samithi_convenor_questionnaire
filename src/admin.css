@@ -770,6 +770,52 @@
 .fa-answer-setup:has(select[required]) {
   grid-template-columns: minmax(0, 1fr);
 }
+.fa-point-picker {
+  min-width: 0;
+  gap: 0.65rem;
+}
+.fa-point-picker select[size]:not([size="1"]) {
+  height: auto;
+  padding: 0.5rem;
+  background-image: none;
+}
+.fa-point-picker select[size] option {
+  padding: 0.3rem 0.6rem;
+}
+.fa-choice-settings {
+  padding: 0.85rem;
+  border-radius: 8px;
+  background: #faf8fc;
+}
+.fa-choice-behavior,
+.fa-choice-behavior > div,
+.fa-rule-fields {
+  display: grid;
+  gap: 0.5rem;
+}
+.fa-choice-behavior > div {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--fa-stroke);
+}
+.fa-choice-behavior > div > :is(small, .fa-field) {
+  margin-inline-start: 1.5rem;
+}
+.fa-rule-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--fa-stroke);
+  border-radius: 8px;
+}
+.fa-rule-fields legend {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.fa-rule-fields small,
+.fa-choice-behavior small {
+  line-height: 1.5;
+  color: var(--fa-muted);
+}
 .fa-answer-flags {
   grid-column: 1 / -1;
   gap: 0.6rem 1.2rem;

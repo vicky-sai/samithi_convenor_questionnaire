@@ -443,6 +443,13 @@ test('nested visibility, dependent value cleanup, locked source fields and stale
     ),
   )
   assert.ok(sourceLocked({ source: 'available', sourceMode: 'readOnly' }, s))
+  for (const sourceMode of [undefined, 'manual']) {
+    const respondent = { type: 'text', readOnly: true, required: true, sourceMode }
+    assert.equal(sourceLocked(respondent, s), false)
+    assert.equal(materialize(respondent, 'Entered value', s), 'Entered value')
+    assert.ok(issue(respondent, '', s))
+  }
+  assert.ok(sourceLocked({ sourceMode: 'manual', totalOf: ['adults', 'youth'] }, s))
   assert.equal(
     sourceLocked(
       { source: 'missing', sourceMode: 'readOnly', fallback: 'manual' },
@@ -1806,7 +1813,7 @@ test('optional groups can be skipped and inactive options cannot return through 
       {
         type: 'group',
         required: true,
-        fields: [{ id: 'source', type: 'text', readOnly: true }],
+        fields: [{ id: 'source', type: 'text', source: 'registration', sourceMode: 'readOnly', fallback: 'unavailable' }],
       },
       {},
     ),

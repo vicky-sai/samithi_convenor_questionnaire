@@ -160,11 +160,10 @@ export function visible(catalog, answers, source) {
     )
 }
 export function sourceLocked(q, source) {
-  if (
-    q.totalOf ||
-    (q.sourceMode === 'readOnly' && q.fallback === 'unavailable')
-  )
-    return true
+  if (q.totalOf?.length) return true
+  if (q.sourceMode === 'manual' || (!q.source && !q.dataPoint && !q.sourceUnavailable))
+    return false
+  if (q.sourceMode === 'readOnly' && q.fallback === 'unavailable') return true
   if (q.sourceUnavailable)
     return (
       q.fallback === 'unavailable' || (q.readOnly && q.fallback !== 'manual')
@@ -202,7 +201,7 @@ export function startingRecords(q, source) {
 // are reconstructed on the server for every write regardless of client contents.
 export function materialize(q, raw, source, siblings = {}) {
   const original = sourceValue(q, source)
-  if (q.totalOf) return total(siblings, q.totalOf)
+  if (q.totalOf?.length) return total(siblings, q.totalOf)
   if (sourceLocked(q, source)) return original ?? null
   if (q.type === 'records' && q.allowAddRecords === false && raw == null)
     raw = startingRecords(q, source)
