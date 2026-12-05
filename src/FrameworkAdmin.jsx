@@ -1355,8 +1355,14 @@ function Definitions({
         <p className="fa-note">No definitions match these filters.</p>
       )}
       {visible.length > 0 && (
-        <table className="fa-inventory">
+        <table className="fa-inventory" data-kind={kind}>
           <caption className="fa-sr">{headings[kind]}</caption>
+          <colgroup>
+            <col />
+            <col className="fa-col-status" />
+            <col className="fa-col-details" />
+            {editable && <col className="fa-col-actions" />}
+          </colgroup>
           <thead>
             <tr>
               <th>Definition</th>
@@ -1389,7 +1395,13 @@ function Definitions({
                     {parent && <small>{sectionTitle(parent)}</small>}
                   </td>
                   <td data-label="Status">
-                    {active(item) ? 'Active' : 'Inactive'}
+                    <span
+                      className={
+                        'fa-status ' + (active(item) ? 'is-active' : '')
+                      }
+                    >
+                      {active(item) ? 'Active' : 'Inactive'}
+                    </span>
                   </td>
                   <td
                     data-label={
@@ -2079,7 +2091,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                 </button>
               ))}
             </aside>
-            <div className="fa-panel">
+            <div className="fa-panel fa-config-panel">
               <div className="fa-filters">
                 <Field label="Search definitions">
                   <span className="fa-search">

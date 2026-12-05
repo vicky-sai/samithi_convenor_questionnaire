@@ -443,19 +443,68 @@
     width: 100%;
   }
 }
+.fa-config-panel {
+  container: inventory / inline-size;
+}
 .fa-inventory {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.9rem;
   text-align: start;
 }
+.fa-col-status {
+  width: 5.75rem;
+}
+.fa-col-details {
+  width: 21%;
+}
+.fa-col-actions {
+  width: 10rem;
+}
+.fa-inventory[data-kind='question'] .fa-col-actions {
+  width: 14.5rem;
+}
+.fa-inventory[data-kind='indicator'] .fa-col-actions {
+  width: 5.25rem;
+}
+.fa-inventory[data-kind='indicator'] .fa-col-details,
+.fa-inventory[data-kind='point'] .fa-col-details {
+  width: 35%;
+}
+.fa-status {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 1rem;
+  padding: 0.18rem 0.55rem;
+  background: #f0edf3;
+  color: #62586b;
+}
+.fa-status.is-active {
+  background: #edf5ef;
+  color: #365947;
+}
+.fa-inventory td[data-label='Definition'] {
+  overflow-wrap: anywhere;
+}
+.fa-inventory td[data-label='Details'] {
+  overflow-wrap: anywhere;
+}
+.fa-inventory td[data-label='Actions'] .fa-line {
+  gap: 0.3rem;
+}
+.fa-inventory td[data-label='Actions'] button {
+  white-space: nowrap;
+}
 .fa-inventory th,
 .fa-inventory td {
   text-align: start;
-  vertical-align: top;
+  vertical-align: middle;
   border-bottom: 1px solid var(--border);
   padding: 0.65rem 0.45rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 .fa-inventory th {
   color: var(--muted);
@@ -481,7 +530,13 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-@media (max-width: 760px) {
+@container inventory (max-width: 44rem) {
+  .fa-heading-line {
+    flex-wrap: wrap;
+  }
+  .fa-inventory colgroup {
+    display: none;
+  }
   .fa-inventory,
   .fa-inventory tbody,
   .fa-inventory tr,
@@ -495,7 +550,11 @@
     height: 1px;
     overflow: hidden;
   }
-  .fa-inventory tr {
+  .fa-inventory tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.8rem;
+    row-gap: 0.4rem;
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 0.6rem;
@@ -505,7 +564,22 @@
     border: none;
     padding: 0.3rem;
   }
-  .fa-inventory td::before {
+  .fa-inventory td[data-label='Definition'],
+  .fa-inventory td[data-label='Actions'] {
+    grid-column: 1 / -1;
+  }
+  .fa-inventory td[data-label='Actions'] {
+    border-top: 1px solid var(--fa-stroke);
+    padding-top: 0.65rem;
+  }
+  .fa-inventory td[data-label='Actions'] button {
+    min-height: 44px;
+  }
+  .fa-inventory td[data-label='Actions'] .fa-order button {
+    min-width: 44px;
+  }
+  .fa-inventory
+    td:not([data-label='Definition']):not([data-label='Actions'])::before {
     content: attr(data-label);
     display: block;
     color: var(--muted);
