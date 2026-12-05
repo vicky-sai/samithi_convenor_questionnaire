@@ -394,14 +394,14 @@ export default function App() {
                     page === 'phone'
                       ? t('login')
                       : passwordLogin
-                        ? 'Staff sign-in'
+                        ? 'Admin Sign in'
                         : t('otp')
                   }
                   description={
                     page === 'phone'
                       ? 'Use the mobile number registered with your Samithi.'
                       : passwordLogin
-                        ? 'Enter your staff sign-in password.'
+                        ? 'Enter your admin password.'
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
                           : t('enter')
@@ -435,7 +435,7 @@ export default function App() {
                   <>
                     <p className="phone-hint">+91 {phone}</p>
                     <label className="input-label" htmlFor="admin-password">
-                      Staff password
+                      Admin password
                     </label>
                     <input
                       id="admin-password"

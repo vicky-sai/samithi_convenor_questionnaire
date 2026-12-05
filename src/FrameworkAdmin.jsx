@@ -25,6 +25,7 @@ import {
 import { languages } from './data/catalog.js'
 import {
   label as title,
+  choiceLayout,
   sectionTitle,
   visible,
   bindSources,
@@ -48,10 +49,9 @@ const actionNames = {
   saveCycle: 'Updated an assessment cycle',
 }
 const types = {
-  radio: 'Single option',
-  dropdown: 'Single option from a list',
-  choice: 'Single option (choose the layout for me)',
-  multi: 'Multiple options',
+  radio: 'Single select',
+  dropdown: 'Dropdown',
+  multi: 'Multi select',
   number: 'Whole number',
   decimal: 'Decimal number',
   text: 'Text',
@@ -94,6 +94,8 @@ function newCode(list, stem, key = 'id') {
   while (list.some((item) => item[key] === stem + n)) n++
   return stem + n
 }
+const newItemId = (kind) =>
+  (kind === 'question' ? 'indicator' : kind) + '-' + crypto.randomUUID()
 const blank = {
   section: { kind: 'pillar' },
   question: {
@@ -536,11 +538,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       <div className="fa-cols">
         <Field label="How should people answer?">
           <Select
-            value={
-              item.type === 'choice'
-                ? item.choiceDisplay || 'choice'
-                : item.type
-            }
+            value={item.type === 'choice' ? choiceLayout(item) : item.type}
             options={types}
             onChange={(v) => {
               const explicit = ['radio', 'dropdown'].includes(v)
@@ -983,7 +981,7 @@ function IndicatorSettings({ item, change, catalog, owner }) {
 }
 function DefinitionEditor({ editor, setEditor, frameworks }) {
   const locale = 'en'
-  const { kind, item, catalog, isNew } = editor
+  const { kind, item, catalog } = editor
   const change = (next) => setEditor({ ...editor, item: next })
   const update = (k, v) => change({ ...item, [k]: v })
   const ordered = catalog.sections.flatMap((s) =>
@@ -1001,17 +999,6 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
           </strong>
         </p>
       )}
-      <div className="fa-cols">
-        <Field label="Item code">
-          <input
-            readOnly={!isNew}
-            required
-            pattern="[A-Za-z0-9_.\-]+"
-            value={item.id}
-            onChange={(e) => update('id', e.target.value)}
-          />
-        </Field>
-      </div>
       <LocalText
         record={item}
         locale={locale}
@@ -1284,6 +1271,8 @@ function Definitions({
   remove,
   frameworks,
 }) {
+  const [expanded, setExpanded] = useState({})
+  const filtering = Boolean(section || search.trim() || filter !== 'all')
   const all = definitionList(catalog, kind)
   let group = all
   if (!['section', 'point'].includes(kind) && section)
@@ -1355,117 +1344,150 @@ function Definitions({
               {editable && <th>Actions</th>}
             </tr>
           </thead>
-          {groups.map(({ parent, items }) => (
-            <tbody key={parent?.id || kind}>
-              {parent && (
-                <tr className="fa-group-heading">
-                  <th scope="rowgroup" colSpan={editable ? 4 : 3}>
-                    {sectionTitle(parent) || parent.id}
-                  </th>
-                </tr>
-              )}
-              {items.map((item) => {
-                const rowKind = definitionKind(catalog, kind, item)
-                const sameGroup =
-                  rowKind === 'question'
-                    ? catalog.questions.filter(
-                        (q) => q.section === item.section,
-                      )
-                    : all
-                const i = sameGroup.findIndex((v) => v.id === item.id)
-                return (
-                  <tr key={rowKind + ':' + item.id}>
-                    <td data-label="Item">
-                      <small>{item.id}</small>
-                      <b>
-                        {kind === 'section'
-                          ? sectionTitle(item)
-                          : title(item.label)}
-                      </b>
-                      {!editable &&
-                        (item.indicator || rowKind === 'indicator') && (
-                          <Action
-                            icon={Eye}
-                            onClick={() => edit(item, rowKind)}
-                          >
-                            View indicator settings
-                          </Action>
-                        )}
-                      {rowKind === 'indicator' && <small>Evidence only</small>}
-                    </td>
-                    {kind === 'section' && (
-                      <td data-label="Questions">
-                        {
-                          catalog.questions.filter((q) => q.section === item.id)
-                            .length
-                        }
-                      </td>
-                    )}
-                    <td data-label="Status">
-                      <span
-                        className={
-                          'fa-status ' + (active(item) ? 'is-active' : '')
-                        }
-                      >
-                        {active(item) ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td
-                      data-label={
-                        ['question', 'section'].includes(kind)
-                          ? 'Which units use this?'
-                          : 'Details'
-                      }
-                    >
-                      {['question', 'section'].includes(kind)
-                        ? frameworks
-                            .filter((f) =>
-                              (f.draft || f.live)?.[collection[rowKind]]?.some(
-                                (d) =>
-                                  d.id === item.id &&
-                                  d.categoryEnabled !== false,
-                              ),
+          {groups.map(({ parent, items }) => {
+            const open = !parent || (expanded[parent.id] ?? filtering)
+            const rowsId = parent && 'question-rows-' + parent.id
+            return (
+              <React.Fragment key={parent?.id || kind}>
+                {parent && (
+                  <tbody>
+                    <tr className="fa-group-heading">
+                      <th colSpan={editable ? 4 : 3}>
+                        <button
+                          type="button"
+                          className="fa-group-toggle"
+                          aria-expanded={open}
+                          aria-controls={rowsId}
+                          onClick={() =>
+                            setExpanded((state) => ({
+                              ...state,
+                              [parent.id]: !open,
+                            }))
+                          }
+                        >
+                          <ChevronDown size={17} aria-hidden="true" />
+                          {sectionTitle(parent) || parent.id}
+                          <span>{items.length}</span>
+                        </button>
+                      </th>
+                    </tr>
+                  </tbody>
+                )}
+                <tbody id={rowsId || undefined}>
+                  {open &&
+                    items.map((item) => {
+                      const rowKind = definitionKind(catalog, kind, item)
+                      const sameGroup =
+                        rowKind === 'question'
+                          ? catalog.questions.filter(
+                              (q) => q.section === item.section,
                             )
-                            .map((f) => title(f.label))
-                            .join(', ') || 'None'
-                        : item.path}
-                    </td>
-                    {editable && (
-                      <td data-label="Actions">
-                        <div className="fa-line">
-                          {rowKind !== 'indicator' && (
-                            <Order
-                              name={item.id}
-                              index={i}
-                              count={sameGroup.length}
-                              onMove={(d) =>
-                                changeOrder(kind, item.id, sameGroup[i + d].id)
+                          : all
+                      const i = sameGroup.findIndex((v) => v.id === item.id)
+                      return (
+                        <tr key={rowKind + ':' + item.id}>
+                          <td data-label="Item">
+                            <small>{item.id}</small>
+                            <b>
+                              {kind === 'section'
+                                ? sectionTitle(item)
+                                : title(item.label)}
+                            </b>
+                            {!editable &&
+                              (item.indicator || rowKind === 'indicator') && (
+                                <Action
+                                  icon={Eye}
+                                  onClick={() => edit(item, rowKind)}
+                                >
+                                  View indicator settings
+                                </Action>
+                              )}
+                            {rowKind === 'indicator' && (
+                              <small>Evidence only</small>
+                            )}
+                          </td>
+                          {kind === 'section' && (
+                            <td data-label="Questions">
+                              {
+                                catalog.questions.filter(
+                                  (q) => q.section === item.id,
+                                ).length
                               }
-                            />
+                            </td>
                           )}
-                          <Action
-                            icon={Pencil}
-                            aria-label={'Edit ' + item.id}
-                            onClick={() => edit(item, rowKind)}
-                          >
-                            Edit
-                          </Action>
-                          {rowKind === 'question' && (
-                            <Action
-                              aria-label={'Delete ' + item.id}
-                              onClick={() => remove(item)}
+                          <td data-label="Status">
+                            <span
+                              className={
+                                'fa-status ' + (active(item) ? 'is-active' : '')
+                              }
                             >
-                              Delete
-                            </Action>
+                              {active(item) ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td
+                            data-label={
+                              ['question', 'section'].includes(kind)
+                                ? 'Which units use this?'
+                                : 'Details'
+                            }
+                          >
+                            {['question', 'section'].includes(kind)
+                              ? frameworks
+                                  .filter((f) =>
+                                    (f.draft || f.live)?.[
+                                      collection[rowKind]
+                                    ]?.some(
+                                      (d) =>
+                                        d.id === item.id &&
+                                        d.categoryEnabled !== false,
+                                    ),
+                                  )
+                                  .map((f) => title(f.label))
+                                  .join(', ') || 'None'
+                              : item.path}
+                          </td>
+                          {editable && (
+                            <td data-label="Actions">
+                              <div className="fa-line">
+                                {rowKind !== 'indicator' && (
+                                  <Order
+                                    name={item.id}
+                                    index={i}
+                                    count={sameGroup.length}
+                                    onMove={(d) =>
+                                      changeOrder(
+                                        kind,
+                                        item.id,
+                                        sameGroup[i + d].id,
+                                      )
+                                    }
+                                  />
+                                )}
+                                <Action
+                                  icon={Pencil}
+                                  aria-label={'Edit ' + item.id}
+                                  onClick={() => edit(item, rowKind)}
+                                >
+                                  Edit
+                                </Action>
+                                {rowKind === 'question' && (
+                                  <Action
+                                    aria-label={'Delete ' + item.id}
+                                    onClick={() => remove(item)}
+                                  >
+                                    Delete
+                                  </Action>
+                                )}
+                              </div>
+                            </td>
                           )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          ))}
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </React.Fragment>
+            )
+          })}
         </table>
       )}
     </div>
@@ -1697,10 +1719,9 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
       ...base(),
     })
   function create() {
-    const records = definitionList(catalog, kind)
     const item = {
       ...blank[kind],
-      id: newCode(records, (kind === 'question' ? 'indicator' : kind) + '-'),
+      id: newItemId(kind),
       label: { en: '' },
       active: true,
     }
@@ -1740,10 +1761,6 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         const next = withoutEditorKeys(editor.item)
         if (!title(next.label).trim()) {
           setError('Enter a name or question in English.')
-          return
-        }
-        if (editor.isNew && items.some((x) => x.id === next.id)) {
-          setError('This code is already in use. Choose another.')
           return
         }
         if (['section', 'question'].includes(editor.kind)) {
@@ -1859,7 +1876,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
           return
         }
         const kind = definitionKind(sourceCatalog, editor.kind, selected)
-        const item = englishCopy(selected)
+        const item = { ...englishCopy(selected), id: newItemId(kind) }
         if (
           !['section', 'point'].includes(kind) &&
           !editor.catalog.sections.some((s) => s.id === item.section)
@@ -2090,6 +2107,13 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                 </div>
                 <fieldset className="fa-unset" disabled={busy}>
                   <Definitions
+                    key={JSON.stringify([
+                      frame.id,
+                      kind,
+                      term.trim(),
+                      section,
+                      filter,
+                    ])}
                     kind={kind}
                     catalog={catalog}
                     editable={can('configure')}

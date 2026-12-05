@@ -1,6 +1,7 @@
 import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useId } from 'react'
 import {
+  choiceLayout,
   fields,
   issue,
   label,
@@ -200,8 +201,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
             </>
           )}
           {q.type === 'choice' &&
-            (q.choiceDisplay === 'dropdown' ||
-            (!q.choiceDisplay && options(q).length > 8) ? (
+            (choiceLayout(q) === 'dropdown' ? (
               <select
                 aria-label={name}
                 value={selected(value) ?? ''}

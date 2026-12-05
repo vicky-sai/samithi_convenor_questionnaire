@@ -57,7 +57,7 @@ The configuration editor (**9000000107**), approver (**9000000108**) and other m
 To give a translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, and choose **Translator**. They sign in with that number and the existing `ADMIN_PASSWORD`. Their account can edit regional wording and review status. Publishing, English authoring and account management stay with their respective roles. The shared password also works with the system administrator’s number.
 
 1. Open **Frameworks** and select Samithi or Bhajana Mandali. Each starts with the supplied baseline and has independent publication history.
-2. Add, edit, reorder or deactivate questions, options, subfields, pillars, data points and indicator metadata. Use **Use existing** to copy a definition from another framework. Use **Translations** to read the regional wording. The Questions / Indicators list groups items by pillar or section. The Questions column in Sections and pillars counts the questions assigned to each one.
+2. Add, edit, reorder or deactivate questions, options, subfields, pillars, data points and indicator metadata. Use **Use existing** to copy a definition from another framework. Use **Translations** to read the regional wording. Expand a pillar or section in Questions / Indicators to see its items. Search and filters open matching groups. New and copied items receive an ID automatically. The Questions column in Sections and pillars counts the questions assigned to each one.
 3. Preview the draft, then sign in with publication permission to publish. Existing forms keep their version. Use **Version history** to restore an earlier configuration to draft for review and republication.
 4. Under **Submissions**, reopen a submitted unit with a reason. Authorised users can inspect the submitted revision in the unit’s response history. Administrative changes are recorded under **Change history**.
 
@@ -65,7 +65,7 @@ To give a translator access, open **Administration → Accounts → Add account*
 
 Under **Administration → Frameworks → Questions / Indicators**, choose **Add indicator** or edit an existing item. Set the wording and response type, then open **Indicator settings** to configure classification, frequency, criticality, evidence and inclusion. Existing evidence-only definitions are available in the same list. Turning on **Use in the pillar grade** also selects **Use directly in the overall grade**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. These settings are stored with the framework version for future interpretation.
 
-Under **Questions / Indicators → Edit → How should people answer?**, choose **Single option**, **Single option from a list** or **Multiple options**. Radio buttons and dropdowns both save a single option ID. Multi-select saves a list of IDs. Existing single-select questions keep their automatic layout until edited. Preview the draft and publish it to make its controls available to forms using that version.
+Under **Questions / Indicators → Edit → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. The editor shows the effective layout for older questions. Preview the draft and publish it to make its controls available to forms using that version.
 
 ## Run and deploy
 

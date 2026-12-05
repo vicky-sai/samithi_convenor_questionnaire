@@ -15,6 +15,8 @@ export const present = (value) =>
 export const selected = (value) => value?.selection ?? value
 export const options = (q) =>
   (q.options || []).filter((o) => o.active !== false)
+export const choiceLayout = (q) =>
+  q.choiceDisplay || (options(q).length > 8 ? 'dropdown' : 'radio')
 export const fields = (q) =>
   (q.fields || []).filter(
     (f) => f.active !== false && f.sourceMode !== 'backend',

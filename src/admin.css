@@ -671,7 +671,24 @@
 .fa-inventory .fa-group-heading th {
   background: var(--fa-light);
   color: var(--fa-accent);
-  padding: 0.75rem;
+  padding: 0;
+}
+.fa-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  padding: 0.65rem 0.75rem;
+}
+.fa-group-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.fa-group-toggle span {
+  margin-inline-start: auto;
 }
 @container inventory (max-width: 44rem) {
   .fa-inventory tbody .fa-group-heading {
