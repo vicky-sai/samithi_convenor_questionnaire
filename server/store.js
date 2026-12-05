@@ -5,6 +5,7 @@ import {
   questionId,
 } from '../src/data/definition-codes.js'
 import { query, transaction, json } from './database.js'
+import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { readCatalog, writeCatalog, clearDraft } from './catalog-store.js'
 import { readForms, saveForm } from './form-store.js'
 
@@ -70,14 +71,17 @@ export async function list(kind, cycleId) {
     true,
   )
 }
-export async function versionCatalog(code, version) {
+export async function versionCatalog(code, version, cycleId) {
   return transaction(async (q) => {
     const [v] = await q(
-      `SELECT v.* FROM framework_version v JOIN framework f ON f.id=v.framework_id
-      WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
-      [code, version],
+      `SELECT v.* ${cycleId ? ",JSON_EXTRACT(c.policy,'$.questionnaire') AS cycle_rules" : ''}
+       FROM framework_version v JOIN framework f ON f.id=v.framework_id
+       ${cycleId ? 'JOIN assessment_cycle c ON c.source_code=?' : ''}
+       WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
+      cycleId ? [cycleId, code, version] : [code, version],
     )
-    return readCatalog(q, v)
+    const master = await readCatalog(q, v)
+    return applyCycleQuestions(master, json(v?.cycle_rules)?.[code])
   }, true)
 }
 async function saveFrame(q, code, data, revision, publishing = false) {

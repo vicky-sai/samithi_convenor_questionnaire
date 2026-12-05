@@ -1358,3 +1358,229 @@ test('section abbreviations and indicator numbers use a stable namespace across 
   assert.ok(body.indicatorCodes.includes(question.id))
   assert.equal((await request('question', question)).statusCode, 409)
 })
+
+test('cycle questionnaires link published questions and enforce category-specific options', async () => {
+  const admin = await login('9000000109', true),
+    samithi = await login('9000000101'),
+    mandali = await login('9000000110')
+  const master = (await admin('cycleMaster', { id: 'samithi', version: 1 }))
+    .body.catalog
+  const question = master.questions.find((q) => q.id === 'PA-04')
+  const disabled = question.options[0].id
+  const rules = {
+    'PA-01': { excluded: true },
+    'PA-04': {
+      choices: [{ path: [], disabled: [disabled] }],
+      settings: { classification: 'C', critical: true, pillarIncluded: false },
+    },
+  }
+  const cycle = {
+    name: 'Tailored questionnaire',
+    dateFrom: '2027-01-01',
+    dateTo: '2027-06-30',
+    status: 'draft',
+    bindings: { samithi: 1, 'bhajan-mandali': 1 },
+    questionnaire: { samithi: rules },
+  }
+  assert.equal(
+    (await samithi('cycleMaster', { id: 'samithi', version: 1 })).statusCode,
+    403,
+  )
+  for (const bad of [
+    { 'new-question': { excluded: true } },
+    { 'PA-04': { settings: { label: 'changed' } } },
+    { 'PA-04': { choices: [{ path: [], disabled: ['not-in-master'] }] } },
+  ]) {
+    assert.equal(
+      (
+        await admin('saveCycle', {
+          cycle: { ...cycle, questionnaire: { samithi: bad } },
+        })
+      ).statusCode,
+      400,
+    )
+  }
+  const created = await admin('saveCycle', { cycle })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const cycleId = created.body.id
+  const saved = created.body.cycles.find((c) => c.id === cycleId)
+  assert.deepEqual(saved.questionnaire, cycle.questionnaire)
+  await selectUnit(query, '9000000101', cycleId)
+  await selectUnit(query, '9000000110', cycleId)
+  const impossible = {
+    'PA-04': {
+      choices: [{ path: [], disabled: question.options.map((o) => o.id) }],
+    },
+  }
+  assert.equal(
+    (
+      await admin('saveCycle', {
+        cycle: {
+          ...saved,
+          status: 'open',
+          questionnaire: { samithi: impossible },
+        },
+      })
+    ).statusCode,
+    400,
+  )
+  const opened = await admin('saveCycle', {
+    cycle: { ...saved, status: 'open' },
+  })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const locked = opened.body.cycles.find((c) => c.id === cycleId)
+  assert.equal(
+    (await admin('saveCycle', { cycle: { ...locked, questionnaire: {} } }))
+      .statusCode,
+    400,
+  )
+  const getState = async (user) => {
+    const r = await user('state', { cycleId })
+    assert.equal(r.statusCode, 200, r.body.error)
+    return r.body
+  }
+  const [a, b] = await Promise.all([getState(samithi), getState(mandali)])
+  const find = (state, id) => state.catalog.questions.find((q) => q.id === id)
+  assert.equal(a.cycle.questionnaire, undefined)
+  assert.equal(find(a, 'PA-01'), undefined)
+  assert.ok(find(b, 'PA-01'))
+  assert.equal(
+    find(a, 'PA-04').options.find((o) => o.id === disabled).active,
+    false,
+  )
+  assert.notEqual(
+    find(b, 'PA-04').options.find((o) => o.id === disabled).active,
+    false,
+  )
+  let revision = a.assessment.revision
+  for (const field of ['state', 'district', 'samithi']) {
+    const r = await samithi('confirm', {
+      cycleId,
+      field,
+      value: true,
+      revision,
+    })
+    assert.equal(r.statusCode, 200, r.body.error)
+    revision = r.body.assessment.revision
+  }
+  for (const [id, value] of [
+    ['PA-01', 'invalid'],
+    ['PA-04', [disabled]],
+  ]) {
+    assert.equal(
+      (await samithi('answer', { id, value, revision, cycleId })).statusCode,
+      400,
+    )
+  }
+  const allowed = question.options[1].id
+  assert.equal(
+    (
+      await samithi('answer', {
+        id: 'PA-04',
+        value: [allowed],
+        revision,
+        cycleId,
+      })
+    ).statusCode,
+    200,
+  )
+  const review = await admin('viewResponse', { phone: '9000000101', cycleId })
+  assert.equal(review.statusCode, 200, review.body.error)
+  assert.equal(find(review.body, 'PA-01'), undefined)
+  assert.deepEqual(review.body.record.answers['PA-04'], [allowed])
+  const { applyCycleQuestions } =
+    await import('../server/cycle-questionnaire.js')
+  assert.equal(
+    applyCycleQuestions(master, saved.questionnaire.samithi).questions.find(
+      (q) => q.id === 'PA-04',
+    ).indicator.critical,
+    true,
+  )
+  assert.deepEqual(
+    (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog,
+    master,
+  )
+})
+
+test('cycle rules preserve eligible master choices on version changes and validate conditional links', async () => {
+  const { compatibleCycleRules } =
+    await import('../src/data/cycle-questionnaire.js')
+  const { validateCycleQuestions, applyCycleQuestions } =
+    await import('../server/cycle-questionnaire.js')
+  const choices = [{ id: 'yes' }, { id: 'no' }]
+  const nested = { id: 'answer', type: 'choice', options: choices }
+  const master = {
+    sections: [{ id: 'profile' }],
+    indicators: [],
+    questions: [
+      { id: 'first', section: 'profile', type: 'choice', options: choices },
+      {
+        id: 'second',
+        section: 'profile',
+        type: 'records',
+        fields: [nested],
+        when: {
+          any: [
+            { id: 'first', values: ['yes'] },
+            { id: 'source.allow', values: ['yes'] },
+          ],
+        },
+      },
+    ],
+  }
+  const rules = {
+    first: { excluded: true },
+    second: { choices: [{ path: ['answer'], disabled: ['no'] }] },
+  }
+  validateCycleQuestions(master, rules, true)
+  const catalog = applyCycleQuestions(master, rules)
+  assert.deepEqual(
+    catalog.questions.map((q) => q.id),
+    ['second'],
+  )
+  assert.equal(
+    issue(catalog.questions[0], [{ answer: 'no' }]),
+    'Record 1 ·  — Choose an available option.',
+  )
+  assert.equal(issue(catalog.questions[0], [{ answer: 'yes' }]), '')
+  const next = {
+    ...master,
+    questions: [
+      {
+        ...master.questions[1],
+        fields: [{ ...nested, options: [{ id: 'yes' }] }],
+      },
+    ],
+  }
+  assert.deepEqual(compatibleCycleRules(rules, next), {})
+  assert.deepEqual(compatibleCycleRules(rules, master), rules)
+  const dependent = {
+    ...master,
+    questions: [
+      master.questions[0],
+      { ...master.questions[1], when: { id: 'first', values: ['yes'] } },
+    ],
+  }
+  assert.throws(
+    () => validateCycleQuestions(dependent, rules, true),
+    /second depends on first/,
+  )
+  assert.throws(
+    () =>
+      validateCycleQuestions(
+        dependent,
+        { first: { choices: [{ path: [], disabled: ['yes'] }] } },
+        true,
+      ),
+    /depends on first/,
+  )
+  assert.throws(
+    () =>
+      validateCycleQuestions(
+        master,
+        { first: { excluded: true }, second: { excluded: true } },
+        true,
+      ),
+    /at least one question/,
+  )
+})

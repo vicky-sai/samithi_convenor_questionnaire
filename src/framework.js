@@ -44,9 +44,13 @@ export function sourceValue(q, source) {
   )
     return undefined
   const v = pathValue(source?.data, q.source)
-  if (!q.optionMap || v == null) return v
-  const map = (v) => (Object.hasOwn(q.optionMap, v) ? q.optionMap[v] : v)
-  return Array.isArray(v) ? v.map(map) : map(v)
+  if (v == null || (!q.optionMap && !q.cycleDisabledOptions)) return v
+  const map = (v) =>
+    q.optionMap && Object.hasOwn(q.optionMap, v) ? q.optionMap[v] : v
+  if (Array.isArray(v))
+    return v.map(map).filter((id) => !q.cycleDisabledOptions?.includes(id))
+  const id = map(v)
+  return q.cycleDisabledOptions?.includes(id) ? undefined : id
 }
 export function matches(w, values, source) {
   if (!w) return true

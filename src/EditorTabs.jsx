@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-export function IndicatorEditorTabs({ tabs }) {
+export function EditorTabs({ tabs, label }) {
   const id = useId()
   const [selected, setSelected] = useState(0)
 
@@ -48,11 +48,7 @@ export function IndicatorEditorTabs({ tabs }) {
 
   return (
     <div className="fa-editor-tabs" onInvalidCapture={revealInvalid}>
-      <div
-        className="fa-editor-tablist"
-        role="tablist"
-        aria-label="Indicator settings"
-      >
+      <div className="fa-editor-tablist" role="tablist" aria-label={label}>
         {tabs.map(({ label }, index) => (
           <button
             key={label}

@@ -91,11 +91,11 @@ async function unitForm(unit, cycle, create) {
   const framework = await get('framework', form?.unit.category || unit.category)
   if (!framework?.published)
     reject(409, 'This unit needs a published framework.')
+  const v = form?.version ?? cycle.bindings[framework.id] ?? framework.published
+  const catalog = await versionCatalog(framework.id, v, cycle.id)
+  if (cycle.id !== 'initial')
+    catalog.period = { from: cycle.dateFrom, to: cycle.dateTo }
   if (!form) {
-    const v = cycle.bindings[framework.id] ?? framework.published
-    const catalog = bindSources(await versionCatalog(framework.id, v))
-    if (cycle.id !== 'initial')
-      catalog.period = { from: cycle.dateFrom, to: cycle.dateTo }
     await put(
       'form',
       key,
@@ -106,10 +106,7 @@ async function unitForm(unit, cycle, create) {
   }
   return {
     form,
-    catalog: bindSources(
-      await versionCatalog(framework.id, form.version),
-      form.source,
-    ),
+    catalog: bindSources(catalog, form.source),
   }
 }
 function publicAccount(a) {
@@ -700,7 +697,7 @@ async function manage(p, b, cycle) {
     if (!historical) reject(404, 'Revision was not found.')
     const frame = await get('framework', f.unit.category)
     const catalog = bindSources(
-      await versionCatalog(frame.id, historical.version),
+      await versionCatalog(frame.id, historical.version, cycle.id),
       historical.source,
     )
     return {
@@ -723,6 +720,15 @@ export async function workspace(p, b) {
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
   }
+  if (b.action === 'cycleMaster') {
+    requireRight(p, 'configure')
+    const catalog =
+      typeof b.id === 'string' &&
+      Number.isSafeInteger(b.version) &&
+      (await versionCatalog(b.id, b.version))
+    if (!catalog) reject(404, 'Published framework version was not found.')
+    return { catalog }
+  }
   if (b.action === 'saveCycle') {
     requireRight(p, 'configure')
     return saveCycle(b.cycle, p.phone)
@@ -738,7 +744,9 @@ export async function workspace(p, b) {
   ]
   if (p.role !== 'convenor' && !cycleActions.includes(b.action))
     return manage(p, b)
-  const cycles = await listCycles()
+  const cycles = await listCycles(
+    p.role !== 'convenor' && permits(p, 'configure'),
+  )
   function choose(available) {
     if (b.cycleId != null) {
       const found = available.find((c) => c.id === b.cycleId)

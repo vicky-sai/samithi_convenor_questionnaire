@@ -1,22 +1,33 @@
 import { randomUUID } from 'node:crypto'
-import { query, transaction } from './database.js'
+import { isDeepStrictEqual } from 'node:util'
+import { validateCycleQuestions, object } from './cycle-questionnaire.js'
+import { readCatalog } from './catalog-store.js'
+import { query, transaction, json } from './database.js'
 import { cycleOpenSql } from './cycle-window.js'
 
 export const formKey = (phone, cycleId) =>
   cycleId === 'initial' ? phone : phone + ':' + cycleId
 export const covers = (cycle, category) =>
   Object.hasOwn(cycle.bindings, category)
-const cycleSelect = `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
+const questionnaireColumn =
+  ",JSON_EXTRACT(policy,'$.questionnaire') AS questionnaire"
+const cycleSelect = (
+  extra = '',
+) => `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
-  LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable FROM assessment_cycle`
-async function readCycles(q) {
-  const cycles = await q(cycleSelect + ' ORDER BY AssessmentCycleID DESC')
+  LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
+async function readCycles(q, withQuestions = false) {
+  const cycles = await q(
+    (withQuestions ? cycleSelect(questionnaireColumn) : cycleSelect()) +
+      ' ORDER BY AssessmentCycleID DESC',
+  )
   const bindings =
     await q(`SELECT b.cycle_id,f.code,v.version_no FROM cycle_framework b
       JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
   return cycles.map(({ AssessmentCycleID, ...c }) => ({
     ...c,
+    ...(withQuestions && { questionnaire: json(c.questionnaire) || {} }),
     writable: Boolean(c.writable),
     bindings: Object.fromEntries(
       bindings
@@ -25,7 +36,8 @@ async function readCycles(q) {
     ),
   }))
 }
-export const listCycles = () => transaction(readCycles, true)
+export const listCycles = (withQuestions = false) =>
+  transaction((q) => readCycles(q, withQuestions), true)
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
 }
@@ -66,7 +78,10 @@ export async function saveCycle(value, actor) {
   const id = value.id || randomUUID()
   return transaction(async (q) => {
     const [old] = value.id
-      ? await q(cycleSelect + ' WHERE source_code=? FOR UPDATE', [id])
+      ? await q(
+          cycleSelect(questionnaireColumn) + ' WHERE source_code=? FOR UPDATE',
+          [id],
+        )
       : []
     if (value.id && !old) fail(404, 'Cycle was not found.')
     if (old && value.revision !== old.revision)
@@ -92,6 +107,22 @@ export async function saveCycle(value, actor) {
       )
         fail(400, 'The published versions are fixed once a cycle has opened.')
     }
+    const previous = json(old?.questionnaire) || {}
+    const rules =
+      value.questionnaire === undefined ? previous : value.questionnaire
+    if (
+      !object(rules) ||
+      Object.keys(rules).some((code) => !Object.hasOwn(bindings || {}, code))
+    )
+      fail(400, 'Cycle questions must belong to an included category.')
+    if (
+      (initial || (old && old.status !== 'draft')) &&
+      !isDeepStrictEqual(rules, previous)
+    )
+      fail(
+        400,
+        'Cycle questions and settings are fixed once the cycle has opened.',
+      )
     const dates = [
       value.name.trim(),
       dateFrom,
@@ -107,29 +138,38 @@ export async function saveCycle(value, actor) {
       await q(
         'UPDATE assessment_cycle SET ' +
           fields +
-          ',lock_version=lock_version+1 WHERE AssessmentCycleID=?',
-        [...dates, cycle],
+          ",policy=JSON_SET(policy,'$.questionnaire',JSON_EXTRACT(?,'$')),lock_version=lock_version+1 WHERE AssessmentCycleID=?",
+        [...dates, JSON.stringify(rules), cycle],
       )
     else
       cycle = (
         await q(
           'INSERT INTO assessment_cycle SET ' +
             fields +
-            ",source_code=?,timezone='Asia/Kolkata',policy='{}'",
-          [...dates, id],
+            ",policy=?,source_code=?,timezone='Asia/Kolkata'",
+          [...dates, JSON.stringify({ questionnaire: rules }), id],
         )
       ).insertId
     if (!initial && (!old || old.status === 'draft')) {
       await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
       for (const [code, v] of Object.entries(bindings)) {
-        const res = await q(
-          `INSERT INTO cycle_framework (cycle_id,framework_id,category_id,version_id)
-          SELECT ?,f.id,f.category_id,v.id FROM framework f JOIN framework_version v ON v.framework_id=f.id
-          WHERE f.code=? AND v.version_no=? AND v.status='PUBLISHED'`,
-          [cycle, code, v],
+        const [version] = await q(
+          `SELECT v.*,f.category_id FROM framework f JOIN framework_version v ON v.framework_id=f.id
+          WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
+          [code, v],
         )
-        if (!res.affectedRows)
+        if (!version)
           fail(400, 'Select an existing published framework version.')
+        if (Object.hasOwn(rules, code))
+          validateCycleQuestions(
+            await readCatalog(q, version),
+            rules[code],
+            status !== 'draft',
+          )
+        await q(
+          'INSERT INTO cycle_framework (cycle_id,framework_id,category_id,version_id) VALUES (?,?,?,?)',
+          [cycle, version.framework_id, version.category_id, version.id],
+        )
       }
     }
     const action = old ? 'Updated assessment cycle' : 'Created assessment cycle'
@@ -152,7 +192,7 @@ export async function saveCycle(value, actor) {
         actor,
       ],
     )
-    const cycles = await readCycles(q)
+    const cycles = await readCycles(q, true)
     const [auditEvent] = await q(
       cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1',
       [id],

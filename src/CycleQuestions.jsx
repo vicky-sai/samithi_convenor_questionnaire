@@ -1,0 +1,358 @@
+import React, { useEffect, useState } from 'react'
+import {
+  choiceFields,
+  cycleQuestions,
+  cycleSettings,
+  cycleSettingKeys,
+} from './data/cycle-questionnaire.js'
+import { displayCode } from './data/definition-codes.js'
+import { label, options, sectionTitle } from './framework.js'
+
+function IncludeGroup({ items, rules, onChange, name, disabled }) {
+  const count = items.filter((q) => !rules[q.id]?.excluded).length
+  return (
+    <label className="fa-tick">
+      <input
+        type="checkbox"
+        checked={count === items.length}
+        disabled={disabled}
+        ref={(el) => {
+          if (el) el.indeterminate = count > 0 && count < items.length
+        }}
+        onChange={(e) => onChange(items, e.target.checked)}
+      />
+      {name}{' '}
+      <small>
+        ({count}/{items.length})
+      </small>
+    </label>
+  )
+}
+
+export function CycleQuestions({
+  draft,
+  frameworks,
+  api,
+  change,
+  frozen,
+  renderSettings,
+}) {
+  const included = frameworks.filter((f) => draft.bindings[f.id])
+  const [selected, setSelected] = useState('samithi')
+  const [versions, setVersions] = useState({})
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [editing, setEditing] = useState('')
+  const [search, setSearch] = useState('')
+  const [notice, setNotice] = useState('')
+  const category =
+    included.find((f) => f.id === selected)?.id || included[0]?.id
+  const categoryRules = draft.questionnaire || {}
+  const rules = categoryRules[category] || {}
+  const catalogs = Object.fromEntries(
+    included.map((f) => [
+      f.id,
+      f.published === draft.bindings[f.id]
+        ? f.live
+        : versions[f.id + ':' + draft.bindings[f.id]],
+    ]),
+  )
+  const catalog = catalogs[category]
+  useEffect(() => {
+    let current = true
+    const missing = included.filter((f) => !catalogs[f.id])
+    setError('')
+    if (missing.length)
+      Promise.all(
+        missing.map(async (f) => {
+          const version = draft.bindings[f.id]
+          const result = await api('cycleMaster', { id: f.id, version })
+          return [f.id + ':' + version, result.catalog]
+        }),
+      )
+        .then((entries) => {
+          if (current)
+            setVersions((v) => ({ ...v, ...Object.fromEntries(entries) }))
+        })
+        .catch((e) => {
+          if (current) setError(e.message)
+        })
+    return () => {
+      current = false
+    }
+  }, [draft.bindings, frameworks, api, retry])
+  if (!category)
+    return (
+      <p>Include a category under Cycle details to choose its questions.</p>
+    )
+  if (error)
+    return (
+      <p role="alert">
+        {error}{' '}
+        <button
+          type="button"
+          className="fa-action"
+          onClick={() => setRetry(retry + 1)}
+        >
+          Try again
+        </button>
+      </p>
+    )
+  if (!catalog) return <p role="status">Loading the published framework…</p>
+  const questions = cycleQuestions(catalog)
+  const word = search.trim().toLowerCase()
+  const shown = questions.filter((q) =>
+    (
+      displayCode(q) +
+      ' ' +
+      label(q.label) +
+      ' ' +
+      sectionTitle(catalog.sections.find((s) => s.id === q.section))
+    )
+      .toLowerCase()
+      .includes(word),
+  )
+  function update(categoryId, items, transform) {
+    const next = { ...(categoryRules[categoryId] || {}) }
+    for (const q of items) {
+      const rule = transform(next[q.id] || {})
+      if (Object.keys(rule).length) next[q.id] = rule
+      else delete next[q.id]
+    }
+    const all = { ...categoryRules }
+    if (Object.keys(next).length) all[categoryId] = next
+    else delete all[categoryId]
+    change(all)
+    setNotice('')
+  }
+  function include(items, yes) {
+    update(category, items, ({ excluded, ...rest }) =>
+      yes ? rest : { ...rest, excluded: true },
+    )
+  }
+  function setSettings(q, result, target = category) {
+    update(target, [q], ({ settings, ...rest }) => {
+      if (!result) return rest
+      const values = Object.fromEntries(
+        cycleSettingKeys
+          .filter((k) => result[k] !== undefined)
+          .map((k) => [k, result[k]]),
+      )
+      return { ...rest, settings: values }
+    })
+  }
+  function questionControls(q, rule) {
+    const settings = cycleSettings(q, rule.settings)
+    const targets = included.filter(
+      (f) =>
+        f.id !== category &&
+        catalogs[f.id] &&
+        cycleQuestions(catalogs[f.id]).some((other) => other.id === q.id),
+    )
+    return (
+      <div className="fa-cycle-controls fa-stack">
+        {choiceFields(q).map(({ field, path }) => {
+          const key = JSON.stringify(path)
+          const prior = (rule.choices || []).find(
+            (c) => JSON.stringify(c.path) === key,
+          )
+          const choices = options(field)
+          if (!choices.length) return null
+          return (
+            <fieldset key={key} className="fa-checks">
+              <legend>
+                {path.length
+                  ? label(field.label) + ' · Response options'
+                  : 'Response options'}
+              </legend>
+              {choices.map((o) => (
+                <label key={o.id} className="fa-tick">
+                  <input
+                    type="checkbox"
+                    disabled={frozen}
+                    checked={!prior?.disabled.includes(o.id)}
+                    onChange={(e) => {
+                      const disabled = e.target.checked
+                        ? prior.disabled.filter((id) => id !== o.id)
+                        : [...(prior?.disabled || []), o.id]
+                      update(category, [q], ({ choices = [], ...rest }) => {
+                        const next = choices.filter(
+                          (c) => JSON.stringify(c.path) !== key,
+                        )
+                        if (disabled.length) next.push({ path, disabled })
+                        return next.length ? { ...rest, choices: next } : rest
+                      })
+                    }}
+                  />
+                  {label(o.label)}
+                </label>
+              ))}
+            </fieldset>
+          )
+        })}
+        <details className="fa-disclosure">
+          <summary>Indicator settings</summary>
+          <fieldset disabled={frozen} className="fa-unset fa-stack">
+            {q.indicator || rule.settings ? (
+              <>
+                {renderSettings({
+                  item: settings,
+                  catalog,
+                  change: (result) => setSettings(q, result),
+                })}
+                {rule.settings && (
+                  <button
+                    className="fa-action"
+                    type="button"
+                    onClick={() => setSettings(q, null)}
+                  >
+                    Restore master settings
+                  </button>
+                )}
+                {targets.map((f) => (
+                  <button
+                    type="button"
+                    className="fa-action"
+                    key={f.id}
+                    onClick={() => {
+                      const target = cycleQuestions(catalogs[f.id]).find(
+                        (other) => other.id === q.id,
+                      )
+                      setSettings(target, settings, f.id)
+                      setNotice(
+                        'Indicator settings copied to ' + label(f.label) + '.',
+                      )
+                    }}
+                  >
+                    Apply these indicator settings to {label(f.label)} too
+                  </button>
+                ))}
+              </>
+            ) : frozen ? (
+              <p>This question has no indicator settings.</p>
+            ) : (
+              <button
+                type="button"
+                className="fa-action"
+                onClick={() => setSettings(q, settings)}
+              >
+                Configure indicator for this cycle
+              </button>
+            )}
+            {notice && <small role="status">{notice}</small>}
+          </fieldset>
+        </details>
+      </div>
+    )
+  }
+  return (
+    <section className="fa-stack">
+      <label className="fa-field">
+        Unit category
+        <select
+          value={category}
+          onChange={(e) => {
+            setSelected(e.target.value)
+            setEditing('')
+            setNotice('')
+          }}
+        >
+          {included.map((f) => (
+            <option key={f.id} value={f.id}>
+              {label(f.label)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small>
+        Linked to master version {draft.bindings[category]}. Add new questions
+        in the master framework and publish them before linking them here.{' '}
+        {frozen
+          ? 'This questionnaire is locked because the cycle has opened.'
+          : 'Opening the cycle locks these choices.'}
+      </small>
+      <label className="fa-field">
+        Find a question or pillar
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </label>
+      {!!questions.length && (
+        <IncludeGroup
+          name="Include all master questions"
+          items={questions}
+          rules={rules}
+          onChange={include}
+          disabled={frozen}
+        />
+      )}
+      {catalog.sections.map((s) => {
+        const items = questions.filter((q) => q.section === s.id)
+        const matches = shown.filter((q) => q.section === s.id)
+        if (!matches.length) return null
+        return (
+          <details
+            className="fa-disclosure"
+            key={category + ':' + s.id + ':' + Boolean(word)}
+            open={word ? true : undefined}
+          >
+            <summary>
+              {sectionTitle(s)}{' '}
+              <small>
+                ({items.filter((q) => !rules[q.id]?.excluded).length}/
+                {items.length})
+              </small>
+            </summary>
+            <IncludeGroup
+              name="Include this whole section"
+              items={items}
+              rules={rules}
+              onChange={include}
+              disabled={frozen}
+            />
+            {matches.map((q) => {
+              const rule = rules[q.id] || {}
+              return (
+                <div className="fa-cycle-item" key={q.id}>
+                  <div className="fa-cycle-line">
+                    <label className="fa-tick">
+                      <input
+                        type="checkbox"
+                        disabled={frozen}
+                        checked={!rule.excluded}
+                        onChange={(e) => include([q], e.target.checked)}
+                      />
+                      <span>
+                        <small>{displayCode(q)}</small>
+                        {label(q.label)}
+                      </span>
+                    </label>
+                    {!rule.excluded && (
+                      <button
+                        className="fa-action"
+                        type="button"
+                        aria-expanded={editing === q.id}
+                        onClick={() => {
+                          setEditing(editing === q.id ? '' : q.id)
+                          setNotice('')
+                        }}
+                      >
+                        {editing === q.id ? 'Hide settings' : 'Settings'}
+                      </button>
+                    )}
+                  </div>
+                  {editing === q.id &&
+                    !rule.excluded &&
+                    questionControls(q, rule)}
+                </div>
+              )
+            })}
+          </details>
+        )
+      })}
+      {!shown.length && <p>No matching questions.</p>}
+    </section>
+  )
+}

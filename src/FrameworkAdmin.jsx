@@ -40,8 +40,9 @@ import {
   bindSources,
   materialize,
 } from './framework.js'
-import { IndicatorEditorTabs } from './IndicatorEditorTabs.jsx'
+import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
+import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor } from './Fields.jsx'
 import './admin.css'
@@ -111,14 +112,8 @@ const blank = {
     choiceDisplay: 'radio',
     required: true,
     indicator: {
-      classification: 'C',
+      ...defaultIndicatorSettings,
       questions: [],
-      evaluationEnabled: true,
-      pillarIncluded: true,
-      overallIncluded: true,
-      findingsIncluded: true,
-      inclusionEnabled: true,
-      critical: false,
     },
   },
 }
@@ -1223,7 +1218,8 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
   if (!numbered) return details
   if (kind === 'indicator') {
     return (
-      <IndicatorEditorTabs
+      <EditorTabs
+        label="Indicator settings"
         tabs={[
           { label: 'Details', content: details },
           {
@@ -1318,7 +1314,8 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
     </div>
   )
   return (
-    <IndicatorEditorTabs
+    <EditorTabs
+      label="Indicator settings"
       tabs={[
         { label: 'Details', content: details },
         { label: 'Answers', content: answers },
@@ -2438,6 +2435,9 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
       )}
       {tab === 'cycles' && (
         <CycleAdmin
+          renderSettings={(props) => (
+            <IndicatorSettings {...props} includeEvidence={false} />
+          )}
           onSaved={onCycleSaved}
           cycles={state.cycles}
           frameworks={frameworks}

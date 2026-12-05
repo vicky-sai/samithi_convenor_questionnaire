@@ -131,6 +131,8 @@ The demo source is consolidated per unit and reporting period. It stores the ret
 
 In **Administration → Assessment cycles**, choose **Add cycle**, enter a name and the reference dates, and select the published questionnaire version for each participating category. A cycle can cover Samithi, Bhajana Mandali or both. Save it as a draft while preparing it, then set it to **Open**. Optional opening and closing dates limit data entry to those calendar days, inclusive, in India time.
 
+In **Questions and responses**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Open **Settings** beside a question to choose its response options and indicator settings. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. Add new questions in the master, publish the framework, then select its new version in the draft cycle. Once the cycle opens, its questionnaire is fixed for entry and review.
+
 Each unit has a separate form in each cycle. A new cycle starts with its own source snapshot. Convenor answers, progress and submission status stay with the cycle in which they were recorded. After opening a cycle, its reference dates and questionnaire versions are fixed. Closing it preserves the responses for review. The cycle selector also scopes DP cards, submission history and exports.
 
 Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishing an edition leaves existing cycle pins in place.
