@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   Globe2,
   KeyRound,
+  Ellipsis,
   Smartphone,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
@@ -37,6 +38,23 @@ function initialLang() {
     return 'en'
   }
 }
+function CyclePeriod({ cycle, lang }) {
+  if (!cycle) return null
+  const format = new Intl.DateTimeFormat(lang, {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  })
+  const date = (value) => <time dateTime={value}>{format.format(new Date(value))}</time>
+  if (cycle.opensOn || cycle.closesOn)
+    return <p className="cycle-period">
+      {cycle.opensOn && <>Opens {date(cycle.opensOn)}</>}
+      {cycle.opensOn && cycle.closesOn && ' · '}
+      {cycle.closesOn && <>Closes {date(cycle.closesOn)}</>}
+    </p>
+  return cycle.dateFrom && cycle.dateTo && (
+    <p className="cycle-period">Reporting period · {date(cycle.dateFrom)} – {date(cycle.dateTo)}</p>
+  )
+}
+
 export default function App() {
   const [lang, setLocale] = useState(initialLang),
     [page, setPage] = useState('welcome'),
@@ -315,12 +333,13 @@ export default function App() {
     </label>
   )
   const title = page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
+  const convenor = profile?.role === 'convenor'
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
   return (
     <>
-      <Header
+      {!convenor && <Header
         {...{ lang, profile }}
         onGuide={() => setModal('guide')}
         onLogout={() =>
@@ -328,9 +347,20 @@ export default function App() {
             ? setError('Save or discard your current edit before signing out.')
             : logout()
         }
-      />
-      <main className={page === 'admin' ? 'admin-page' : page === 'form' ? 'convenor-form' : undefined}>
-        <div className="page-heading">
+      />}
+      <main className={convenor ? 'convenor-workspace' : page === 'admin' ? 'admin-page' : undefined}>
+        {convenor ? (
+          <div className="convenor-heading">
+            <div>
+              <h1>{title}</h1>
+              <CyclePeriod cycle={workspace.cycle} lang={lang} />
+            </div>
+            <button className="secondary convenor-options" aria-label="Form options" title="Form options"
+              aria-haspopup="dialog" onClick={() => setModal('formOptions')}>
+              <Ellipsis size={22} />
+            </button>
+          </div>
+        ) : <div className="page-heading">
           <div>
             <div className="eyebrow">
               <span />
@@ -358,19 +388,9 @@ export default function App() {
               {languages.find((l) => l.id === lang)?.name}
             </button>
           )}
-        </div>
-        {page === 'form' ? (
-          <details className="form-context">
-            <summary>Assessment cycle · {workspace.cycle.name}</summary>
-            {cycleSelector}
-            {unitSelector}
-          </details>
-        ) : (
-          <>
-            {page !== 'admin' && cycleSelector}
-            {unitSelector}
-          </>
-        )}
+        </div>}
+        {!convenor && page !== 'admin' && cycleSelector}
+        {!convenor && unitSelector}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -381,7 +401,7 @@ export default function App() {
         )}
         {cardPage && (
           <div className="welcome-grid">
-            <Greeting lang={lang} />
+            {!convenor && <Greeting lang={lang} />}
             {page === 'welcome' && (
               <LanguageChooser
                 {...{ lang, setLang }}
@@ -587,7 +607,7 @@ export default function App() {
             refresh={async (editionId = workspace.selectedEditionId) => setWorkspace(await cycleApi('state', { editionId }))}
           />
         )}
-        {cardPage && (
+        {cardPage && !convenor && (
           <Journey
             step={
               page === 'welcome'
@@ -600,6 +620,24 @@ export default function App() {
         )}
       </main>
       <Footer />
+      {modal === 'formOptions' && convenor && (
+        <Modal title="Form options" onClose={() => setModal('')}>
+          <div className="convenor-options-list">
+            {workspace.cycles.length > 1 ? cycleSelector : <p>{workspace.cycle?.name}</p>}
+            {unitSelector}
+            {a?.source?.status === 'unlinked' && (
+              <small>Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.</small>
+            )}
+            <button className="secondary" onClick={() => setModal('languages')}>
+              <Globe2 size={16} /> {t('choose')} · {languages.find((l) => l.id === lang)?.name}
+            </button>
+            <button className="text-button" onClick={() => setModal('guide')}>Demo guide</button>
+            <button className="text-button" disabled={dirty || busy} onClick={async () => {
+              if (await logout()) setModal('')
+            }}>{t('logout')}</button>
+          </div>
+        </Modal>
+      )}
       {modal === 'languages' && (
         <Modal title={t('choose')} onClose={() => setModal('')}>
           <div className="all-languages">

@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   CircleCheck,
+  ListTree,
   ChevronRight,
   Layers,
   FileText,
@@ -136,29 +137,11 @@ export function Assessment({
     items.some((q) => !q.label[lang] && !Object.hasOwn(dictionary, q.label.en))
   return (
     <section className="sdf-flow">
-      <div className="card sdf-top">
-        <div>
-          <strong>Overall progress</strong>
-          <span>
-            {percent}% {t('done')}
-          </span>
-        </div>
-        <progress aria-label="Overall progress" value={percent} max="100" />
-        <small>
-          {done.length} / {items.length} cards complete · Framework v{a.version}{' '}
-          · {a.source.provider}
-        </small>
-        <small>
-          Reporting period · {a.source.period.from} – {a.source.period.to}
-        </small>
-        {a.source.status === 'unlinked' && (
-          <small>
-            Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.
-          </small>
-        )}
-        {fallback && (
-          <small>English appears wherever a translation is pending.</small>
-        )}
+      <div className="card sdf-top" role="progressbar" aria-label="Overall progress"
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+        aria-valuetext={percent + '%, ' + done.length + ' / ' + items.length + ' cards complete'}>
+        <strong>{percent}%</strong>
+        <span>{done.length} / {items.length} cards complete</span>
       </div>
       {current === 'overview' && (
         <div className="card section-nav sdf-nav">
@@ -166,6 +149,7 @@ export function Assessment({
           <button className="primary" onClick={() => go(first)}>
             {first === 'review' ? t('review') : 'Continue form'}
           </button>
+          {fallback && <small>English appears wherever a translation is pending.</small>}
           <div className="section-links">
             <button onClick={onProfile}>
               <CircleCheck />
@@ -202,25 +186,24 @@ export function Assessment({
       {q && (
         <article className="card sdf-question" key={q.id}>
           <button
-            className="back"
+            className="secondary sdf-all-sections"
             disabled={locked}
             onClick={() => go('overview')}
           >
-            ‹ All sections
+            <ListTree size={18} aria-hidden="true" /> All sections
           </button>
           <div className="sdf-kicker">
             {sectionTitle(
               sections.find((s) => s.id === q.section),
               lang,
               dictionary,
-            )}{' '}
-            · {displayCode(q)}
+            )}
           </div>
           <small>
-            Card {idx + 1} of {items.length}
+            {displayCode(q)} · Card {idx + 1} of {items.length}
             {!q.required && ' · Optional'}
           </small>
-          <h2 ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
+          <h2 className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           <QuestionGuidance q={q} lang={lang} />
           <FieldEditor
             {...{ q, value, source: a.source, lang }}
@@ -281,8 +264,8 @@ export function Assessment({
       )}
       {current === 'review' && (
         <div className="card sdf-question">
-          <button className="back" onClick={() => go('overview')}>
-            ‹ All sections
+          <button className="secondary sdf-all-sections" onClick={() => go('overview')}>
+            <ListTree size={18} aria-hidden="true" /> All sections
           </button>
           <h2 ref={heading} tabIndex={-1}>{t('review')}</h2>
           <ResponseContent
