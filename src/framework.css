@@ -71,7 +71,7 @@
   gap: 0.65rem;
   min-width: 0;
 }
-.sdf-options button,
+.sdf-options label,
 .sdf-markers button {
   padding: 0.65rem 0.9rem;
   border: 1px solid #cdbed3;
@@ -81,7 +81,7 @@
   color: #392c43;
   font: inherit;
 }
-.sdf-options button[aria-pressed='true'],
+.sdf-options label:has(input:checked),
 .sdf-markers button[aria-pressed='true'] {
   background: #ede3fa;
   border-color: #79538b;
@@ -190,4 +190,26 @@
   display: block;
   margin-top: 0.35rem;
   color: var(--muted);
+}
+
+.sdf-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.sdf-options input:is([type='radio'], [type='checkbox']) {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  margin: 0;
+  accent-color: #714987;
+}
+.sdf-options label:focus-within {
+  outline: 2px solid #714987;
+  outline-offset: 2px;
 }

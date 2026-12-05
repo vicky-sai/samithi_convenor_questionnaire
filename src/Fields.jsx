@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import {
   fields,
   issue,
@@ -41,7 +41,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
       </dl>
     ))
   }
-  if (q.options) {
+  if (['choice', 'multi'].includes(q.type)) {
     const v = selected(value),
       ids = Array.isArray(v) ? v : [v]
     return (
@@ -55,6 +55,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
   return String(value)
 }
 export function FieldEditor({ q, value, change, source, lang = 'en' }) {
+  const groupName = useId()
   const L = (v) => label(v, lang),
     name = L(q.label)
   const original = sourceValue(q, source)
@@ -197,7 +198,8 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
             </>
           )}
           {q.type === 'choice' &&
-            (options(q).length > 8 ? (
+            (q.choiceDisplay === 'dropdown' ||
+            (!q.choiceDisplay && options(q).length > 8) ? (
               <select
                 aria-label={name}
                 value={selected(value) ?? ''}
@@ -211,16 +213,17 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 ))}
               </select>
             ) : (
-              <div className="sdf-options" role="group" aria-label={name}>
+              <div className="sdf-options" role="radiogroup" aria-label={name}>
                 {options(q).map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-pressed={selected(value) === o.id}
-                    onClick={() => setChoice(o.id)}
-                  >
+                  <label key={o.id}>
+                    <input
+                      type="radio"
+                      name={groupName}
+                      checked={selected(value) === o.id}
+                      onChange={() => setChoice(o.id)}
+                    />
                     {L(o.label)}
-                  </button>
+                  </label>
                 ))}
               </div>
             ))}
@@ -232,29 +235,29 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                   : []
                 const checked = ids.includes(o.id)
                 return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-pressed={checked}
-                    onClick={() =>
-                      setChoice(
-                        checked
-                          ? ids.filter((i) => i !== o.id)
-                          : o.exclusive
-                            ? [o.id]
-                            : [
-                                ...ids.filter(
-                                  (i) =>
-                                    !options(q).find((v) => v.id === i)
-                                      ?.exclusive,
-                                ),
-                                o.id,
-                              ],
-                      )
-                    }
-                  >
+                  <label key={o.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setChoice(
+                          checked
+                            ? ids.filter((i) => i !== o.id)
+                            : o.exclusive
+                              ? [o.id]
+                              : [
+                                  ...ids.filter(
+                                    (i) =>
+                                      !options(q).find((v) => v.id === i)
+                                        ?.exclusive,
+                                  ),
+                                  o.id,
+                                ],
+                        )
+                      }
+                    />
                     {L(o.label)}
-                  </button>
+                  </label>
                 )
               })}
             </div>

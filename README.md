@@ -52,6 +52,12 @@ The configuration editor (**9000000107**), approver (**9000000108**) and additio
 3. Preview the draft, then sign in with publication permission to publish. Existing forms keep their version. Use **Version history** to restore an earlier configuration to draft for review and republication.
 4. Under **Submissions**, reopen a submitted unit with a reason. Authorised users can inspect the submitted revision in the unit’s response history. Administrative changes are recorded under **Audit history**.
 
+### Indicator and question controls
+
+Under **Administration → Frameworks → Indicators**, edit an indicator to set its active switch, illustrative frequency, assessment flag, criticality and inclusion settings. Turning on **Include in pillar gradation** also selects **Include directly in overall gradation**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. These settings are stored with the framework version for future interpretation.
+
+Under **Questions → Edit → Response type**, choose **Radio buttons (single select)**, **Dropdown (single select)** or **Multi-select (checkboxes)**. Radio buttons and dropdowns both save a single option ID. Multi-select saves a list of IDs. Existing single-select questions keep their automatic layout until edited. Preview the draft and publish it to make its controls available to forms using that version.
+
 ## Run and deploy
 
 Use Node.js 22.13 or later. The Vite development and preview servers mount the same API handler as Vercel.

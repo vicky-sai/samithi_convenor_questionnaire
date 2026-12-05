@@ -33,8 +33,10 @@ import { FieldEditor } from './Fields.jsx'
 import './admin.css'
 
 const types = {
-  choice: 'Single choice',
-  multi: 'Multiple choice',
+  radio: 'Radio buttons (single select)',
+  dropdown: 'Dropdown (single select)',
+  choice: 'Single select (automatic layout)',
+  multi: 'Multi-select (checkboxes)',
   number: 'Whole number',
   decimal: 'Decimal number',
   text: 'Text',
@@ -77,7 +79,7 @@ function newCode(list, stem) {
 }
 const blank = {
   section: { kind: 'pillar' },
-  question: { type: 'choice', required: true },
+  question: { type: 'choice', choiceDisplay: 'radio', required: true },
   indicator: { classification: 'C', questions: [] },
 }
 function Field({ label, children, hint }) {
@@ -596,9 +598,26 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       <div className="fa-cols">
         <Field label="Response type">
           <Select
-            value={item.type}
+            value={
+              item.type === 'choice'
+                ? item.choiceDisplay || 'choice'
+                : item.type
+            }
             options={types}
-            onChange={(v) => update('type', v)}
+            onChange={(v) => {
+              const explicit = ['radio', 'dropdown'].includes(v)
+              const type = explicit ? 'choice' : v
+              const next = {
+                ...item,
+                type,
+                choiceDisplay: explicit ? v : undefined,
+              }
+              if (type !== item.type) {
+                delete next.min
+                delete next.max
+              }
+              change(next)
+            }}
           />
         </Field>
         <div className="fa-line">
@@ -786,6 +805,13 @@ const primaryProperties = new Set([
   'translationStatus',
   'active',
   'categoryEnabled',
+  'choiceDisplay',
+  'requiredFrequency',
+  'pillarIncluded',
+  'overallIncluded',
+  'findingsIncluded',
+  'evaluationEnabled',
+  'inclusionEnabled',
   'pillarNumber',
   'kind',
   'type',
@@ -830,6 +856,14 @@ function DefinitionEditor({
   const preceding = position < 0 ? ordered : ordered.slice(0, position)
   return (
     <div className="fa-stack">
+      {kind === 'indicator' && (
+        <p className="fa-note">
+          Framework ·{' '}
+          <strong>
+            {title(frameworks.find((f) => f.id === editor.id)?.label)}
+          </strong>
+        </p>
+      )}
       <div className="fa-cols">
         <Field label="Stable ID">
           <input
@@ -872,11 +906,13 @@ function DefinitionEditor({
         multiline
         change={change}
       />
-      <Tick
-        label="Active in this framework"
-        checked={active(item)}
-        onChange={(v) => update('active', v)}
-      />
+      {kind !== 'indicator' && (
+        <Tick
+          label="Active in this framework"
+          checked={active(item)}
+          onChange={(v) => update('active', v)}
+        />
+      )}
       {['question', 'section'].includes(kind) && (
         <fieldset className="fa-checks">
           <legend>Applicable categories</legend>
@@ -998,6 +1034,87 @@ function DefinitionEditor({
               )?.description
             }
           </small>
+          <Field label="Required frequency (illustrative)">
+            <input
+              list="sdf-frequency-options"
+              maxLength={100}
+              value={item.requiredFrequency || ''}
+              onChange={(e) => update('requiredFrequency', e.target.value)}
+            />
+          </Field>
+          <datalist id="sdf-frequency-options">
+            {[
+              'Daily',
+              'Weekly',
+              'Monthly',
+              'Quarterly',
+              'Half-yearly',
+              'Annually',
+              'As required',
+            ].map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
+          <label className="fa-tick fa-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={active(item)}
+              onChange={(e) => update('active', e.target.checked)}
+            />
+            Indicator active
+          </label>
+          <Tick
+            label="Undertake indicator assessment"
+            checked={item.evaluationEnabled}
+            onChange={(v) => update('evaluationEnabled', v)}
+          />
+          <Tick
+            label="Include in pillar gradation"
+            checked={item.pillarIncluded}
+            onChange={(v) =>
+              change({
+                ...item,
+                pillarIncluded: v,
+                ...(v ? { overallIncluded: true } : {}),
+              })
+            }
+          />
+          <Tick
+            label="Include directly in overall gradation"
+            checked={item.overallIncluded ?? item.pillarIncluded}
+            onChange={(v) => update('overallIncluded', v)}
+          />
+          <Tick
+            label="Include in developmental findings"
+            checked={item.findingsIncluded}
+            onChange={(v) => update('findingsIncluded', v)}
+          />
+          <Tick
+            label="Include indicator in results"
+            checked={item.inclusionEnabled}
+            onChange={(v) => update('inclusionEnabled', v)}
+          />
+          <Tick
+            label="Critical indicator"
+            checked={item.critical}
+            onChange={(v) => update('critical', v)}
+          />
+          <p className="fa-note" aria-live="polite">
+            {[
+              catalog.indicatorClasses?.find(
+                (c) => c.code === item.classification,
+              )?.name,
+              item.requiredFrequency,
+              item.evaluationEnabled ? 'Assessment on' : 'Assessment off',
+              item.pillarIncluded ? 'Pillar included' : 'Pillar excluded',
+              (item.overallIncluded ?? item.pillarIncluded)
+                ? 'Direct overall included'
+                : 'Direct overall excluded',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
           {[
             ['applicability', 'Applicable conditions'],
             ['formula', 'Formula'],
@@ -1012,21 +1129,6 @@ function DefinitionEditor({
               />
             </Field>
           ))}
-          <Tick
-            label="Enable evaluation"
-            checked={item.evaluationEnabled}
-            onChange={(v) => update('evaluationEnabled', v)}
-          />
-          <Tick
-            label="Include indicator in results"
-            checked={item.inclusionEnabled}
-            onChange={(v) => update('inclusionEnabled', v)}
-          />
-          <Tick
-            label="Critical indicator"
-            checked={item.critical}
-            onChange={(v) => update('critical', v)}
-          />
           <fieldset className="fa-checks fa-scroll">
             <legend>Linked questionnaire items</legend>
             {catalog.questions.map((q) => (
@@ -1315,6 +1417,19 @@ function Definitions({
                         <dl>
                           {[
                             ['Description', title(item.description)],
+                            ['Required frequency', item.requiredFrequency],
+                            [
+                              'Pillar gradation',
+                              item.pillarIncluded ? 'Included' : 'Excluded',
+                            ],
+                            [
+                              'Direct overall gradation',
+                              item.overallIncluded ? 'Included' : 'Excluded',
+                            ],
+                            [
+                              'Developmental findings',
+                              item.findingsIncluded ? 'Included' : 'Excluded',
+                            ],
                             ['Applicability', item.applicability],
                             ['Formula', item.formula],
                             ['Outcome rules', item.outcomeRules],

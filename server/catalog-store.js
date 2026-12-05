@@ -144,6 +144,10 @@ export async function writeCatalog(q, framework, version, catalog) {
         inclusionEnabled = false,
         findings = '',
         responsibility = '',
+        requiredFrequency = '',
+        pillarIncluded = false,
+        overallIncluded = pillarIncluded,
+        findingsIncluded = false,
         questions = [],
         inputLinks = {},
         ...other
@@ -180,7 +184,13 @@ export async function writeCatalog(q, framework, version, catalog) {
         inclusionEnabled,
         findings,
         responsibility,
-        JSON.stringify(other),
+        JSON.stringify({
+          ...other,
+          requiredFrequency,
+          pillarIncluded,
+          overallIncluded,
+          findingsIncluded,
+        }),
       ]
     }),
   )

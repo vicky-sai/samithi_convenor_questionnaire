@@ -84,6 +84,11 @@ export function validateCatalog(c, old, publish = false) {
     if (typeof p.path !== 'string' || !p.path.split('.').every(validId))
       fail('Enter a valid response path for ' + p.id + '.')
   function field(q, prior, previous, depth = 0) {
+    if (
+      q.choiceDisplay != null &&
+      (q.type !== 'choice' || !['radio', 'dropdown'].includes(q.choiceDisplay))
+    )
+      fail('Choose a supported single-select layout.')
     if (q.dataPoint && !points.some((p) => p.id === q.dataPoint))
       fail('The linked data point is missing.')
     if (q.fields?.length === 0 && publish && q.active !== false)
@@ -185,6 +190,12 @@ export function validateCatalog(c, old, publish = false) {
       )
     )
       fail('Choose a developmental pillar for ' + i.id + '.')
+    if (
+      i.requiredFrequency != null &&
+      (typeof i.requiredFrequency !== 'string' ||
+        i.requiredFrequency.length > 100)
+    )
+      fail('Enter a frequency of up to 100 characters.')
     if (new Set(i.questions).size !== i.questions.length)
       fail('Each question can be linked once per indicator.')
     for (const key of [
@@ -198,6 +209,9 @@ export function validateCatalog(c, old, publish = false) {
         fail('Enter text for ' + key + '.')
     for (const key of [
       'evaluationEnabled',
+      'pillarIncluded',
+      'overallIncluded',
+      'findingsIncluded',
       'inclusionEnabled',
       'critical',
       'active',

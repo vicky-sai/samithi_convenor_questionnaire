@@ -443,7 +443,9 @@ test('category drafts, independent indicator inputs and published question histo
   const item = {
     id: 'qa-activity',
     section: 'FV',
-    type: 'number',
+    type: 'choice',
+    choiceDisplay: 'dropdown',
+    options: [{ id: 'weekly', label: { en: 'Weekly' } }],
     label: { en: 'Community activities this year' },
   }
   const frames = async () => (await admin('state')).body.frameworks
@@ -490,6 +492,9 @@ test('category drafts, independent indicator inputs and published question histo
   )
   const mapped = {
     id: 'qa-participation',
+    requiredFrequency: 'Weekly',
+    pillarIncluded: true,
+    findingsIncluded: true,
     section: 'FV',
     label: { en: 'Participation' },
     description: { en: 'Participation across activities' },
@@ -513,6 +518,7 @@ test('category drafts, independent indicator inputs and published question histo
   const second = {
     ...mapped,
     id: 'qa-vibrancy',
+    overallIncluded: false,
     classification: 'E',
     critical: false,
     inclusionEnabled: false,
@@ -534,11 +540,48 @@ test('category drafts, independent indicator inputs and published question histo
       indicators: [...first.draft.indicators, mapped, second, derived],
     },
   })
+  const otherFrame = (await frames()).find((f) => f.id === 'bhajan-mandali')
+  const otherCatalog = otherFrame.draft || otherFrame.live
+  await save('saveConfig', {
+    id: otherFrame.id,
+    revision: otherFrame.draftRevision,
+    catalog: {
+      ...otherCatalog,
+      indicators: [
+        ...otherCatalog.indicators,
+        {
+          ...mapped,
+          active: false,
+          requiredFrequency: 'Monthly',
+          pillarIncluded: false,
+          overallIncluded: false,
+        },
+      ],
+    },
+  })
+  const otherIndicator = (await frames())
+    .find((f) => f.id === otherFrame.id)
+    .draft.indicators.find((i) => i.id === mapped.id)
+  assert.equal(otherIndicator.active, false)
+  assert.equal(otherIndicator.requiredFrequency, 'Monthly')
+  assert.equal(otherIndicator.overallIncluded, false)
   const before = await frame()
   const edition = before.published + 1
   await save('publishConfig', { id, revision: before.draftRevision })
   const live = (await frame()).live
   const indicator = live.indicators.find((i) => i.id === mapped.id)
+  assert.equal(indicator.requiredFrequency, 'Weekly')
+  assert.equal(indicator.pillarIncluded, true)
+  assert.equal(indicator.overallIncluded, true)
+  assert.equal(indicator.findingsIncluded, true)
+  assert.equal(
+    live.indicators.find((i) => i.id === second.id).overallIncluded,
+    false,
+  )
+  assert.equal(
+    live.questions.find((q) => q.id === item.id).choiceDisplay,
+    'dropdown',
+  )
   assert.equal(indicator.critical, true)
   assert.equal(indicator.evaluationEnabled, false)
   assert.equal(indicator.inclusionEnabled, true)
