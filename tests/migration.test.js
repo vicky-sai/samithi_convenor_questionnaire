@@ -65,6 +65,7 @@ test('backfills legacy drafts and published catalogues without changing a submit
   assert.equal(migrated.sections[0].label.en, 'Functional Vibrancy')
   assert.equal(migrated.indicators[0].inputLinks.old.source, 'confirmed')
   assert.equal(migrated.indicators[0].inputLinks.old.active, true)
+  assert.equal((await get('form', 'unit')).cycleId, 'initial')
   const frame = await get('framework', 'samithi')
   assert.equal(frame.revision, 6)
   assert.equal(frame.draft.questions[0].label.en, 'Revised activity count')

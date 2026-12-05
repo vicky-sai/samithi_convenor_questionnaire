@@ -105,3 +105,11 @@ The demo source is consolidated per unit and reporting period. It stores the ret
 - src/Assessment.jsx and src/Fields.jsx render the convenor flow. src/RegionalReport.jsx contains office-bearer cards. src/FrameworkAdmin.jsx contains the configuration and administration workspace.
 - server/portal.js handles sign-in. server/workspace.js enforces permissions, versions, submissions and scope. server/store.js and server/catalog-store.js persist data to Neon PostgreSQL.
 - public/media/SOURCES.md records the centenary greeting artwork sources.
+
+## Assessment cycles
+
+In **Administration → Assessment cycles**, choose **Add cycle**, enter a name and the reference dates, and select the published questionnaire version for each participating category. A cycle can cover Samithi, Bhajana Mandali or both. Save it as a draft while preparing it, then set it to **Open**. Optional opening and closing dates limit data entry to those calendar days, inclusive, in India time.
+
+Each unit has a separate form in each cycle. A new cycle starts with its own source snapshot. Convenor answers, progress and submission status stay with the cycle in which they were recorded. After opening a cycle, its reference dates and questionnaire versions are fixed. Closing it preserves the responses for review. The cycle selector also scopes DP cards, submission history and exports.
+
+Neon stores cycle names, reference periods, submission windows and status in `sdf_cycles`, category/version bindings in `sdf_cycle_frameworks`, and administrator changes in `sdf_cycle_audit`. The migration assigns existing forms to **Initial assessment cycle** and preserves their original source periods, versions and responses.

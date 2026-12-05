@@ -28,6 +28,7 @@ import {
   bindSources,
   materialize,
 } from './framework.js'
+import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor } from './Fields.jsx'
 import './admin.css'
 
@@ -1516,6 +1517,12 @@ export function FrameworkAdmin({ state, api, refresh }) {
       show: can('configure') || can('publish'),
     },
     {
+      id: 'cycles',
+      label: 'Assessment cycles',
+      icon: History,
+      show: can('configure'),
+    },
+    {
       id: 'submissions',
       label: 'Submissions',
       icon: ArchiveRestore,
@@ -2030,7 +2037,15 @@ export function FrameworkAdmin({ state, api, refresh }) {
       {tab === 'framework' && !catalog && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
-      {tab && tab !== 'framework' && (
+      {tab === 'cycles' && (
+        <CycleAdmin
+          cycles={state.cycles}
+          frameworks={frameworks}
+          api={api}
+          refresh={refresh}
+        />
+      )}
+      {tab && tab !== 'framework' && tab !== 'cycles' && (
         <div className="fa-panel fa-stack">
           <div className="fa-heading-line">
             <h2>{tabs.find((t) => t.id === tab)?.label}</h2>
@@ -2111,7 +2126,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                       .join(' · ')}
                   </small>
                 </div>
-                {a.has_submitted && (
+                {a.has_submitted && state.cycle.writable && (
                   <Action
                     icon={ArchiveRestore}
                     onClick={() =>

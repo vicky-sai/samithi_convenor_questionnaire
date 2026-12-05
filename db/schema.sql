@@ -44,3 +44,20 @@ CREATE TABLE IF NOT EXISTS sdf_indicator_questions (
   FOREIGN KEY(framework_id,version,indicator_id) REFERENCES sdf_indicators(framework_id,version,id) ON DELETE CASCADE,
   FOREIGN KEY(framework_id,version,question_id) REFERENCES sdf_questions(framework_id,version,id)
 );
+CREATE TABLE IF NOT EXISTS sdf_cycles (
+  id varchar(64) PRIMARY KEY, name varchar(160) NOT NULL,
+  date_from date NOT NULL, date_to date NOT NULL CHECK (date_to >= date_from),
+  opens_on date, closes_on date, CHECK (closes_on >= opens_on),
+  status text NOT NULL CHECK(status IN ('draft','open','closed')),
+  revision integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text
+);
+CREATE TABLE IF NOT EXISTS sdf_cycle_frameworks (
+  cycle_id varchar(64) NOT NULL REFERENCES sdf_cycles(id), framework_id varchar(250) NOT NULL,
+  version integer NOT NULL, PRIMARY KEY(cycle_id,framework_id),
+  FOREIGN KEY(framework_id,version) REFERENCES sdf_versions(framework_id,version)
+);
+CREATE TABLE IF NOT EXISTS sdf_cycle_audit (
+  id bigserial PRIMARY KEY, cycle_id varchar(64) NOT NULL REFERENCES sdf_cycles(id),
+  actor text NOT NULL, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);

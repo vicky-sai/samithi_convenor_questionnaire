@@ -616,3 +616,123 @@ test('category drafts, independent indicator inputs and published question histo
     revision: mandali.draftRevision,
   })
 })
+
+test('named assessment cycles isolate forms, dates, pinned versions, history and office reports', async () => {
+  const admin = await login('9000000109', true),
+    unit = await login('9000000103'),
+    dp = await login('9000000104'),
+    mandali = await login('9000000110')
+  const legacy = (await unit('state')).body
+  assert.equal(legacy.cycle.id, 'initial')
+  assert.equal(legacy.assessment.has_submitted, true)
+  const values = {
+    name: 'National cycle 2027',
+    dateFrom: '2026-04-01',
+    dateTo: '2027-03-31',
+    status: 'draft',
+    bindings: { samithi: 1 },
+  }
+  assert.equal((await dp('saveCycle', { cycle: values })).statusCode, 403)
+  for (const patch of [
+    { dateTo: '2026-02-30' },
+    { dateTo: '2025-01-01' },
+    { bindings: { samithi: 999 } },
+    { opensOn: '2027-03-01', closesOn: '2027-02-01' },
+  ]) {
+    assert.equal(
+      (await admin('saveCycle', { cycle: { ...values, ...patch } })).statusCode,
+      400,
+    )
+  }
+  const created = await admin('saveCycle', { cycle: values })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const cycleId = created.body.id
+  assert.equal((await unit('state', { cycleId })).statusCode, 404)
+  const edit = async (patch) => {
+    const state = (await admin('state', { cycleId })).body
+    return admin('saveCycle', { cycle: { ...state.cycle, ...patch } })
+  }
+  assert.equal(
+    (await edit({ status: 'open', opensOn: '2999-01-01' })).statusCode,
+    200,
+  )
+  const pending = (await unit('state', { cycleId })).body
+  assert.equal(pending.assessment, null)
+  assert.equal(
+    (
+      await unit('confirm', {
+        cycleId,
+        field: 'state',
+        value: true,
+        revision: 0,
+      })
+    ).statusCode,
+    409,
+  )
+  assert.equal((await edit({ opensOn: null })).statusCode, 200)
+  assert.equal((await mandali('state', { cycleId })).statusCode, 404)
+  const fresh = (await unit('state')).body
+  assert.equal(fresh.cycle.id, cycleId)
+  assert.equal(fresh.assessment.has_submitted, false)
+  assert.equal(fresh.assessment.version, 1)
+  assert.deepEqual(fresh.assessment.source.period, {
+    from: values.dateFrom,
+    to: values.dateTo,
+  })
+  assert.equal((await edit({ bindings: { samithi: 2 } })).statusCode, 400)
+  assert.equal(
+    (await unit('confirm', { field: 'state', value: true, revision: 0 }))
+      .statusCode,
+    409,
+  )
+  assert.equal(
+    (
+      await unit('confirm', {
+        cycleId,
+        field: 'state',
+        value: true,
+        revision: 0,
+      })
+    ).statusCode,
+    200,
+  )
+  const report = (await dp('state', { cycleId })).body.report
+  assert.equal(
+    report.find((a) => a.phone === '9000000103').has_submitted,
+    false,
+  )
+  assert.equal(
+    report.some((a) => a.category === 'bhajan-mandali'),
+    false,
+  )
+  const exported = (await admin('exportReport', { cycleId })).body.records
+  assert.equal(exported.length, 1)
+  assert.equal(exported[0].cycleName, values.name)
+  assert.equal(
+    (await dp('viewResponse', { cycleId, phone: '9000000103' })).body.record
+      .confirmations.state,
+    true,
+  )
+  assert.equal((await edit({ status: 'closed' })).statusCode, 200)
+  const closed = (await unit('state', { cycleId })).body
+  assert.equal(closed.cycle.writable, false)
+  assert.equal(closed.assessment.confirmations.state, true)
+  assert.equal(
+    (
+      await unit('confirm', {
+        cycleId,
+        field: 'district',
+        value: true,
+        revision: 1,
+      })
+    ).statusCode,
+    409,
+  )
+  const old = (await unit('state', { cycleId: 'initial' })).body
+  assert.deepEqual(old.assessment, legacy.assessment)
+  assert.ok(
+    (await admin('state', { cycleId })).body.audit.some(
+      (e) => e.action === 'Created assessment cycle',
+    ),
+  )
+})

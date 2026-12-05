@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
-import { Assessment } from './Assessment.jsx'
+import { Assessment, ResponseList } from './Assessment.jsx'
 import { RegionalReport } from './RegionalReport.jsx'
 import { FrameworkAdmin } from './FrameworkAdmin.jsx'
 import './framework.css'
@@ -84,6 +84,12 @@ export default function App() {
   function enter(state) {
     setProfile(state.profile)
     setWorkspace(state)
+    try {
+      sessionStorage.setItem(
+        'sdf-cycle-selection',
+        JSON.stringify({ unit: state.selectedUnit, cycleId: state.cycle.id }),
+      )
+    } catch {}
     if (state.profile.role !== 'convenor') {
       setPage(
         state.rights.some((r) =>
@@ -96,7 +102,11 @@ export default function App() {
     }
     const record = state.assessment
     setA(record)
-    setReturned(record.has_submitted)
+    setReturned(!!record?.has_submitted)
+    if (!record || (!state.cycle.writable && !record.has_submitted)) {
+      setPage('cycleReview')
+      return
+    }
     setPage(
       record.has_submitted
         ? 'receipt'
@@ -107,7 +117,18 @@ export default function App() {
   }
   useEffect(() => {
     let live = true
-    api('state')
+    let selection = {}
+    try {
+      selection = JSON.parse(
+        sessionStorage.getItem('sdf-cycle-selection') || '{}',
+      )
+    } catch {}
+    api('state', selection)
+      .catch((e) => {
+        if (selection?.cycleId && [403, 404].includes(e.status))
+          return api('state')
+        throw e
+      })
       .then((state) => {
         if (live) enter(state)
       })
@@ -134,7 +155,12 @@ export default function App() {
       setError(e.message || 'Unable to connect. Please try again.')
       if (e.status === 409) {
         try {
-          enter(await api('state', { unit: a?.unit.phone }))
+          enter(
+            await api('state', {
+              unit: workspace?.selectedUnit,
+              cycleId: workspace?.cycle.id,
+            }),
+          )
         } catch {}
       }
       if (e.status === 401 && profile) {
@@ -193,6 +219,7 @@ export default function App() {
     return run(async () => {
       const r = await api(action, {
         unit: a.unit.phone,
+        cycleId: workspace.cycle.id,
         revision: a.revision,
         ...data,
       })
@@ -202,6 +229,9 @@ export default function App() {
   const logout = () =>
     run(async () => {
       await api('logout')
+      try {
+        sessionStorage.removeItem('sdf-cycle-selection')
+      } catch {}
       setProfile(null)
       setA(null)
       setWorkspace(null)
@@ -210,6 +240,8 @@ export default function App() {
       setChallenge('')
       setPage('welcome')
     })
+  const cycleApi = (action, data = {}) =>
+    api(action, { cycleId: workspace.cycle.id, ...data })
   const title = page === 'report' ? 'Unit monitoring' : t('newTitle')
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
@@ -256,16 +288,55 @@ export default function App() {
             </button>
           )}
         </div>
+        {profile && workspace?.cycle && (
+          <label className="sdf-unit-switch sdf-cycle-switch">
+            Assessment cycle
+            <select
+              disabled={dirty || busy}
+              value={workspace.cycle.id}
+              onChange={(e) => {
+                const cycleId = e.target.value
+                run(async () =>
+                  enter(
+                    await api('state', {
+                      unit: workspace.selectedUnit,
+                      cycleId,
+                    }),
+                  ),
+                )
+              }}
+            >
+              {workspace.cycles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <small>
+              {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
+              {workspace.cycle.status}
+              {workspace.cycle.status === 'open' && !workspace.cycle.writable
+                ? ' · Outside submission window'
+                : ''}
+            </small>
+          </label>
+        )}
         {workspace?.units?.length > 1 && profile && (
           <label className="sdf-unit-switch">
             Authorised unit
             <select
               disabled={dirty || busy}
-              value={a.unit.phone}
+              value={workspace.selectedUnit}
               onChange={(e) =>
-                run(async () =>
-                  enter(await api('state', { unit: e.target.value })),
-                )
+                run(async () => {
+                  const unit = e.target.value
+                  try {
+                    enter(await cycleApi('state', { unit }))
+                  } catch (err) {
+                    if (err.status !== 404) throw err
+                    enter(await api('state', { unit }))
+                  }
+                })
               }
             >
               {workspace.units.map((u) => (
@@ -454,9 +525,22 @@ export default function App() {
             {page === 'receipt' && <Receipt {...{ a, t, returned }} />}
           </div>
         )}
+        {page === 'cycleReview' && (
+          <section className="sdf-flow">
+            <h2>{a ? 'Saved responses' : 'No form started'}</h2>
+            <p>This cycle is outside its data-entry window.</p>
+            {a && (
+              <ResponseList
+                catalog={workspace.catalog}
+                record={a}
+                lang={lang}
+              />
+            )}
+          </section>
+        )}
         {page === 'form' && a && (
           <Assessment
-            key={a.unit.phone}
+            key={a.id}
             onDirty={setDirty}
             catalog={workspace.catalog}
             {...{ a, lang, t, busy }}
@@ -467,15 +551,23 @@ export default function App() {
         )}
         {page === 'admin' && (
           <FrameworkAdmin
+            key={'admin-' + workspace.cycle.id}
             state={workspace}
-            api={api}
-            refresh={async () => setWorkspace(await api('state'))}
+            api={cycleApi}
+            refresh={async () => setWorkspace(await cycleApi('state'))}
           />
         )}
         {['admin', 'report'].includes(page) &&
           workspace?.rights?.some((r) =>
             ['dashboard', 'export', 'responses'].includes(r),
-          ) && <RegionalReport state={workspace} api={api} lang={lang} />}
+          ) && (
+            <RegionalReport
+              key={'report-' + workspace.cycle.id}
+              state={workspace}
+              api={cycleApi}
+              lang={lang}
+            />
+          )}
         {cardPage && (
           <Journey
             step={

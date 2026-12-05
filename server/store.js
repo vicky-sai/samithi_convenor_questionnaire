@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { baseline, newForm, roster } from './fixtures.js'
+import { cycleOpenSql } from './cycle-window.js'
 import { database } from './database.js'
 import {
   readCatalog,
@@ -38,7 +39,8 @@ function normalizeImportedTitles(catalog) {
   }
   return catalog
 }
-const marker = 'category-catalog-rows-v1'
+const catalogMarker = 'category-catalog-rows-v1'
+const marker = 'assessment-cycles-v1'
 async function initialize() {
   const db = await database.connect()
   try {
@@ -62,53 +64,78 @@ async function initialize() {
         )
           return
         await q('INSERT INTO sdf_migrations (id) VALUES ($1)', [marker])
-        const versions = (await q('SELECT * FROM sdf_versions')).rows
-        for (const r of versions) {
-          const c = normalizeImportedTitles(JSON.parse(r.catalog))
-          await writeCatalog(q, r.framework_id, r.version, c)
-          // Retain the imported published snapshot for historical deployments.
-        }
-        for (const row of (await q('SELECT id,payload FROM sdf_frameworks'))
-          .rows) {
-          const f = JSON.parse(row.payload)
-          if (row.id === 'bhajan-mandali' && f.label === 'Bhajan Mandali')
-            f.label = 'Bhajana Mandali'
-          if (f.draft)
-            await writeCatalog(q, row.id, 0, normalizeImportedTitles(f.draft))
-          await q('UPDATE sdf_frameworks SET payload=$1 WHERE id=$2', [
-            JSON.stringify(f),
-            row.id,
-          ])
-        }
-        if (!versions.length) {
-          for (const [id, label] of [
-            ['samithi', 'Samithi'],
-            ['bhajan-mandali', 'Bhajana Mandali'],
-          ]) {
-            await writeCatalog(q, id, 1, baseline)
-            await q(
-              'INSERT INTO sdf_versions(framework_id,version,catalog) VALUES($1,$2,$3)',
-              [id, 1, JSON.stringify(catalogMetadata(baseline))],
-            )
-            await q('INSERT INTO sdf_frameworks(id,payload) VALUES($1,$2)', [
-              id,
-              JSON.stringify({ label, published: 1, draft: null, audit: [] }),
+        if (
+          !(
+            await q('SELECT id FROM sdf_migrations WHERE id=$1', [
+              catalogMarker,
+            ])
+          ).rows.length
+        ) {
+          const versions = (await q('SELECT * FROM sdf_versions')).rows
+          for (const r of versions) {
+            const c = normalizeImportedTitles(JSON.parse(r.catalog))
+            await writeCatalog(q, r.framework_id, r.version, c)
+            // Retain the imported published snapshot for historical deployments.
+          }
+          for (const row of (await q('SELECT id,payload FROM sdf_frameworks'))
+            .rows) {
+            const f = JSON.parse(row.payload)
+            if (row.id === 'bhajan-mandali' && f.label === 'Bhajan Mandali')
+              f.label = 'Bhajana Mandali'
+            if (f.draft)
+              await writeCatalog(q, row.id, 0, normalizeImportedTitles(f.draft))
+            await q('UPDATE sdf_frameworks SET payload=$1 WHERE id=$2', [
+              JSON.stringify(f),
+              row.id,
             ])
           }
-          for (const a of roster) {
-            await q('INSERT INTO sdf_accounts(id,payload) VALUES($1,$2)', [
-              a.phone,
-              JSON.stringify(a),
-            ])
-            if (['9000000102', '9000000103'].includes(a.phone)) {
-              const f = newForm(a, 1, baseline, true)
+          if (!versions.length) {
+            for (const [id, label] of [
+              ['samithi', 'Samithi'],
+              ['bhajan-mandali', 'Bhajana Mandali'],
+            ]) {
+              await writeCatalog(q, id, 1, baseline)
               await q(
-                'INSERT INTO sdf_forms(id,payload,has_submitted) VALUES($1,$2,$3)',
-                [a.phone, JSON.stringify(f), f.has_submitted],
+                'INSERT INTO sdf_versions(framework_id,version,catalog) VALUES($1,$2,$3)',
+                [id, 1, JSON.stringify(catalogMetadata(baseline))],
               )
+              await q('INSERT INTO sdf_frameworks(id,payload) VALUES($1,$2)', [
+                id,
+                JSON.stringify({ label, published: 1, draft: null, audit: [] }),
+              ])
+            }
+            for (const a of roster) {
+              await q('INSERT INTO sdf_accounts(id,payload) VALUES($1,$2)', [
+                a.phone,
+                JSON.stringify(a),
+              ])
+              if (['9000000102', '9000000103'].includes(a.phone)) {
+                const f = newForm(a, 1, baseline, true)
+                await q(
+                  'INSERT INTO sdf_forms(id,payload,has_submitted) VALUES($1,$2,$3)',
+                  [a.phone, JSON.stringify(f), f.has_submitted],
+                )
+              }
             }
           }
+          await q('INSERT INTO sdf_migrations(id) VALUES($1)', [catalogMarker])
         }
+        const original =
+          (
+            await q(
+              "SELECT catalog::jsonb->'period' AS period FROM sdf_versions WHERE framework_id='samithi' AND version=1",
+            )
+          ).rows[0]?.period || baseline.period
+        await q(
+          "INSERT INTO sdf_cycles(id,name,date_from,date_to,status) VALUES ('initial','Initial assessment cycle',$1,$2,'open')",
+          [original.from, original.to],
+        )
+        await q(
+          "ALTER TABLE sdf_forms ADD COLUMN cycle_id varchar(64) NOT NULL DEFAULT 'initial' REFERENCES sdf_cycles(id)",
+        )
+        await q(
+          "CREATE UNIQUE INDEX sdf_forms_cycle_unit ON sdf_forms (cycle_id, (payload::jsonb #>> '{unit,phone}'))",
+        )
       })
     } catch (e) {
       if (
@@ -124,7 +151,7 @@ async function initialize() {
     throw e
   }
 }
-function connection() {
+export function connection() {
   return (ready ??= initialize().catch((e) => {
     ready = null
     throw e
@@ -135,7 +162,12 @@ async function unpack(q, kind, row) {
   const data = JSON.parse(row.payload)
   if (kind === 'framework' && data.draft)
     data.draft = await readCatalog(q, row.id, 0, data.draft)
-  return { ...data, id: row.id, revision: row.revision }
+  return {
+    ...data,
+    ...(kind === 'form' ? { cycleId: row.cycle_id } : {}),
+    id: row.id,
+    revision: row.revision,
+  }
 }
 export async function get(kind, id) {
   const db = await connection()
@@ -147,12 +179,18 @@ export async function get(kind, id) {
     )
   return kind === 'framework' ? db.transaction(read, true) : read(db.query)
 }
-export async function list(kind) {
+export async function list(kind, cycleId) {
   const db = await connection()
   const read = async (q) => {
     const result = []
     for (const row of (
-      await q('SELECT * FROM ' + tables[kind] + ' ORDER BY id')
+      await q(
+        'SELECT * FROM ' +
+          tables[kind] +
+          (kind === 'form' && cycleId ? ' WHERE cycle_id=$1' : '') +
+          ' ORDER BY id',
+        kind === 'form' && cycleId ? [cycleId] : [],
+      )
     ).rows)
       result.push(await unpack(q, kind, row))
     return result
@@ -166,8 +204,20 @@ async function save(q, kind, id, data, revision) {
   const args = [JSON.stringify(payload)],
     fields = ['payload']
   if (kind === 'form') {
-    fields.push('has_submitted')
-    args.push(Boolean(data.has_submitted))
+    const cycleId = data.cycleId || 'initial'
+    const open = await q(
+      'SELECT id FROM sdf_cycles WHERE id=$1 AND ' +
+        cycleOpenSql +
+        ' FOR SHARE',
+      [cycleId],
+    )
+    if (!open.rows.length)
+      throw Object.assign(
+        Error('This assessment cycle is closed for submissions.'),
+        { status: 409 },
+      )
+    fields.push('has_submitted', 'cycle_id')
+    args.push(Boolean(data.has_submitted), cycleId)
   }
   let result
   if (revision == null)
@@ -240,4 +290,16 @@ export async function publish(f, catalog) {
     await clearDraft(q, f.id)
     return true
   })
+}
+
+export async function hasUnitForm(phone) {
+  const db = await connection()
+  return (
+    (
+      await db.query(
+        "SELECT 1 FROM sdf_forms WHERE payload::jsonb #>> '{unit,phone}'=$1 LIMIT 1",
+        [phone],
+      )
+    ).rows.length > 0
+  )
 }

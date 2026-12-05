@@ -182,3 +182,12 @@
     gap: 0.6rem;
   }
 }
+
+.sdf-cycle-switch {
+  margin: 0 0 1rem;
+}
+.sdf-cycle-switch small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--muted);
+}

@@ -1,4 +1,13 @@
-import { get, list, put, versionCatalog, publish, saveDrafts } from './store.js'
+import {
+  get,
+  list,
+  put,
+  versionCatalog,
+  publish,
+  saveDrafts,
+  hasUnitForm,
+} from './store.js'
+import { listCycles, saveCycle, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
 import { validId, validateCatalog } from './definitions.js'
@@ -57,20 +66,25 @@ function summary(f) {
     submitted_at: f.submitted_at,
   }
 }
-async function unitForm(unit) {
-  let form = await get('form', unit.phone)
+async function unitForm(unit, cycle, create) {
+  const key = formKey(unit.phone, cycle.id)
+  let form = await get('form', key)
+  if (!form && (!create || !cycle.writable)) return {}
   const framework = await get('framework', form?.unit.category || unit.category)
   if (!framework?.published)
     reject(409, 'This unit needs a published framework.')
   if (!form) {
-    const v = framework.published
+    const v = cycle.bindings[framework.id] ?? framework.published
+    const catalog = bindSources(await versionCatalog(framework.id, v))
+    if (cycle.id !== 'initial')
+      catalog.period = { from: cycle.dateFrom, to: cycle.dateTo }
     await put(
       'form',
-      unit.phone,
-      newForm(unit, v, bindSources(await versionCatalog(framework.id, v))),
+      key,
+      { ...newForm(unit, v, catalog), cycleId: cycle.id },
       null,
     )
-    form = await get('form', unit.phone)
+    form = await get('form', key)
   }
   return {
     form,
@@ -84,7 +98,7 @@ function publicAccount(a) {
   const { audit, ...rest } = a
   return rest
 }
-async function reviewerState(p) {
+async function reviewerState(p, cycle) {
   const result = { profile: publicAccount(p), rights: p.rights }
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const audit = permits(p, 'audit')
@@ -108,14 +122,14 @@ async function reviewerState(p) {
   if (permits(p, 'users')) result.accounts = accounts.map(publicAccount)
   const forms =
     permits(p, 'reopen') || permits(p, 'dashboard') || audit
-      ? (await list('form')).filter((f) => scoped(p, f.unit))
+      ? (await list('form', cycle.id)).filter((f) => scoped(p, f.unit))
       : []
   if (permits(p, 'reopen')) result.submissions = forms.map(summary)
   if (permits(p, 'dashboard'))
     result.report = accounts
-      .filter((a) => a.role === 'convenor')
+      .filter((a) => a.role === 'convenor' && covers(cycle, a.category))
       .map((a) => {
-        const f = forms.find((f) => f.id === a.phone)
+        const f = forms.find((f) => f.unit.phone === a.phone)
         return f
           ? summary(f)
           : {
@@ -136,10 +150,11 @@ async function reviewerState(p) {
   if (audit)
     result.audit = [...frames, ...forms, ...accounts]
       .flatMap((r) => r.audit || [])
+      .concat(await cycleAudit(cycle.id))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
   return result
 }
-async function manage(p, b) {
+async function manage(p, b, cycle) {
   const { action, id } = b
   if (action === 'saveDefinition' || action === 'deleteQuestion') {
     requireRight(p, 'configure')
@@ -319,7 +334,7 @@ async function manage(p, b) {
       (!a.samithi || !(await get('framework', a.category))?.published)
     )
       reject(400, 'Assign a unit and a published category.')
-    const existing = await get('form', a.phone)
+    const existing = await hasUnitForm(a.phone)
     if (
       existing &&
       ['category', 'state', 'district', 'samithi', 'role'].some(
@@ -350,7 +365,8 @@ async function manage(p, b) {
   }
   if (action === 'reopenForm') {
     requireRight(p, 'reopen')
-    const f = await get('form', b.phone)
+    if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
+    const f = await get('form', formKey(b.phone, cycle.id))
     if (!f || !scoped(p, f.unit)) reject(404, 'Submission was not found.')
     if (f.revision !== b.revision) conflict()
     if (
@@ -379,14 +395,21 @@ async function manage(p, b) {
   if (action === 'exportReport') {
     requireRight(p, 'export')
     return {
-      records: (await list('form'))
+      records: (await list('form', cycle.id))
         .filter((f) => scoped(p, f.unit))
-        .map(summary),
+        .map((f) => ({
+          ...summary(f),
+          cycleId: cycle.id,
+          cycleName: cycle.name,
+          dateFrom: cycle.dateFrom,
+          dateTo: cycle.dateTo,
+        })),
     }
   }
   if (action === 'viewResponse') {
     requireRight(p, 'responses')
-    const f = await get('form', b.phone)
+    if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
+    const f = await get('form', formKey(b.phone, cycle.id))
     if (!f || !scoped(p, f.unit)) reject(404, 'Response was not found.')
     const historical =
       b.versionRevision != null
@@ -410,12 +433,52 @@ async function manage(p, b) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
-  if (p.role !== 'convenor')
-    return b.action === 'state' ? reviewerState(p) : manage(p, b)
+  if (b.action === 'saveCycle') {
+    requireRight(p, 'configure')
+    return saveCycle(b.cycle, p.phone)
+  }
+  const cycleActions = [
+    'state',
+    'confirm',
+    'answer',
+    'submit',
+    'reopenForm',
+    'viewResponse',
+    'exportReport',
+  ]
+  if (p.role !== 'convenor' && !cycleActions.includes(b.action))
+    return manage(p, b)
+  const cycles = await listCycles()
+  function choose(available) {
+    if (b.cycleId != null) {
+      const found = available.find((c) => c.id === b.cycleId)
+      if (!found) reject(404, 'Assessment cycle was not found.')
+      return found
+    }
+    if (b.action !== 'state' && available.length > 1)
+      reject(409, 'Refresh and select the assessment cycle.')
+    return available.find((c) => c.writable) || available[0]
+  }
+  if (p.role !== 'convenor') {
+    const available = cycles.filter(
+      (c) =>
+        c.status !== 'draft' ||
+        permits(p, 'configure') ||
+        permits(p, 'publish'),
+    )
+    const cycle = choose(available)
+    return b.action === 'state'
+      ? { ...(await reviewerState(p, cycle)), cycle, cycles: available }
+      : manage(p, b, cycle)
+  }
   const unit = b.unit && b.unit !== p.phone ? await get('account', b.unit) : p
   if (!unit || !scoped(p, unit) || unit.role !== 'convenor' || !unit.active)
     reject(403, 'This unit is outside your access.')
-  const { form: f, catalog } = await unitForm(unit)
+  const available = cycles.filter(
+    (c) => c.status !== 'draft' && covers(c, unit.category),
+  )
+  const cycle = choose(available)
+  const { form: f, catalog } = await unitForm(unit, cycle, b.action === 'state')
   if (b.action === 'state') {
     const units = [{ phone: p.phone, samithi: p.samithi }]
     for (const id of p.unitIds || []) {
@@ -424,13 +487,28 @@ export async function workspace(p, b) {
         units.push({ phone: id, samithi: u.samithi })
     }
     return {
-      profile: { ...publicAccount(p), ...f.unit, role: 'convenor' },
-      assessment: formView(f, catalog),
-      catalog: formCatalog(catalog),
+      profile: {
+        ...publicAccount(p),
+        phone: unit.phone,
+        name: unit.name,
+        state: unit.state,
+        district: unit.district,
+        samithi: unit.samithi,
+        category: unit.category,
+        ...f?.unit,
+        role: 'convenor',
+      },
+      cycle,
+      cycles: available,
+      selectedUnit: unit.phone,
+      assessment: f ? formView(f, catalog) : null,
+      catalog: f ? formCatalog(catalog) : null,
       units,
       rights: p.rights,
     }
   }
+  if (!cycle.writable || !f)
+    reject(409, 'This cycle is unavailable for data entry.')
   if (f.has_submitted && b.action === 'submit')
     return { assessment: formView(f, catalog) }
   if (f.has_submitted) reject(409, 'This form has been submitted.')
