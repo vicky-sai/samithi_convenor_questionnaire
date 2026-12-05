@@ -1,41 +1,117 @@
-// A quiet, original pentatonic bell phrase over a tanpura-like fifth.
-export async function startSound() {
-  const Audio = window.AudioContext || window.webkitAudioContext
-  if (!Audio) throw Error('Audio is unavailable in this browser.')
-  const ctx = new Audio()
+import { useEffect, useRef, useState } from 'react'
+import trackUrl from './Madurapuri_Nilaye_Meenakshi_Instrumental.mp3'
+
+const fadeSeconds = 1.5
+const volume = 0.3
+const preference = 'samithi-sound'
+
+function initialPreference() {
   try {
-    await ctx.resume()
-  } catch (e) {
-    await ctx.close()
-    throw e
+    return localStorage.getItem(preference) !== 'off'
+  } catch {
+    return true
   }
-  const output = ctx.createGain()
-  output.gain.value = 0.28
-  output.connect(ctx.destination)
-  const tone = (hz, time, duration, volume) => {
-    const osc = ctx.createOscillator(),
-      env = ctx.createGain()
-    osc.frequency.value = hz
-    env.gain.setValueAtTime(0.0001, time)
-    env.gain.exponentialRampToValueAtTime(volume, time + 0.12)
-    env.gain.exponentialRampToValueAtTime(0.0001, time + duration)
-    osc.connect(env).connect(output)
-    osc.start(time)
-    osc.stop(time + duration + 0.02)
-  }
-  const phrase = () => {
-    const start = ctx.currentTime + 0.05
-    for (const [n, hz] of [130.81, 196, 130.81, 261.63].entries())
-      tone(hz, start + n * 2, 3, 0.12)
-    for (const [n, hz] of [392, 440, 523.25, 440, 392, 329.63].entries()) {
-      tone(hz, start + n * 1.2, 1.9, 0.09)
-      tone(hz * 2, start + n * 1.2, 1, 0.025)
+}
+
+export function useBackgroundMusic(onError) {
+  const [enabled, setEnabled] = useState(initialPreference)
+  const toggle = useRef(null)
+
+  useEffect(() => {
+    const track = new Audio()
+    track.preload = 'none'
+    track.loop = true
+    let wanted = initialPreference()
+    let context, gain, pauseTimer
+
+    function updateVolume() {
+      if (!gain || !wanted) return
+      const remaining = Number.isFinite(track.duration)
+        ? track.duration - track.currentTime
+        : fadeSeconds
+      const edge = Math.max(
+        0,
+        Math.min(1, track.currentTime / fadeSeconds, remaining / fadeSeconds),
+      )
+      gain.gain.setTargetAtTime(
+        volume * edge,
+        context.currentTime,
+        fadeSeconds / 5,
+      )
     }
-  }
-  phrase()
-  const timer = setInterval(phrase, 9000)
-  return () => {
-    clearInterval(timer)
-    void ctx.close()
-  }
+
+    function listenForGesture(listen) {
+      const method = listen ? 'addEventListener' : 'removeEventListener'
+      document[method]('click', play)
+      document[method]('keydown', play)
+    }
+
+    async function play() {
+      if (!wanted) return
+      clearTimeout(pauseTimer)
+      try {
+        if (!context) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext
+          context = new AudioContext()
+          gain = context.createGain()
+          gain.gain.value = 0
+          context
+            .createMediaElementSource(track)
+            .connect(gain)
+            .connect(context.destination)
+          track.src = trackUrl
+        }
+        // Call both inside the gesture so mobile browsers can unlock playback.
+        await Promise.all([context.resume(), track.play()])
+        if (wanted) {
+          listenForGesture(false)
+          updateVolume()
+        }
+      } catch (error) {
+        if (!wanted || error.name === 'AbortError') return
+        if (error.name === 'NotAllowedError') return
+        wanted = false
+        setEnabled(false)
+        listenForGesture(false)
+        track.pause()
+        onError('The background music could not play. Use Sound to try again.')
+      }
+    }
+
+    function start() {
+      listenForGesture(true)
+      void play()
+    }
+
+    toggle.current = () => {
+      wanted = !wanted
+      setEnabled(wanted)
+      try {
+        localStorage.setItem(preference, wanted ? 'on' : 'off')
+      } catch {}
+      if (wanted) start()
+      else {
+        listenForGesture(false)
+        if (gain)
+          gain.gain.setTargetAtTime(0, context.currentTime, fadeSeconds / 5)
+        pauseTimer = setTimeout(() => track.pause(), fadeSeconds * 1000)
+      }
+    }
+
+    track.ontimeupdate = updateVolume
+    if (wanted) start()
+    return () => {
+      wanted = false
+      toggle.current = null
+      clearTimeout(pauseTimer)
+      listenForGesture(false)
+      track.ontimeupdate = null
+      track.pause()
+      track.removeAttribute('src')
+      track.load()
+      if (context) void context.close()
+    }
+  }, [onError])
+
+  return [enabled, () => toggle.current?.()]
 }

@@ -2,12 +2,13 @@ import mysql from 'mysql2/promise'
 import { randomUUID, createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { after } from 'node:test'
-import { close, query, transaction } from '../server/database.js'
+import { close, transaction } from '../server/database.js'
 import { baseline, newForm, roster } from '../server/fixtures.js'
 import { insertRows, writeCatalog } from '../server/catalog-store.js'
 import { saveAccount } from '../server/store.js'
 import { saveForm } from '../server/form-store.js'
-import dictionaries from '../db/question-languages.json' with { type: 'json' }
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 
 export async function isolatedDatabase() {
   const name = 'sdf_test_' + randomUUID().replaceAll('-', '')
@@ -60,6 +61,13 @@ export async function selectUnit(q, phone, cycle) {
 }
 
 export async function seedPortal() {
+  const fixture = new URL(
+    './fixtures/question-languages.json.gz',
+    import.meta.url,
+  )
+  const dictionaries = JSON.parse(
+    gunzipSync(readFileSync(fixture)).toString('utf8'),
+  )
   await transaction(async (q) => {
     const release = (
       await q("INSERT INTO translation_release(status) VALUES ('PUBLISHED')")

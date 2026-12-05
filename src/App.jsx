@@ -27,7 +27,7 @@ import {
   Receipt,
   Verification,
 } from './components.jsx'
-import { startSound } from './sound.js'
+import { useBackgroundMusic } from './sound.js'
 
 function initialLang() {
   try {
@@ -51,11 +51,9 @@ export default function App() {
     [method, setMethod] = useState('otp'),
     [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false)
-  const [returned, setReturned] = useState(false),
-    [sound, setSound] = useState(false)
-  const playing = useRef(),
-    soundChanging = useRef(false),
-    pending = useRef(false)
+  const [returned, setReturned] = useState(false)
+  const [sound, toggleSound] = useBackgroundMusic(setError)
+  const pending = useRef(false)
   const t = (key) => copy(lang, key)
   function setLang(id) {
     setLocale(id)
@@ -122,7 +120,6 @@ export default function App() {
       })
     return () => {
       live = false
-      playing.current?.()
     }
   }, [])
   useEffect(() => {
@@ -157,24 +154,6 @@ export default function App() {
     } finally {
       pending.current = false
       setBusy(false)
-    }
-  }
-  async function toggleSound() {
-    if (soundChanging.current) return
-    if (playing.current) {
-      playing.current()
-      playing.current = null
-      setSound(false)
-      return
-    }
-    soundChanging.current = true
-    try {
-      playing.current = await startSound()
-      setSound(true)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      soundChanging.current = false
     }
   }
   function go(next) {
