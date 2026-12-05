@@ -12,8 +12,7 @@
 }
 .sdf-top {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
   gap: .25rem .7rem;
   width: fit-content;
   max-width: 100%;
@@ -22,6 +21,11 @@
   font-size: .875rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.sdf-top progress {
+  width: clamp(3rem, 16vw, 7rem);
+  min-width: 2rem;
+  margin: 0;
 }
 .sdf-top strong {
   color: var(--deep);

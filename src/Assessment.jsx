@@ -137,10 +137,14 @@ export function Assessment({
     items.some((q) => !q.label[lang] && !Object.hasOwn(dictionary, q.label.en))
   return (
     <section className="sdf-flow">
-      <div className="card sdf-top" role="progressbar" aria-label="Overall progress"
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-        aria-valuetext={percent + '%, ' + done.length + ' / ' + items.length + ' cards complete'}>
+      <div className="card sdf-top">
         <strong>{percent}%</strong>
+        <progress
+          aria-label="Overall progress"
+          aria-valuetext={percent + '%, ' + done.length + ' / ' + items.length + ' cards complete'}
+          value={percent}
+          max={100}
+        />
         <span>{done.length} / {items.length} cards complete</span>
       </div>
       {current === 'overview' && (
