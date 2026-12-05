@@ -115,6 +115,10 @@ async function handle(req, res, body) {
           ? 'Incorrect password or expired sign-in request. Go back to start again if needed.'
           : 'Incorrect or expired sign-in code.',
       )
+    const initialState =
+      passwordLogin && body.includeWorkspace === true
+        ? await workspace(account, { action: 'state', masterWorkspace: true })
+        : null
     res.setHeader(
       'Set-Cookie',
       cookie(
@@ -126,7 +130,7 @@ async function handle(req, res, body) {
         28800,
       ),
     )
-    return { ok: true }
+    return initialState ? { ok: true, workspace: initialState } : { ok: true }
   }
   const session = (req.headers.cookie || '')
     .split(';')

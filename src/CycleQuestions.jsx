@@ -4,9 +4,35 @@ import {
   cycleQuestions,
   cycleSettings,
   cycleSettingKeys,
+  masterFrameworkId,
 } from './data/cycle-questionnaire.js'
 import { displayCode } from './data/definition-codes.js'
 import { label, options, sectionTitle } from './framework.js'
+
+function customSettings(question, settings) {
+  if (!settings) return false
+  const defaults = cycleSettings(question)
+  return (
+    !question.indicator ||
+    cycleSettingKeys.some(
+      (key) => settings[key] !== undefined && settings[key] !== defaults[key],
+    )
+  )
+}
+
+function SelectionCount({ items, rules }) {
+  const selected = items.filter((q) => !rules[q.id]?.excluded).length
+  return (
+    <small
+      className={selected < items.length ? 'fa-excluded-count' : undefined}
+    >
+      {selected} of {items.length} selected
+      {selected < items.length
+        ? ' · ' + (items.length - selected) + ' excluded'
+        : ''}
+    </small>
+  )
+}
 
 function IncludeGroup({ items, rules, onChange, name, disabled }) {
   const count = items.filter((q) => !rules[q.id]?.excluded).length
@@ -21,10 +47,7 @@ function IncludeGroup({ items, rules, onChange, name, disabled }) {
         }}
         onChange={(e) => onChange(items, e.target.checked)}
       />
-      {name}{' '}
-      <small>
-        ({count}/{items.length})
-      </small>
+      {name} <SelectionCount items={items} rules={rules} />
     </label>
   )
 }
@@ -49,25 +72,38 @@ export function CycleQuestions({
     included.find((f) => f.id === selected)?.id || included[0]?.id
   const categoryRules = draft.questionnaire || {}
   const rules = categoryRules[category] || {}
+  const versionKey = (f) =>
+    (draft.bindingSources?.[f.id] || masterFrameworkId) +
+    ':' +
+    draft.bindings[f.id]
   const catalogs = Object.fromEntries(
-    included.map((f) => [
-      f.id,
-      f.published === draft.bindings[f.id]
-        ? f.live
-        : versions[f.id + ':' + draft.bindings[f.id]],
-    ]),
+    included.map((f) => {
+      const source = frameworks.find(
+        (v) => v.id === (draft.bindingSources?.[f.id] || masterFrameworkId),
+      )
+      return [
+        f.id,
+        (source?.published === draft.bindings[f.id] && source.live) ||
+          versions[versionKey(f)],
+      ]
+    }),
   )
   const catalog = catalogs[category]
   useEffect(() => {
     let current = true
-    const missing = included.filter((f) => !catalogs[f.id])
+    const missing = [
+      ...new Set(included.filter((f) => !catalogs[f.id]).map(versionKey)),
+    ]
     setError('')
     if (missing.length)
       Promise.all(
-        missing.map(async (f) => {
-          const version = draft.bindings[f.id]
-          const result = await api('cycleMaster', { id: f.id, version })
-          return [f.id + ':' + version, result.catalog]
+        missing.map(async (key) => {
+          const [id, version] = key.split(':')
+          const result = await api('cycleMaster', {
+            id,
+            version: Number(version),
+          })
+          return [key, result.catalog]
         }),
       )
         .then((entries) => {
@@ -80,7 +116,7 @@ export function CycleQuestions({
     return () => {
       current = false
     }
-  }, [draft.bindings, frameworks, api, retry])
+  }, [draft.bindings, draft.bindingSources, frameworks, api, retry])
   if (!category)
     return (
       <p>Include a category under Cycle details to choose its questions.</p>
@@ -138,7 +174,7 @@ export function CycleQuestions({
           .filter((k) => result[k] !== undefined)
           .map((k) => [k, result[k]]),
       )
-      return { ...rest, settings: values }
+      return customSettings(q, values) ? { ...rest, settings: values } : rest
     })
   }
   function questionControls(q, rule) {
@@ -265,8 +301,13 @@ export function CycleQuestions({
         </select>
       </label>
       <small>
-        Linked to master version {draft.bindings[category]}. Add new questions
-        in the master framework and publish them before linking them here.{' '}
+        Linked to{' '}
+        {draft.bindingSources?.[category] &&
+        draft.bindingSources[category] !== masterFrameworkId
+          ? 'original category'
+          : 'master'}{' '}
+        version {draft.bindings[category]}. Add new questions in the master
+        framework and publish them before linking them here.{' '}
         {frozen
           ? 'This questionnaire is locked because the cycle has opened.'
           : 'Opening the cycle locks these choices.'}
@@ -299,11 +340,7 @@ export function CycleQuestions({
             open={word ? true : undefined}
           >
             <summary>
-              {sectionTitle(s)}{' '}
-              <small>
-                ({items.filter((q) => !rules[q.id]?.excluded).length}/
-                {items.length})
-              </small>
+              {sectionTitle(s)} <SelectionCount items={items} rules={rules} />
             </summary>
             <IncludeGroup
               name="Include this whole section"
@@ -329,6 +366,10 @@ export function CycleQuestions({
                         {label(q.label)}
                       </span>
                     </label>
+                    <small className="fa-settings-label">
+                      Indicator settings ·{' '}
+                      {customSettings(q, rule.settings) ? 'Custom' : 'Default'}
+                    </small>
                     {!rule.excluded && (
                       <button
                         className="fa-action"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ResponseList } from './Assessment.jsx'
-export function RegionalReport({ state, api, lang }) {
+export function RegionalReport({ state, api, lang, cycleSelector }) {
   const [term, setTerm] = useState(''),
     [area, setArea] = useState(''),
     [detail, setDetail] = useState(),
@@ -49,6 +49,7 @@ export function RegionalReport({ state, api, lang }) {
     })
   return (
     <section className="sdf-flow" aria-label="Unit monitoring">
+      {cycleSelector}
       {error && (
         <p className="error" role="alert">
           {error}

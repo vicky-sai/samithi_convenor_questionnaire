@@ -15,28 +15,44 @@ const frameworkSql = `SELECT f.id AS dbId,f.code AS id,f.portal_revision AS revi
   FROM framework f JOIN category c ON c.id=f.category_id`
 const accountSql =
   'SELECT external_subject AS id,active,portal_revision AS revision,portal_profile FROM app_user WHERE portal_profile IS NOT NULL'
-async function readFrames(q, id) {
+async function readFrames(q, id, draftFor) {
   const frames = await q(
     frameworkSql + (id ? ' WHERE f.code=?' : ' ORDER BY f.code'),
     id ? [id] : [],
   )
+  if (!frames.length) return frames
+  const ids = frames.map((f) => f.dbId)
+  const slots = ids.map(() => '?').join(',')
+  const editions = await q(
+    'SELECT * FROM framework_version WHERE framework_id IN (' +
+      slots +
+      ') ORDER BY version_no DESC',
+    ids,
+  )
+  const events = await q(
+    "SELECT object_id,details FROM audit_event WHERE object_type='FRAMEWORK' AND object_id IN (" +
+      slots +
+      ') ORDER BY id',
+    ids.map(String),
+  )
   for (const f of frames) {
-    const versions = await q(
-      'SELECT * FROM framework_version WHERE framework_id=? ORDER BY version_no DESC',
-      [f.dbId],
-    )
+    const versions = editions.filter((v) => v.framework_id === f.dbId)
+    f.versions = versions
+      .filter((v) => ['PUBLISHED', 'ARCHIVED'].includes(v.status))
+      .map((v) => v.version_no)
+      .reverse()
     f.published =
       versions.find((v) => v.status === 'PUBLISHED')?.version_no || 0
-    f.draft = await readCatalog(
-      q,
-      versions.find((v) => v.status === 'DRAFT'),
-    )
-    f.audit = (
-      await q(
-        "SELECT details FROM audit_event WHERE object_type='FRAMEWORK' AND object_id=? ORDER BY id",
-        [String(f.dbId)],
-      )
-    ).map((r) => json(r.details))
+    f.draft =
+      !draftFor || f.id === draftFor
+        ? await readCatalog(
+            q,
+            versions.find((v) => v.status === 'DRAFT'),
+          )
+        : null
+    f.audit = events
+      .filter((r) => r.object_id === String(f.dbId))
+      .map((r) => json(r.details))
     delete f.dbId
   }
   return frames
@@ -63,15 +79,18 @@ export async function get(kind, id) {
     true,
   )
 }
-export async function list(kind, cycleId) {
+export async function list(kind, cycleId, draftFor) {
   if (kind === 'account')
     return (await query(accountSql + ' ORDER BY external_subject')).map(account)
   return transaction(
-    (q) => (kind === 'framework' ? readFrames(q) : readForms(q, { cycleId })),
+    (q) =>
+      kind === 'framework'
+        ? readFrames(q, null, draftFor)
+        : readForms(q, { cycleId }),
     true,
   )
 }
-export async function versionCatalog(code, version, cycleId) {
+export async function versionCatalog(code, version, cycleId, category = code) {
   return transaction(async (q) => {
     const [v] = await q(
       `SELECT v.* ${cycleId ? ",JSON_EXTRACT(c.policy,'$.questionnaire') AS cycle_rules" : ''}
@@ -81,7 +100,7 @@ export async function versionCatalog(code, version, cycleId) {
       cycleId ? [cycleId, code, version] : [code, version],
     )
     const master = await readCatalog(q, v)
-    return applyCycleQuestions(master, json(v?.cycle_rules)?.[code])
+    return applyCycleQuestions(master, json(v?.cycle_rules)?.[category])
   }, true)
 }
 async function saveFrame(q, code, data, revision, publishing = false) {
@@ -116,6 +135,10 @@ async function saveFrame(q, code, data, revision, publishing = false) {
     frameId = (await q('SELECT id FROM framework WHERE code=?', [code]))[0].id
   }
   if (publishing) {
+    await q(
+      "UPDATE framework_version SET status='ARCHIVED' WHERE framework_id=? AND status='PUBLISHED'",
+      [frameId],
+    )
     const result = await q(
       `UPDATE framework_version SET version_no=?,status='PUBLISHED',published_at=UTC_TIMESTAMP(6)
       WHERE framework_id=? AND status='DRAFT' AND version_no=0`,
@@ -128,24 +151,54 @@ async function saveFrame(q, code, data, revision, publishing = false) {
       [frameId],
     )
     let versionId = draft?.id
-    if (draft) await clearDraft(q, versionId)
-    else {
-      // Preserve the source release when cloning or restoring an edition.
-      const release =
-        data.draft.translationReleaseId ||
-        (
-          await q(
-            "SELECT MAX(id) AS id FROM translation_release WHERE status='PUBLISHED'",
-          )
-        )[0].id
-      versionId = (
-        await q(
-          "INSERT INTO framework_version(framework_id,version_no,translation_release_id,status) VALUES (?,0,?,'DRAFT')",
-          [frameId, release],
-        )
-      ).insertId
+    let patched = false
+    if (draft && data.definitionPatch) {
+      const { kind, item, changed } = data.definitionPatch
+      const params = []
+      let body = 'definition'
+      for (const key of changed) {
+        // Keys come only from the server-side list of JSON-backed properties.
+        if (item[key] === undefined) body = `JSON_REMOVE(${body}, '$.${key}')`
+        else {
+          body = `JSON_SET(${body}, '$.${key}', JSON_EXTRACT(?, '$'))`
+          params.push(JSON.stringify(item[key]))
+        }
+      }
+      const result = await q(
+        `UPDATE version_definition d JOIN master_entity m ON m.id=d.entity_id
+         SET d.active=?, d.applicable=?, d.definition=${body}
+         WHERE d.version_id=? AND m.entity_type=? AND m.code=?`,
+        [
+          item.active !== false,
+          item.categoryEnabled !== false,
+          ...params,
+          versionId,
+          kind,
+          item.id,
+        ],
+      )
+      patched = result.affectedRows === 1
     }
-    await writeCatalog(q, versionId, data.draft)
+    if (!patched) {
+      if (draft) await clearDraft(q, versionId)
+      else {
+        // Preserve the source release when cloning or restoring an edition.
+        const release =
+          data.draft.translationReleaseId ||
+          (
+            await q(
+              "SELECT MAX(id) AS id FROM translation_release WHERE status='PUBLISHED'",
+            )
+          )[0].id
+        versionId = (
+          await q(
+            "INSERT INTO framework_version(framework_id,version_no,translation_release_id,status) VALUES (?,0,?,'DRAFT')",
+            [frameId, release],
+          )
+        ).insertId
+      }
+      await writeCatalog(q, versionId, data.draft)
+    }
   }
   const event = data.audit.at(-1)
   if (event)

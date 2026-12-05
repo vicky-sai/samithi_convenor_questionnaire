@@ -1,3 +1,6 @@
+// Reuse the original catalogue and its version history as the shared master.
+export const masterFrameworkId = 'samithi'
+
 // Only active master items in the category can be linked to a cycle.
 const enabled = (item) =>
   item.active !== false && item.categoryEnabled !== false

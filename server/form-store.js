@@ -7,6 +7,28 @@ const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_ke
   FROM assessment a JOIN framework_version v ON v.id=a.version_id
   JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN stable_unit u ON u.id=a.unit_id`
 
+// Monitoring and audit screens only need the latest revision metadata.
+export async function formSummaries(q, cycleId) {
+  const rows = await q(
+    `SELECT v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
+     FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+     JOIN stable_unit u ON u.id=a.unit_id JOIN framework_version v ON v.id=a.version_id
+     JOIN assessment_revision r ON r.id=(SELECT latest.id FROM assessment_revision latest
+       WHERE latest.assessment_id=a.id ORDER BY latest.revision_no DESC LIMIT 1)
+     WHERE c.source_code=? ORDER BY u.source_key`,
+    [cycleId],
+  )
+  return rows.map((row) => ({
+    ...json(row.portal_details),
+    revision: row.lock_version,
+    version: row.version_no,
+    has_submitted: row.status === 'FROZEN',
+    submitted_at:
+      row.submitted_at &&
+      new Date(row.submitted_at.replace(' ', 'T') + 'Z').toISOString(),
+  }))
+}
+
 export async function readForms(q, { id, cycleId }) {
   const [phone, cycle = 'initial'] = id?.split(':') || []
   const where = id

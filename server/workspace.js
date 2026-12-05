@@ -1,3 +1,5 @@
+import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { formSummaries } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
@@ -88,13 +90,19 @@ async function unitForm(unit, cycle, create) {
   const key = formKey(unit.phone, cycle.id)
   let form = await get('form', key)
   if (!form && (!create || !cycle.writable)) return {}
-  const framework = await get('framework', form?.unit.category || unit.category)
-  if (!framework?.published)
-    reject(409, 'This unit needs a published framework.')
-  const v = form?.version ?? cycle.bindings[framework.id] ?? framework.published
-  const catalog = await versionCatalog(framework.id, v, cycle.id)
-  if (cycle.id !== 'initial')
-    catalog.period = { from: cycle.dateFrom, to: cycle.dateTo }
+  const category = form?.unit.category || unit.category
+  const v = form?.version ?? cycle.bindings[category]
+  const catalog = await versionCatalog(
+    cycle.bindingSources[category],
+    v,
+    cycle.id,
+    category,
+  )
+  if (!catalog) reject(409, 'This unit needs a published framework.')
+  catalog.period = form?.source?.period || {
+    from: cycle.dateFrom,
+    to: cycle.dateTo,
+  }
   if (!form) {
     await put(
       'form',
@@ -113,7 +121,7 @@ function publicAccount(a) {
   const { audit, ...rest } = a
   return rest
 }
-async function reviewerState(p, cycle) {
+async function reviewerState(p, cycle, masterOnly) {
   const result = { profile: publicAccount(p), rights: p.rights }
   if (p.role === 'translator') {
     result.frameworks = permits(p, 'translate')
@@ -123,7 +131,14 @@ async function reviewerState(p, cycle) {
   }
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const audit = permits(p, 'audit')
-  const frames = configure || audit ? await list('framework') : []
+  const frames =
+    configure || audit
+      ? await list(
+          'framework',
+          null,
+          masterOnly ? masterFrameworkId : undefined,
+        )
+      : []
   if (permits(p, 'configure'))
     result.indicatorCodes = [
       ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
@@ -134,10 +149,13 @@ async function reviewerState(p, cycle) {
         id: f.id,
         label: f.label,
         published: f.published,
-        live: await versionCatalog(f.id, f.published),
+        live:
+          !masterOnly || f.id === masterFrameworkId
+            ? await versionCatalog(f.id, f.published)
+            : null,
         draft: f.draft,
         draftRevision: f.revision,
-        versions: Array.from({ length: f.published }, (_, i) => i + 1),
+        versions: f.versions,
       })),
     )
   const accounts =
@@ -147,7 +165,7 @@ async function reviewerState(p, cycle) {
   if (permits(p, 'users')) result.accounts = accounts.map(publicAccount)
   const forms =
     permits(p, 'reopen') || permits(p, 'dashboard') || audit
-      ? (await list('form', cycle.id)).filter((f) => scoped(p, f.unit))
+      ? (await formSummaries(query, cycle.id)).filter((f) => scoped(p, f.unit))
       : []
   if (permits(p, 'reopen')) result.submissions = forms.map(summary)
   if (permits(p, 'dashboard'))
@@ -180,7 +198,14 @@ async function reviewerState(p, cycle) {
   return result
 }
 async function manage(p, b, cycle) {
-  const { action, id } = b
+  const masterEdit =
+    b.action === 'saveMasterDefinition' || b.action === 'deleteMasterQuestion'
+  const action = masterEdit
+    ? b.action === 'saveMasterDefinition'
+      ? 'saveDefinition'
+      : 'deleteQuestion'
+    : b.action
+  const id = masterEdit ? masterFrameworkId : b.id
   if (action === 'translationList' || action === 'saveTranslation') {
     const editing = action === 'saveTranslation'
     const translating = p.role === 'translator' && permits(p, 'translate')
@@ -345,12 +370,15 @@ async function manage(p, b, cycle) {
     if (!['question', 'section'].includes(b.kind))
       reject(400, 'Choose a question or section.')
     const key = b.kind === 'question' ? 'questions' : 'sections'
-    const all = await list('framework')
+    const all = masterEdit
+      ? [await get('framework', id)].filter(Boolean)
+      : await list('framework')
     const origin = all.find((f) => f.id === id)
     if (!origin) reject(404, 'Framework was not found.')
     if (action === 'deleteQuestion' && key !== 'questions')
       reject(400, 'Choose a question to delete.')
     if (
+      !masterEdit &&
       action === 'saveDefinition' &&
       (!Array.isArray(b.categories) ||
         !b.categories.every((id) => all.some((f) => f.id === id)))
@@ -377,7 +405,7 @@ async function manage(p, b, cycle) {
           : f.draft || (await versionCatalog(f.id, f.published))
       const prior = c[key].find((item) => item.id === b.item.id)
       const belongs = Boolean(prior && prior.categoryEnabled !== false)
-      const wanted = b.categories?.includes(f.id)
+      const wanted = masterEdit || b.categories?.includes(f.id)
       if (action === 'saveDefinition' && b.isNew && prior)
         reject(
           409,
@@ -450,7 +478,7 @@ async function manage(p, b, cycle) {
         if (f.id !== id && (share || !prior))
           entry = sharedQuestion(b.item, prior)
         entry = { ...entry, categoryEnabled: wanted }
-        if (f.id === id && key === 'questions' && b.scope)
+        if (!masterEdit && f.id === id && key === 'questions' && b.scope)
           entry.categoryOverride = b.scope === 'category'
         trackEnglishChanges(entry, prior || sourceItem)
         if (
@@ -472,6 +500,35 @@ async function manage(p, b, cycle) {
             : [...c[key], entry],
         }
         validateCatalog(draft, c)
+        if (f.draft && prior && key === 'questions') {
+          const changed = [
+            ...new Set([...Object.keys(prior), ...Object.keys(entry)]),
+          ].filter((k) => !isDeepStrictEqual(prior[k], entry[k]))
+          const fields = changed.filter(
+            (k) => !['active', 'categoryEnabled'].includes(k),
+          )
+          if (
+            fields.every((k) =>
+              [
+                'label',
+                'help',
+                'instructions',
+                'required',
+                'min',
+                'max',
+                'indicatorNumber',
+                'translationStatus',
+                'reviewByPhrase',
+                'categoryOverride',
+              ].includes(k),
+            )
+          )
+            f.definitionPatch = {
+              kind: 'QUESTION',
+              item: entry,
+              changed: fields,
+            }
+        }
       }
       f.draft = draft
       const code = displayCode(b.item)
@@ -483,7 +540,23 @@ async function manage(p, b, cycle) {
       changed.push(f)
     }
     await saveDrafts(changed, assignments)
-    return { ok: true, keptVariants }
+    return {
+      ok: true,
+      keptVariants,
+      ...(masterEdit && {
+        edit: {
+          key,
+          id: b.item.id,
+          entry:
+            origin.draft[key].find((item) => item.id === b.item.id) || null,
+          revision: origin.revision + 1,
+          audit: origin.audit.at(-1),
+          codes: assignments
+            .filter((a) => a.kind === 'question')
+            .map((a) => displayCode(a.item)),
+        },
+      }),
+    }
   }
   if (
     ['saveConfig', 'restoreConfig', 'publishConfig', 'cloneFramework'].includes(
@@ -695,9 +768,14 @@ async function manage(p, b, cycle) {
         ? f.history.find((h) => h.revision === b.versionRevision)
         : f
     if (!historical) reject(404, 'Revision was not found.')
-    const frame = await get('framework', f.unit.category)
+    const category = f.unit.category
     const catalog = bindSources(
-      await versionCatalog(frame.id, historical.version, cycle.id),
+      await versionCatalog(
+        cycle.bindingSources[category],
+        historical.version,
+        cycle.id,
+        category,
+      ),
       historical.source,
     )
     return {
@@ -729,6 +807,23 @@ export async function workspace(p, b) {
     if (!packs[b.locale])
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
+  }
+  if (b.action === 'masterVersions') {
+    if (!permits(p, 'configure') && !permits(p, 'publish'))
+      reject(403, 'Framework access required.')
+    return {
+      versions: await query(
+        `SELECT v.version_no AS version,v.published_at AS publishedAt,
+        COUNT(CASE WHEN m.entity_type IN ('PILLAR','SECTION') THEN 1 END) AS sections,
+        COUNT(CASE WHEN m.entity_type IN ('QUESTION','INDICATOR') THEN 1 END) AS questions,
+        COUNT(CASE WHEN m.entity_type='DATA_POINT' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.sourceOnly')),'false') <> 'true' THEN 1 END) AS points
+       FROM framework_version v JOIN framework f ON f.id=v.framework_id
+       LEFT JOIN version_definition d ON d.version_id=v.id LEFT JOIN master_entity m ON m.id=d.entity_id
+       WHERE f.code=? AND v.status IN ('PUBLISHED','ARCHIVED','DRAFT')
+       GROUP BY v.id,v.version_no,v.published_at ORDER BY (v.version_no=0) DESC,v.version_no DESC`,
+        [masterFrameworkId],
+      ),
+    }
   }
   if (b.action === 'cycleMaster') {
     requireRight(p, 'configure')
@@ -776,7 +871,11 @@ export async function workspace(p, b) {
     )
     const cycle = choose(available)
     return b.action === 'state'
-      ? { ...(await reviewerState(p, cycle)), cycle, cycles: available }
+      ? {
+          ...(await reviewerState(p, cycle, b.masterWorkspace === true)),
+          cycle,
+          cycles: available,
+        }
       : manage(p, b, cycle)
   }
   const unit = b.unit && b.unit !== p.phone ? await get('account', b.unit) : p

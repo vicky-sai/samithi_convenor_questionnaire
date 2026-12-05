@@ -813,3 +813,14 @@
   margin: 0;
   padding: 10px 20px;
 }
+
+.fa-excluded-count {
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.4rem;
+  background: #fff0da;
+  color: #804600;
+  font-weight: 700;
+}
+.fa-settings-label {
+  color: var(--muted);
+}

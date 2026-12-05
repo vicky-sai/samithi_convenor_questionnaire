@@ -1,5 +1,8 @@
 import React, { useId, useRef, useState } from 'react'
-import { compatibleCycleRules } from './data/cycle-questionnaire.js'
+import {
+  compatibleCycleRules,
+  masterFrameworkId,
+} from './data/cycle-questionnaire.js'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
@@ -13,6 +16,7 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const formId = useId()
+  const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
   const [draft, setDraft] = useState(null),
     [error, setError] = useState(''),
@@ -29,7 +33,9 @@ export function CycleAdmin({
         closesOn: '',
         status: 'draft',
         bindings: Object.fromEntries(
-          frameworks.filter((f) => f.published).map((f) => [f.id, f.published]),
+          master?.published
+            ? frameworks.map((f) => [f.id, master.published])
+            : [],
         ),
       },
     )
@@ -46,6 +52,7 @@ export function CycleAdmin({
     draft?.id && cycles.find((c) => c.id === draft.id)?.status !== 'draft'
   async function bindCategory(frame, version) {
     const bindings = { ...draft.bindings }
+    const bindingSources = { ...draft.bindingSources }
     const questionnaire = { ...draft.questionnaire }
     const rules = questionnaire[frame.id]
     setError('')
@@ -55,23 +62,25 @@ export function CycleAdmin({
         !window.confirm('Remove this category and its cycle settings?')
       )
         return
+      delete bindingSources[frame.id]
       delete bindings[frame.id]
       delete questionnaire[frame.id]
     } else {
+      bindingSources[frame.id] = masterFrameworkId
       bindings[frame.id] = Number(version)
       if (rules) {
         setBusy(true)
         try {
-          const master =
-            frame.published === Number(version)
-              ? frame.live
+          const catalogue =
+            master.published === Number(version)
+              ? master.live
               : (
                   await api('cycleMaster', {
-                    id: frame.id,
+                    id: masterFrameworkId,
                     version: Number(version),
                   })
                 ).catalog
-          const next = compatibleCycleRules(rules, master)
+          const next = compatibleCycleRules(rules, catalogue)
           if (
             JSON.stringify(next) !== JSON.stringify(rules) &&
             !window.confirm(
@@ -89,7 +98,7 @@ export function CycleAdmin({
         }
       }
     }
-    setDraft({ ...draft, bindings, questionnaire })
+    setDraft({ ...draft, bindings, bindingSources, questionnaire })
   }
   async function save(e) {
     e.preventDefault()
@@ -224,39 +233,64 @@ export function CycleAdmin({
                             closing date.
                           </small>
                         </fieldset>
-                        {draft.id === 'initial' ? (
-                          <p>
-                            This cycle keeps the questionnaire version chosen
-                            for each unit category.
-                          </p>
-                        ) : (
-                          <fieldset className="fa-checks">
-                            <legend>
-                              Categories and questionnaire versions
-                            </legend>
-                            {frameworks
-                              .filter((f) => f.published)
-                              .map((f) => (
-                                <label className="fa-field" key={f.id}>
-                                  {f.label}
-                                  <select
-                                    disabled={frozen}
-                                    value={draft.bindings[f.id] || ''}
+                        <fieldset className="fa-checks">
+                          <legend>
+                            Participating units and master versions
+                          </legend>
+                          {frameworks.map((f) => {
+                            const version = draft.bindings[f.id]
+                            const legacy =
+                              version &&
+                              draft.bindingSources?.[f.id] &&
+                              draft.bindingSources[f.id] !== masterFrameworkId
+                            return (
+                              <div className="fa-stack" key={f.id}>
+                                <label className="fa-tick">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(version)}
+                                    disabled={frozen || !master?.published}
                                     onChange={(e) =>
-                                      bindCategory(f, e.target.value)
+                                      bindCategory(
+                                        f,
+                                        e.target.checked
+                                          ? master.published
+                                          : '',
+                                      )
                                     }
-                                  >
-                                    <option value="">Do not include</option>
-                                    {f.versions.map((v) => (
-                                      <option key={v} value={v}>
-                                        Version {v}
-                                      </option>
-                                    ))}
-                                  </select>
+                                  />
+                                  {f.label}
                                 </label>
-                              ))}
-                          </fieldset>
-                        )}
+                                {version && (
+                                  <label className="fa-field">
+                                    {f.label} questionnaire version
+                                    <select
+                                      disabled={frozen}
+                                      value={legacy ? 'legacy' : version}
+                                      onChange={(e) =>
+                                        bindCategory(f, e.target.value)
+                                      }
+                                    >
+                                      {legacy && (
+                                        <option value="legacy">
+                                          Original category version {version}
+                                        </option>
+                                      )}
+                                      {master?.versions.map((v) => (
+                                        <option key={v} value={v}>
+                                          Master version {v}
+                                          {v === master.published
+                                            ? ' · Active'
+                                            : ''}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </fieldset>
                         <label className="fa-field">
                           Status
                           <select

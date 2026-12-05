@@ -1,3 +1,4 @@
+import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import {
   sectionAbbreviation,
   displayCode,
@@ -10,7 +11,7 @@ import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
 import { grants as roleDefaults, allowedRights } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArchiveRestore,
   BookOpen,
@@ -211,6 +212,7 @@ function LocalText({
   return (
     <Field label={label}>
       <Control
+        aria-label={label}
         autoFocus={autoFocus}
         value={value[locale] ?? ''}
         lang={locale}
@@ -1041,7 +1043,7 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
     </div>
   )
 }
-function DefinitionEditor({ editor, setEditor, frameworks }) {
+function DefinitionEditor({ editor, setEditor }) {
   const locale = 'en'
   const { kind, item, catalog } = editor
   const numbered = kind === 'question' || kind === 'indicator'
@@ -1056,14 +1058,6 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
   const preceding = position < 0 ? ordered : ordered.slice(0, position)
   const details = (
     <div className="fa-stack">
-      {kind === 'indicator' && (
-        <p className="fa-note">
-          Framework ·{' '}
-          <strong>
-            {title(frameworks.find((f) => f.id === editor.id)?.label)}
-          </strong>
-        </p>
-      )}
       {numbered ? (
         <div className="fa-stack">
           <div className="fa-field">
@@ -1160,45 +1154,6 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
         <span className="fa-switch-track" aria-hidden="true" />
         Active in this framework
       </label>
-      {['question', 'section'].includes(kind) && (
-        <fieldset className="fa-checks">
-          <legend>Which units use this?</legend>
-          {frameworks.map((f) => (
-            <Tick
-              key={f.id}
-              label={title(f.label)}
-              checked={editor.categories.includes(f.id)}
-              onChange={(yes) =>
-                setEditor({
-                  ...editor,
-                  categories: yes
-                    ? [...editor.categories, f.id]
-                    : editor.categories.filter((id) => id !== f.id),
-                })
-              }
-            />
-          ))}
-          <small>
-            Publish each changed category draft to apply its settings to new
-            forms.
-          </small>
-        </fieldset>
-      )}
-      {kind === 'question' && (
-        <Field
-          label="Where should these edits apply?"
-          hint="Shared edits update the English question and answer setup in each selected category. Each category keeps its own source, scoring and activation settings. Categories with their own version keep it."
-        >
-          <Select
-            value={editor.scope}
-            options={{
-              shared: 'Share across selected categories',
-              category: 'Keep a version for this category only',
-            }}
-            onChange={(scope) => setEditor({ ...editor, scope })}
-          />
-        </Field>
-      )}
       {kind === 'section' ? (
         <Field label="Type of section">
           <Select
@@ -1504,7 +1459,6 @@ function Definitions({
   create,
   copyFrom,
   remove,
-  frameworks,
 }) {
   const [expanded, setExpanded] = useState({})
   const filtering = Boolean(section || search.trim() || filter !== 'all')
@@ -1568,7 +1522,7 @@ function Definitions({
             <col />
             {kind === 'section' && <col className="fa-col-count" />}
             <col className="fa-col-status" />
-            <col className="fa-col-details" />
+            {kind === 'point' && <col className="fa-col-details" />}
             {editable && <col className="fa-col-actions" />}
           </colgroup>
           <thead>
@@ -1576,11 +1530,7 @@ function Definitions({
               <th>Item</th>
               {kind === 'section' && <th>Questions</th>}
               <th>Status</th>
-              <th>
-                {['question', 'section'].includes(kind)
-                  ? 'Which units use this?'
-                  : 'Details'}
-              </th>
+              {kind === 'point' && <th>Details</th>}
               {editable && <th>Actions</th>}
             </tr>
           </thead>
@@ -1592,7 +1542,7 @@ function Definitions({
                 {parent && (
                   <tbody>
                     <tr className="fa-group-heading">
-                      <th colSpan={editable ? 4 : 3}>
+                      <th colSpan={editable ? 3 : 2}>
                         <button
                           type="button"
                           className="fa-group-toggle"
@@ -1671,28 +1621,9 @@ function Definitions({
                               {active(item) ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td
-                            data-label={
-                              ['question', 'section'].includes(kind)
-                                ? 'Which units use this?'
-                                : 'Details'
-                            }
-                          >
-                            {['question', 'section'].includes(kind)
-                              ? frameworks
-                                  .filter((f) =>
-                                    (f.draft || f.live)?.[
-                                      collection[rowKind]
-                                    ]?.some(
-                                      (d) =>
-                                        d.id === item.id &&
-                                        d.categoryEnabled !== false,
-                                    ),
-                                  )
-                                  .map((f) => title(f.label))
-                                  .join(', ') || 'None'
-                              : item.path}
-                          </td>
+                          {kind === 'point' && (
+                            <td data-label="Details">{item.path}</td>
+                          )}
                           {editable && (
                             <td data-label="Actions">
                               <div className="fa-line">
@@ -1855,7 +1786,64 @@ function withoutEditorKeys(value) {
     )
   return value
 }
-export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
+function VersionSummary({ api, current, onEdit }) {
+  const [versions, setVersions] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    api('masterVersions').then(
+      (result) => {
+        if (live) setVersions(result.versions)
+      },
+      (err) => {
+        if (live) setError(err.message)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [api])
+  return (
+    <div className="fa-dialog-body fa-stack">
+      {error && <p role="alert">{error}</p>}
+      {!versions && !error && <p role="status">Loading versions…</p>}
+      {versions?.map((v) => (
+        <article className="fa-record" key={v.version}>
+          <div className="fa-record-info">
+            <b>
+              {v.version ? 'Version ' + v.version : 'Working draft'} ·{' '}
+              {v.version === 0
+                ? 'Unpublished'
+                : v.version === current
+                  ? 'Active'
+                  : 'Inactive'}
+            </b>
+            <small>
+              {v.sections} sections and pillars · {v.questions} questions /
+              indicators · {v.points} data points
+            </small>
+            {v.publishedAt && (
+              <small>Published {v.publishedAt.slice(0, 10)}</small>
+            )}
+          </div>
+          {onEdit && v.version > 0 && (
+            <button className="fa-action" onClick={() => onEdit(v.version)}>
+              Use for a draft
+            </button>
+          )}
+        </article>
+      ))}
+    </div>
+  )
+}
+export function FrameworkAdmin({
+  state,
+  api,
+  refresh,
+  cycleSelector,
+  onCycleSaved,
+  onQuestionSaved,
+}) {
   const rights = state.rights || []
   const can = (right) => rights.includes(right)
   const frameworks = state.frameworks || []
@@ -1889,8 +1877,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
   ].filter((t) => t.show)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
-  const [frameworkId, setFramework] = useState('samithi')
-  const frame = frameworks.find((f) => f.id === frameworkId) || frameworks[0]
+  const frame = frameworks.find((f) => f.id === masterFrameworkId)
   const catalog = frame?.draft || frame?.live
   const [kind, setKind] = useState('question')
   const [term, setTerm] = useState('')
@@ -1913,25 +1900,8 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         next.item.id =
           next.kind === 'section' ? '' : 'point-' + crypto.randomUUID()
     }
-    if (
-      next.mode === 'definition' &&
-      ['section', 'question'].includes(next.kind)
-    ) {
-      if (next.kind === 'question')
-        next.scope = next.item.categoryOverride ? 'category' : 'shared'
-      const key = collection[next.kind]
-      next.categories = frameworks
-        .filter(
-          (f) =>
-            (next.isNew && f.id === frame.id) ||
-            (f.draft || f.live)?.[key]?.some(
-              (d) => d.id === next.item.id && d.categoryEnabled !== false,
-            ),
-        )
-        .map((f) => f.id)
-    }
     next.revisions = Object.fromEntries(
-      frameworks.map((f) => [f.id, f.draftRevision]),
+      frame ? [[frame.id, frame.draftRevision]] : [],
     )
     setEditor(next)
   }
@@ -1950,16 +1920,15 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
     try {
       const result = await api(action, data)
       setEditor(null)
-      setMessage(
-        result.keptVariants?.length
-          ? success +
-              ' Kept category-specific versions for ' +
-              result.keptVariants.map((label) => title(label)).join(', ') +
-              '.'
-          : success,
-      )
+      setMessage(success)
       after?.()
-      await refresh()
+      if (
+        action === 'saveMasterDefinition' &&
+        data.kind === 'question' &&
+        !data.isNew
+      )
+        onQuestionSaved(result.edit)
+      else await refresh()
     } catch (e) {
       setError(e?.message || 'The request could not be completed.')
     } finally {
@@ -2052,17 +2021,15 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         }
         if (['section', 'question'].includes(editor.kind)) {
           run(
-            'saveDefinition',
+            'saveMasterDefinition',
             {
               id: editor.id,
               kind: editor.kind,
               item: next,
               isNew: Boolean(editor.isNew),
-              categories: editor.categories,
-              scope: editor.scope,
               revisions: editor.revisions,
             },
-            'Category drafts saved.',
+            'Master draft saved.',
           )
           break
         }
@@ -2084,25 +2051,14 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
       }
       case 'deleteQuestion':
         run(
-          'deleteQuestion',
+          'deleteMasterQuestion',
           {
             id: frame.id,
             kind: 'question',
             item: { id: editor.item.id },
             revisions: editor.revisions,
           },
-          'Question removed from the category draft.',
-        )
-        break
-      case 'period':
-        run(
-          'saveConfig',
-          {
-            id: editor.id,
-            revision: editor.revision,
-            catalog: { ...editor.catalog, period: editor.period },
-          },
-          'Reporting period saved to draft.',
+          'Question removed from the master draft.',
         )
         break
       case 'restore':
@@ -2114,22 +2070,6 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
             revision: editor.revision,
           },
           'The selected version has been restored to a new draft.',
-        )
-        break
-      case 'clone':
-        run(
-          'cloneFramework',
-          {
-            id: editor.id,
-            newId: editor.newId.trim(),
-            label: editor.label.trim(),
-          },
-          'Framework cloned.',
-          () => {
-            setFramework(editor.newId.trim())
-            setSection('')
-            setTerm('')
-          },
         )
         break
       case 'publish':
@@ -2154,7 +2094,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         )
         break
       case 'import': {
-        const source = frameworks.find((f) => f.id === editor.source)
+        const source = frame
         const sourceCatalog = source?.draft || source?.live
         const selected = definitionList(sourceCatalog, editor.kind).find(
           (item) =>
@@ -2193,7 +2133,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
     }
   }
   const updateEditor = (k, v) => setEditor({ ...editor, [k]: v })
-  const source = frameworks.find((f) => f.id === editor?.source)
+  const source = frame
   const searchRows = (rows) =>
     rows.filter((row) =>
       Object.values(row).some(
@@ -2205,15 +2145,14 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
   const modalTitles = {
     chooseSection: 'Choose a section or pillar',
     deleteQuestion: 'Delete indicator',
-    period: 'Reporting period',
     definition:
       (editor?.isNew ? 'Add ' : 'Edit ') +
       (editor?.kind === 'question' ? 'indicator' : editor?.kind || ''),
     preview: 'Questionnaire preview',
     inspect: 'Indicator settings',
     publish: 'Publish framework version',
-    clone: 'Copy framework',
-    restore: 'Restore a published version',
+    versions: 'Version summary',
+    restore: 'Start a draft from a version',
     import: 'Copy an existing item',
     reopen: 'Reopen submission',
     account: editor?.isNew ? 'Add account' : 'Edit account',
@@ -2248,24 +2187,7 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         <>
           <div className="fa-frame">
             <div className="fa-frame-name">
-              <Field label="Select framework">
-                <select
-                  value={frame.id}
-                  onChange={(e) => {
-                    setFramework(e.target.value)
-                    setSection('')
-                    setTerm('')
-                    setMessage('')
-                    setError('')
-                  }}
-                >
-                  {frameworks.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {title(f.label) || f.id}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <h2>Master framework</h2>
               <div className="fa-line">
                 <span className="fa-pill">Published v{frame.published}</span>
                 <span className="fa-pill warm">
@@ -2276,40 +2198,9 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
               </div>
             </div>
             <div className="fa-actions">
-              {can('configure') && (
-                <Action
-                  icon={History}
-                  onClick={() =>
-                    open({
-                      mode: 'period',
-                      ...base(),
-                      period: { ...catalog.period },
-                    })
-                  }
-                >
-                  Reporting period
-                </Action>
-              )}
-              {can('configure') && (frame.versions || []).length > 0 && (
-                <Action
-                  icon={History}
-                  onClick={() =>
-                    open({ mode: 'restore', version: '', ...base() })
-                  }
-                >
-                  Version history
-                </Action>
-              )}
-              {can('configure') && (
-                <Action
-                  icon={Copy}
-                  onClick={() =>
-                    open({ mode: 'clone', id: frame.id, newId: '', label: '' })
-                  }
-                >
-                  Copy framework
-                </Action>
-              )}
+              <Action icon={History} onClick={() => open({ mode: 'versions' })}>
+                Version summary
+              </Action>
               <Action
                 icon={Eye}
                 onClick={() => open({ mode: 'preview', catalog })}
@@ -2428,16 +2319,12 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                     search={term}
                     section={section}
                     create={create}
-                    frameworks={frameworks}
                     remove={(item) => open({ mode: 'deleteQuestion', item })}
                     copyFrom={() =>
                       open({
                         mode: 'import',
                         kind,
                         ...base(),
-                        source:
-                          frameworks.find((f) => f.id !== frame.id)?.id ||
-                          frame.id,
                         definition: '',
                       })
                     }
@@ -2464,13 +2351,9 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         />
       )}
       {tab === 'translations' && (
-        <Translations
-          frameworks={frameworks}
-          frame={frame?.id}
-          onFrameworkChange={setFramework}
-          editable
-        />
+        <Translations frameworks={frameworks} frame={frame?.id} editable />
       )}
+      {['audit', 'submissions'].includes(tab) && cycleSelector}
       {['accounts', 'audit', 'submissions'].includes(tab) && (
         <div className="fa-panel fa-stack">
           <div className="fa-heading-line">
@@ -2595,11 +2478,19 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
         <AdminDialog
           title={modalTitles[editor.mode]}
           onClose={close}
-          drawer={['definition', 'account', 'inspect', 'period'].includes(
-            editor.mode,
-          )}
+          drawer={['definition', 'account', 'inspect'].includes(editor.mode)}
         >
-          {editor.mode === 'preview' ? (
+          {editor.mode === 'versions' ? (
+            <VersionSummary
+              api={api}
+              current={frame.published}
+              onEdit={
+                can('configure')
+                  ? (version) => open({ mode: 'restore', ...base(), version })
+                  : null
+              }
+            />
+          ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
               <Preview catalog={editor.catalog} />
             </div>
@@ -2634,63 +2525,13 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                   </Field>
                 )}
                 {editor.mode === 'definition' && (
-                  <DefinitionEditor
-                    frameworks={frameworks}
-                    editor={editor}
-                    setEditor={setEditor}
-                  />
+                  <DefinitionEditor editor={editor} setEditor={setEditor} />
                 )}
                 {editor.mode === 'deleteQuestion' && (
                   <p>
-                    Remove {displayCode(editor.item)} from the{' '}
-                    {title(frame.label)} draft? Existing published forms keep
-                    their copy.
+                    Remove {displayCode(editor.item)} from the master draft?
+                    Existing published forms keep their copy.
                   </p>
-                )}
-                {editor.mode === 'clone' && (
-                  <>
-                    <p>
-                      Copy the framework into an independent category
-                      configuration.
-                    </p>
-                    <Field label="Code for the new framework">
-                      <input
-                        required
-                        pattern="[A-Za-z0-9_.\-]+"
-                        value={editor.newId}
-                        onChange={(e) => updateEditor('newId', e.target.value)}
-                      />
-                    </Field>
-                    <Field label="Framework name">
-                      <input
-                        required
-                        value={editor.label}
-                        onChange={(e) => updateEditor('label', e.target.value)}
-                      />
-                    </Field>
-                  </>
-                )}
-                {editor.mode === 'period' && (
-                  <div className="fa-stack">
-                    {['from', 'to'].map((k) => (
-                      <Field
-                        key={k}
-                        label={k === 'from' ? 'Start date' : 'End date'}
-                      >
-                        <input
-                          type="date"
-                          required
-                          value={editor.period[k] || ''}
-                          onChange={(e) =>
-                            updateEditor('period', {
-                              ...editor.period,
-                              [k]: e.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-                    ))}
-                  </div>
                 )}
                 {editor.mode === 'restore' && (
                   <>
@@ -2699,32 +2540,13 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                       replaces any existing draft. The changes take effect when
                       an approver publishes the draft.
                     </p>
-                    <Field label="Published version">
-                      <select
-                        required
-                        value={editor.version}
-                        onChange={(e) =>
-                          updateEditor('version', e.target.value)
-                        }
-                      >
-                        <option value="">Choose a version</option>
-                        {[...(frame.versions || [])]
-                          .sort((a, b) => b - a)
-                          .map((v) => (
-                            <option key={v} value={v}>
-                              Version {v}
-                              {v === frame.published ? ' · Current' : ''}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
+                    <strong>Version {editor.version}</strong>
                   </>
                 )}
                 {editor.mode === 'publish' && (
                   <p>
                     Publish draft revision {editor.revision} of{' '}
-                    <b>{title(frame.label) || frame.id}</b> as the next
-                    published version?
+                    <b>the master framework</b> as the next published version?
                   </p>
                 )}
                 {editor.mode === 'account' && (
@@ -2754,24 +2576,6 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                 )}
                 {editor.mode === 'import' && (
                   <>
-                    <Field label="Copy from framework">
-                      <select
-                        value={editor.source}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            source: e.target.value,
-                            definition: '',
-                          })
-                        }
-                      >
-                        {frameworks.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {title(f.label) || f.id}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
                     <Field label="Item to copy">
                       <select
                         required
@@ -2825,8 +2629,6 @@ export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
                         deleteQuestion: 'Delete from draft',
                         definition: 'Save draft',
                         restore: 'Restore to draft',
-                        period: 'Save reference period',
-                        clone: 'Copy framework',
                         publish: 'Publish version',
                         account: 'Save account',
                         reopen: 'Reopen submission',

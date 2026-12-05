@@ -1707,3 +1707,87 @@ test('optional groups can be skipped and inactive options cannot return through 
     ['new'],
   )
 })
+
+test('both categories can use different versions of the master and keep their own settings', async () => {
+  const admin = await login('9000000109')
+  const state = async () => {
+    const result = await admin('state', { masterWorkspace: true })
+    assert.equal(result.statusCode, 200)
+    return result.body.frameworks.find((f) => f.id === 'samithi')
+  }
+  let frame = await state()
+  const restore = await admin('restoreConfig', {
+    id: frame.id,
+    version: 1,
+    revision: frame.draftRevision,
+  })
+  assert.equal(restore.statusCode, 200, restore.body.error)
+  frame = await state()
+  const question = frame.draft.questions.find((q) => q.id === 'PR-ESTABLISHED')
+  const params = {
+    kind: 'question',
+    item: { ...question, required: !question.required },
+    revisions: { samithi: frame.draftRevision },
+  }
+  const edit = await admin('saveMasterDefinition', params)
+  assert.equal(edit.statusCode, 200, edit.body.error)
+  assert.equal((await admin('saveMasterDefinition', params)).statusCode, 409)
+  const saved = await state()
+  assert.equal(
+    saved.draft.questions.find((q) => q.id === question.id).required,
+    !question.required,
+  )
+  const publish = await admin('publishConfig', {
+    id: frame.id,
+    revision: saved.draftRevision,
+  })
+  assert.equal(publish.statusCode, 200, publish.body.error)
+  const version = (await state()).published
+  assert.ok(version > 1)
+  const summary = await admin('masterVersions')
+  assert.equal(summary.statusCode, 200, summary.body.error)
+  assert.ok(
+    summary.body.versions.some(
+      (v) => v.version === version && v.questions >= 127,
+    ),
+  )
+  const result = await admin('saveCycle', {
+    cycle: {
+      name: 'Split master versions',
+      dateFrom: '2028-01-01',
+      dateTo: '2028-06-30',
+      status: 'open',
+      bindings: { samithi: 1, 'bhajan-mandali': version },
+      questionnaire: { 'bhajan-mandali': { 'PA-01': { excluded: true } } },
+    },
+  })
+  assert.equal(result.statusCode, 200, result.body.error)
+  const id = result.body.id
+  const cycle = result.body.cycles.find((c) => c.id === id)
+  assert.deepEqual(cycle.bindingSources, {
+    samithi: 'samithi',
+    'bhajan-mandali': 'samithi',
+  })
+  for (const [phone, pinned, required] of [
+    ['9000000101', 1, question.required],
+    ['9000000110', version, !question.required],
+  ]) {
+    await selectUnit(query, phone, id)
+    const user = await login(phone)
+    const view = await user('state', { cycleId: id })
+    assert.equal(view.statusCode, 200, view.body.error)
+    assert.equal(view.body.assessment.version, pinned)
+    assert.equal(
+      view.body.catalog.questions.find((q) => q.id === question.id).required,
+      required,
+    )
+    assert.equal(
+      view.body.catalog.questions.some((q) => q.id === 'PA-01'),
+      pinned === 1,
+    )
+    assert.deepEqual(view.body.assessment.source.period, {
+      from: cycle.dateFrom,
+      to: cycle.dateTo,
+    })
+  }
+})

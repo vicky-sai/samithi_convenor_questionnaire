@@ -1,3 +1,4 @@
+import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object } from './cycle-questionnaire.js'
@@ -23,12 +24,17 @@ async function readCycles(q, withQuestions = false) {
       ' ORDER BY AssessmentCycleID DESC',
   )
   const bindings =
-    await q(`SELECT b.cycle_id,f.code,v.version_no FROM cycle_framework b
+    await q(`SELECT b.cycle_id,c.code,f.code AS source,v.version_no FROM cycle_framework b JOIN category c ON c.id=b.category_id
       JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
   return cycles.map(({ AssessmentCycleID, ...c }) => ({
     ...c,
     ...(withQuestions && { questionnaire: json(c.questionnaire) || {} }),
     writable: Boolean(c.writable),
+    bindingSources: Object.fromEntries(
+      bindings
+        .filter((b) => b.cycle_id === AssessmentCycleID)
+        .map((b) => [b.code, b.source]),
+    ),
     bindings: Object.fromEntries(
       bindings
         .filter((b) => b.cycle_id === AssessmentCycleID)
@@ -97,7 +103,7 @@ export async function saveCycle(value, actor) {
       fail(400, 'The reference period is fixed once a cycle has opened.')
     if (old && old.status !== 'draft' && !initial) {
       const existing = await q(
-        `SELECT f.code,v.version_no FROM cycle_framework b JOIN framework f ON f.id=b.framework_id
+        `SELECT c.code,v.version_no FROM cycle_framework b JOIN category c ON c.id=b.category_id
         JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=?`,
         [old.AssessmentCycleID],
       )
@@ -151,12 +157,25 @@ export async function saveCycle(value, actor) {
         )
       ).insertId
     if (!initial && (!old || old.status === 'draft')) {
+      const existing = old
+        ? await q(
+            'SELECT c.code,f.code AS source FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework f ON f.id=b.framework_id WHERE b.cycle_id=?',
+            [cycle],
+          )
+        : []
       await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
       for (const [code, v] of Object.entries(bindings)) {
+        // Existing drafts can retain a legacy binding or switch to the master.
+        const source = value.bindingSources?.[code] || masterFrameworkId
+        if (
+          source !== masterFrameworkId &&
+          !existing.some((b) => b.code === code && b.source === source)
+        )
+          fail(400, 'Choose a published master version.')
         const [version] = await q(
-          `SELECT v.*,f.category_id FROM framework f JOIN framework_version v ON v.framework_id=f.id
+          `SELECT v.*,c.id AS category_id FROM framework f JOIN framework_version v ON v.framework_id=f.id JOIN category c ON c.code=?
           WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
-          [code, v],
+          [code, source, v],
         )
         if (!version)
           fail(400, 'Select an existing published framework version.')

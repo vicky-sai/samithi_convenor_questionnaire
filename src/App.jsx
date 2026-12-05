@@ -1,3 +1,4 @@
+import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { api } from './api.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
@@ -171,11 +172,15 @@ export default function App() {
   const operator = method === 'operator'
   const verifyCredential = () =>
     run(async () => {
-      if (passwordLogin)
-        await api('verifyPassword', { password: credential, challenge })
-      else await api('verifyOtp', { otp: credential, challenge })
+      const verified = passwordLogin
+        ? await api('verifyPassword', {
+            password: credential,
+            challenge,
+            includeWorkspace: true,
+          })
+        : await api('verifyOtp', { otp: credential, challenge })
       setCredential('')
-      enter(await api('state'))
+      enter(verified.workspace || (await api('state')))
     })
   function change(action, data) {
     return run(async () => {
@@ -204,6 +209,29 @@ export default function App() {
     })
   const cycleApi = (action, data = {}) =>
     api(action, { cycleId: workspace.cycle?.id, ...data })
+  function questionSaved(edit) {
+    setWorkspace((current) => ({
+      ...current,
+      frameworks: current.frameworks.map((f) => {
+        if (f.id !== masterFrameworkId) return f
+        const draft = f.draft || f.live
+        return {
+          ...f,
+          draftRevision: edit.revision,
+          draft: {
+            ...draft,
+            questions: draft.questions.map((q) =>
+              q.id === edit.id ? edit.entry : q,
+            ),
+          },
+        }
+      }),
+      indicatorCodes: [
+        ...new Set([...(current.indicatorCodes || []), ...edit.codes]),
+      ],
+      ...(current.audit && { audit: [edit.audit, ...current.audit] }),
+    }))
+  }
   function cycleSaved({ id, cycles, auditEvent }) {
     const previous = workspace.cycle
     const selected = cycles.find((c) => c.id === previous?.id) || cycles[0]
@@ -330,7 +358,6 @@ export default function App() {
                   : t('greeting')}
             </p>
           </div>
-          {page === 'admin' && profile?.role !== 'translator' && cycleSelector}
           {page !== 'welcome' && (
             <button
               className="secondary locale-switch"
@@ -494,7 +521,9 @@ export default function App() {
                   }
                 >
                   {busy
-                    ? '…'
+                    ? page === 'phone'
+                      ? 'Checking account…'
+                      : 'Signing in…'
                     : page === 'phone'
                       ? t('continue')
                       : passwordLogin
@@ -559,10 +588,11 @@ export default function App() {
         )}
         {page === 'admin' && (
           <FrameworkAdmin
-            key={'admin-' + workspace.cycle?.id}
             state={workspace}
             api={cycleApi}
+            cycleSelector={cycleSelector}
             onCycleSaved={cycleSaved}
+            onQuestionSaved={questionSaved}
             refresh={async () => setWorkspace(await cycleApi('state'))}
           />
         )}
@@ -571,6 +601,7 @@ export default function App() {
             ['dashboard', 'export', 'responses'].includes(r),
           ) && (
             <RegionalReport
+              cycleSelector={page === 'admin' ? cycleSelector : null}
               key={'report-' + workspace.cycle?.id}
               state={workspace}
               api={cycleApi}
