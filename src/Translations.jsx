@@ -1,4 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
+import {
+  CircleAlert,
+  History,
+  Pencil,
+  Check,
+  CircleCheck,
+  ChevronRight,
+} from 'lucide-react'
 import { api } from './api.js'
 import { languages } from './data/catalog.js'
 
@@ -26,6 +34,26 @@ const statuses = {
 }
 const itemKey = (item) => item.group + ':' + item.id
 
+const statusIcons = {
+  missing: CircleAlert,
+  changed: History,
+  draft: Pencil,
+  reviewed: Check,
+  approved: CircleCheck,
+}
+
+function PhraseStatus({ status, count }) {
+  const Icon = statusIcons[status]
+  const label = status === 'missing' ? 'Missing' : statuses[status]
+  return (
+    <span className="translation-status" data-status={status}>
+      <Icon size={13} aria-hidden="true" />
+      {label}
+      {count != null && ' · ' + count}
+    </span>
+  )
+}
+
 function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
   return (
     <aside className="translation-queue" aria-label="Items to translate">
@@ -34,18 +62,28 @@ function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
         {groups.map(({ id, name, items }) => (
           <details key={id} open={items.includes(item) || undefined}>
             <summary>
-              {name} <small>{items.length}</small>
+              <ChevronRight size={16} aria-hidden="true" />
+              <span>{name}</span>
+              <small>{items.length}</small>
             </summary>
             <ul>
               {items.map((entry) => {
-                const count = (predicate) =>
-                  entry.fields.filter(predicate).length
-                const missing = count((f) => !f.text.trim())
-                const changed = count((f) => f.status === 'changed')
-                const counts = [
-                  missing && missing + ' missing',
-                  changed && changed + ' English changed',
-                ].filter(Boolean)
+                const counts = {
+                  missing: 0,
+                  changed: 0,
+                  draft: 0,
+                  reviewed: 0,
+                  approved: 0,
+                }
+                for (const field of entry.fields) {
+                  if (!field.text.trim()) counts.missing++
+                  counts[field.status]++
+                }
+                const shown = Object.hasOwn(counts, filter)
+                  ? [filter]
+                  : counts.missing || counts.changed
+                    ? ['missing', 'changed']
+                    : ['draft', 'reviewed', 'approved']
                 return (
                   <li key={itemKey(entry)}>
                     <button
@@ -54,18 +92,25 @@ function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
                       disabled={locked}
                       onClick={() => choose(entry)}
                     >
-                      <strong>{entry.name}</strong>
-                      <small>
-                        {[
-                          entry.group === 'sections'
+                      <span className="translation-item-name">
+                        {entry.name}
+                      </span>
+                      <span className="translation-item-meta">
+                        <small>
+                          {entry.group === 'sections'
                             ? 'Section wording'
-                            : entry.code,
-                          ...counts,
-                          !counts.length && statuses[filter],
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
+                            : entry.code}
+                        </small>
+                        {shown
+                          .filter((status) => counts[status])
+                          .map((status) => (
+                            <PhraseStatus
+                              key={status}
+                              status={status}
+                              count={counts[status]}
+                            />
+                          ))}
+                      </span>
                     </button>
                   </li>
                 )
@@ -382,86 +427,107 @@ export function Translations({
                 {item.name}
               </h3>
             </header>
-            {visibleFields(item).map((f) => (
-              <div key={f.key} className="fa-child">
-                <small>
-                  {[f.context, captions[f.prop]].filter(Boolean).join(' · ')}
-                </small>
-                {beta && (
-                  <div className="translation-source-label">
-                    English original
-                  </div>
-                )}
-                <p lang="en">{f.english}</p>
-                {f.previousEnglish && (
-                  <details>
-                    <summary>Previous wording</summary>
-                    <p lang="en">{f.previousEnglish}</p>
-                    {f.previousText && <p lang={locale}>{f.previousText}</p>}
-                  </details>
-                )}
-                <label className="fa-field">
-                  {language.english} translation
-                  {beta && !(changes[f.key] ?? f.text).trim() && ' · Missing'}
-                  <textarea
-                    lang={locale}
-                    dir="auto"
-                    readOnly={!editable}
-                    disabled={busy}
-                    value={changes[f.key] ?? f.text}
-                    maxLength={6000}
-                    onChange={(e) => {
-                      const next = { ...changes }
-                      if (e.target.value === f.text) delete next[f.key]
-                      else next[f.key] = e.target.value
-                      setChanges(next)
-                      setReview(f.key, null)
-                      setNotice('')
-                    }}
-                  />
-                </label>
-                <p>
-                  Review status ·{' '}
-                  <strong>
-                    {
-                      statuses[
-                        reviews[f.key] ||
-                          (Object.hasOwn(changes, f.key) ? 'draft' : f.status)
-                      ]
-                    }
-                  </strong>
-                </p>
-                {editable &&
-                  (reviews[f.key] === 'reviewed' ||
-                    !['reviewed', 'approved'].includes(f.status) ||
-                    Object.hasOwn(changes, f.key)) && (
+            {visibleFields(item).map((f) => {
+              const text = changes[f.key] ?? f.text
+              const status =
+                reviews[f.key] ||
+                (Object.hasOwn(changes, f.key) ? 'draft' : f.status)
+              const context = [f.context, captions[f.prop]]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <div
+                  key={f.key}
+                  className={beta ? 'translation-phrase' : 'fa-child'}
+                >
+                  {beta ? (
+                    <>
+                      <div className="translation-phrase-heading">
+                        <h4>{context}</h4>
+                        <span className="translation-phrase-status">
+                          {!text.trim() && <PhraseStatus status="missing" />}
+                          {(text.trim() || status !== 'draft') && (
+                            <PhraseStatus status={status} />
+                          )}
+                        </span>
+                      </div>
+                      <div className="translation-source">
+                        <small>English original</small>
+                        <p lang="en">{f.english}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <small>{context}</small>
+                      <p lang="en">{f.english}</p>
+                    </>
+                  )}
+                  {f.previousEnglish && (
+                    <details>
+                      <summary>Previous wording</summary>
+                      <p lang="en">{f.previousEnglish}</p>
+                      {f.previousText && <p lang={locale}>{f.previousText}</p>}
+                    </details>
+                  )}
+                  <label className="fa-field">
+                    {language.english} translation
+                    <textarea
+                      lang={locale}
+                      dir="auto"
+                      readOnly={!editable}
+                      disabled={busy}
+                      value={text}
+                      maxLength={6000}
+                      onChange={(e) => {
+                        const next = { ...changes }
+                        if (e.target.value === f.text) delete next[f.key]
+                        else next[f.key] = e.target.value
+                        setChanges(next)
+                        setReview(f.key, null)
+                        setNotice('')
+                      }}
+                    />
+                  </label>
+                  {!beta && (
+                    <p>
+                      Review status · <strong>{statuses[status]}</strong>
+                    </p>
+                  )}
+                  {editable &&
+                    (reviews[f.key] === 'reviewed' ||
+                      !['reviewed', 'approved'].includes(f.status) ||
+                      Object.hasOwn(changes, f.key)) && (
+                      <label className="fa-tick">
+                        <input
+                          type="checkbox"
+                          checked={reviews[f.key] === 'reviewed'}
+                          disabled={busy || !(changes[f.key] ?? f.text).trim()}
+                          onChange={(e) =>
+                            setReview(
+                              f.key,
+                              e.target.checked ? 'reviewed' : null,
+                            )
+                          }
+                        />
+                        Mark reviewed
+                      </label>
+                    )}
+                  {canApprove && f.status === 'reviewed' && (
                     <label className="fa-tick">
                       <input
                         type="checkbox"
-                        checked={reviews[f.key] === 'reviewed'}
-                        disabled={busy || !(changes[f.key] ?? f.text).trim()}
+                        disabled={busy}
+                        checked={reviews[f.key] === 'approved'}
                         onChange={(e) =>
-                          setReview(f.key, e.target.checked ? 'reviewed' : null)
+                          setReview(f.key, e.target.checked ? 'approved' : null)
                         }
                       />
-                      Mark reviewed
+                      Approve translation
                     </label>
                   )}
-                {canApprove && f.status === 'reviewed' && (
-                  <label className="fa-tick">
-                    <input
-                      type="checkbox"
-                      disabled={busy}
-                      checked={reviews[f.key] === 'approved'}
-                      onChange={(e) =>
-                        setReview(f.key, e.target.checked ? 'approved' : null)
-                      }
-                    />
-                    Approve translation
-                  </label>
-                )}
-              </div>
-            ))}
+                </div>
+              )
+            })}
             {(editable || canApprove) && (
               <div
                 className={beta ? 'fa-actions translation-save' : 'fa-actions'}
