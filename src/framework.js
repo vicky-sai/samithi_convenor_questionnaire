@@ -1,5 +1,11 @@
 export const label = (value, lang = 'en') =>
   typeof value === 'string' ? value : value?.[lang] || value?.en || ''
+export function sectionTitle(section, lang = 'en') {
+  const name = label(section?.label, lang)
+  return section?.kind === 'pillar' && section.pillarNumber
+    ? 'P' + section.pillarNumber + ': ' + name
+    : name
+}
 export const present = (value) =>
   value !== undefined && value !== null && value !== ''
 export const selected = (value) => value?.selection ?? value
@@ -269,5 +275,13 @@ export function bindSources(catalog, source) {
       ? { ...linked, fields: linked.fields.map(bind) }
       : linked
   }
-  return { ...catalog, questions: catalog.questions.map(bind) }
+  const sections = catalog.sections.filter((s) => s.categoryEnabled !== false)
+  const ids = new Set(sections.map((s) => s.id))
+  return {
+    ...catalog,
+    sections,
+    questions: catalog.questions
+      .filter((q) => q.categoryEnabled !== false && ids.has(q.section))
+      .map(bind),
+  }
 }

@@ -54,13 +54,13 @@ export default function App() {
     [page, setPage] = useState('welcome'),
     [modal, setModal] = useState('')
   const [phone, setPhone] = useState(''),
-    [otp, setOtp] = useState(''),
+    [credential, setCredential] = useState(''),
     [challenge, setChallenge] = useState(''),
     [error, setError] = useState('')
   const [profile, setProfile] = useState(null),
     [a, setA] = useState(null),
     [workspace, setWorkspace] = useState(null),
-    [operator, setOperator] = useState(false),
+    [method, setMethod] = useState('otp'),
     [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false)
   const [returned, setReturned] = useState(false),
@@ -167,6 +167,7 @@ export default function App() {
     }
   }
   function go(next) {
+    setCredential('')
     setError('')
     setPage(next)
   }
@@ -174,13 +175,18 @@ export default function App() {
     run(async () => {
       const r = await api('requestOtp', { phone })
       setChallenge(r.challenge)
-      setOperator(r.operator)
-      setOtp('')
+      setMethod(r.method || (r.operator ? 'operator' : 'otp'))
+      setCredential('')
       setPage('otp')
     })
-  const verifyOtp = () =>
+  const passwordLogin = method === 'password'
+  const operator = method === 'operator'
+  const verifyCredential = () =>
     run(async () => {
-      await api('verifyOtp', { otp, challenge })
+      if (passwordLogin)
+        await api('verifyPassword', { password: credential, challenge })
+      else await api('verifyOtp', { otp: credential, challenge })
+      setCredential('')
       enter(await api('state'))
     })
   function change(action, data) {
@@ -200,7 +206,7 @@ export default function App() {
       setA(null)
       setWorkspace(null)
       setPhone('')
-      setOtp('')
+      setCredential('')
       setChallenge('')
       setPage('welcome')
     })
@@ -293,7 +299,8 @@ export default function App() {
                 className="card form-card auth"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  if (!busy) (page === 'phone' ? requestOtp : verifyOtp)()
+                  if (!busy)
+                    (page === 'phone' ? requestOtp : verifyCredential)()
                 }}
               >
                 <button
@@ -306,13 +313,21 @@ export default function App() {
                 </button>
                 <FlowTitle
                   icon={page === 'phone' ? Smartphone : KeyRound}
-                  title={page === 'phone' ? t('login') : t('otp')}
+                  title={
+                    page === 'phone'
+                      ? t('login')
+                      : passwordLogin
+                        ? 'Administrator sign-in'
+                        : t('otp')
+                  }
                   description={
                     page === 'phone'
                       ? 'Use the mobile number registered with your Samithi.'
-                      : operator
-                        ? 'Enter the access code supplied by your portal operator.'
-                        : t('enter')
+                      : passwordLogin
+                        ? 'Enter your administrator password.'
+                        : operator
+                          ? 'Enter the access code supplied by your portal operator.'
+                          : t('enter')
                   }
                 />
                 {page === 'phone' ? (
@@ -339,6 +354,22 @@ export default function App() {
                       />
                     </div>
                   </>
+                ) : passwordLogin ? (
+                  <>
+                    <p className="phone-hint">+91 {phone}</p>
+                    <label className="input-label" htmlFor="admin-password">
+                      Administrator password
+                    </label>
+                    <input
+                      id="admin-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      className="otp"
+                      value={credential}
+                      onChange={(e) => setCredential(e.target.value)}
+                    />
+                  </>
                 ) : (
                   <>
                     <p className="phone-hint">+91 {phone}</p>
@@ -354,9 +385,9 @@ export default function App() {
                       pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
                       maxLength={operator ? 16 : 6}
                       placeholder={operator ? 'Operator code' : '000000'}
-                      value={otp}
+                      value={credential}
                       onChange={(e) =>
-                        setOtp(
+                        setCredential(
                           operator
                             ? e.target.value.trim().toLowerCase()
                             : e.target.value.replace(/\D/g, ''),
@@ -380,12 +411,20 @@ export default function App() {
                     busy ||
                     (page === 'phone'
                       ? phone.length !== 10
-                      : otp.length !== (operator ? 16 : 6))
+                      : passwordLogin
+                        ? credential.length === 0
+                        : credential.length !== (operator ? 16 : 6))
                   }
                 >
-                  {busy ? '…' : page === 'phone' ? t('request') : t('verify')}
+                  {busy
+                    ? '…'
+                    : page === 'phone'
+                      ? t('continue')
+                      : passwordLogin
+                        ? 'Sign in'
+                        : t('verify')}
                 </button>
-                {page === 'otp' && (
+                {page === 'otp' && !passwordLogin && (
                   <button
                     type="button"
                     className="text-button"

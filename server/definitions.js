@@ -38,6 +38,10 @@ export function validateCatalog(c, old, publish = false) {
     if (prior.some((o) => !ids.includes(o.id)))
       fail('Deactivate previously saved definitions to preserve their IDs.')
     for (const o of list)
+      for (const k of ['active', 'categoryEnabled'])
+        if (o[k] != null && typeof o[k] !== 'boolean')
+          fail('Choose a valid ' + k + ' setting for ' + o.id + '.')
+    for (const o of list)
       if (typeof o.label?.en !== 'string' || !o.label.en.trim())
         fail('An English label is required for ' + o.id + '.')
   }
@@ -145,16 +149,22 @@ export function validateCatalog(c, old, publish = false) {
   )
   if (ordered.length !== c.questions.length)
     fail('Each question needs an existing section.')
+  const enabledSection = (id) =>
+    c.sections.some(
+      (s) => s.id === id && s.active !== false && s.categoryEnabled !== false,
+    )
   ordered.forEach((q, i) =>
     field(
-      q,
+      publish && (!enabledSection(q.section) || q.categoryEnabled === false)
+        ? { ...q, active: false }
+        : q,
       old?.questions?.find((p) => p.id === q.id),
       ordered
         .slice(0, i)
         .filter(
           (p) =>
             !publish ||
-            c.sections.find((s) => s.id === p.section)?.active !== false,
+            (enabledSection(p.section) && p.categoryEnabled !== false),
         ),
     ),
   )
@@ -167,11 +177,45 @@ export function validateCatalog(c, old, publish = false) {
     )
       fail('Check the indicator classification and links.')
   for (const i of c.indicators) {
+    if (
+      !c.sections.some((s) => s.id === i.section && s.kind === 'pillar') &&
+      old &&
+      !old.indicators.some(
+        (prev) => prev.id === i.id && prev.section === i.section,
+      )
+    )
+      fail('Choose a developmental pillar for ' + i.id + '.')
+    if (new Set(i.questions).size !== i.questions.length)
+      fail('Each question can be linked once per indicator.')
+    for (const key of [
+      'applicability',
+      'formula',
+      'outcomeRules',
+      'findings',
+      'responsibility',
+    ])
+      if (i[key] != null && typeof i[key] !== 'string')
+        fail('Enter text for ' + key + '.')
+    for (const key of [
+      'evaluationEnabled',
+      'inclusionEnabled',
+      'critical',
+      'active',
+    ])
+      if (i[key] != null && typeof i[key] !== 'boolean')
+        fail('Choose a valid flag for ' + key + '.')
     if ((i.dataPoints || []).some((id) => !points.some((p) => p.id === id)))
       fail('An indicator refers to a missing source data point.')
     for (const id of i.questions || []) {
       const link = i.inputLinks?.[id],
         q = c.questions.find((q) => q.id === id)
+      if (
+        link?.source &&
+        !['confirmed', 'manual', 'original', 'derived'].includes(link.source)
+      )
+        fail('Choose a supported input source.')
+      if (link?.active != null && typeof link.active !== 'boolean')
+        fail('Choose an active or inactive mapping.')
       if (link?.field && !q.fields?.some((f) => f.id === link.field))
         fail('An indicator refers to a missing field.')
     }
@@ -181,7 +225,8 @@ export function validateCatalog(c, old, publish = false) {
     !ordered.some(
       (q) =>
         q.active !== false &&
-        c.sections.some((s) => s.id === q.section && s.active !== false),
+        q.categoryEnabled !== false &&
+        enabledSection(q.section),
     )
   )
     fail('Publish at least one visible question.')

@@ -23,6 +23,7 @@ import {
 import { languages } from './data/catalog.js'
 import {
   label as title,
+  sectionTitle,
   visible,
   bindSources,
   materialize,
@@ -783,6 +784,8 @@ const primaryProperties = new Set([
   'help',
   'translationStatus',
   'active',
+  'categoryEnabled',
+  'pillarNumber',
   'kind',
   'type',
   'section',
@@ -809,7 +812,13 @@ const primaryProperties = new Set([
   'applicable',
   '_new',
 ])
-function DefinitionEditor({ editor, setEditor, locale, setLocale }) {
+function DefinitionEditor({
+  editor,
+  setEditor,
+  locale,
+  setLocale,
+  frameworks,
+}) {
   const { kind, item, catalog, isNew } = editor
   const change = (next) => setEditor({ ...editor, item: next })
   const update = (k, v) => change({ ...item, [k]: v })
@@ -867,6 +876,30 @@ function DefinitionEditor({ editor, setEditor, locale, setLocale }) {
         checked={active(item)}
         onChange={(v) => update('active', v)}
       />
+      {['question', 'section'].includes(kind) && (
+        <fieldset className="fa-checks">
+          <legend>Applicable categories</legend>
+          {frameworks.map((f) => (
+            <Tick
+              key={f.id}
+              label={title(f.label)}
+              checked={editor.categories.includes(f.id)}
+              onChange={(yes) =>
+                setEditor({
+                  ...editor,
+                  categories: yes
+                    ? [...editor.categories, f.id]
+                    : editor.categories.filter((id) => id !== f.id),
+                })
+              }
+            />
+          ))}
+          <small>
+            Publish each changed category draft to apply its settings to new
+            forms.
+          </small>
+        </fieldset>
+      )}
       {kind === 'section' ? (
         <Field label="Section kind">
           <Select
@@ -899,18 +932,27 @@ function DefinitionEditor({ editor, setEditor, locale, setLocale }) {
           ))}
         </div>
       ) : (
-        <Field label="Section">
+        <Field label={kind === 'indicator' ? 'Associated pillar' : 'Section'}>
           <select
             required
             value={item.section || ''}
             onChange={(e) => update('section', e.target.value)}
           >
-            <option value="">Choose section</option>
-            {catalog.sections.map((s) => (
-              <option key={s.id} value={s.id}>
-                {title(s.label) || s.id}
-              </option>
-            ))}
+            <option value="">
+              {kind === 'indicator' ? 'Choose a pillar' : 'Choose section'}
+            </option>
+            {catalog.sections
+              .filter(
+                (s) =>
+                  kind !== 'indicator' ||
+                  s.kind === 'pillar' ||
+                  s.id === item.section,
+              )
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {sectionTitle(s) || s.id}
+                </option>
+              ))}
           </select>
         </Field>
       )}
@@ -939,15 +981,46 @@ function DefinitionEditor({ editor, setEditor, locale, setLocale }) {
           <Field label="Classification">
             <Select
               value={item.classification}
-              options={{
-                E: 'Essential',
-                C: 'Core',
-                EN: 'Enrichment',
-                D: 'Diagnostic',
-              }}
+              options={Object.fromEntries(
+                (catalog.indicatorClasses || []).map((c) => [
+                  c.code,
+                  c.code + ' · ' + c.name,
+                ]),
+              )}
               onChange={(v) => update('classification', v)}
             />
           </Field>
+          <small>
+            {
+              catalog.indicatorClasses?.find(
+                (c) => c.code === item.classification,
+              )?.description
+            }
+          </small>
+          {[
+            ['applicability', 'Applicable conditions'],
+            ['formula', 'Formula'],
+            ['outcomeRules', 'Outcome rules'],
+            ['findings', 'Findings'],
+            ['responsibility', 'Responsibility'],
+          ].map(([key, label]) => (
+            <Field key={key} label={label}>
+              <textarea
+                value={item[key] || ''}
+                onChange={(e) => update(key, e.target.value)}
+              />
+            </Field>
+          ))}
+          <Tick
+            label="Enable evaluation"
+            checked={item.evaluationEnabled}
+            onChange={(v) => update('evaluationEnabled', v)}
+          />
+          <Tick
+            label="Include indicator in results"
+            checked={item.inclusionEnabled}
+            onChange={(v) => update('inclusionEnabled', v)}
+          />
           <Tick
             label="Critical indicator"
             checked={item.critical}
@@ -1084,8 +1157,8 @@ function Preview({ catalog }) {
       {q ? (
         <>
           <span className="fa-kicker">
-            {title(
-              catalog.sections.find((s) => s.id === q.section)?.label,
+            {sectionTitle(
+              catalog.sections.find((s) => s.id === q.section),
               locale,
             )}{' '}
             · {position + 1} of {list.length}
@@ -1141,6 +1214,8 @@ function Definitions({
   section,
   create,
   copyFrom,
+  remove,
+  frameworks,
 }) {
   const all = catalog[collection[kind]] || []
   let group = all
@@ -1176,59 +1251,148 @@ function Definitions({
       {visible.length === 0 && (
         <p className="fa-note">No definitions match these filters.</p>
       )}
-      {visible.map((item) => {
-        const sameGroup =
-          kind === 'question'
-            ? all.filter((q) => q.section === item.section)
-            : all
-        const i = sameGroup.findIndex((q) => q.id === item.id)
-        return (
-          <article className="fa-record" key={item.id}>
-            <div className="fa-record-info">
-              <div className="fa-id">
-                {item.id} <span>{active(item) ? 'Active' : 'Inactive'}</span>
-              </div>
-              <b>{title(item.label) || item.id}</b>
-              <small>
-                {kind === 'section'
-                  ? item.kind
-                  : [
-                      title(
-                        catalog.sections.find((s) => s.id === item.section)
-                          ?.label,
-                      ),
-                      kind === 'indicator'
-                        ? item.classification
-                        : types[item.type],
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-              </small>
-            </div>
-            <div className="fa-line">
-              {editable && kind !== 'indicator' && (
-                <Order
-                  name={item.id}
-                  index={i}
-                  count={sameGroup.length}
-                  onMove={(d) =>
-                    changeOrder(kind, item.id, sameGroup[i + d].id)
-                  }
-                />
-              )}
-              {editable && (
-                <Action
-                  icon={Pencil}
-                  aria-label={'Edit ' + item.id}
-                  onClick={() => edit(item)}
-                >
-                  Edit
-                </Action>
-              )}
-            </div>
-          </article>
-        )
-      })}
+      {visible.length > 0 && (
+        <table className="fa-inventory">
+          <caption className="fa-sr">{headings[kind]}</caption>
+          <thead>
+            <tr>
+              <th>Definition</th>
+              <th>Status</th>
+              <th>
+                {['question', 'section'].includes(kind)
+                  ? 'Applicable categories'
+                  : 'Details'}
+              </th>
+              {editable && <th>Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((item) => {
+              const sameGroup =
+                kind === 'question'
+                  ? all.filter((q) => q.section === item.section)
+                  : all
+              const i = sameGroup.findIndex((v) => v.id === item.id)
+              const parent = catalog.sections.find((s) => s.id === item.section)
+              return (
+                <tr key={item.id}>
+                  <td data-label="Definition">
+                    <small>{item.id}</small>
+                    <b>
+                      {kind === 'section'
+                        ? sectionTitle(item)
+                        : title(item.label)}
+                    </b>
+                    {parent && <small>{sectionTitle(parent)}</small>}
+                  </td>
+                  <td data-label="Status">
+                    {active(item) ? 'Active' : 'Inactive'}
+                  </td>
+                  <td
+                    data-label={
+                      ['question', 'section'].includes(kind)
+                        ? 'Applicable categories'
+                        : 'Details'
+                    }
+                  >
+                    {['question', 'section'].includes(kind) ? (
+                      frameworks
+                        .filter((f) =>
+                          (f.draft || f.live)?.[collection[kind]]?.some(
+                            (d) =>
+                              d.id === item.id && d.categoryEnabled !== false,
+                          ),
+                        )
+                        .map((f) => title(f.label))
+                        .join(', ') || 'None'
+                    ) : kind === 'indicator' ? (
+                      <details>
+                        <summary>
+                          {item.classification}
+                          {item.critical ? ' · Critical' : ''}
+                        </summary>
+                        <dl>
+                          {[
+                            ['Description', title(item.description)],
+                            ['Applicability', item.applicability],
+                            ['Formula', item.formula],
+                            ['Outcome rules', item.outcomeRules],
+                            [
+                              'Evaluation',
+                              item.evaluationEnabled ? 'Enabled' : 'Disabled',
+                            ],
+                            [
+                              'Inclusion',
+                              item.inclusionEnabled ? 'Enabled' : 'Disabled',
+                            ],
+                            ['Findings', item.findings],
+                            ['Responsibility', item.responsibility],
+                            ['Data points', (item.dataPoints || []).join(', ')],
+                            [
+                              'Question inputs',
+                              (item.questions || [])
+                                .map(
+                                  (id) =>
+                                    id +
+                                    ' · ' +
+                                    (item.inputLinks?.[id]?.source ||
+                                      'confirmed') +
+                                    ' · ' +
+                                    (item.inputLinks?.[id]?.active === false
+                                      ? 'inactive'
+                                      : 'active'),
+                                )
+                                .join(', '),
+                            ],
+                          ].map(([name, v]) => (
+                            <React.Fragment key={name}>
+                              <dt>{name}</dt>
+                              <dd>{v || '—'}</dd>
+                            </React.Fragment>
+                          ))}
+                        </dl>
+                      </details>
+                    ) : (
+                      item.path
+                    )}
+                  </td>
+                  {editable && (
+                    <td data-label="Actions">
+                      <div className="fa-line">
+                        {kind !== 'indicator' && (
+                          <Order
+                            name={item.id}
+                            index={i}
+                            count={sameGroup.length}
+                            onMove={(d) =>
+                              changeOrder(kind, item.id, sameGroup[i + d].id)
+                            }
+                          />
+                        )}
+                        <Action
+                          icon={Pencil}
+                          aria-label={'Edit ' + item.id}
+                          onClick={() => edit(item)}
+                        >
+                          Edit
+                        </Action>
+                        {kind === 'question' && (
+                          <Action
+                            aria-label={'Delete ' + item.id}
+                            onClick={() => remove(item)}
+                          >
+                            Delete
+                          </Action>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }
@@ -1378,6 +1542,24 @@ export function FrameworkAdmin({ state, api, refresh }) {
   const open = (next) => {
     setError('')
     setMessage('')
+    if (
+      next.mode === 'definition' &&
+      ['section', 'question'].includes(next.kind)
+    ) {
+      const key = collection[next.kind]
+      next.categories = frameworks
+        .filter(
+          (f) =>
+            (next.isNew && f.id === frame.id) ||
+            (f.draft || f.live)?.[key]?.some(
+              (d) => d.id === next.item.id && d.categoryEnabled !== false,
+            ),
+        )
+        .map((f) => f.id)
+    }
+    next.revisions = Object.fromEntries(
+      frameworks.map((f) => [f.id, f.draftRevision]),
+    )
     setEditor(next)
   }
   const close = () => {
@@ -1426,6 +1608,12 @@ export function FrameworkAdmin({ state, api, refresh }) {
     }
     if (!['section', 'point'].includes(kind))
       item.section = section || catalog.sections[0]?.id || ''
+    if (kind === 'indicator')
+      item.section =
+        catalog.sections.find((s) => s.kind === 'pillar' && s.id === section)
+          ?.id ||
+        catalog.sections.find((s) => s.kind === 'pillar')?.id ||
+        ''
     if (kind === 'question')
       item.options = [
         { id: 'yes', label: { en: 'Yes' } },
@@ -1466,6 +1654,21 @@ export function FrameworkAdmin({ state, api, refresh }) {
           setError('That ID is already used in this framework.')
           return
         }
+        if (['section', 'question'].includes(editor.kind)) {
+          run(
+            'saveDefinition',
+            {
+              id: editor.id,
+              kind: editor.kind,
+              item: next,
+              isNew: Boolean(editor.isNew),
+              categories: editor.categories,
+              revisions: editor.revisions,
+            },
+            'Category drafts saved.',
+          )
+          break
+        }
         const newList = editor.isNew
           ? [...items, next]
           : items.map((x) => (x.id === next.id ? next : x))
@@ -1480,6 +1683,18 @@ export function FrameworkAdmin({ state, api, refresh }) {
         )
         break
       }
+      case 'deleteQuestion':
+        run(
+          'deleteQuestion',
+          {
+            id: frame.id,
+            kind: 'question',
+            item: { id: editor.item.id },
+            revisions: editor.revisions,
+          },
+          'Question removed from the category draft.',
+        )
+        break
       case 'period':
         run(
           'saveConfig',
@@ -1555,6 +1770,14 @@ export function FrameworkAdmin({ state, api, refresh }) {
           !editor.catalog.sections.some((s) => s.id === item.section)
         )
           item.section = section || editor.catalog.sections[0]?.id || ''
+        if (
+          editor.kind === 'indicator' &&
+          !editor.catalog.sections.some(
+            (s) => s.id === item.section && s.kind === 'pillar',
+          )
+        )
+          item.section =
+            editor.catalog.sections.find((s) => s.kind === 'pillar')?.id || ''
         if (editor.kind === 'indicator')
           item.questions = (item.questions || []).filter((id) =>
             editor.catalog.questions.some((q) => q.id === id),
@@ -1575,6 +1798,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
       ),
     )
   const modalTitles = {
+    deleteQuestion: 'Delete question',
     period: 'Reporting period',
     definition: (editor?.isNew ? 'Add ' : 'Edit ') + (editor?.kind || ''),
     preview: 'Questionnaire preview',
@@ -1755,7 +1979,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                       <option value="">All sections</option>
                       {catalog.sections.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {title(s.label) || s.id}
+                          {sectionTitle(s) || s.id}
                         </option>
                       ))}
                     </select>
@@ -1784,6 +2008,8 @@ export function FrameworkAdmin({ state, api, refresh }) {
                   search={term}
                   section={section}
                   create={create}
+                  frameworks={frameworks}
+                  remove={(item) => open({ mode: 'deleteQuestion', item })}
                   copyFrom={() =>
                     open({
                       mode: 'import',
@@ -1935,11 +2161,18 @@ export function FrameworkAdmin({ state, api, refresh }) {
               <div className="fa-dialog-body fa-stack">
                 {editor.mode === 'definition' && (
                   <DefinitionEditor
+                    frameworks={frameworks}
                     editor={editor}
                     setEditor={setEditor}
                     locale={locale}
                     setLocale={setLocale}
                   />
+                )}
+                {editor.mode === 'deleteQuestion' && (
+                  <p>
+                    Remove {editor.item.id} from the {title(frame.label)} draft?
+                    Existing published forms keep their copy.
+                  </p>
                 )}
                 {editor.mode === 'clone' && (
                   <>
@@ -2106,6 +2339,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                   {busy
                     ? 'Saving…'
                     : {
+                        deleteQuestion: 'Delete from draft',
                         definition: 'Save draft',
                         restore: 'Restore to draft',
                         period: 'Save reference period',

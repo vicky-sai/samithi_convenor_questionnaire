@@ -1,20 +1,17 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
-import { databaseUrl, PortalConfigurationError } from './config.js'
+import { PortalConfigurationError } from './config.js'
 import { publicNumbers } from './fixtures.js'
-import { operatorCode } from './access.js'
+import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
-const localKey = randomBytes(32)
 function key() {
   if (process.env.SESSION_SECRET?.length >= 32)
     return process.env.SESSION_SECRET
-  if (process.env.VERCEL || databaseUrl())
-    throw new PortalConfigurationError(
-      process.env.SESSION_SECRET
-        ? 'SESSION_SECRET must contain at least 32 characters.'
-        : 'SESSION_SECRET is missing from this deployment.',
-    )
-  return localKey
+  throw new PortalConfigurationError(
+    process.env.SESSION_SECRET
+      ? 'SESSION_SECRET must contain at least 32 characters.'
+      : 'SESSION_SECRET is missing from this deployment.',
+  )
 }
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
@@ -71,23 +68,45 @@ async function handle(req, res, body) {
         403,
         'Only a registered convenor or authorised office bearer can sign in. Please check with your District President.',
       )
+    if (phone === systemAdminPhone) {
+      if (!process.env.ADMIN_PASSWORD)
+        reject(
+          503,
+          'Set ADMIN_PASSWORD on the server and restart it to enable administrator sign-in.',
+        )
+      return {
+        challenge: token(phone, 'admin-password', 300),
+        method: 'password',
+      }
+    }
     return {
       challenge: token(phone, 'otp', 300),
       operator: !publicNumbers.has(phone),
     }
   }
-  if (action === 'verifyOtp') {
-    const phone = verify(body.challenge, 'otp')
+  if (action === 'verifyOtp' || action === 'verifyPassword') {
+    const passwordLogin = action === 'verifyPassword'
+    const phone = verify(
+      body.challenge,
+      passwordLogin ? 'admin-password' : 'otp',
+    )
     const slot = Math.floor(Date.now() / 300000)
-    const valid =
-      phone &&
-      (publicNumbers.has(phone)
-        ? body.otp === '123456'
-        : [slot, slot - 1].some(
-            (n) => operatorCode(phone, key(), n) === body.otp,
-          ))
+    const valid = passwordLogin
+      ? phone === systemAdminPhone && validAdminPassword(body.password)
+      : phone &&
+        phone !== systemAdminPhone &&
+        (publicNumbers.has(phone)
+          ? body.otp === '123456'
+          : [slot, slot - 1].some(
+              (n) => operatorCode(phone, key(), n) === body.otp,
+            ))
     if (!valid || !(await get('account', phone))?.active)
-      reject(401, 'Incorrect or expired sign-in code.')
+      reject(
+        401,
+        passwordLogin
+          ? 'Incorrect password or expired sign-in request. Go back to start again if needed.'
+          : 'Incorrect or expired sign-in code.',
+      )
     res.setHeader(
       'Set-Cookie',
       cookie(token(phone, 'session-v13', 28800), 28800),

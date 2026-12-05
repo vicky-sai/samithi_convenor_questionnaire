@@ -1,4 +1,4 @@
-import { get, list, put, versionCatalog, publish } from './store.js'
+import { get, list, put, versionCatalog, publish, saveDrafts } from './store.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
 import { validId, validateCatalog } from './definitions.js'
@@ -141,6 +141,89 @@ async function reviewerState(p) {
 }
 async function manage(p, b) {
   const { action, id } = b
+  if (action === 'saveDefinition' || action === 'deleteQuestion') {
+    requireRight(p, 'configure')
+    if (!validId(b.item?.id) || !['question', 'section'].includes(b.kind))
+      reject(400, 'Choose a question or section.')
+    const key = b.kind === 'question' ? 'questions' : 'sections'
+    const all = await list('framework')
+    const origin = all.find((f) => f.id === id)
+    if (!origin) reject(404, 'Framework was not found.')
+    if (action === 'deleteQuestion' && key !== 'questions')
+      reject(400, 'Choose a question to delete.')
+    if (
+      action === 'saveDefinition' &&
+      (!Array.isArray(b.categories) ||
+        !b.categories.every((id) => all.some((f) => f.id === id)))
+    )
+      reject(400, 'Choose valid categories.')
+    const changed = []
+    for (const f of all) {
+      if (action === 'deleteQuestion' && f.id !== id) continue
+      const c = f.draft || (await versionCatalog(f.id, f.published))
+      const prior = c[key].find((item) => item.id === b.item.id)
+      const belongs = Boolean(prior && prior.categoryEnabled !== false)
+      const wanted = b.categories?.includes(f.id)
+      if (f.id !== id && wanted === belongs) continue
+      if (f.revision !== b.revisions?.[f.id]) conflict()
+      let draft
+      if (action === 'deleteQuestion') {
+        if (!prior) reject(404, 'Question was not found.')
+        if (c.indicators.some((i) => i.questions.includes(prior.id)))
+          reject(
+            400,
+            'Remove the indicator link before deleting ' + prior.id + '.',
+          )
+        const dependent = c.questions.find(
+          (q) =>
+            q.id !== prior.id &&
+            [...(q.maxFields || []), q.maxField, ...(q.totalOf || [])].includes(
+              prior.id,
+            ),
+        )
+        if (dependent)
+          reject(
+            400,
+            'Remove the reference from ' +
+              dependent.id +
+              ' before deleting ' +
+              prior.id +
+              '.',
+          )
+        draft = {
+          ...c,
+          questions: c.questions.filter((q) => q.id !== prior.id),
+        }
+        validateCatalog(draft, { ...c, questions: draft.questions })
+      } else {
+        if (f.id === id && b.isNew && prior)
+          reject(409, 'A definition already has that ID.')
+        if (f.id === id && !b.isNew && !prior)
+          reject(404, 'Definition was not found.')
+        const entry = {
+          ...(f.id === id || !prior ? b.item : prior),
+          categoryEnabled: wanted,
+        }
+        if (
+          key === 'questions' &&
+          !c.sections.some((s) => s.id === entry.section)
+        )
+          reject(400, 'Add the parent section to ' + f.label + ' first.')
+        draft = {
+          ...c,
+          [key]: prior
+            ? c[key].map((v) => (v.id === entry.id ? entry : v))
+            : [...c[key], entry],
+        }
+        validateCatalog(draft, c)
+      }
+      f.draft = draft
+      f.audit.push(event(p, action, f.id + ' · ' + b.item.id))
+      changed.push(f)
+    }
+    await saveDrafts(changed)
+    return { ok: true }
+  }
   if (
     ['saveConfig', 'restoreConfig', 'publishConfig', 'cloneFramework'].includes(
       action,

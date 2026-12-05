@@ -16,7 +16,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { FieldEditor, AnswerText } from './Fields.jsx'
-import { issue, label, progress } from './framework.js'
+import { issue, label, progress, sectionTitle } from './framework.js'
 const icons = [
   FileText,
   BookOpen,
@@ -156,7 +156,7 @@ export function Assessment({
                 >
                   <Icon />
                   <span>
-                    {label(s.label, lang)}
+                    {sectionTitle(s, lang)}
                     <small>
                       {count} of {group.length} cards complete
                     </small>
@@ -181,8 +181,11 @@ export function Assessment({
             ‹ All sections
           </button>
           <div className="sdf-kicker">
-            {label(sections.find((s) => s.id === q.section)?.label, lang)} ·{' '}
-            {q.id}
+            {sectionTitle(
+              sections.find((s) => s.id === q.section),
+              lang,
+            )}{' '}
+            · {q.id}
           </div>
           <small>
             Card {idx + 1} of {items.length}
@@ -269,7 +272,7 @@ export function ResponseList({ catalog, record, lang, edit }) {
         .filter((s) => items.some((q) => q.section === s.id))
         .map((s) => (
           <details key={s.id}>
-            <summary>{label(s.label, lang)}</summary>
+            <summary>{sectionTitle(s, lang)}</summary>
             {items
               .filter((q) => q.section === s.id)
               .map((q) => (

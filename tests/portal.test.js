@@ -1,8 +1,7 @@
-import test from 'node:test'
+import test, { mock, after } from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+import { database } from '../server/database.js'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { databaseUrl, databaseUrlKeys } from '../server/config.js'
 import { baseline, grants } from '../server/fixtures.js'
 import { operatorCode } from '../server/access.js'
@@ -10,9 +9,22 @@ import { validateCatalog } from '../server/definitions.js'
 import { materialize, issue, progress } from '../src/framework.js'
 import { portal } from '../server/portal.js'
 
-process.env.DEMO_DB_DIR = mkdtempSync(join(tmpdir(), 'sdf-v13-'))
+const pg = new PGlite()
+const queryFor =
+  (db) =>
+  async (sql, args = []) => {
+    const r = await db.query(sql, args)
+    return { rows: r.rows, changed: r.affectedRows }
+  }
+mock.method(database, 'connect', async () => ({
+  query: queryFor(pg),
+  transaction: (fn) => pg.transaction((tx) => fn(queryFor(tx))),
+  close: async () => {},
+}))
+after(() => pg.close())
 for (const key of databaseUrlKeys) delete process.env[key]
 delete process.env.VERCEL
+process.env.ADMIN_PASSWORD = '  MiXeD $ Demo 42  '
 process.env.SESSION_SECRET = 'integration-test-only-secret-123456789'
 async function call(action, params = {}, cookie = '') {
   const req = {
@@ -42,14 +54,73 @@ async function login(phone, operator = false) {
       (await call('verifyOtp', { challenge, otp: '123456' })).statusCode,
       401,
     )
-  const verified = await call('verifyOtp', {
-    challenge,
-    otp: operator ? operatorCode(phone, process.env.SESSION_SECRET) : '123456',
-  })
+  const verified =
+    request.body.method === 'password'
+      ? await call('verifyPassword', {
+          challenge,
+          password: process.env.ADMIN_PASSWORD,
+        })
+      : await call('verifyOtp', {
+          challenge,
+          otp: operator
+            ? operatorCode(phone, process.env.SESSION_SECRET)
+            : '123456',
+        })
   assert.equal(verified.statusCode, 200)
   const cookie = verified.headers['Set-Cookie'].split(';')[0]
   return async (action, params = {}) => call(action, params, cookie)
 }
+test('system administrator requires the configured password and a password sign-in challenge', async () => {
+  const { body } = await call('requestOtp', { phone: '9000000109' })
+  assert.equal(body.method, 'password')
+  const challenge = body.challenge
+  const password = process.env.ADMIN_PASSWORD
+  for (const attempt of [
+    '',
+    password.trim(),
+    password.toLowerCase(),
+    '123456',
+  ]) {
+    assert.equal(
+      (await call('verifyPassword', { challenge, password: attempt }))
+        .statusCode,
+      401,
+    )
+  }
+  assert.equal(
+    (
+      await call('verifyOtp', {
+        challenge,
+        otp: operatorCode('9000000109', process.env.SESSION_SECRET),
+      })
+    ).statusCode,
+    401,
+  )
+  const other = await call('requestOtp', { phone: '9000000107' })
+  assert.equal(
+    (
+      await call('verifyPassword', {
+        challenge: other.body.challenge,
+        password,
+      })
+    ).statusCode,
+    401,
+  )
+  try {
+    delete process.env.ADMIN_PASSWORD
+    assert.equal(
+      (await call('requestOtp', { phone: '9000000109' })).statusCode,
+      503,
+    )
+    assert.equal(
+      (await call('verifyPassword', { challenge, password })).statusCode,
+      401,
+    )
+  } finally {
+    process.env.ADMIN_PASSWORD = password
+  }
+})
+
 test('amended V1.3 structure, configuration constraints and input semantics', () => {
   assert.equal(
     databaseUrl({
@@ -362,4 +433,186 @@ test('private source mappings stay on the server while source-based display work
     visible(formCatalog(catalog), f.answers, f.source)[0].id,
     'regular',
   )
+})
+
+test('category drafts, independent indicator inputs and published question history', async () => {
+  const admin = await login('9000000109', true)
+  const dp = await login('9000000104')
+  const id = 'samithi'
+  const categories = [id, 'bhajan-mandali']
+  const item = {
+    id: 'qa-activity',
+    section: 'FV',
+    type: 'number',
+    label: { en: 'Community activities this year' },
+  }
+  const frames = async () => (await admin('state')).body.frameworks
+  const revisions = (fs) =>
+    Object.fromEntries(fs.map((f) => [f.id, f.draftRevision]))
+  const frame = async () => (await frames()).find((f) => f.id === id)
+  const save = async (action, data) => {
+    const r = await admin(action, data)
+    assert.equal(r.statusCode, 200, r.body.error)
+  }
+  const dbRows = async (statement, args) =>
+    (await pg.query(statement, args)).rows
+  const args = {
+    id,
+    kind: 'question',
+    item,
+    isNew: true,
+    categories,
+    revisions: revisions(await frames()),
+  }
+  assert.equal((await dp('saveDefinition', args)).statusCode, 403)
+  await save('saveDefinition', args)
+  const draftRows = await dbRows(
+    'SELECT framework_id FROM sdf_questions WHERE version=0 AND id=$1 AND is_applicable ORDER BY framework_id',
+    [item.id],
+  )
+  assert.deepEqual(
+    draftRows.map((r) => r.framework_id),
+    [...categories].sort(),
+  )
+  const stale = await admin('saveDefinition', {
+    ...args,
+    isNew: false,
+    categories: [id],
+  })
+  assert.equal(stale.statusCode, 409)
+  const first = await frame()
+  const { sectionTitle, bindSources } = await import('../src/framework.js')
+  const fv = first.draft.sections.find((s) => s.id === 'FV')
+  assert.equal(sectionTitle(fv), 'P1: Functional Vibrancy')
+  assert.equal(
+    sectionTitle(first.draft.sections.find((s) => s.id === 'MP')),
+    'P2: Member Participation and Engagement',
+  )
+  const mapped = {
+    id: 'qa-participation',
+    section: 'FV',
+    label: { en: 'Participation' },
+    description: { en: 'Participation across activities' },
+    classification: 'D',
+    critical: true,
+    active: true,
+    applicability: 'All registered units',
+    dataPoints: [first.draft.dataPoints[0].id],
+    formula: 'Compare confirmed and source counts',
+    outcomeRules: 'Discuss a significant change',
+    evaluationEnabled: false,
+    inclusionEnabled: true,
+    findings: 'For discussion',
+    responsibility: 'District office',
+    questions: [item.id, 'FV-01a'],
+    inputLinks: {
+      [item.id]: { active: false, source: 'manual' },
+      'FV-01a': { active: true, source: 'confirmed' },
+    },
+  }
+  const second = {
+    ...mapped,
+    id: 'qa-vibrancy',
+    classification: 'E',
+    critical: false,
+    inclusionEnabled: false,
+    questions: [item.id],
+    inputLinks: { [item.id]: { active: true, source: 'original' } },
+  }
+  const derived = {
+    ...mapped,
+    id: 'qa-source-only',
+    questions: [],
+    inputLinks: {},
+    evaluationEnabled: true,
+  }
+  await save('saveConfig', {
+    id,
+    revision: first.draftRevision,
+    catalog: {
+      ...first.draft,
+      indicators: [...first.draft.indicators, mapped, second, derived],
+    },
+  })
+  const before = await frame()
+  const edition = before.published + 1
+  await save('publishConfig', { id, revision: before.draftRevision })
+  const live = (await frame()).live
+  const indicator = live.indicators.find((i) => i.id === mapped.id)
+  assert.equal(indicator.critical, true)
+  assert.equal(indicator.evaluationEnabled, false)
+  assert.equal(indicator.inclusionEnabled, true)
+  assert.equal(indicator.outcomeRules, mapped.outcomeRules)
+  assert.deepEqual(
+    live.indicators.find((i) => i.id === derived.id).questions,
+    [],
+  )
+  assert.deepEqual(
+    live.indicators.find((i) => i.id === derived.id).dataPoints,
+    derived.dataPoints,
+  )
+  assert.deepEqual(
+    live.indicatorClasses.map((c) => c.code),
+    ['E', 'C', 'EN', 'D'],
+  )
+  const links = await dbRows(
+    'SELECT indicator_id,is_active,source_selection FROM sdf_indicator_questions WHERE framework_id=$1 AND version=$2 AND question_id=$3 ORDER BY indicator_id',
+    [id, edition, item.id],
+  )
+  assert.deepEqual(links, [
+    { indicator_id: mapped.id, is_active: false, source_selection: 'manual' },
+    { indicator_id: second.id, is_active: true, source_selection: 'original' },
+  ])
+  const remove = async () =>
+    admin('deleteQuestion', {
+      id,
+      kind: 'question',
+      item: { id: item.id },
+      revisions: revisions(await frames()),
+    })
+  assert.equal((await remove()).statusCode, 400)
+  const f = await frame()
+  await save('saveConfig', {
+    id,
+    revision: f.draftRevision,
+    catalog: {
+      ...live,
+      indicators: live.indicators.map((i) => ({
+        ...i,
+        questions: i.questions.filter((q) => q !== item.id),
+      })),
+    },
+  })
+  assert.equal((await remove()).statusCode, 200)
+  await save('publishConfig', { id, revision: (await frame()).draftRevision })
+  assert.equal(
+    (await frame()).live.questions.some((q) => q.id === item.id),
+    false,
+  )
+  assert.equal(
+    (
+      await dbRows(
+        'SELECT id FROM sdf_questions WHERE framework_id=$1 AND version=$2 AND id=$3',
+        [id, edition, item.id],
+      )
+    ).length,
+    1,
+  )
+  await save('saveDefinition', {
+    id,
+    kind: 'section',
+    item: fv,
+    isNew: false,
+    categories: [id],
+    revisions: revisions(await frames()),
+  })
+  const mandali = (await frames()).find((f) => f.id === categories[1])
+  assert.equal(
+    bindSources(mandali.draft).questions.some((q) => q.section === 'FV'),
+    false,
+  )
+  await save('publishConfig', {
+    id: mandali.id,
+    revision: mandali.draftRevision,
+  })
 })
