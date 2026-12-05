@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import trackUrl from './Madurapuri_Nilaye_Meenakshi_Instrumental.mp3'
 
 const fadeSeconds = 1.5
-const volume = 0.3
+const volume = 0.63
 const preference = 'samithi-sound'
 
 function initialPreference() {

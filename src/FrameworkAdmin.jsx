@@ -1692,7 +1692,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
   ].filter((t) => t.show)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
-  const [frameworkId, setFramework] = useState('')
+  const [frameworkId, setFramework] = useState('samithi')
   const frame = frameworks.find((f) => f.id === frameworkId) || frameworks[0]
   const catalog = frame?.draft || frame?.live
   const [kind, setKind] = useState('question')
