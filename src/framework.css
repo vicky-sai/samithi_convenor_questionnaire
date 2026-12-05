@@ -121,6 +121,16 @@
 .sdf-actions {
   margin: 1.25rem 0 0.65rem;
 }
+.sdf-question > small[aria-live]:not(:empty) {
+  margin-top: 0.75rem;
+}
+@media (max-width: 500px) {
+  .sdf-actions > button {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
 .sdf-question > small {
   display: block;
 }
@@ -167,7 +177,7 @@
   width: 100%;
 }
 .sdf-nav .primary {
-  margin-top: 1rem;
+  margin-bottom: 1rem;
 }
 .sdf-nav .section-links button span {
   overflow-wrap: anywhere;
@@ -190,6 +200,34 @@
   display: block;
   margin-top: 0.35rem;
   color: var(--muted);
+}
+.form-context {
+  max-width: 58rem;
+  margin-inline: auto;
+}
+.form-context summary {
+  padding-block: 0.7rem;
+  color: var(--purple);
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .convenor-form .page-heading h1 {
+    font-size: clamp(1.65rem, 6vw, 2.2rem);
+  }
+  .convenor-form .page-heading {
+    margin-bottom: 0.25rem;
+  }
+  .convenor-form .sdf-flow {
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .convenor-form .sdf-question,
+  .convenor-form .sdf-nav {
+    scroll-margin-top: 0.5rem;
+  }
 }
 
 .sdf-options label {

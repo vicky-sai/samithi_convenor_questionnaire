@@ -60,15 +60,21 @@ export function Assessment({
     idx = items.indexOf(q)
   const [draft, setDraft] = useState(),
     [dirty, setDirty] = useState(false),
-    [failed, setFailed] = useState(false)
+    [failed, setFailed] = useState(false),
+    [attemptedNext, setAttemptedNext] = useState(false),
+    [editingReview, setEditingReview] = useState(false)
   const seq = useRef(0),
     timer = useRef(),
     sent = useRef(false),
     saveRef = useRef(save)
+  const heading = useRef(null)
+  const moved = useRef(false)
   saveRef.current = save
   const stored = q && a.answers[q.id],
     value = dirty ? draft : stored
   const problem = q && issue(q, value, a.source, a.answers, false)
+  const completeIssue = q && issue(q, value, a.source, a.answers)
+  const feedback = problem || (attemptedNext && completeIssue)
   function update(v) {
     seq.current++
     setDraft(v)
@@ -102,11 +108,23 @@ export function Assessment({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+  useEffect(() => {
+    if (!moved.current || !heading.current) return
+    moved.current = false
+    heading.current.focus({ preventScroll: true })
+    if (window.matchMedia('(max-width: 740px)').matches) {
+      heading.current.closest('.card').scrollIntoView({ block: 'start' })
+    } else {
+      window.scrollTo({ top: 0 })
+    }
+  }, [current])
   function go(id) {
+    moved.current = id !== current
     setCurrent(id)
+    setAttemptedNext(false)
+    setEditingReview(false)
     setDirty(false)
     setFailed(false)
-    window.scrollTo({ top: 0 })
   }
   const locked = dirty || busy
   const sections = catalog.sections.filter((s) =>
@@ -138,7 +156,10 @@ export function Assessment({
       </div>
       {current === 'overview' && (
         <div className="card section-nav sdf-nav">
-          <h2>Your framework</h2>
+          <h2 ref={heading} tabIndex={-1}>Your framework</h2>
+          <button className="primary" onClick={() => go(first)}>
+            {first === 'review' ? t('review') : 'Continue form'}
+          </button>
           <div className="section-links">
             <button onClick={onProfile}>
               <CircleCheck />
@@ -170,9 +191,6 @@ export function Assessment({
               )
             })}
           </div>
-          <button className="primary" onClick={() => go(first)}>
-            {first === 'review' ? t('review') : 'Continue form'}
-          </button>
         </div>
       )}
       {q && (
@@ -196,16 +214,43 @@ export function Assessment({
             Card {idx + 1} of {items.length}
             {!q.required && ' · Optional'}
           </small>
-          <h2>{label(q.label, lang, dictionary)}</h2>
+          <h2 ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           {q.help && <p>{label(q.help, lang, dictionary)}</p>}
           <FieldEditor
             {...{ q, value, source: a.source, lang }}
             change={update}
           />
-          {problem && (
+          {feedback && (
             <p className="error" role="alert">
-              {problem}
+              {feedback}
             </p>
+          )}
+          <small aria-live="polite">
+            {failed
+              ? 'Save failed. Your edit is still here.'
+              : problem
+                ? 'Edit the highlighted response to save.'
+                : dirty || busy
+                  ? t('saving')
+                  : stored !== undefined || a.edits[q.id]
+                    ? t('saved')
+                    : ''}
+          </small>
+          {failed && (
+            <button className="secondary" onClick={() => setFailed(false)}>
+              Retry save
+            </button>
+          )}
+          {dirty && !busy && (failed || problem) && (
+            <button
+              className="text-button"
+              onClick={() => {
+                setDirty(false)
+                setFailed(false)
+              }}
+            >
+              Discard unsaved edit
+            </button>
           )}
           <div className="sdf-actions">
             <button
@@ -217,37 +262,15 @@ export function Assessment({
             </button>
             <button
               className="primary"
-              disabled={locked || Boolean(issue(q, value, a.source, a.answers))}
-              onClick={() => go(items[idx + 1]?.id || 'review')}
-            >
-              {idx === items.length - 1 ? t('review') : t('next')}
-            </button>
-          </div>
-          <small aria-live="polite">
-            {failed
-              ? 'Save failed. Your edit is still here.'
-              : problem
-                ? 'Edit the highlighted response to save.'
-                : dirty || busy
-                  ? t('saving')
-                  : t('saved')}
-          </small>
-          {failed && (
-            <button className="secondary" onClick={() => setFailed(false)}>
-              Retry save
-            </button>
-          )}
-          {dirty && !busy && (
-            <button
-              className="text-button"
+              disabled={locked}
               onClick={() => {
-                setDirty(false)
-                setFailed(false)
+                if (completeIssue) setAttemptedNext(true)
+                else go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
               }}
             >
-              Discard unsaved edit
+              {editingReview || idx === items.length - 1 ? t('review') : t('next')}
             </button>
-          )}
+          </div>
         </article>
       )}
       {current === 'review' && (
@@ -255,14 +278,20 @@ export function Assessment({
           <button className="back" onClick={() => go('overview')}>
             ‹ All sections
           </button>
-          <h2>{t('review')}</h2>
-          <ResponseContent {...{ catalog, record: a, lang }} edit={go} />
+          <h2 ref={heading} tabIndex={-1}>{t('review')}</h2>
+          <ResponseContent
+            {...{ catalog, record: a, lang }}
+            edit={(id) => {
+              go(id)
+              setEditingReview(true)
+            }}
+          />
           <button
             className="primary wide"
-            disabled={busy || done.length !== items.length}
-            onClick={onSubmit}
+            disabled={busy}
+            onClick={first === 'review' ? onSubmit : () => go(first)}
           >
-            {t('submit')}
+            {first === 'review' ? t('submit') : t('continue')}
           </button>
         </div>
       )}

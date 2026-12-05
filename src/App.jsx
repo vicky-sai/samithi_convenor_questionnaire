@@ -206,7 +206,66 @@ export default function App() {
     })
   const cycleApi = (action, data = {}) =>
     api(action, { cycleId: workspace.cycle.id, ...data })
-  const title = page === 'report' ? 'Unit monitoring' : t('newTitle')
+  const cycleSelector = profile && workspace?.cycle && (
+    <label className="sdf-unit-switch sdf-cycle-switch">
+      Assessment cycle
+      <select
+        disabled={dirty || busy}
+        value={workspace.cycle.id}
+        onChange={(e) => {
+          const cycleId = e.target.value
+          run(async () =>
+            enter(
+              await api('state', {
+                unit: workspace.selectedUnit,
+                cycleId,
+              }),
+            ),
+          )
+        }}
+      >
+        {workspace.cycles.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <small>
+        {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
+        {workspace.cycle.status}
+        {workspace.cycle.status === 'open' && !workspace.cycle.writable
+          ? ' · Outside submission window'
+          : ''}
+      </small>
+    </label>
+  )
+  const unitSelector = profile && workspace?.units?.length > 1 && (
+    <label className="sdf-unit-switch">
+      Authorised unit
+      <select
+        disabled={dirty || busy}
+        value={workspace.selectedUnit}
+        onChange={(e) =>
+          run(async () => {
+            const unit = e.target.value
+            try {
+              enter(await cycleApi('state', { unit }))
+            } catch (err) {
+              if (err.status !== 404) throw err
+              enter(await api('state', { unit }))
+            }
+          })
+        }
+      >
+        {workspace.units.map((u) => (
+          <option key={u.phone} value={u.phone}>
+            {u.samithi}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  const title = page === 'admin' ? 'Administration' : page === 'report' ? 'Unit monitoring' : t('newTitle')
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
@@ -222,13 +281,13 @@ export default function App() {
             : logout()
         }
       />
-      <main>
+      <main className={page === 'admin' ? 'admin-page' : page === 'form' ? 'convenor-form' : undefined}>
         <div className="page-heading">
           <div>
             <div className="eyebrow">
               <span />
               {page === 'admin'
-                ? 'Administrator portal'
+                ? 'Samithi Development Framework'
                 : page === 'report'
                   ? 'Office bearer portal'
                   : 'Convenor portal'}
@@ -242,6 +301,7 @@ export default function App() {
                   : t('greeting')}
             </p>
           </div>
+          {page === 'admin' && cycleSelector}
           {page !== 'welcome' && (
             <button
               className="secondary locale-switch"
@@ -252,64 +312,17 @@ export default function App() {
             </button>
           )}
         </div>
-        {profile && workspace?.cycle && (
-          <label className="sdf-unit-switch sdf-cycle-switch">
-            Assessment cycle
-            <select
-              disabled={dirty || busy}
-              value={workspace.cycle.id}
-              onChange={(e) => {
-                const cycleId = e.target.value
-                run(async () =>
-                  enter(
-                    await api('state', {
-                      unit: workspace.selectedUnit,
-                      cycleId,
-                    }),
-                  ),
-                )
-              }}
-            >
-              {workspace.cycles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <small>
-              {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
-              {workspace.cycle.status}
-              {workspace.cycle.status === 'open' && !workspace.cycle.writable
-                ? ' · Outside submission window'
-                : ''}
-            </small>
-          </label>
-        )}
-        {workspace?.units?.length > 1 && profile && (
-          <label className="sdf-unit-switch">
-            Authorised unit
-            <select
-              disabled={dirty || busy}
-              value={workspace.selectedUnit}
-              onChange={(e) =>
-                run(async () => {
-                  const unit = e.target.value
-                  try {
-                    enter(await cycleApi('state', { unit }))
-                  } catch (err) {
-                    if (err.status !== 404) throw err
-                    enter(await api('state', { unit }))
-                  }
-                })
-              }
-            >
-              {workspace.units.map((u) => (
-                <option key={u.phone} value={u.phone}>
-                  {u.samithi}
-                </option>
-              ))}
-            </select>
-          </label>
+        {page === 'form' ? (
+          <details className="form-context">
+            <summary>Assessment cycle · {workspace.cycle.name}</summary>
+            {cycleSelector}
+            {unitSelector}
+          </details>
+        ) : (
+          <>
+            {page !== 'admin' && cycleSelector}
+            {unitSelector}
+          </>
         )}
         {error && (
           <div role="alert" className="error">

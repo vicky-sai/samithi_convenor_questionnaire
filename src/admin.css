@@ -6,13 +6,41 @@
   --fa-light: #f5eff9;
   color: #322b38;
 }
+.admin-page .page-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 23rem) auto;
+  gap: clamp(1rem, 2vw, 2rem);
+}
+.admin-page .sdf-cycle-switch {
+  margin: 0;
+  min-width: 0;
+}
+.admin-page .locale-switch {
+  justify-self: end;
+}
+@media (min-width: 1021px) {
+  #root:has(> .admin-page) :is(.masthead, main, footer) {
+    width: min(100% - 6vw, 108rem);
+  }
+}
+@media (max-width: 760px) {
+  .admin-page .page-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-page .sdf-cycle-switch {
+    grid-area: 2 / 1 / auto / -1;
+    max-width: none;
+  }
+  .admin-page .locale-switch {
+    grid-area: 1 / 2;
+  }
+}
 .fa-workspace {
   display: grid;
   gap: 20px;
   min-width: 0;
   margin: 20px 0 32px;
 }
-.fa-title,
 .fa-action,
 .fa-tabs,
 .fa-line,
@@ -36,14 +64,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.fa-title {
-  gap: 14px;
-}
-.fa-title h1 {
-  font: 600 clamp(2.2rem, 5vw, 3.2rem)/1 var(--serif);
-  letter-spacing: -0.04em;
-}
-.fa-title p,
 .fa-note,
 .fa-record-info small,
 .fa-heading-line small,
@@ -51,19 +71,6 @@
 .fa-child small,
 .fa-workspace pre {
   color: var(--fa-muted);
-}
-.fa-title p {
-  margin-top: 5px;
-}
-.fa-emblem {
-  border: 1px solid #e0cee9;
-  background: #f1e8f7;
-  color: var(--fa-accent);
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
 }
 .fa-tabs {
   border-bottom: 1px solid var(--fa-stroke);
@@ -100,13 +107,23 @@
 .fa-frame {
   justify-content: space-between;
   gap: 16px;
-  align-items: flex-end;
+  align-items: center;
   background: linear-gradient(120deg, #fcf9ff, #fff 75%);
 }
 .fa-frame-name {
   display: grid;
   gap: 9px;
   min-width: 0;
+}
+.fa-frame .fa-actions {
+  justify-content: flex-end;
+}
+@media (min-width: 1100px) {
+  .fa-frame-name {
+    grid-template-columns: minmax(12rem, 15rem) auto;
+    align-items: center;
+    gap: 1.25rem;
+  }
 }
 .fa-frame-name select {
   font-weight: 600;
@@ -367,6 +384,20 @@
 .fa-child small {
   margin-inline-start: 4px;
 }
+.fa-choice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+.fa-choice-row .fa-order button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.fa-choice-row + details > summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
 .fa-checks legend {
   padding: 0 5px;
   font-size: 0.92rem;
@@ -413,6 +444,9 @@
   }
   .fa-index button {
     padding: 7px;
+  }
+  .fa-frame .fa-actions {
+    justify-content: flex-start;
   }
   .fa-frame,
   .fa-heading-line {

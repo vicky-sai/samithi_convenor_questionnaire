@@ -16,7 +16,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Settings2,
   ShieldCheck,
   Users,
   X,
@@ -73,9 +72,9 @@ function move(list, from, to) {
   next.splice(to, 0, item)
   return next
 }
-function newCode(list, stem) {
+function newCode(list, stem, key = 'id') {
   let n = list.length + 1
-  while (list.some((item) => item.id === stem + n)) n++
+  while (list.some((item) => item[key] === stem + n)) n++
   return stem + n
 }
 const blank = {
@@ -169,6 +168,7 @@ function LocalText({
   change,
   multiline,
   required,
+  autoFocus,
 }) {
   const value =
     typeof record[prop] === 'string' ? { en: record[prop] } : record[prop] || {}
@@ -192,6 +192,7 @@ function LocalText({
       }
     >
       <Control
+        autoFocus={autoFocus}
         value={value[locale] ?? generated ?? ''}
         lang={locale}
         dir="auto"
@@ -498,65 +499,70 @@ function OptionsEditor({ item, change, locale }) {
   return (
     <div className="fa-stack">
       {options.map((o, i) => (
-        <details key={i} className="fa-child">
-          <summary>
-            {title(o.label, locale, dictionary) || o.id || 'New option'}{' '}
-            <small>
-              {o.id} {active(o) ? '' : '· Inactive'}
-            </small>
-          </summary>
-          <div className="fa-stack">
-            <Field label="Option ID">
-              <input
-                required
-                value={o.id}
-                readOnly={!o._new}
-                onChange={(e) => patch(i, { ...o, id: e.target.value })}
-              />
-            </Field>
+        <div key={o._new ? 'new:' + o._new : o.id} className="fa-child fa-stack">
+          <div className="fa-choice-row">
             <LocalText
               record={o}
               locale={locale}
-              label="Option label"
+              label={'Answer choice ' + (i + 1) + (active(o) ? '' : ' · Inactive')}
               change={(n) => patch(i, n)}
               required={locale === 'en'}
+              autoFocus={Boolean(o._new)}
             />
-            <div className="fa-line">
-              <Tick
-                label="Active"
-                checked={active(o)}
-                onChange={(v) => patch(i, { ...o, active: v })}
-              />
-              <Tick
-                label="Exclusive answer"
-                checked={o.exclusive}
-                onChange={(v) => patch(i, { ...o, exclusive: v })}
-              />
-              <Tick
-                label="Ask for supporting text"
-                checked={o.detail}
-                onChange={(v) => patch(i, { ...o, detail: v })}
-              />
-              {o.detail && (
-                <LocalText
-                  record={o}
-                  prop="detailLabel"
-                  label="Supporting text prompt"
-                  locale={locale}
-                  change={(n) => patch(i, n)}
-                />
-              )}
-              <Order
-                name={title(o.label) || o.id}
-                index={i}
-                count={options.length}
-                onMove={(d) =>
-                  change({ ...item, options: move(options, i, i + d) })
-                }
-              />
-            </div>
+            <Order
+              name={title(o.label, locale, dictionary) || o.id}
+              index={i}
+              count={options.length}
+              onMove={(d) => change({ ...item, options: move(options, i, i + d) })}
+            />
           </div>
-        </details>
+          <details>
+            <summary>Choice settings</summary>
+            <div className="fa-stack">
+              <Field label="Option ID">
+                <input
+                  required
+                  value={o.id}
+                  readOnly={!o._new}
+                  onChange={(e) => patch(i, { ...o, id: e.target.value })}
+                />
+              </Field>
+              <div className="fa-line">
+                <Tick
+                  label="Active"
+                  checked={active(o)}
+                  onChange={(v) => patch(i, { ...o, active: v })}
+                />
+                <Tick
+                  label="Exclusive answer"
+                  checked={o.exclusive}
+                  onChange={(v) => patch(i, { ...o, exclusive: v })}
+                />
+                <Tick
+                  label="Ask for supporting text"
+                  checked={o.detail}
+                  onChange={(v) => patch(i, { ...o, detail: v })}
+                />
+                {o.detail && (
+                  <LocalText
+                    record={o}
+                    prop="detailLabel"
+                    label="Supporting text prompt"
+                    locale={locale}
+                    change={(n) => patch(i, n)}
+                  />
+                )}
+              </div>
+            </div>
+          </details>
+          {o._new && (
+            <Action
+              onClick={() => change({ ...item, options: options.filter((_, j) => j !== i) })}
+            >
+              Remove choice
+            </Action>
+          )}
+        </div>
       ))}
       <Action
         icon={Plus}
@@ -568,13 +574,13 @@ function OptionsEditor({ item, change, locale }) {
               {
                 id: newCode(options, 'option-'),
                 label: { en: '' },
-                _new: true,
+                _new: newCode(options, 'draft-', '_new'),
               },
             ],
           })
         }
       >
-        Add option
+        Add answer choice
       </Action>
     </div>
   )
@@ -655,7 +661,7 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       </div>
       {['choice', 'multi'].includes(item.type) && (
         <details className="fa-disclosure" open>
-          <summary>Response options ({item.options?.length || 0})</summary>
+          <summary>Answer choices ({item.options?.length || 0})</summary>
           <OptionsEditor item={item} change={change} locale={locale} />
         </details>
       )}
@@ -1977,15 +1983,6 @@ export function FrameworkAdmin({ state, api, refresh }) {
   }
   return (
     <section className="fa-workspace" aria-label="Framework administration">
-      <div className="fa-title">
-        <div className="fa-emblem">
-          <Settings2 size={25} />
-        </div>
-        <div>
-          <h1>Administration</h1>
-          <p>Samithi Development Framework</p>
-        </div>
-      </div>
       <nav className="fa-tabs" aria-label="Administration areas">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
@@ -2014,9 +2011,6 @@ export function FrameworkAdmin({ state, api, refresh }) {
         <>
           <div className="fa-frame">
             <div className="fa-frame-name">
-              <span className="fa-kicker">
-                <GitBranch size={14} /> Development framework
-              </span>
               <Field label="Select framework">
                 <select
                   value={frame.id}
@@ -2045,12 +2039,6 @@ export function FrameworkAdmin({ state, api, refresh }) {
               </div>
             </div>
             <div className="fa-actions">
-              <Action
-                icon={Eye}
-                onClick={() => open({ mode: 'preview', catalog })}
-              >
-                Preview
-              </Action>
               {can('configure') && (
                 <Action
                   icon={History}
@@ -2085,6 +2073,12 @@ export function FrameworkAdmin({ state, api, refresh }) {
                   Clone framework
                 </Action>
               )}
+              <Action
+                icon={Eye}
+                onClick={() => open({ mode: 'preview', catalog })}
+              >
+                Preview
+              </Action>
               {can('publish') && (
                 <Action
                   icon={ShieldCheck}
