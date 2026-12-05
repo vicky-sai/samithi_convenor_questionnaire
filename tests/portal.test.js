@@ -2085,11 +2085,23 @@ test('profile catalogue import updates only the master draft and preserves exist
       .fields.find((f) => f.dataPoint === point.id).source,
     'membershipProfile.gentsSenior',
   )
-  for (const { path } of saiConnectProfilePoints)
-    assert.ok(
-      points.some((p) => p.path === path),
-      path,
-    )
+  assert.deepEqual(
+    points.map((p) => p.path).sort(),
+    saiConnectProfilePoints.map((p) => p.path).sort(),
+  )
+  const sevadal = saved.draft.questions.find((q) => q.id === 'PR-SEVADAL')
+  const external = sevadal.fields.find((f) => f.id === 'trainedSai')
+  assert.equal(external.source, undefined)
+  assert.equal(external.dataPoint, undefined)
+  assert.equal(external.sourceMode, 'readOnly')
+  assert.equal(external.fallback, 'unavailable')
+  const occasional = saved.draft.questions.find((q) => q.id === 'PR-OCC-SP')
+  assert.equal(occasional.source, undefined)
+  assert.equal(occasional.dataPoint, undefined)
+  assert.equal(
+    occasional.fields.find((f) => f.id === 'activity').optionsSource,
+    'activityMasters.spiritual',
+  )
   assert.deepEqual(await versionCatalog(before.id, before.published), published)
   execFileSync(process.execPath, ['scripts/map-sai-connect.js'])
   assert.equal((await get('framework', 'samithi')).revision, saved.revision)

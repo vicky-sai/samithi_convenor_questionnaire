@@ -185,19 +185,20 @@ function profilePoints(object, prefix = '', labels = []) {
 
 export const saiConnectProfilePoints = profilePoints(profile)
 
-export function mapProfilePoints(existing) {
+function mapProfilePoints(existing) {
   const contract = new Map(saiConnectProfilePoints.map((p) => [p.path, p]))
-  const points = existing.map((point) => {
+  const points = []
+  for (const point of existing) {
     const path = aliases.get(point.path) ?? point.path
     const definition = contract.get(path)
-    if (!definition) return point
-    return {
+    if (!definition) continue
+    points.push({
       ...point,
       path,
       schemaVersion: definition.schemaVersion,
       endpoint: definition.endpoint,
-    }
-  })
+    })
+  }
   const paths = new Set(points.map((p) => p.path))
   const ids = new Set(points.map((p) => p.id))
   for (const point of saiConnectProfilePoints) {
@@ -207,4 +208,47 @@ export function mapProfilePoints(existing) {
     points.push(point)
   }
   return points
+}
+
+export function syncProfileCatalog(catalog) {
+  const draft = structuredClone(catalog)
+  draft.dataPoints = mapProfilePoints(catalog.dataPoints)
+  const retained = new Set(draft.dataPoints.map((p) => p.id))
+  const removed = catalog.dataPoints.filter((p) => !retained.has(p.id))
+  const paths = new Set(removed.map((p) => p.path))
+  function unlinkIndicator(indicator) {
+    if (indicator?.dataPoints)
+      indicator.dataPoints = indicator.dataPoints.filter((id) =>
+        retained.has(id),
+      )
+  }
+  function unlinkField(field) {
+    if (
+      field.dataPoint ? !retained.has(field.dataPoint) : paths.has(field.source)
+    ) {
+      delete field.dataPoint
+      delete field.source
+      // Imported read-only fields describe external figures. Keep them locked.
+      if (field.sourceMode !== 'backend') {
+        if (field.readOnly || field.sourceMode === 'readOnly') {
+          field.sourceMode = 'readOnly'
+          field.fallback = 'unavailable'
+        } else {
+          delete field.sourceMode
+          delete field.fallback
+        }
+      }
+    }
+    // The activity master supplies choices independently of the profile response.
+    if (
+      paths.has(field.optionsSource) &&
+      !field.optionsSource.startsWith('activityMasters.')
+    )
+      delete field.optionsSource
+    unlinkIndicator(field.indicator)
+    field.fields?.forEach(unlinkField)
+  }
+  draft.questions.forEach(unlinkField)
+  draft.indicators.forEach(unlinkIndicator)
+  return { draft, removed }
 }
