@@ -756,3 +756,35 @@
   outline: 3px solid var(--fa-accent);
   outline-offset: 3px;
 }
+
+.fa-editor-tablist {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f3eff7;
+}
+.fa-editor-tablist button {
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fa-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fa-editor-tablist button[aria-selected='true'] {
+  border-color: var(--fa-stroke);
+  background: white;
+  box-shadow: 0 1px 3px #30223a18;
+}
+.fa-drawer .fa-dialog-body:has(.fa-editor-tabs) {
+  scroll-padding-block-start: 64px;
+}

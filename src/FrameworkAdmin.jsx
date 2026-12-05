@@ -39,6 +39,7 @@ import {
   bindSources,
   materialize,
 } from './framework.js'
+import { IndicatorEditorTabs } from './IndicatorEditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor } from './Fields.jsx'
@@ -808,7 +809,13 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
     </>
   )
 }
-function IndicatorSettings({ item, change, catalog, owner }) {
+function IndicatorSettings({
+  item,
+  change,
+  catalog,
+  owner,
+  includeEvidence = true,
+}) {
   const update = (key, value) => change({ ...item, [key]: value })
   return (
     <div className="fa-stack">
@@ -915,6 +922,16 @@ function IndicatorSettings({ item, change, catalog, owner }) {
           />
         </Field>
       ))}
+      {includeEvidence && (
+        <IndicatorEvidence {...{ item, change, catalog, owner }} />
+      )}
+    </div>
+  )
+}
+function IndicatorEvidence({ item, change, catalog, owner }) {
+  const update = (key, value) => change({ ...item, [key]: value })
+  return (
+    <div className="fa-stack">
       <fieldset className="fa-checks fa-scroll">
         <legend>Linked responses</legend>
         {catalog.questions
@@ -1021,7 +1038,7 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
   )
   const position = ordered.findIndex((q) => q.id === item.id)
   const preceding = position < 0 ? ordered : ordered.slice(0, position)
-  return (
+  const details = (
     <div className="fa-stack">
       {kind === 'indicator' && (
         <p className="fa-note">
@@ -1188,81 +1205,113 @@ function DefinitionEditor({ editor, setEditor, frameworks }) {
           ))}
         </div>
       ) : null}
-      {kind === 'question' && (
-        <>
-          <Tick
-            label="Allow “Not applicable”"
-            checked={item.applicable}
-            onChange={(v) => update('applicable', v)}
+    </div>
+  )
+  if (!numbered) return details
+  if (kind === 'indicator') {
+    return (
+      <IndicatorEditorTabs
+        tabs={[
+          { label: 'Details', content: details },
+          {
+            label: 'Assessment',
+            content: (
+              <IndicatorSettings
+                item={item}
+                change={change}
+                catalog={catalog}
+                includeEvidence={false}
+              />
+            ),
+          },
+          {
+            label: 'Evidence',
+            content: (
+              <IndicatorEvidence
+                item={item}
+                change={change}
+                catalog={catalog}
+              />
+            ),
+          },
+        ]}
+      />
+    )
+  }
+  const answers = (
+    <div className="fa-stack">
+      <Tick
+        label="Allow “Not applicable”"
+        checked={item.applicable}
+        onChange={(v) => update('applicable', v)}
+      />
+      <ValueEditor item={item} change={change} locale={locale} />
+      <details className="fa-disclosure">
+        <summary>When to show this question</summary>
+        <Condition
+          value={item.when}
+          choices={preceding}
+          change={(v) => update('when', v)}
+        />
+      </details>
+    </div>
+  )
+  const assessment = (
+    <div className="fa-stack">
+      {item.indicator ? (
+        <IndicatorSettings
+          catalog={catalog}
+          owner={item}
+          item={item.indicator}
+          change={(v) => update('indicator', v)}
+        />
+      ) : (
+        <Action
+          onClick={() => update('indicator', { ...blank.question.indicator })}
+        >
+          Configure indicator settings
+        </Action>
+      )}
+      <details className="fa-disclosure">
+        <summary>More wording options</summary>
+        <div className="fa-stack">
+          <LocalText
+            record={item}
+            prop="subsection"
+            label="Subheading"
+            locale="en"
+            change={change}
           />
-          <ValueEditor item={item} change={change} locale={locale} />
-          <details className="fa-disclosure">
-            <summary>When to show this question</summary>
-            <Condition
-              value={item.when}
-              choices={preceding}
-              change={(v) => update('when', v)}
-            />
-          </details>
-        </>
-      )}
-      {kind === 'question' && (
-        <details className="fa-disclosure">
-          <summary>Indicator settings</summary>
-          {item.indicator ? (
-            <IndicatorSettings
-              catalog={catalog}
-              owner={item}
-              item={item.indicator}
-              change={(v) => update('indicator', v)}
-            />
-          ) : (
-            <Action
-              onClick={() =>
-                update('indicator', { ...blank.question.indicator })
-              }
-            >
-              Configure indicator settings
-            </Action>
-          )}
-        </details>
-      )}
-      {kind === 'indicator' && (
-        <IndicatorSettings catalog={catalog} item={item} change={change} />
-      )}
-      {kind === 'question' && (
-        <details className="fa-disclosure">
-          <summary>More wording options</summary>
-          <div className="fa-stack">
+          {item.unknown && (
             <LocalText
               record={item}
-              prop="subsection"
-              label="Subheading"
+              prop="unknownLabel"
+              label="Unknown answer label"
               locale="en"
               change={change}
             />
-            {item.unknown && (
-              <LocalText
-                record={item}
-                prop="unknownLabel"
-                label="Unknown answer label"
-                locale="en"
-                change={change}
-              />
-            )}
-            {item.type === 'group' && (
-              <LocalText
-                record={item}
-                prop="totalLabel"
-                label="Total label"
-                locale="en"
-                change={change}
-              />
-            )}
-          </div>
-        </details>
-      )}
+          )}
+          {item.type === 'group' && (
+            <LocalText
+              record={item}
+              prop="totalLabel"
+              label="Total label"
+              locale="en"
+              change={change}
+            />
+          )}
+        </div>
+      </details>
     </div>
+  )
+  return (
+    <IndicatorEditorTabs
+      tabs={[
+        { label: 'Details', content: details },
+        { label: 'Answers', content: answers },
+        { label: 'Assessment', content: assessment },
+      ]}
+    />
   )
 }
 function Preview({ catalog }) {

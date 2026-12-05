@@ -63,11 +63,11 @@ To give a translator access, open **Administration → Accounts → Add account*
 
 ### Indicator and question controls
 
-Under **Administration → Frameworks → Questions / Indicators**, choose **Add indicator** or edit an existing item. Set the wording and response type, then open **Indicator settings** to configure classification, frequency, criticality, evidence and inclusion. Existing evidence-only definitions are available in the same list. Turning on **Use in the pillar grade** also selects **Use directly in the overall grade**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. New indicator settings enable assessment, grading, support needs and results by default. Critical indicator starts off. Saving a draft preserves the choices for that framework version.
+Under **Administration → Frameworks → Questions / Indicators**, choose **Add indicator** or edit an existing item. Use **Details** for wording and category sharing, **Answers** for response choices and display rules, and **Assessment** for scoring and linked evidence. For indicators based only on existing evidence, the tabs are **Details**, **Assessment** and **Evidence**. Turning on **Use in the pillar grade** also selects **Use directly in the overall grade**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. New indicator settings enable assessment, grading, support needs and results by default. Critical indicator starts off. Saving a draft preserves the choices for that framework version.
 
 For a shared question, select the categories under **Which units use this?** and choose **Share across selected categories**. Saving updates their drafts together and keeps each category’s placement, source bindings and indicator settings. Choose **Keep a version for this category only** to make a category-specific variation. Publish each category when ready.
 
-Under **Questions / Indicators → Edit → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. The editor shows the effective layout for older questions. Preview the draft and publish it to make its controls available to forms using that version.
+Under **Questions / Indicators → Edit → Answers → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. The editor shows the effective layout for older questions. Preview the draft and publish it to make its controls available to forms using that version.
 
 ## Run and deploy
 
