@@ -1,3 +1,4 @@
+import { validateCatalogLanguages } from './question-languages.js'
 import { options } from '../src/framework.js'
 export const validId = (id) =>
   typeof id === 'string' &&
@@ -29,6 +30,7 @@ export function validateCatalog(c, old, publish = false) {
       c.period.from > c.period.to)
   )
     fail('Check the reference period dates.')
+  validateCatalogLanguages(c)
   function definitions(list, prior = []) {
     if (!Array.isArray(list) || list.length > 2000)
       fail('Invalid definition list.')

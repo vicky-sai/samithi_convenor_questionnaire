@@ -1,8 +1,8 @@
-import test, { mock, after } from 'node:test'
-import { PGlite } from '@electric-sql/pglite'
-import { database } from '../server/database.js'
+import test from 'node:test'
+import { query } from '../server/database.js'
+import { isolatedDatabase, seedPortal, selectUnit } from './mysql.js'
 import assert from 'node:assert/strict'
-import { databaseUrl, databaseUrlKeys } from '../server/config.js'
+import { mysqlConfig } from '../server/config.js'
 import { baseline, grants } from '../server/fixtures.js'
 import {
   questionLanguages,
@@ -14,20 +14,8 @@ import { validateCatalog } from '../server/definitions.js'
 import { materialize, issue, progress } from '../src/framework.js'
 import { portal } from '../server/portal.js'
 
-const pg = new PGlite()
-const queryFor =
-  (db) =>
-  async (sql, args = []) => {
-    const r = await db.query(sql, args)
-    return { rows: r.rows, changed: r.affectedRows }
-  }
-mock.method(database, 'connect', async () => ({
-  query: queryFor(pg),
-  transaction: (fn) => pg.transaction((tx) => fn(queryFor(tx))),
-  close: async () => {},
-}))
-after(() => pg.close())
-for (const key of databaseUrlKeys) delete process.env[key]
+await isolatedDatabase()
+await seedPortal()
 delete process.env.VERCEL
 process.env.ADMIN_PASSWORD = '  MiXeD $ Demo 42  '
 process.env.SESSION_SECRET = 'integration-test-only-secret-123456789'
@@ -127,12 +115,14 @@ test('system administrator requires the configured password and a password sign-
 })
 
 test('amended V1.3 structure, configuration constraints and input semantics', () => {
+  assert.throws(() => mysqlConfig({}), /MYSQL_HOST/)
   assert.equal(
-    databaseUrl({
-      DATABASE_URL: 'legacy',
-      SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL: 'custom',
-    }),
-    'custom',
+    mysqlConfig({
+      MYSQL_HOST: 'localhost',
+      MYSQL_DATABASE: 'test',
+      MYSQL_USER: 'test',
+    }).port,
+    3306,
   )
   assert.equal(baseline.sections.filter((s) => s.kind === 'pillar').length, 9)
   assert.equal(baseline.questions.length, 127)
@@ -297,8 +287,9 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     (await admin('saveAccount', { account: custom })).statusCode,
     200,
   )
+  await selectUnit(query, phone, 'initial')
   const managed = await login(phone, true)
-  assert.equal((await managed('state')).body.assessment.version, 2)
+  assert.equal((await managed('state')).body.assessment.version, 1)
   assert.equal((await dp('viewResponse', { phone })).statusCode, 404)
   assert.equal(
     (await dp('state')).body.report.some((r) => r.phone === phone),
@@ -461,8 +452,7 @@ test('category drafts, independent indicator inputs and published question histo
     const r = await admin(action, data)
     assert.equal(r.statusCode, 200, r.body.error)
   }
-  const dbRows = async (statement, args) =>
-    (await pg.query(statement, args)).rows
+  const dbRows = query
   const args = {
     id,
     kind: 'question',
@@ -474,7 +464,9 @@ test('category drafts, independent indicator inputs and published question histo
   assert.equal((await dp('saveDefinition', args)).statusCode, 403)
   await save('saveDefinition', args)
   const draftRows = await dbRows(
-    'SELECT framework_id FROM sdf_questions WHERE version=0 AND id=$1 AND is_applicable ORDER BY framework_id',
+    `SELECT f.code AS framework_id FROM framework f JOIN framework_version v ON v.framework_id=f.id
+      JOIN version_definition d ON d.version_id=v.id JOIN master_entity m ON m.id=d.entity_id
+      WHERE v.version_no=0 AND m.entity_type='QUESTION' AND m.code=? AND d.applicable ORDER BY f.code`,
     [item.id],
   )
   assert.deepEqual(
@@ -604,12 +596,15 @@ test('category drafts, independent indicator inputs and published question histo
     ['E', 'C', 'EN', 'D'],
   )
   const links = await dbRows(
-    'SELECT indicator_id,is_active,source_selection FROM sdf_indicator_questions WHERE framework_id=$1 AND version=$2 AND question_id=$3 ORDER BY indicator_id',
+    `SELECT i.code AS indicator_id,l.active AS is_active,LOWER(l.source_selection) AS source_selection
+    FROM indicator_input l JOIN master_entity i ON i.id=l.indicator_id JOIN master_entity m ON m.id=l.input_entity_id
+    JOIN framework_version v ON v.id=l.version_id JOIN framework f ON f.id=v.framework_id
+    WHERE f.code=? AND v.version_no=? AND m.code=? ORDER BY i.code`,
     [id, edition, item.id],
   )
   assert.deepEqual(links, [
-    { indicator_id: mapped.id, is_active: false, source_selection: 'manual' },
-    { indicator_id: second.id, is_active: true, source_selection: 'original' },
+    { indicator_id: mapped.id, is_active: 0, source_selection: 'manual' },
+    { indicator_id: second.id, is_active: 1, source_selection: 'original' },
   ])
   const remove = async () =>
     admin('deleteQuestion', {
@@ -640,7 +635,9 @@ test('category drafts, independent indicator inputs and published question histo
   assert.equal(
     (
       await dbRows(
-        'SELECT id FROM sdf_questions WHERE framework_id=$1 AND version=$2 AND id=$3',
+        `SELECT d.entity_id FROM version_definition d JOIN master_entity m ON m.id=d.entity_id
+        JOIN framework_version v ON v.id=d.version_id JOIN framework f ON f.id=v.framework_id
+        WHERE f.code=? AND v.version_no=? AND m.entity_type='QUESTION' AND m.code=?`,
         [id, edition, item.id],
       )
     ).length,
@@ -695,6 +692,7 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
   const created = await admin('saveCycle', { cycle: values })
   assert.equal(created.statusCode, 200, created.body.error)
   const cycleId = created.body.id
+  await selectUnit(query, '9000000103', cycleId)
   assert.equal((await unit('state', { cycleId })).statusCode, 404)
   const edit = async (patch) => {
     const state = (await admin('state', { cycleId })).body
@@ -804,7 +802,16 @@ test('every published V1.3 field and answer has text in each supported question 
         )
     }
   }
-  assert.equal(questionLanguages.length, 22)
+  assert.deepEqual(
+    questionLanguages.map((l) => l.id),
+    ['hi', 'ta', 'te', 'kn', 'ml', 'or', 'mr', 'gu', 'bn', 'pa', 'ne'],
+  )
+  const withUnsupportedLabel = structuredClone(baseline)
+  withUnsupportedLabel.questions[0].label.zz = 'Unsupported translation'
+  assert.throws(
+    () => validateCatalog(withUnsupportedLabel),
+    /supported language/,
+  )
   assert.equal(missingQuestionTranslation(baseline, dictionaries), undefined)
   assert.equal(
     (await user('questionLanguage', { locale: 'bogus' })).statusCode,

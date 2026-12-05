@@ -1,3 +1,5 @@
+import { query } from './database.js'
+import { languagePacks } from './catalog-store.js'
 import {
   missingQuestionTranslation,
   questionLanguages,
@@ -10,7 +12,6 @@ import {
   publish,
   saveDrafts,
   hasUnitForm,
-  connection,
 } from './store.js'
 import { listCycles, saveCycle, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
@@ -284,12 +285,9 @@ async function manage(p, b, cycle) {
     } else {
       if (!f.draft) reject(400, 'Save a draft before publishing.')
       validateCatalog(f.draft, null, true)
-      const { rows } = await (
-        await connection()
-      ).query('SELECT locale,entries FROM sdf_question_languages')
       const missing = missingQuestionTranslation(
         f.draft,
-        Object.fromEntries(rows.map((r) => [r.locale, r.entries])),
+        await languagePacks(query, null, f.draft.translationReleaseId),
       )
       if (missing) reject(400, missing)
       const approved = f.draft
@@ -449,14 +447,10 @@ export async function workspace(p, b) {
   if (b.action === 'questionLanguage') {
     if (!questionLanguages.some((l) => l.id === b.locale))
       reject(400, 'Choose a supported question language.')
-    const { rows } = await (
-      await connection()
-    ).query('SELECT entries FROM sdf_question_languages WHERE locale=$1', [
-      b.locale,
-    ])
-    if (!rows.length)
+    const packs = await languagePacks(query, b.locale)
+    if (!packs[b.locale])
       reject(503, 'This question language is temporarily unavailable.')
-    return { entries: rows[0].entries }
+    return { entries: packs[b.locale] }
   }
   if (b.action === 'saveCycle') {
     requireRight(p, 'configure')
@@ -503,7 +497,9 @@ export async function workspace(p, b) {
     (c) => c.status !== 'draft' && covers(c, unit.category),
   )
   const cycle = choose(available)
-  const { form: f, catalog } = await unitForm(unit, cycle, b.action === 'state')
+  const { form: f, catalog } = cycle
+    ? await unitForm(unit, cycle, b.action === 'state')
+    : {}
   if (b.action === 'state') {
     const units = [{ phone: p.phone, samithi: p.samithi }]
     for (const id of p.unitIds || []) {
@@ -532,7 +528,7 @@ export async function workspace(p, b) {
       rights: p.rights,
     }
   }
-  if (!cycle.writable || !f)
+  if (!cycle?.writable || !f)
     reject(409, 'This cycle is unavailable for data entry.')
   if (f.has_submitted && b.action === 'submit')
     return { assessment: formView(f, catalog) }

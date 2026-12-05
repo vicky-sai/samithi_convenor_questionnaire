@@ -1,0 +1,218 @@
+import { json } from './database.js'
+import { cycleOpenSql } from './cycle-window.js'
+import { formKey } from './cycles.js'
+import { insertRows } from './catalog-store.js'
+
+const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key
+  FROM assessment a JOIN framework_version v ON v.id=a.version_id
+  JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN stable_unit u ON u.id=a.unit_id`
+
+export async function readForms(q, { id, cycleId }) {
+  const [phone, cycle = 'initial'] = id?.split(':') || []
+  const where = id
+    ? ' WHERE u.source_key=? AND c.source_code=?'
+    : cycleId
+      ? ' WHERE c.source_code=?'
+      : ''
+  const forms = await q(
+    formSql + where + ' ORDER BY u.source_key',
+    id ? [phone, cycle] : cycleId ? [cycleId] : [],
+  )
+  const result = []
+  for (const f of forms) {
+    const revisions = await q(
+      `SELECT r.id,r.lock_version,r.status,r.portal_details,r.submitted_at,s.payload AS source
+      FROM assessment_revision r LEFT JOIN source_snapshot s ON s.revision_id=r.id
+      WHERE r.assessment_id=? ORDER BY r.revision_no`,
+      [f.id],
+    )
+    const history = []
+    for (const r of revisions) {
+      const values = await q(
+        `SELECT d.definition,m.code,r.value_json,r.provenance FROM response r
+        JOIN master_entity m ON m.id=r.field_id JOIN version_definition d ON d.entity_id=m.id
+        WHERE r.revision_id=? AND d.version_id=?`,
+        [r.id, f.version_id],
+      )
+      const answers = {},
+        edits = {}
+      for (const v of values) {
+        const key = json(v.definition).id || v.code
+        answers[key] = json(v.value_json)
+        if (v.provenance) edits[key] = json(v.provenance)
+      }
+      const record = {
+        ...json(r.portal_details),
+        id: formKey(f.source_key, f.source_code),
+        cycleId: f.source_code,
+        version: f.version_no,
+        revision: r.lock_version,
+        source: json(r.source),
+        answers,
+        edits,
+        has_submitted: r.status === 'FROZEN',
+        submitted_at:
+          r.submitted_at &&
+          new Date(r.submitted_at.replace(' ', 'T') + 'Z').toISOString(),
+      }
+      if (r === revisions.at(-1)) result.push({ ...record, history })
+      else history.push(record)
+    }
+  }
+  return result
+}
+
+export async function saveForm(q, data, revision) {
+  const {
+    unit,
+    cycleId = 'initial',
+    version,
+    source,
+    answers,
+    edits,
+    has_submitted,
+    submitted_at,
+    id,
+    revision: ignored,
+    history,
+    ...details
+  } = data
+  const [cycle] = await q(
+    'SELECT AssessmentCycleID AS id FROM assessment_cycle WHERE source_code=? AND ' +
+      cycleOpenSql +
+      ' LOCK IN SHARE MODE',
+    [cycleId],
+  )
+  if (!cycle)
+    throw Object.assign(
+      Error('This assessment cycle is closed for submissions.'),
+      { status: 409 },
+    )
+  const [identity] = await q(
+    `SELECT u.id AS unitId, a.id AS userId,b.category_id AS categoryId,b.version_id AS versionId
+    FROM stable_unit u JOIN app_user a ON a.external_subject=u.source_key
+    JOIN category c ON c.code=? JOIN cycle_framework b ON b.category_id=c.id AND b.cycle_id=?
+    JOIN framework_version v ON v.id=b.version_id AND v.version_no=?
+    WHERE u.source_key=?`,
+    [unit.category, cycle.id, version, unit.phone],
+  )
+  if (!identity)
+    throw Object.assign(
+      Error('The unit needs a framework version bound to this cycle.'),
+      { status: 409 },
+    )
+  const { unitId, userId, categoryId, versionId } = identity
+  let assessment, current
+  if (revision == null) {
+    const [snapshot] = await q(
+      'SELECT selected,category_id FROM organisation_snapshot WHERE AssessmentCycleID=? AND unit_id=? LOCK IN SHARE MODE',
+      [cycle.id, unitId],
+    )
+    if (!snapshot?.selected || snapshot.category_id !== categoryId)
+      throw Object.assign(
+        Error(
+          'This unit needs a selected snapshot entry for the assessment cycle.',
+        ),
+        { status: 409 },
+      )
+    assessment = (
+      await q(
+        `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status) VALUES (?,?,?,?,'IN_PROGRESS')`,
+        [cycle.id, unitId, versionId, categoryId],
+      )
+    ).insertId
+  } else {
+    const [row] = await q(
+      'SELECT id FROM assessment WHERE cycle_id=? AND unit_id=? FOR UPDATE',
+      [cycle.id, unitId],
+    )
+    if (!row) return false
+    assessment = row.id
+    ;[current] = await q(
+      'SELECT * FROM assessment_revision WHERE assessment_id=? ORDER BY revision_no DESC LIMIT 1 FOR UPDATE',
+      [assessment],
+    )
+    if (current.lock_version !== revision) return false
+  }
+  const reopened = current?.status === 'FROZEN' && !has_submitted
+  if (current?.status === 'FROZEN' && !reopened) return false
+  const nextRevision = revision == null ? 0 : revision + 1
+  const stamp = submitted_at
+    ? new Date(submitted_at).toISOString().slice(0, 23).replace('T', ' ')
+    : null
+  const status = has_submitted ? 'FROZEN' : 'DRAFT'
+  const meta = JSON.stringify({ ...details, unit })
+  let revisionId = current?.id
+  if (!current || reopened) {
+    const actor = reopened ? details.audit.at(-1)?.actor : unit.phone
+    const res = await q(
+      `INSERT INTO assessment_revision(assessment_id,revision_no,lock_version,status,created_by,submitted_at,reason,portal_details)
+      SELECT ?,?,?,?,id,?,?,? FROM app_user WHERE external_subject=?`,
+      [
+        assessment,
+        (current?.revision_no || 0) + 1,
+        nextRevision,
+        status,
+        stamp,
+        reopened ? details.audit.at(-1)?.detail : null,
+        meta,
+        actor,
+      ],
+    )
+    if (!res.affectedRows) throw Error('Missing assessment actor')
+    revisionId = res.insertId
+    await q(
+      `INSERT INTO source_snapshot(revision_id,contract_version,retrieved_at,status,payload,reference_start,reference_end)
+      VALUES (?,?,?,?,?,?,?)`,
+      [
+        revisionId,
+        source.schema,
+        new Date(source.retrievedAt),
+        source.status,
+        JSON.stringify(source),
+        source.period?.from || null,
+        source.period?.to || null,
+      ],
+    )
+  } else {
+    await q(
+      'UPDATE assessment_revision SET lock_version=?,status=?,submitted_at=?,portal_details=? WHERE id=?',
+      [nextRevision, status, stamp, meta, revisionId],
+    )
+    await q('DELETE FROM response WHERE revision_id=?', [revisionId])
+  }
+  const fields = await q(
+    `SELECT d.entity_id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS code
+    FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=? AND m.entity_type='QUESTION'`,
+    [versionId],
+  )
+  const ids = new Map(fields.map((f) => [f.code, f.entity_id]))
+  await insertRows(
+    q,
+    'response',
+    ['revision_id', 'field_id', 'state', 'value_json', 'provenance'],
+    Object.entries(answers).map(([key, value]) => {
+      if (!ids.has(key)) throw Error('Missing versioned response field')
+      const state =
+        value == null
+          ? 'UNANSWERED'
+          : value?.unknown
+            ? 'UNKNOWN'
+            : value?.notApplicable
+              ? 'NOT_APPLICABLE'
+              : 'KNOWN'
+      return [
+        revisionId,
+        ids.get(key),
+        state,
+        JSON.stringify(value),
+        edits[key] ? JSON.stringify(edits[key]) : null,
+      ]
+    }),
+  )
+  await q('UPDATE assessment SET status=? WHERE id=?', [
+    has_submitted ? 'SUBMITTED' : reopened ? 'REOPENED' : 'IN_PROGRESS',
+    assessment,
+  ])
+  return true
+}

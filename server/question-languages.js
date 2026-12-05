@@ -12,6 +12,30 @@ const textKeys = [
   'totalLabel',
 ]
 
+const supportedLocales = new Set(languages.map(({ id }) => id))
+const localizedProperties = new Set([
+  ...textKeys,
+  'description',
+  'translationStatus',
+])
+
+export function validateCatalogLanguages(catalog) {
+  function visit(node) {
+    if (!node || typeof node !== 'object') return
+    for (const [key, value] of Object.entries(node)) {
+      if (!value || typeof value !== 'object') continue
+      if (localizedProperties.has(key)) {
+        if (Object.keys(value).some((locale) => !supportedLocales.has(locale)))
+          throw Object.assign(
+            Error('Choose a supported language for ' + key + '.'),
+            { status: 400 },
+          )
+      } else visit(value)
+    }
+  }
+  visit(catalog)
+}
+
 export function missingQuestionTranslation(catalog, dictionaries) {
   function check(node, path) {
     if (

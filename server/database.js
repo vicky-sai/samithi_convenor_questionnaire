@@ -1,45 +1,44 @@
-import { Pool, neon } from '@neondatabase/serverless'
-import { databaseUrl, PortalConfigurationError } from './config.js'
+import mysql from 'mysql2/promise'
+import { mysqlConfig } from './config.js'
 
-export const database = {
-  async connect() {
-    const url = databaseUrl()
-    if (!url)
-      throw new PortalConfigurationError(
-        'Set SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL for Neon.',
-      )
-    const sql = neon(url),
-      pool = new Pool({
-        connectionString: url,
-        max: 4,
-        idleTimeoutMillis: 10000,
-      })
-    return {
-      query: async (statement, args = []) => ({
-        rows: await sql.query(statement, args),
-      }),
-      async transaction(fn, readOnly = false) {
-        const client = await pool.connect()
-        try {
-          await client.query(
-            readOnly
-              ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'
-              : 'BEGIN',
-          )
-          const result = await fn(async (statement, args = []) => {
-            const r = await client.query(statement, args)
-            return { rows: r.rows, changed: r.rowCount }
-          })
-          await client.query('COMMIT')
-          return result
-        } catch (error) {
-          await client.query('ROLLBACK').catch(() => {})
-          throw error
-        } finally {
-          client.release()
-        }
-      },
-      close: () => pool.end(),
-    }
-  },
+export async function connect() {
+  return mysql.createConnection(mysqlConfig())
+}
+
+let pool
+function getPool() {
+  return (pool ??= mysql.createPool({ ...mysqlConfig(), connectionLimit: 4 }))
+}
+const execute = async (db, sql, args) => (await db.execute(sql, args))[0]
+export const query = (sql, args = []) => execute(getPool(), sql, args)
+
+export async function transaction(fn, readOnly = false) {
+  const db = await getPool().getConnection()
+  try {
+    await db.query(
+      readOnly
+        ? 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'
+        : 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED',
+    )
+    await db.query(
+      readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION',
+    )
+    const value = await fn((sql, args = []) => execute(db, sql, args))
+    await db.commit()
+    return value
+  } catch (error) {
+    await db.rollback().catch(() => db.destroy())
+    throw error
+  } finally {
+    db.release()
+  }
+}
+
+export async function close() {
+  await pool?.end()
+  pool = undefined
+}
+
+export function json(value) {
+  return typeof value === 'string' ? JSON.parse(value) : value
 }

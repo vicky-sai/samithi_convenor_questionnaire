@@ -4,5 +4,5 @@ dist/
 .env.*
 !.env.example
 .vercel/
-.local/
 .DS_Store
+CONTEXT_SDF_*/

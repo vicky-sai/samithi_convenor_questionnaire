@@ -65,9 +65,6 @@ export default function App() {
   }
   useEffect(() => {
     document.documentElement.lang = lang
-    document.documentElement.dir = ['ur', 'sd', 'ks'].includes(lang)
-      ? 'rtl'
-      : 'ltr'
   }, [lang])
   function enter(state) {
     setProfile(state.profile)

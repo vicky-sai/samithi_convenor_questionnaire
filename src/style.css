@@ -1319,15 +1319,8 @@ summary small {
     display: none;
   }
 }
-.postcard {
-  direction: ltr;
-}
 .post-text .translated {
   overflow-wrap: anywhere;
-}
-html[dir='rtl'] .post-text .translated {
-  direction: rtl;
-  text-align: right;
 }
 
 @media (max-width: 740px) {

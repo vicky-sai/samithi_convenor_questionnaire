@@ -12,13 +12,13 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 - Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
 - Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
 - The indicator master records classifications, criticality and independent evaluation and inclusion settings. Each question–indicator link has its own source selection and active setting. Indicators can also draw solely on source data.
-- Sai Connect data and sign-in are simulated. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English and all 22 scheduled Indian languages. The regional-language wording starts as a machine-translated draft for review by the language teams. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
+- Sai Connect data and sign-in are simulated. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. The regional-language wording starts as a machine-translated draft for review by the language teams. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
 
 ## Questionnaire languages
 
 - Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers. The same translated wording is available in the administrator preview and the District President’s response view.
 - In **Questions → Edit → Editing language**, administrators can read the draft translation, replace the wording, and set its review status. New wording can be saved as a draft. Publishing checks every active question, option and subfield in the applicable sections and identifies any missing languages.
-- Neon stores the shared wording in `sdf_question_languages`. The application fetches one language at a time. Framework-specific translations take precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
+- MySQL stores each translation under its key, locale and release in `translation_entry`. The application fetches one language at a time. Framework-specific translations take precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
 - Drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
 
 ## Questionnaire and scope
@@ -35,7 +35,7 @@ Some document items share a card. For example, YS-07a contains six youth counts,
 
 ## Try the demo
 
-These shared synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
+In a database provisioned with the demonstration roster, these synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
 
 | Contact | Initial scenario |
 | --- | --- |
@@ -71,45 +71,47 @@ Use Node.js 22.13 or later. The Vite development and preview servers mount the s
 
 ```sh
 npm ci
-npm test
+npm run db:migrate
 npm run dev
 ```
 
-Both local development commands use the configured Neon database. Edits are visible to other instances using the same database and branch. Use a separate Neon development branch for isolated editing. The test suite runs the PostgreSQL schema and queries against an isolated, in-memory PostgreSQL test instance.
+Development, preview and the Vercel API use the same MySQL driver. Configure the server variables in the ignored root `.env` locally and in the deployment environment on Vercel.
+
+| Server variable | Purpose |
+| --- | --- |
+| MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER | Database host, schema and login |
+| MYSQL_PORT, MYSQL_PASSWORD | TCP port (default 3306) and password |
+| MYSQL_SSL_CA | Optional PEM certificate authority for a verified TLS connection |
+| ADMIN_PASSWORD | Password for the provisioned system administrator account |
+| SESSION_SECRET | Signs HttpOnly sessions, sign-in challenges and operator codes |
+
+Run migrations before starting or deploying the API. The migration runner verifies the hashes of applied scripts and records each completed statement in `sdf_schema_migration`. The first three scripts are the handover migrations. Migration 004 adds portal metadata to existing entities. Requests use DML permissions. Account provisioning, catalogue imports and unit selection in the cycle snapshot are separate from schema migration. On an unprovisioned database, sign-in is unavailable.
+
+To run the integration suite, provide a disposable MySQL or MariaDB server. The tests use `MYSQL_TEST_HOST` (default `127.0.0.1`), `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The test login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
 
 ```sh
+npm test
 npm run build
 npm run preview
 ```
 
-The existing Vercel project is connected to vicky-sai/samithi_convenor_questionnaire on main. The framework preset is Vite, build command is npm run build and the output directory is dist. The API is deployed from api/portal.js. Configure these variables in the deployment environment and deploy the new commit.
-
-| Server variable | Purpose |
-| --- | --- |
-| SAMITHI_CONVENOR_QUESTIONNAIRE_DATABASE_URL | Project-specific pooled Neon PostgreSQL URL. The server also accepts DATABASE_URL or POSTGRES_URL as fallbacks. |
-| ADMIN_PASSWORD | Password for system administrator 9000000109. |
-| SESSION_SECRET | Signs HttpOnly sessions, five-minute sign-in challenges and operator demo codes. Generate a value with openssl rand -hex 32. |
-
-The first database-backed request creates the SDF tables and seeds the demo. The database role needs table creation, selection, insertion update and delete privileges. Keep real secrets in Vercel or in the ignored local .env file. Check the **Ready** deployment for the pushed commit and sign in as a synthetic reviewer to confirm the function can read Neon.
+The Vercel build command is `npm run build`, with output in `dist` and the API in `api/portal.js`. The deployed function needs TCP connectivity to the configured database.
 
 ## Storage and source provenance
 
-| Table | Contents |
+| Entities | Contents |
 | --- | --- |
-| sdf_question_languages | Shared V1.3 question and answer wording for each questionnaire language |
-| sdf_accounts | Account, jurisdiction, unit access, grants and account-change audit |
-| sdf_frameworks | Category, current draft, draft revision, publication pointer and framework audit |
-| sdf_versions | Immutable questionnaire catalogue keyed by framework and publication version |
-| sdf_sections and sdf_questions | Ordered pillar and question definitions per category and version, with independent active and applicable flags. Version zero is the editable draft. |
-| sdf_indicator_classes | Essential (E), Core (C), Enrichment (EN) and Diagnostic (D), with their definitions. |
-| sdf_indicators | Stable code, description, pillar and framework, classification, criticality, conditions, source data points, formula, outcome rules, status, evaluation and inclusion, findings and responsibility. Formula and outcome text are stored for review. |
-| sdf_indicator_questions | Many-to-many links. Each link selects an entire response or a field, its original, manual, confirmed or derived value, and its own active flag. A source-only indicator can have zero links. |
-| sdf_migrations | Records completed schema and catalogue backfills. |
-| sdf_forms | Unit, bound framework version, reference period, source snapshot, labelled answers, verification, revision history, save timestamps and has_submitted |
+| `framework`, `category`, `framework_version` | Category identity, editable draft and published versions |
+| `master_entity`, `version_definition`, `definition_source` | Stable entity IDs, versioned parent/child definitions, display order and source bindings |
+| `translation_key`, `translation_entry`, `translation_release` | Versioned questionnaire wording and shared translations |
+| `indicator_classification`, `indicator_setting`, `indicator_input` | Indicator settings and individual input links |
+| `app_user`, `stable_unit`, `organisation_snapshot` | Portal accounts, unit identity and cycle membership |
+| `assessment`, `assessment_revision`, `response`, `source_snapshot` | Pinned version, frozen revisions, answers and original source data |
+| `assessment_cycle`, `cycle_framework`, `audit_event` | Cycle windows, category/version bindings and administration history |
 
-On upgrade, the server backfills the existing drafts and published editions in a transaction. Questionnaire reads use the versioned database rows. Deleting a question requires removing its dependencies from the draft first. Existing forms keep their original edition.
+The portal reconstructs questionnaires from the database rows for each published edition. A unit needs a selected snapshot entry for its cycle and a matching category binding to start an assessment.
 
-Response keys are stable question, option and field IDs. The API checks role, unit scope, display conditions and revision numbers before saving. A revision conflict prevents simultaneous edits from overwriting one another. Final submission freezes the responses. Reopening archives the prior answers and original source snapshot. Old demo rows with mock question IDs are retained in their original tables and kept out of V1.3 reports.
+Response keys are stable question, option and field IDs. The API checks role, unit scope, display conditions and revision numbers before saving. A revision conflict prevents simultaneous edits from overwriting one another. Final submission freezes the responses. Reopening archives the prior answers and original source snapshot.
 
 The demo source is consolidated per unit and reporting period. It stores the retrieval time, field availability and original values alongside the convenor’s responses. Corrections carry the actor and last edit time. The signed-in browser receives displayed source mappings and the visibility results it needs. Published master definitions apply to newly started forms. The approved Sai Connect contract and operational integration are pending.
 
@@ -117,7 +119,7 @@ The demo source is consolidated per unit and reporting period. It stores the ret
 
 - src/data/v13-profile.json and src/data/v13-pillars.json contain the imported definitions. src/framework.js implements input validation, display conditions and progress.
 - src/Assessment.jsx and src/Fields.jsx render the convenor flow. src/RegionalReport.jsx contains office-bearer cards. src/FrameworkAdmin.jsx contains the configuration and administration workspace.
-- server/portal.js handles sign-in. server/workspace.js enforces permissions, versions, submissions and scope. server/store.js and server/catalog-store.js persist data to Neon PostgreSQL.
+- server/portal.js handles sign-in. server/workspace.js enforces permissions, versions, submissions and scope. server/store.js and server/catalog-store.js persist data in MySQL.
 - public/media/SOURCES.md records the centenary greeting artwork sources.
 
 ## Assessment cycles
@@ -126,4 +128,4 @@ In **Administration → Assessment cycles**, choose **Add cycle**, enter a name 
 
 Each unit has a separate form in each cycle. A new cycle starts with its own source snapshot. Convenor answers, progress and submission status stay with the cycle in which they were recorded. After opening a cycle, its reference dates and questionnaire versions are fixed. Closing it preserves the responses for review. The cycle selector also scopes DP cards, submission history and exports.
 
-Neon stores cycle names, reference periods, submission windows and status in `sdf_cycles`, category/version bindings in `sdf_cycle_frameworks`, and administrator changes in `sdf_cycle_audit`. The migration assigns existing forms to **Initial assessment cycle** and preserves their original source periods, versions and responses.
+Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishing an edition leaves existing cycle pins in place.

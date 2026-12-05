@@ -1,297 +1,426 @@
-// Version zero is the editable draft. Published editions are immutable.
-const scope = 'framework_id=$1 AND version=$2'
-export function catalogMetadata({
-  sections,
-  questions,
-  indicators,
-  indicatorClasses,
-  ...rest
-}) {
-  return { ...rest, rowSchema: 1 }
+import { createHash } from 'node:crypto'
+import { json } from './database.js'
+
+// Imported field and option identities include their parent path.
+function masterCode(code) {
+  return code.length <= 120
+    ? code
+    : code.slice(0, 85) +
+        '~' +
+        createHash('sha256').update(code).digest('hex').slice(0, 32)
 }
-export async function clearDraft(query, id) {
-  for (const table of ['sdf_indicators', 'sdf_questions', 'sdf_sections'])
-    await query(
-      'DELETE FROM ' + table + ' WHERE framework_id=$1 AND version=0',
-      [id],
-    )
-}
-async function insertRows(q, table, cols, rows) {
-  for (let i = 0; i < rows.length; i += 40) {
-    const batch = rows.slice(i, i + 40)
-    const parameters = batch
-      .map(
-        (_, r) =>
-          '(' +
-          cols.map((_, c) => '$' + (1 + r * cols.length + c)).join(',') +
-          ')',
-      )
-      .join(',')
+
+export async function insertRows(q, table, columns, rows, suffix = '') {
+  for (let i = 0; i < rows.length; i += 150) {
+    const batch = rows.slice(i, i + 150)
+    const values = '(' + columns.map(() => '?').join(',') + ')'
     await q(
-      'INSERT INTO ' + table + ' (' + cols.join(',') + ') VALUES ' + parameters,
+      'INSERT INTO ' +
+        table +
+        ' (' +
+        columns.join(',') +
+        ') VALUES ' +
+        batch.map(() => values).join(',') +
+        suffix,
       batch.flat(),
     )
   }
 }
-const itemCols = [
-  'framework_id',
-  'version',
-  'id',
-  'position_index',
-  'is_active',
-  'is_applicable',
-  'labels',
-  'details',
-]
-export async function writeCatalog(q, framework, version, catalog) {
-  if (version === 0) await clearDraft(q, framework)
-  let pillar = 0
-  await insertRows(
-    q,
-    'sdf_sections',
-    [...itemCols, 'kind', 'pillar_number'],
-    catalog.sections.map((s, index) => {
-      const {
-        id,
-        active = true,
-        categoryEnabled = true,
-        label,
-        kind,
-        pillarNumber,
-        ...other
-      } = s
-      return [
-        framework,
-        version,
-        id,
-        index,
-        active,
-        categoryEnabled,
-        JSON.stringify(label),
-        JSON.stringify(other),
-        kind,
-        kind === 'pillar' ? ++pillar : null,
-      ]
-    }),
+
+export async function languagePacks(q, locale, release) {
+  const rows = await q(
+    `SELECT en.content AS english, t.locale_code, t.content
+    FROM translation_entry en JOIN translation_entry t
+      ON t.key_id=en.key_id AND t.release_id=en.release_id
+    WHERE en.locale_code='en' AND t.locale_code<>'en' AND t.release_id=` +
+      (release
+        ? '?'
+        : "(SELECT MAX(id) FROM translation_release WHERE status='PUBLISHED')") +
+      (locale ? ' AND t.locale_code=?' : '') +
+      ' ORDER BY t.key_id',
+    [...(release ? [release] : []), ...(locale ? [locale] : [])],
   )
-  await insertRows(
-    q,
-    'sdf_questions',
-    [...itemCols, 'section_id', 'response_type'],
-    catalog.questions.map((q, index) => {
-      const {
-        id,
-        active = true,
-        categoryEnabled = true,
-        label,
-        section,
-        type,
-        ...other
-      } = q
-      return [
-        framework,
-        version,
-        id,
-        index,
-        active,
-        categoryEnabled,
-        JSON.stringify(label),
-        JSON.stringify(other),
-        section,
-        type,
-      ]
-    }),
+  const packs = Object.create(null)
+  for (const r of rows)
+    (packs[r.locale_code] ??= Object.create(null))[r.english] = r.content
+  return packs
+}
+
+// Release rows are immutable. Keep only English and per-key overrides in the
+// catalogue sent to the browser. The language endpoint supplies shared wording.
+const releases = new Map()
+async function releaseLabels(q, id) {
+  if (releases.has(id)) return releases.get(id)
+  const rows = await q(
+    `SELECT k.code, t.locale_code, t.content FROM translation_entry t
+    JOIN translation_key k ON k.id=t.key_id WHERE t.release_id=? ORDER BY t.key_id`,
+    [id],
   )
-  const links = []
-  await insertRows(
-    q,
-    'sdf_indicators',
-    [
-      'framework_id',
-      'version',
-      'id',
-      'position_index',
-      'section_id',
-      'labels',
-      'description',
-      'classification',
-      'critical',
-      'is_active',
-      'applicability',
-      'data_points',
-      'formula',
-      'outcome_rules',
-      'evaluation_enabled',
-      'inclusion_enabled',
-      'findings',
-      'responsibility',
-      'details',
-    ],
-    catalog.indicators.map((item, index) => {
-      const {
-        id,
-        section,
-        label,
-        description = {},
-        classification,
-        critical = false,
-        active = true,
-        applicability = '',
-        dataPoints = [],
-        formula = '',
-        outcomeRules = '',
-        evaluationEnabled = false,
-        inclusionEnabled = false,
-        findings = '',
-        responsibility = '',
-        requiredFrequency = '',
-        pillarIncluded = false,
-        overallIncluded = pillarIncluded,
-        findingsIncluded = false,
-        questions = [],
-        inputLinks = {},
-        ...other
-      } = item
-      questions.forEach((question, n) => {
-        const link = inputLinks[question] || {}
-        links.push([
-          framework,
-          version,
-          id,
-          question,
-          n,
-          link.active !== false,
-          link.source || 'confirmed',
-          link.field || null,
-        ])
-      })
-      return [
-        framework,
-        version,
-        id,
-        index,
-        section,
-        JSON.stringify(label),
-        JSON.stringify(description),
-        classification,
-        critical,
-        active,
-        applicability,
-        JSON.stringify(dataPoints),
-        formula,
-        outcomeRules,
-        evaluationEnabled,
-        inclusionEnabled,
-        findings,
-        responsibility,
-        JSON.stringify({
-          ...other,
-          requiredFrequency,
-          pillarIncluded,
-          overallIncluded,
-          findingsIncluded,
-        }),
-      ]
-    }),
-  )
-  await insertRows(
-    q,
-    'sdf_indicator_questions',
-    [
-      'framework_id',
-      'version',
-      'indicator_id',
-      'question_id',
-      'position_index',
-      'is_active',
-      'source_selection',
-      'field_id',
-    ],
-    links,
+  const labels = new Map(),
+    shared = new Map()
+  for (const r of rows) {
+    if (!labels.has(r.code)) labels.set(r.code, {})
+    labels.get(r.code)[r.locale_code] = r.content
+  }
+  for (const label of labels.values())
+    shared.set(label.en, { ...shared.get(label.en), ...label })
+  for (const label of labels.values())
+    for (const key of Object.keys(label))
+      if (key !== 'en' && shared.get(label.en)[key] === label[key])
+        delete label[key]
+  releases.set(id, labels)
+  return labels
+}
+function localize(value, labels) {
+  if (Array.isArray(value)) return value.map((v) => localize(v, labels))
+  if (!value || typeof value !== 'object') return value
+  if (value.translationKey) {
+    const label = labels.get(value.translationKey)
+    if (!label) throw Error('Missing catalogue translation key')
+    return { ...label }
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, localize(v, labels)]),
   )
 }
-// One statement provides a consistent snapshot of sections, questions and links,
-// including while a different administrator is saving a new draft.
-export async function readCatalog(q, id, version, meta) {
-  if (!meta) return null
-  const sets = [
-    'sdf_sections',
-    'sdf_questions',
-    'sdf_indicators',
-    'sdf_indicator_questions',
-  ]
-  const sql =
-    'SELECT ' +
-    sets
-      .map(
-        (table, i) =>
-          '(SELECT json_agg(t ORDER BY position_index) FROM ' +
-          table +
-          ' t WHERE ' +
-          scope +
-          ') AS set' +
-          i,
-      )
-      .join(',') +
-    ',(SELECT json_agg(c ORDER BY position_index) FROM sdf_indicator_classes c) AS classes'
-  const {
-    rows: [r],
-  } = await q(sql, [id, version])
-  const common = (s) => ({
-    ...s.details,
-    id: s.id,
-    label: s.labels,
-    active: s.is_active,
-    categoryEnabled: s.is_applicable,
-  })
-  const sections = (r.set0 || []).map((s) => ({
-    ...common(s),
-    kind: s.kind,
-    pillarNumber: s.pillar_number,
-  }))
-  const questions = (r.set1 || []).map((s) => ({
-    ...common(s),
-    section: s.section_id,
-    type: s.response_type,
-  }))
-  const indicators = (r.set2 || []).map((i) => {
-    const links = (r.set3 || []).filter((l) => l.indicator_id === i.id)
-    return {
-      ...i.details,
-      id: i.id,
-      label: i.labels,
-      description: i.description,
-      section: i.section_id,
-      classification: i.classification,
-      critical: i.critical,
-      active: i.is_active,
-      applicability: i.applicability,
-      dataPoints: i.data_points,
-      formula: i.formula,
-      outcomeRules: i.outcome_rules,
-      evaluationEnabled: i.evaluation_enabled,
-      inclusionEnabled: i.inclusion_enabled,
-      findings: i.findings,
-      responsibility: i.responsibility,
-      questions: links.map((l) => l.question_id),
-      inputLinks: Object.fromEntries(
-        links.map((l) => [
-          l.question_id,
-          {
-            active: l.is_active,
-            source: l.source_selection,
-            field: l.field_id || '',
-          },
-        ]),
-      ),
-    }
-  })
-  const { rowSchema, ...catalog } = meta
-  return {
-    ...catalog,
-    sections,
-    questions,
-    indicators,
-    indicatorClasses: r.classes,
+
+export async function readCatalog(q, version) {
+  if (!version) return null
+  const params = [version.id]
+  const rows = await q(
+    `SELECT d.*, m.entity_type,m.code FROM version_definition d
+    JOIN master_entity m ON m.id=d.entity_id WHERE version_id=? ORDER BY display_order,entity_id`,
+    params,
+  )
+  const sources = await q(
+    'SELECT * FROM definition_source WHERE version_id=? ORDER BY entity_id',
+    params,
+  )
+  const settings = await q(
+    'SELECT * FROM indicator_setting WHERE version_id=?',
+    params,
+  )
+  const links = await q(
+    'SELECT * FROM indicator_input WHERE version_id=? ORDER BY display_order,input_entity_id',
+    params,
+  )
+  const classes = await q(
+    'SELECT code,display_name AS name,description,display_order AS position_index FROM indicator_classification ORDER BY display_order',
+  )
+  const labels = await releaseLabels(q, version.translation_release_id)
+  const metadata = json(version.portal_metadata) || {}
+  const catalog = {
+    ...metadata,
+    translationReleaseId: version.translation_release_id,
+    sections: [],
+    questions: [],
+    dataPoints: [],
+    indicators: [],
+    indicatorClasses: classes,
   }
+  if (!catalog.period) {
+    const [cycle] = await q(
+      `SELECT reference_start AS \`from\`,reference_end AS \`to\` FROM assessment_cycle c
+      JOIN cycle_framework b ON b.cycle_id=c.AssessmentCycleID WHERE b.version_id=?
+      ORDER BY (c.source_code='initial') DESC,c.AssessmentCycleID LIMIT 1`,
+      params,
+    )
+    if (cycle) catalog.period = cycle
+  }
+  const nodes = new Map()
+  for (const r of rows) {
+    const n = localize(json(r.definition), labels)
+    n.id ??= r.code
+    n.active = Boolean(r.active)
+    n.categoryEnabled = Boolean(r.applicable)
+    nodes.set(r.entity_id, n)
+  }
+  for (const s of sources) {
+    const consumer = nodes.get(s.entity_id)
+    const point = nodes.get(s.data_point_id)
+    if (s.binding_kind === 'VALUE') {
+      consumer.source = point.path
+      if (!point.sourceOnly) consumer.dataPoint = point.id
+    } else consumer.optionsSource = point.path
+    if (point.origin === 'legacy-source-path') {
+      point.label ??= consumer.label
+      point.dataType ??= consumer.type
+    }
+  }
+  let pillar = 0
+  for (const r of rows) {
+    const n = nodes.get(r.entity_id),
+      parent = nodes.get(r.parent_entity_id)
+    switch (r.entity_type) {
+      case 'PILLAR':
+      case 'SECTION':
+        n.pillarNumber = r.entity_type === 'PILLAR' ? ++pillar : null
+        catalog.sections.push(n)
+        break
+      case 'QUESTION':
+        n.section = parent.id
+        catalog.questions.push(n)
+        break
+      case 'FIELD':
+        ;(parent.fields ??= []).push(n)
+        break
+      case 'OPTION':
+        ;(parent.options ??= []).push(n)
+        break
+      case 'DATA_POINT':
+        if (n.sourceOnly) break
+        n.label ??= { en: n.path }
+        catalog.dataPoints.push(n)
+        break
+      case 'INDICATOR':
+        catalog.indicators.push(n)
+        break
+    }
+  }
+  for (const s of settings) {
+    const n = nodes.get(s.indicator_id)
+    Object.assign(n, {
+      section: nodes.get(s.pillar_id).id,
+      classification: s.classification_code,
+      critical: Boolean(s.critical),
+      evaluationEnabled: Boolean(s.assess_indicator),
+      pillarIncluded: Boolean(s.include_in_pillar),
+      overallIncluded: Boolean(s.include_in_overall),
+      findingsIncluded: Boolean(s.include_in_findings),
+      questions: [],
+      dataPoints: [],
+      inputLinks: {},
+    })
+  }
+  for (const l of links) {
+    const n = nodes.get(l.indicator_id),
+      input = nodes.get(l.input_entity_id)
+    if (catalog.dataPoints.includes(input)) {
+      n.dataPoints.push(input.id)
+      continue
+    }
+    if (!catalog.questions.includes(input)) continue
+    n.questions.push(input.id)
+    n.inputLinks[input.id] = {
+      active: Boolean(l.active),
+      source: l.source_selection.toLowerCase(),
+      field: l.field_code || '',
+    }
+  }
+  return catalog
+}
+
+export async function writeCatalog(q, versionId, catalog) {
+  const nodes = [],
+    sources = [],
+    settings = [],
+    links = []
+  const sections = new Map(),
+    questions = new Map(),
+    paths = new Map(),
+    points = new Map()
+  function add(type, code, node, parent, order) {
+    const {
+      fields,
+      options,
+      active = true,
+      categoryEnabled = true,
+      source,
+      optionsSource,
+      ...body
+    } = node
+    const entry = {
+      type,
+      code: masterCode(code),
+      parent,
+      order,
+      active,
+      categoryEnabled,
+      body,
+    }
+    nodes.push(entry)
+    if (fields) body.fields = []
+    if (options) body.options = []
+    for (const [prop, children, childType] of [
+      ['field', fields, 'FIELD'],
+      ['option', options, 'OPTION'],
+    ])
+      children?.forEach((child, i) =>
+        add(
+          childType,
+          entry.code + '/' + prop + '/' + child.id,
+          child,
+          entry,
+          i,
+        ),
+      )
+    for (const [kind, path] of [
+      ['VALUE', source],
+      ['OPTIONS', optionsSource],
+    ]) {
+      const linked = kind === 'VALUE' && points.get(node.dataPoint)
+      if (linked) {
+        sources.push([entry, kind, linked])
+        continue
+      }
+      if (!path) continue
+      if (!paths.has(path))
+        paths.set(
+          path,
+          add('DATA_POINT', path, { path, sourceOnly: true }, null, paths.size),
+        )
+      sources.push([entry, kind, paths.get(path)])
+    }
+    return entry
+  }
+  for (const [i, p] of (catalog.dataPoints || []).entries()) {
+    const entry = add('DATA_POINT', p.id, p, null, i)
+    points.set(p.id, entry)
+    if (!paths.has(p.path)) paths.set(p.path, entry)
+  }
+  catalog.sections.forEach((s, i) =>
+    sections.set(
+      s.id,
+      add(s.kind === 'pillar' ? 'PILLAR' : 'SECTION', s.id, s, null, i),
+    ),
+  )
+  catalog.questions.forEach((n, i) =>
+    questions.set(n.id, add('QUESTION', n.id, n, sections.get(n.section), i)),
+  )
+  catalog.indicators.forEach((n, i) => {
+    const {
+      questions: inputs = [],
+      dataPoints = [],
+      inputLinks = {},
+      classification,
+      critical,
+      evaluationEnabled,
+      pillarIncluded,
+      overallIncluded = pillarIncluded,
+      findingsIncluded,
+      ...body
+    } = n
+    const parent = sections.get(n.section)
+    const entry = add('INDICATOR', n.id, body, parent, i)
+    settings.push([
+      entry,
+      parent,
+      classification,
+      !!critical,
+      !!evaluationEnabled,
+      !!pillarIncluded,
+      !!overallIncluded,
+      !!findingsIncluded,
+    ])
+    dataPoints.forEach((id, i) =>
+      links.push([entry, points.get(id), true, 'ORIGINAL', i, null]),
+    )
+    inputs.forEach((id, i) => {
+      const link = inputLinks[id] || {}
+      links.push([
+        entry,
+        questions.get(id),
+        link.active !== false,
+        (link.source || 'confirmed').toUpperCase(),
+        i,
+        link.field || null,
+      ])
+    })
+  })
+  const key = (type, code) => type + ':' + code
+  await insertRows(
+    q,
+    'master_entity',
+    ['entity_type', 'code'],
+    nodes.map((n) => [n.type, n.code]),
+    ' ON DUPLICATE KEY UPDATE id=master_entity.id',
+  )
+  const masters = new Map(
+    (await q('SELECT id,entity_type,code FROM master_entity')).map((m) => [
+      key(m.entity_type, m.code),
+      m.id,
+    ]),
+  )
+  for (const n of nodes) n.dbId = masters.get(key(n.type, n.code))
+  // Parents are inserted before their children to satisfy the same-version FK.
+  await insertRows(
+    q,
+    'version_definition',
+    [
+      'version_id',
+      'entity_id',
+      'parent_entity_id',
+      'active',
+      'applicable',
+      'display_order',
+      'definition',
+    ],
+    nodes.map((n) => [
+      versionId,
+      n.dbId,
+      n.parent?.dbId ?? null,
+      n.active,
+      n.categoryEnabled,
+      n.order,
+      JSON.stringify(n.body),
+    ]),
+  )
+  await insertRows(
+    q,
+    'definition_source',
+    ['version_id', 'entity_id', 'binding_kind', 'data_point_id'],
+    sources.map(([n, kind, p]) => [versionId, n.dbId, kind, p.dbId]),
+  )
+  await insertRows(
+    q,
+    'indicator_setting',
+    [
+      'version_id',
+      'indicator_id',
+      'pillar_id',
+      'classification_code',
+      'critical',
+      'assess_indicator',
+      'include_in_pillar',
+      'include_in_overall',
+      'include_in_findings',
+    ],
+    settings.map(([n, p, ...rest]) => [versionId, n.dbId, p.dbId, ...rest]),
+  )
+  await insertRows(
+    q,
+    'indicator_input',
+    [
+      'version_id',
+      'indicator_id',
+      'input_entity_id',
+      'active',
+      'source_selection',
+      'display_order',
+      'field_code',
+    ],
+    links.map(([n, p, ...rest]) => [versionId, n.dbId, p.dbId, ...rest]),
+  )
+  const {
+    sections: unusedSections,
+    questions: unusedQuestions,
+    indicators,
+    dataPoints,
+    indicatorClasses,
+    ...metadata
+  } = catalog
+  await q('UPDATE framework_version SET portal_metadata=? WHERE id=?', [
+    JSON.stringify(metadata),
+    versionId,
+  ])
+}
+
+export async function clearDraft(q, versionId) {
+  for (const t of ['definition_source', 'indicator_input', 'indicator_setting'])
+    await q('DELETE FROM ' + t + ' WHERE version_id=?', [versionId])
+  await q(
+    'UPDATE version_definition SET parent_entity_id=NULL WHERE version_id=?',
+    [versionId],
+  )
+  await q('DELETE FROM version_definition WHERE version_id=?', [versionId])
 }

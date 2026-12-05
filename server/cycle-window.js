@@ -1,8 +1,4 @@
-// Both endpoints of a submission window are inclusive in India.
-const today = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date"
-export const cycleOpenSql =
-  "status='open' AND (opens_on IS NULL OR opens_on <= " +
-  today +
-  ') AND (closes_on IS NULL OR closes_on >= ' +
-  today +
-  ')'
+// The imported opening instant is inclusive and the closing instant is exclusive.
+export const cycleOpenSql = `status='OPEN'
+  AND (opens_at IS NULL OR opens_at <= UTC_TIMESTAMP(6))
+  AND (closes_at IS NULL OR closes_at > UTC_TIMESTAMP(6))`

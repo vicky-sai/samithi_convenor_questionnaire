@@ -1,20 +1,31 @@
 import { randomUUID } from 'node:crypto'
-import { connection } from './store.js'
+import { query, transaction } from './database.js'
 import { cycleOpenSql } from './cycle-window.js'
 
 export const formKey = (phone, cycleId) =>
   cycleId === 'initial' ? phone : phone + ':' + cycleId
-export function covers(cycle, category) {
-  return cycle.id === 'initial' || Object.hasOwn(cycle.bindings, category)
-}
+export const covers = (cycle, category) =>
+  Object.hasOwn(cycle.bindings, category)
+const cycleSelect = `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
+  DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
+  DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
+  LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable FROM assessment_cycle`
 export async function listCycles() {
-  const db = await connection()
-  return (
-    await db.query(`SELECT id,name,date_from::text AS "dateFrom",date_to::text AS "dateTo",
-    opens_on::text AS "opensOn",closes_on::text AS "closesOn",status,revision,(${cycleOpenSql}) AS writable,
-    COALESCE((SELECT jsonb_object_agg(b.framework_id,b.version) FROM sdf_cycle_frameworks b WHERE b.cycle_id=c.id),'{}') AS bindings
-    FROM sdf_cycles c ORDER BY created_at DESC,id`)
-  ).rows
+  return transaction(async (q) => {
+    const cycles = await q(cycleSelect + ' ORDER BY AssessmentCycleID DESC')
+    const bindings =
+      await q(`SELECT b.cycle_id,f.code,v.version_no FROM cycle_framework b
+      JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
+    return cycles.map(({ AssessmentCycleID, ...c }) => ({
+      ...c,
+      writable: Boolean(c.writable),
+      bindings: Object.fromEntries(
+        bindings
+          .filter((b) => b.cycle_id === AssessmentCycleID)
+          .map((b) => [b.code, b.version_no]),
+      ),
+    }))
+  }, true)
 }
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
@@ -54,16 +65,10 @@ export async function saveCycle(value, actor) {
   )
     fail(400, 'Choose at least one category and a published version.')
   const id = value.id || randomUUID()
-  const db = await connection()
-  return db.transaction(async (q) => {
-    const old =
-      value.id &&
-      (
-        await q(
-          'SELECT status,revision,date_from::text AS start,date_to::text AS finish FROM sdf_cycles WHERE id=$1 FOR UPDATE',
-          [id],
-        )
-      ).rows[0]
+  return transaction(async (q) => {
+    const [old] = value.id
+      ? await q(cycleSelect + ' WHERE source_code=? FOR UPDATE', [id])
+      : []
     if (value.id && !old) fail(404, 'Cycle was not found.')
     if (old && value.revision !== old.revision)
       fail(
@@ -73,60 +78,79 @@ export async function saveCycle(value, actor) {
     if (
       old &&
       old.status !== 'draft' &&
-      (status === 'draft' || dateFrom !== old.start || dateTo !== old.finish)
+      (status === 'draft' || dateFrom !== old.dateFrom || dateTo !== old.dateTo)
     )
       fail(400, 'The reference period is fixed once a cycle has opened.')
     if (old && old.status !== 'draft' && !initial) {
-      const existing = (
-        await q(
-          'SELECT framework_id,version FROM sdf_cycle_frameworks WHERE cycle_id=$1',
-          [id],
-        )
-      ).rows
+      const existing = await q(
+        `SELECT f.code,v.version_no FROM cycle_framework b JOIN framework f ON f.id=b.framework_id
+        JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=?`,
+        [old.AssessmentCycleID],
+      )
       if (
         existing.length !== Object.keys(bindings).length ||
-        existing.some((r) => bindings[r.framework_id] !== r.version)
+        existing.some((r) => bindings[r.code] !== r.version_no)
       )
         fail(400, 'The published versions are fixed once a cycle has opened.')
     }
-    const params = [
-      id,
+    const dates = [
       value.name.trim(),
       dateFrom,
       dateTo,
       opensOn || null,
       closesOn || null,
-      status,
-      actor,
+      status.toUpperCase(),
     ]
+    const fields = `name=?,reference_start=?,reference_end=?,opens_at=DATE_SUB(CAST(? AS DATE),INTERVAL 330 MINUTE),
+      closes_at=DATE_ADD(CAST(? AS DATE),INTERVAL 1110 MINUTE),status=?`
+    let cycle = old?.AssessmentCycleID
     if (old)
       await q(
-        'UPDATE sdf_cycles SET name=$2,date_from=$3,date_to=$4,opens_on=$5,closes_on=$6,status=$7,updated_by=$8,revision=revision+1 WHERE id=$1',
-        params,
+        'UPDATE assessment_cycle SET ' +
+          fields +
+          ',lock_version=lock_version+1 WHERE AssessmentCycleID=?',
+        [...dates, cycle],
       )
     else
-      await q(
-        'INSERT INTO sdf_cycles(id,name,date_from,date_to,opens_on,closes_on,status,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-        params,
-      )
-    if (!initial && (!old || old.status === 'draft')) {
-      await q('DELETE FROM sdf_cycle_frameworks WHERE cycle_id=$1', [id])
-      for (const [framework, version] of Object.entries(bindings)) {
-        const inserted = await q(
-          'INSERT INTO sdf_cycle_frameworks(cycle_id,framework_id,version) SELECT $1,framework_id,version FROM sdf_versions WHERE framework_id=$2 AND version=$3',
-          [id, framework, version],
+      cycle = (
+        await q(
+          'INSERT INTO assessment_cycle SET ' +
+            fields +
+            ",source_code=?,timezone='Asia/Kolkata',policy='{}'",
+          [...dates, id],
         )
-        if (!inserted.changed)
+      ).insertId
+    if (!initial && (!old || old.status === 'draft')) {
+      await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
+      for (const [code, v] of Object.entries(bindings)) {
+        const res = await q(
+          `INSERT INTO cycle_framework (cycle_id,framework_id,category_id,version_id)
+          SELECT ?,f.id,f.category_id,v.id FROM framework f JOIN framework_version v ON v.framework_id=f.id
+          WHERE f.code=? AND v.version_no=? AND v.status='PUBLISHED'`,
+          [cycle, code, v],
+        )
+        if (!res.affectedRows)
           fail(400, 'Select an existing published framework version.')
       }
     }
+    const action = old ? 'Updated assessment cycle' : 'Created assessment cycle'
     await q(
-      'INSERT INTO sdf_cycle_audit(cycle_id,actor,action,detail) VALUES($1,$2,$3,$4)',
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
+      SELECT id,?,'CYCLE',?,? FROM app_user WHERE external_subject=?`,
       [
+        action,
         id,
+        JSON.stringify({
+          detail:
+            value.name.trim() +
+            ' · ' +
+            status +
+            ' · ' +
+            dateFrom +
+            ' – ' +
+            dateTo,
+        }),
         actor,
-        old ? 'Updated assessment cycle' : 'Created assessment cycle',
-        value.name.trim() + ' · ' + status + ' · ' + dateFrom + ' – ' + dateTo,
       ],
     )
     return { id }
@@ -134,14 +158,10 @@ export async function saveCycle(value, actor) {
 }
 
 export async function cycleAudit(id) {
-  const db = await connection()
-  return (
-    await db.query(
-      'SELECT actor,action,detail,created_at FROM sdf_cycle_audit WHERE cycle_id=$1 ORDER BY id DESC',
-      [id],
-    )
-  ).rows.map((e) => ({
-    ...e,
-    created_at: new Date(e.created_at).toISOString(),
-  }))
+  return query(
+    `SELECT u.external_subject AS actor,e.action_code AS action,
+    JSON_UNQUOTE(JSON_EXTRACT(details,'$.detail')) AS detail,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at
+    FROM audit_event e JOIN app_user u ON u.id=e.actor_id WHERE object_type='CYCLE' AND object_id=? ORDER BY e.id DESC`,
+    [id],
+  )
 }
