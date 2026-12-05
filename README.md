@@ -108,6 +108,7 @@ The Vercel build command is `npm run build`, with output in `dist` and the API i
 | `app_user`, `stable_unit`, `organisation_snapshot` | Portal accounts, unit identity and cycle membership |
 | `assessment`, `assessment_revision`, `response`, `source_snapshot` | Pinned version, frozen revisions, answers and original source data |
 | `assessment_cycle`, `cycle_framework`, `audit_event` | Cycle windows, category/version bindings and administration history |
+| `questionnaire_archive` | Original convenor, assessment and prior-result records from the pre-V1.3 questionnaire |
 
 The portal reconstructs questionnaires from the database rows for each published edition. A unit needs a selected snapshot entry for its cycle and a matching category binding to start an assessment.
 
