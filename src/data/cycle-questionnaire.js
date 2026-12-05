@@ -63,6 +63,20 @@ export function cycleSettings(question, overrides) {
   return { ...settings, ...overrides }
 }
 
+// Keep only cycle-specific values so other settings continue to inherit the master.
+export function indicatorOverrides(question, settings) {
+  if (!settings) return null
+  const defaults = cycleSettings(question)
+  const entries = cycleSettingKeys
+    .filter(
+      (key) => settings[key] !== undefined && settings[key] !== defaults[key],
+    )
+    .map((key) => [key, settings[key]])
+  return entries.length || !question.indicator
+    ? Object.fromEntries(entries)
+    : null
+}
+
 // Rebinding a draft to a newer master keeps settings for surviving item and option IDs.
 export function compatibleCycleRules(rules, catalog) {
   const questions = new Map(cycleQuestions(catalog).map((q) => [q.id, q]))

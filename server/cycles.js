@@ -1,3 +1,4 @@
+import { cycleDateIssue, cycleStatusLabel } from '../src/data/cycle-dates.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -24,33 +25,71 @@ async function readCycles(q, withQuestions = false) {
       ' ORDER BY AssessmentCycleID DESC',
   )
   const bindings =
-    await q(`SELECT b.cycle_id,c.code,f.code AS source,v.version_no FROM cycle_framework b JOIN category c ON c.id=b.category_id
+    await q(`SELECT b.cycle_id,c.code,f.code AS source,v.version_no,b.version_id FROM cycle_framework b JOIN category c ON c.id=b.category_id
       JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
-  return cycles.map(({ AssessmentCycleID, ...c }) => ({
-    ...c,
-    ...(withQuestions && { questionnaire: json(c.questionnaire) || {} }),
-    writable: Boolean(c.writable),
-    bindingSources: Object.fromEntries(
-      bindings
-        .filter((b) => b.cycle_id === AssessmentCycleID)
-        .map((b) => [b.code, b.source]),
-    ),
-    bindings: Object.fromEntries(
-      bindings
-        .filter((b) => b.cycle_id === AssessmentCycleID)
-        .map((b) => [b.code, b.version_no]),
-    ),
-  }))
+  const byVersion = new Map()
+  if (withQuestions && bindings.length) {
+    // Fetch only the index of active questions once per bound edition.
+    const versions = [...new Set(bindings.map((b) => b.version_id))]
+    const rows = await q(
+      `SELECT d.version_id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS question,
+        s.entity_id AS sectionId,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.definition,'$.label.en')),e.content,sm.code) AS section
+       FROM version_definition d JOIN master_entity m ON m.id=d.entity_id AND m.entity_type='QUESTION'
+       JOIN version_definition s ON s.version_id=d.version_id AND s.entity_id=d.parent_entity_id
+       JOIN master_entity sm ON sm.id=s.entity_id JOIN framework_version v ON v.id=d.version_id
+       LEFT JOIN translation_key k ON k.code=JSON_UNQUOTE(JSON_EXTRACT(s.definition,'$.label.translationKey'))
+       LEFT JOIN translation_entry e ON e.key_id=k.id AND e.release_id=v.translation_release_id AND e.locale_code='en'
+       WHERE d.version_id IN (${versions.map(() => '?').join(',')}) AND d.active=1 AND d.applicable=1 AND s.active=1 AND s.applicable=1
+       ORDER BY s.display_order,s.entity_id`,
+      versions,
+    )
+    for (const row of rows) {
+      if (!byVersion.has(row.version_id)) byVersion.set(row.version_id, [])
+      byVersion.get(row.version_id).push(row)
+    }
+  }
+  return cycles.map(
+    ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
+      const categories = bindings.filter(
+        (b) => b.cycle_id === AssessmentCycleID,
+      )
+      const questionnaire = json(stored) || {}
+      return {
+        ...cycle,
+        writable: Boolean(cycle.writable),
+        bindings: Object.fromEntries(
+          categories.map((b) => [b.code, b.version_no]),
+        ),
+        bindingSources: Object.fromEntries(
+          categories.map((b) => [b.code, b.source]),
+        ),
+        ...(withQuestions && {
+          questionnaire,
+          coverage: Object.fromEntries(
+            categories.map((b) => {
+              const sections = new Map()
+              for (const { sectionId, section, question } of byVersion.get(
+                b.version_id,
+              ) || []) {
+                if (!sections.has(sectionId))
+                  sections.set(sectionId, { section, total: 0, included: 0 })
+                const summary = sections.get(sectionId)
+                summary.total++
+                if (!questionnaire[b.code]?.[question]?.excluded)
+                  summary.included++
+              }
+              return [b.code, [...sections.values()]]
+            }),
+          ),
+        }),
+      }
+    },
+  )
 }
 export const listCycles = (withQuestions = false) =>
   transaction((q) => readCycles(q, withQuestions), true)
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
-}
-function validDate(s) {
-  if (typeof s !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(s)) return false
-  const d = new Date(s + 'T00:00:00Z')
-  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s
 }
 export async function saveCycle(value, actor) {
   if (
@@ -61,14 +100,6 @@ export async function saveCycle(value, actor) {
   )
     fail(400, 'Enter a cycle name of up to 160 characters.')
   const { dateFrom, dateTo, opensOn, closesOn, status, bindings } = value
-  if (!validDate(dateFrom) || !validDate(dateTo) || dateFrom > dateTo)
-    fail(400, 'Check the reference period dates.')
-  if (
-    (opensOn && !validDate(opensOn)) ||
-    (closesOn && !validDate(closesOn)) ||
-    (opensOn && closesOn && opensOn > closesOn)
-  )
-    fail(400, 'Check the opening and closing dates.')
   if (!['draft', 'open', 'closed'].includes(status))
     fail(400, 'Choose a cycle status.')
   const initial = value.id === 'initial'
@@ -83,6 +114,16 @@ export async function saveCycle(value, actor) {
     fail(400, 'Choose at least one category and a published version.')
   const id = value.id || randomUUID()
   return transaction(async (q) => {
+    // Serialize calendar changes, including the first booking of an empty period.
+    const [master] = await q(
+      'SELECT id FROM framework WHERE code=? FOR UPDATE',
+      [masterFrameworkId],
+    )
+    if (!master)
+      fail(
+        400,
+        'Create the master framework before scheduling an assessment cycle.',
+      )
     const [old] = value.id
       ? await q(
           cycleSelect(questionnaireColumn) + ' WHERE source_code=? FOR UPDATE',
@@ -95,6 +136,11 @@ export async function saveCycle(value, actor) {
         409,
         'The cycle was edited in another session. Refresh and try again.',
       )
+    const occupied = await q(
+      "SELECT source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,LOWER(status) AS status FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')",
+    )
+    const issue = cycleDateIssue(value, old, occupied)
+    if (issue) fail(400, issue)
     if (
       old &&
       old.status !== 'draft' &&
@@ -202,7 +248,7 @@ export async function saveCycle(value, actor) {
           detail:
             value.name.trim() +
             ' · ' +
-            status +
+            cycleStatusLabel(status) +
             ' · ' +
             dateFrom +
             ' – ' +

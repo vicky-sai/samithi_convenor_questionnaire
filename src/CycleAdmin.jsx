@@ -1,3 +1,8 @@
+import {
+  cycleDateIssue,
+  cycleStatusLabel,
+  firstFutureDate,
+} from './data/cycle-dates.js'
 import React, { useId, useRef, useState } from 'react'
 import {
   compatibleCycleRules,
@@ -22,7 +27,10 @@ export function CycleAdmin({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('')
-  const set = (k, v) => setDraft((prev) => ({ ...prev, [k]: v }))
+  function set(k, v) {
+    setError('')
+    setDraft((prev) => ({ ...prev, [k]: v }))
+  }
   function edit(c) {
     setDraft(
       c || {
@@ -48,8 +56,20 @@ export function CycleAdmin({
       setError('')
     }
   }
-  const frozen =
-    draft?.id && cycles.find((c) => c.id === draft.id)?.status !== 'draft'
+  const previous = draft?.id ? cycles.find((c) => c.id === draft.id) : undefined
+  const frozen = previous && previous.status !== 'draft'
+  const earliest = firstFutureDate()
+  const dateError = draft
+    ? cycleDateIssue(draft, previous, cycles, earliest, true)
+    : ''
+  function minimum(field, start) {
+    const existing = previous?.[field]
+    const min =
+      frozen && existing && draft[field] === existing && existing < earliest
+        ? existing
+        : earliest
+    return start && start > min ? start : min
+  }
   async function bindCategory(frame, version) {
     const bindings = { ...draft.bindings }
     const bindingSources = { ...draft.bindingSources }
@@ -103,6 +123,11 @@ export function CycleAdmin({
   async function save(e) {
     e.preventDefault()
     if (saving.current) return
+    const issue = cycleDateIssue(draft, previous, cycles)
+    if (issue) {
+      setError(issue)
+      return
+    }
     saving.current = true
     setBusy(true)
     setError('')
@@ -154,7 +179,7 @@ export function CycleAdmin({
               type="submit"
               form={formId}
               className="primary"
-              disabled={busy}
+              disabled={busy || Boolean(dateError)}
             >
               {busy ? 'Saving…' : 'Save cycle'}
             </button>
@@ -194,9 +219,10 @@ export function CycleAdmin({
                                   type="date"
                                   required
                                   disabled={frozen}
-                                  min={
-                                    k === 'dateTo' ? draft.dateFrom : undefined
-                                  }
+                                  min={minimum(
+                                    k,
+                                    k === 'dateTo' && draft.dateFrom,
+                                  )}
                                   value={draft[k]}
                                   onChange={(e) => set(k, e.target.value)}
                                 />
@@ -217,11 +243,10 @@ export function CycleAdmin({
                                 {l}
                                 <input
                                   type="date"
-                                  min={
-                                    k === 'closesOn'
-                                      ? draft.opensOn || undefined
-                                      : undefined
-                                  }
+                                  min={minimum(
+                                    k,
+                                    k === 'closesOn' && draft.opensOn,
+                                  )}
                                   value={draft[k] || ''}
                                   onChange={(e) => set(k, e.target.value)}
                                 />
@@ -299,8 +324,8 @@ export function CycleAdmin({
                             onChange={(e) => set('status', e.target.value)}
                           >
                             {!frozen && <option value="draft">Draft</option>}
-                            <option value="open">Open</option>
-                            <option value="closed">Closed</option>
+                            <option value="open">In progress</option>
+                            <option value="closed">Completed</option>
                           </select>
                         </label>
                       </div>
@@ -322,9 +347,9 @@ export function CycleAdmin({
                 ]}
               />
             </fieldset>
-            {error && (
+            {(dateError || error) && (
               <p className="fa-error fa-cycle-error" role="alert">
-                {error}
+                {dateError || error}
               </p>
             )}
           </form>
@@ -335,8 +360,32 @@ export function CycleAdmin({
           <div className="fa-record-info">
             <b>{c.name}</b>
             <small>
-              {c.dateFrom} – {c.dateTo} · {c.status}
+              {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}
             </small>
+            {frameworks.map((f) => {
+              const version = c.bindings[f.id]
+              if (!version)
+                return <small key={f.id}>{f.label} · Not included</small>
+              const sections = c.coverage?.[f.id] || []
+              const included = sections.reduce((n, s) => n + s.included, 0)
+              const total = sections.reduce((n, s) => n + s.total, 0)
+              return (
+                <details key={f.id}>
+                  <summary>
+                    {f.label} · Version {version} · {included} of {total}{' '}
+                    questions · {sections.filter((s) => s.included).length} of{' '}
+                    {sections.length} sections and pillars
+                  </summary>
+                  <ul>
+                    {sections.map((s, i) => (
+                      <li key={i}>
+                        {s.section} · {s.included} of {s.total} questions
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )
+            })}
           </div>
           <button
             className="fa-action"

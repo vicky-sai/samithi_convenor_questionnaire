@@ -1,3 +1,4 @@
+import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { api } from './api.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
@@ -290,7 +291,7 @@ export default function App() {
       </select>
       <small>
         {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
-        {workspace.cycle.status}
+        {cycleStatusLabel(workspace.cycle.status)}
         {workspace.cycle.status === 'open' && !workspace.cycle.writable
           ? ' · Outside submission window'
           : ''}

@@ -2,6 +2,11 @@ import test from 'node:test'
 import { query } from '../server/database.js'
 import { isolatedDatabase, seedPortal, selectUnit } from './mysql.js'
 import assert from 'node:assert/strict'
+import { firstFutureDate, cycleDateIssue } from '../src/data/cycle-dates.js'
+import {
+  indicatorOverrides,
+  cycleSettings,
+} from '../src/data/cycle-questionnaire.js'
 import { mysqlConfig } from '../server/config.js'
 import { baseline, grants } from '../server/fixtures.js'
 import {
@@ -16,6 +21,7 @@ import { materialize, issue, progress } from '../src/framework.js'
 import { portal } from '../server/portal.js'
 import { formCatalog } from '../server/presentation.js'
 
+const nextYear = new Date().getUTCFullYear() + 1
 await isolatedDatabase()
 await seedPortal()
 delete process.env.VERCEL
@@ -759,8 +765,8 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
   assert.equal(legacy.assessment.has_submitted, true)
   const values = {
     name: 'National cycle 2027',
-    dateFrom: '2026-04-01',
-    dateTo: '2027-03-31',
+    dateFrom: `${nextYear}-01-01`,
+    dateTo: `${nextYear}-03-31`,
     status: 'draft',
     bindings: { samithi: 1 },
   }
@@ -1376,8 +1382,8 @@ test('cycle questionnaires link published questions and enforce category-specifi
   }
   const cycle = {
     name: 'Tailored questionnaire',
-    dateFrom: '2027-01-01',
-    dateTo: '2027-06-30',
+    dateFrom: `${nextYear}-07-01`,
+    dateTo: `${nextYear}-12-31`,
     status: 'draft',
     bindings: { samithi: 1, 'bhajan-mandali': 1 },
     questionnaire: { samithi: rules },
@@ -1405,6 +1411,12 @@ test('cycle questionnaires link published questions and enforce category-specifi
   const cycleId = created.body.id
   const saved = created.body.cycles.find((c) => c.id === cycleId)
   assert.deepEqual(saved.questionnaire, cycle.questionnaire)
+  const included = (category) =>
+    saved.coverage[category].reduce((n, section) => n + section.included, 0)
+  assert.equal(included('bhajan-mandali') - included('samithi'), 1)
+  assert.ok(
+    saved.coverage.samithi.every((s) => s.section && s.total >= s.included),
+  )
   await selectUnit(query, '9000000101', cycleId)
   await selectUnit(query, '9000000110', cycleId)
   const impossible = {
@@ -1754,8 +1766,8 @@ test('both categories can use different versions of the master and keep their ow
   const result = await admin('saveCycle', {
     cycle: {
       name: 'Split master versions',
-      dateFrom: '2028-01-01',
-      dateTo: '2028-06-30',
+      dateFrom: `${nextYear + 1}-01-01`,
+      dateTo: `${nextYear + 1}-06-30`,
       status: 'open',
       bindings: { samithi: 1, 'bhajan-mandali': version },
       questionnaire: { 'bhajan-mandali': { 'PA-01': { excluded: true } } },
@@ -1790,4 +1802,95 @@ test('both categories can use different versions of the master and keep their ow
       to: cycle.dateTo,
     })
   }
+})
+
+test('calendar validations use India dates and protect concurrent cycle bookings', async () => {
+  assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
+  const admin = await login('9000000109')
+  const year = nextYear + 3
+  const draft = {
+    name: 'Calendar check',
+    dateFrom: year + '-03-01',
+    dateTo: year + '-03-31',
+    opensOn: null,
+    closesOn: null,
+    status: 'draft',
+    bindings: { samithi: 1 },
+  }
+  const save = (cycle) => admin('saveCycle', { cycle })
+  for (const field of ['dateFrom', 'dateTo', 'opensOn', 'closesOn']) {
+    assert.equal(
+      (await save({ ...draft, [field]: '2000-01-01' })).statusCode,
+      400,
+    )
+  }
+  assert.match(
+    cycleDateIssue({ ...draft, opensOn: '2027-01-01' }, null, [], '2027-01-02'),
+    /later/,
+  )
+  const historical = {
+    ...draft,
+    dateFrom: '2000-01-01',
+    dateTo: '2000-02-01',
+    status: 'open',
+  }
+  assert.equal(
+    cycleDateIssue({ ...historical, status: 'closed' }, historical, []),
+    '',
+  )
+  const drafts = []
+  for (const name of ['March A', 'March B']) {
+    const result = await save({ ...draft, name })
+    assert.equal(result.statusCode, 200, result.body.error)
+    drafts.push(result.body.cycles.find((c) => c.id === result.body.id))
+  }
+  const results = await Promise.all(
+    drafts.map((c) => save({ ...c, status: 'open' })),
+  )
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 400])
+  assert.match(results.find((r) => r.statusCode === 400).body.error, /overlaps/)
+  const ongoing = results.find((r) => r.statusCode === 200).body
+  const cycle = ongoing.cycles.find((c) => c.id === ongoing.id)
+  assert.equal((await save({ ...cycle, status: 'closed' })).statusCode, 200)
+  const touching = await save({
+    ...draft,
+    dateFrom: draft.dateTo,
+    dateTo: year + '-04-01',
+    bindings: { 'bhajan-mandali': 1 },
+  })
+  assert.equal(touching.statusCode, 400)
+  assert.match(touching.body.error, /overlaps/)
+  assert.equal(
+    (
+      await save({
+        ...draft,
+        dateFrom: year + '-04-01',
+        dateTo: year + '-04-30',
+      })
+    ).statusCode,
+    200,
+  )
+})
+
+test('only one master edition can be published at once, including direct database writes', async () => {
+  await assert.rejects(
+    query(
+      "INSERT INTO framework_version(framework_id,version_no,status,translation_release_id) SELECT v.framework_id,9999,'PUBLISHED',v.translation_release_id FROM framework_version v JOIN framework f ON f.id=v.framework_id WHERE f.code='samithi' AND v.status='PUBLISHED'",
+    ),
+    (err) => err.code === 'ER_DUP_ENTRY',
+  )
+})
+
+test('cycle overrides track individual indicator changes and revert to inherited settings', () => {
+  const question = { indicator: { classification: 'C', critical: true } }
+  const defaults = cycleSettings(question)
+  assert.deepEqual(
+    indicatorOverrides(question, { ...defaults, critical: false }),
+    { critical: false },
+  )
+  assert.deepEqual(
+    indicatorOverrides(question, { ...defaults, requiredFrequency: 'Monthly' }),
+    { requiredFrequency: 'Monthly' },
+  )
+  assert.equal(indicatorOverrides(question, defaults), null)
 })

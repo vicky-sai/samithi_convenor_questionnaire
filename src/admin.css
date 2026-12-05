@@ -824,3 +824,11 @@
 .fa-settings-label {
   color: var(--muted);
 }
+
+.fa-cycle-line .fa-settings-label.is-custom {
+  color: #5c367e;
+  background: #f1e7fa;
+  border-radius: .4rem;
+  padding: .2rem .5rem;
+  font-weight: 700;
+}

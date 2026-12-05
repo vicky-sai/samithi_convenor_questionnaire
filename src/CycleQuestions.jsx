@@ -3,21 +3,20 @@ import {
   choiceFields,
   cycleQuestions,
   cycleSettings,
-  cycleSettingKeys,
+  indicatorOverrides,
   masterFrameworkId,
 } from './data/cycle-questionnaire.js'
 import { displayCode } from './data/definition-codes.js'
 import { label, options, sectionTitle } from './framework.js'
 
-function customSettings(question, settings) {
-  if (!settings) return false
-  const defaults = cycleSettings(question)
-  return (
-    !question.indicator ||
-    cycleSettingKeys.some(
-      (key) => settings[key] !== undefined && settings[key] !== defaults[key],
-    )
-  )
+function customization(question, rule) {
+  const changes = []
+  if (indicatorOverrides(question, rule.settings))
+    changes.push('indicator settings')
+  if (rule.choices?.some((choice) => choice.disabled.length))
+    changes.push('response options')
+  if (rule.excluded) changes.push('question excluded')
+  return changes
 }
 
 function SelectionCount({ items, rules }) {
@@ -168,13 +167,8 @@ export function CycleQuestions({
   }
   function setSettings(q, result, target = category) {
     update(target, [q], ({ settings, ...rest }) => {
-      if (!result) return rest
-      const values = Object.fromEntries(
-        cycleSettingKeys
-          .filter((k) => result[k] !== undefined)
-          .map((k) => [k, result[k]]),
-      )
-      return customSettings(q, values) ? { ...rest, settings: values } : rest
+      const overrides = indicatorOverrides(q, result)
+      return overrides ? { ...rest, settings: overrides } : rest
     })
   }
   function questionControls(q, rule) {
@@ -227,7 +221,10 @@ export function CycleQuestions({
           )
         })}
         <details className="fa-disclosure">
-          <summary>Indicator settings</summary>
+          <summary>
+            Indicator settings ·{' '}
+            {indicatorOverrides(q, rule.settings) ? 'Custom' : 'Default'}
+          </summary>
           <fieldset disabled={frozen} className="fa-unset fa-stack">
             {q.indicator || rule.settings ? (
               <>
@@ -351,6 +348,7 @@ export function CycleQuestions({
             />
             {matches.map((q) => {
               const rule = rules[q.id] || {}
+              const changes = customization(q, rule)
               return (
                 <div className="fa-cycle-item" key={q.id}>
                   <div className="fa-cycle-line">
@@ -366,9 +364,16 @@ export function CycleQuestions({
                         {label(q.label)}
                       </span>
                     </label>
-                    <small className="fa-settings-label">
-                      Indicator settings ·{' '}
-                      {customSettings(q, rule.settings) ? 'Custom' : 'Default'}
+                    <small
+                      className={
+                        'fa-settings-label' +
+                        (changes.length ? ' is-custom' : '')
+                      }
+                      aria-live="polite"
+                    >
+                      {changes.length
+                        ? 'Custom · ' + changes.join(', ')
+                        : 'Indicator settings · Default'}
                     </small>
                     {!rule.excluded && (
                       <button
