@@ -356,6 +356,7 @@
 }
 .fa-child,
 .fa-disclosure,
+.fa-cycle-dates,
 .fa-checks {
   border: 1px solid var(--fa-stroke);
   border-radius: 9px;
@@ -625,6 +626,16 @@
 .fa-drawer[open] {
   display: flex;
   flex-direction: column;
+}
+.fa-drawer .fa-dialog-head > h2 {
+  margin-inline-end: auto;
+}
+.fa-drawer .fa-dialog-head > button {
+  flex-shrink: 0;
+}
+.fa-cycle-dates {
+  min-width: 0;
+  margin: 0;
 }
 .fa-drawer > form {
   display: flex;

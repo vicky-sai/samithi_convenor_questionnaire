@@ -27,7 +27,6 @@ import {
   Receipt,
   Verification,
 } from './components.jsx'
-import { useBackgroundMusic } from './sound.js'
 
 function initialLang() {
   try {
@@ -52,7 +51,6 @@ export default function App() {
     [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false)
   const [returned, setReturned] = useState(false)
-  const [sound, toggleSound] = useBackgroundMusic(setError)
   const pending = useRef(false)
   const t = (key) => copy(lang, key)
   function setLang(id) {
@@ -206,6 +204,38 @@ export default function App() {
     })
   const cycleApi = (action, data = {}) =>
     api(action, { cycleId: workspace.cycle?.id, ...data })
+  function cycleSaved({ id, cycles, auditEvent }) {
+    const previous = workspace.cycle
+    const selected = cycles.find((c) => c.id === previous?.id) || cycles[0]
+    setWorkspace((current) => {
+      if (current?.profile.phone !== workspace.profile.phone) return current
+      const cycle = cycles.find((c) => c.id === current.cycle?.id) || selected
+      const includeEvent = current.audit && auditEvent && cycle.id === id
+      return {
+        ...current,
+        cycles,
+        cycle,
+        ...(includeEvent && { audit: [auditEvent, ...current.audit] }),
+      }
+    })
+    // The unit report depends on which categories participate in the selected cycle.
+    if (
+      workspace.report &&
+      selected.id === id &&
+      (!previous || Object.keys(previous.bindings).sort().join(',') !==
+        Object.keys(selected.bindings).sort().join(','))
+    ) {
+      api('state', { cycleId: id }).then(
+        ({ report }) => setWorkspace((current) =>
+          current?.profile.phone === workspace.profile.phone &&
+          current?.cycle?.id === id && current.cycle.revision === selected.revision
+            ? { ...current, report }
+            : current,
+        ),
+        (err) => setError(err.message),
+      )
+    }
+  }
   const cycleSelector = profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
       Assessment cycle
@@ -272,8 +302,7 @@ export default function App() {
   return (
     <>
       <Header
-        {...{ lang, sound, profile }}
-        onSound={toggleSound}
+        {...{ lang, profile }}
         onGuide={() => setModal('guide')}
         onLogout={() =>
           dirty
@@ -533,6 +562,7 @@ export default function App() {
             key={'admin-' + workspace.cycle?.id}
             state={workspace}
             api={cycleApi}
+            onCycleSaved={cycleSaved}
             refresh={async () => setWorkspace(await cycleApi('state'))}
           />
         )}

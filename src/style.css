@@ -152,20 +152,6 @@ nav {
   color: var(--purple);
   text-decoration: underline;
 }
-.utility.sound {
-  border-radius: 30px;
-  padding: 8px 13px;
-  background: #f5f1f8;
-  border: 1px solid #e6deec;
-}
-.utility.active {
-  background: #ede4f3;
-}
-.nav-rule {
-  height: 21px;
-  width: 1px;
-  background: var(--border);
-}
 main {
   flex: 1;
   padding: 34px 0 15px;
@@ -1115,20 +1101,11 @@ summary small {
   .brand span {
     font-size: 0.68rem;
   }
-  .nav-rule {
-    display: none;
-  }
   nav {
     gap: 4px;
   }
   .utility {
     padding: 7px;
-  }
-  .utility.sound {
-    padding: 8px;
-  }
-  .utility.sound span {
-    display: none;
   }
   .utility {
     font-size: 0.76rem;

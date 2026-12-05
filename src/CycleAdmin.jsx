@@ -1,7 +1,9 @@
-import React, { useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { AdminDialog } from './AdminDialog.jsx'
 
-export function CycleAdmin({ cycles, frameworks, api, refresh }) {
+export function CycleAdmin({ cycles, frameworks, api, refresh, onSaved }) {
+  const formId = useId()
+  const saving = useRef(false)
   const [draft, setDraft] = useState(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -34,21 +36,27 @@ export function CycleAdmin({ cycles, frameworks, api, refresh }) {
     draft?.id && cycles.find((c) => c.id === draft.id)?.status !== 'draft'
   async function save(e) {
     e.preventDefault()
-    if (busy) return
+    if (saving.current) return
+    saving.current = true
     setBusy(true)
     setError('')
     try {
-      await api('saveCycle', { cycle: draft })
-      await refresh()
+      const result = await api('saveCycle', { cycle: draft })
+      onSaved(result)
       setDraft(null)
       setMessage('Assessment cycle saved.')
     } catch (e) {
       setError(e.message)
       if (e.status === 409) {
-        await refresh()
-        setDraft(null)
+        try {
+          await refresh()
+          setDraft(null)
+        } catch (refreshError) {
+          setError(refreshError.message)
+        }
       }
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -75,9 +83,22 @@ export function CycleAdmin({ cycles, frameworks, api, refresh }) {
           drawer
           title={draft.id ? 'Edit cycle' : 'Add cycle'}
           onClose={close}
+          action={
+            <button
+              type="submit"
+              form={formId}
+              className="primary"
+              disabled={busy}
+            >
+              {busy ? 'Saving…' : 'Save cycle'}
+            </button>
+          }
         >
-          <form onSubmit={save}>
-            <div className="fa-dialog-body fa-stack">
+          <form id={formId} onSubmit={save} aria-busy={busy}>
+            <fieldset
+              className="fa-dialog-body fa-stack fa-unset"
+              disabled={busy}
+            >
               <label className="fa-field">
                 Cycle name
                 <input
@@ -87,9 +108,9 @@ export function CycleAdmin({ cycles, frameworks, api, refresh }) {
                   onChange={(e) => set('name', e.target.value)}
                 />
               </label>
-              <fieldset className="fa-checks">
+              <fieldset className="fa-cycle-dates">
                 <legend>Period covered by the answers</legend>
-                <div className="fa-grid">
+                <div className="fa-cols">
                   {[
                     ['dateFrom', 'Date from'],
                     ['dateTo', 'Date to'],
@@ -108,9 +129,9 @@ export function CycleAdmin({ cycles, frameworks, api, refresh }) {
                   ))}
                 </div>
               </fieldset>
-              <fieldset className="fa-checks">
+              <fieldset className="fa-cycle-dates">
                 <legend>When forms can be submitted (India time)</legend>
-                <div className="fa-grid">
+                <div className="fa-cols">
                   {[
                     ['opensOn', 'Opens on'],
                     ['closesOn', 'Closes on'],
@@ -186,20 +207,7 @@ export function CycleAdmin({ cycles, frameworks, api, refresh }) {
                   {error}
                 </p>
               )}
-            </div>
-            <div className="fa-dialog-foot">
-              <button
-                className="secondary"
-                type="button"
-                disabled={busy}
-                onClick={close}
-              >
-                Cancel
-              </button>
-              <button className="primary" disabled={busy}>
-                Save cycle
-              </button>
-            </div>
+            </fieldset>
           </form>
         </AdminDialog>
       )}

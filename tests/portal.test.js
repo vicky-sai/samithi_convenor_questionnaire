@@ -715,6 +715,9 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
   const created = await admin('saveCycle', { cycle: values })
   assert.equal(created.statusCode, 200, created.body.error)
   const cycleId = created.body.id
+  const savedCycle = created.body.cycles.find((cycle) => cycle.id === cycleId)
+  assert.deepEqual(savedCycle, (await admin('state', { cycleId })).body.cycle)
+  assert.equal(created.body.auditEvent.action, 'Created assessment cycle')
   await selectUnit(query, '9000000103', cycleId)
   assert.equal((await unit('state', { cycleId })).statusCode, 404)
   const edit = async (patch) => {

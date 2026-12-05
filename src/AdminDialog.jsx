@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
-export function AdminDialog({ title, drawer, onClose, children }) {
+export function AdminDialog({ title, drawer, onClose, action, children }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -20,6 +20,7 @@ export function AdminDialog({ title, drawer, onClose, children }) {
     >
       <div className="fa-dialog-head">
         <h2>{title}</h2>
+        {action}
         <button
           type="button"
           className="fa-action"

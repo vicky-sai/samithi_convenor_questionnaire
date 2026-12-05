@@ -10,23 +10,22 @@ const cycleSelect = `SELECT AssessmentCycleID, source_code AS id,name,reference_
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
   LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable FROM assessment_cycle`
-export async function listCycles() {
-  return transaction(async (q) => {
-    const cycles = await q(cycleSelect + ' ORDER BY AssessmentCycleID DESC')
-    const bindings =
-      await q(`SELECT b.cycle_id,f.code,v.version_no FROM cycle_framework b
+async function readCycles(q) {
+  const cycles = await q(cycleSelect + ' ORDER BY AssessmentCycleID DESC')
+  const bindings =
+    await q(`SELECT b.cycle_id,f.code,v.version_no FROM cycle_framework b
       JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
-    return cycles.map(({ AssessmentCycleID, ...c }) => ({
-      ...c,
-      writable: Boolean(c.writable),
-      bindings: Object.fromEntries(
-        bindings
-          .filter((b) => b.cycle_id === AssessmentCycleID)
-          .map((b) => [b.code, b.version_no]),
-      ),
-    }))
-  }, true)
+  return cycles.map(({ AssessmentCycleID, ...c }) => ({
+    ...c,
+    writable: Boolean(c.writable),
+    bindings: Object.fromEntries(
+      bindings
+        .filter((b) => b.cycle_id === AssessmentCycleID)
+        .map((b) => [b.code, b.version_no]),
+    ),
+  }))
 }
+export const listCycles = () => transaction(readCycles, true)
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
 }
@@ -153,15 +152,18 @@ export async function saveCycle(value, actor) {
         actor,
       ],
     )
-    return { id }
+    const cycles = await readCycles(q)
+    const [auditEvent] = await q(
+      cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1',
+      [id],
+    )
+    return { id, cycles, auditEvent }
   })
 }
 
-export async function cycleAudit(id) {
-  return query(
-    `SELECT u.external_subject AS actor,e.action_code AS action,
+const cycleAuditSelect = `SELECT u.external_subject AS actor,e.action_code AS action,
     JSON_UNQUOTE(JSON_EXTRACT(details,'$.detail')) AS detail,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at
-    FROM audit_event e JOIN app_user u ON u.id=e.actor_id WHERE object_type='CYCLE' AND object_id=? ORDER BY e.id DESC`,
-    [id],
-  )
+    FROM audit_event e JOIN app_user u ON u.id=e.actor_id WHERE object_type='CYCLE' AND object_id=?`
+export async function cycleAudit(id) {
+  return query(cycleAuditSelect + ' ORDER BY e.id DESC', [id])
 }

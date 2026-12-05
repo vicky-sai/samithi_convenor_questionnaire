@@ -9,18 +9,16 @@ import {
   Globe2,
   Languages,
   MapPin,
-  Music2,
   NotebookPen,
   ShieldCheck,
   Smartphone,
   Sprout,
-  VolumeX,
   X,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
 
-export function Header({ onGuide, onSound, sound, lang, profile, onLogout }) {
+export function Header({ onGuide, lang, profile, onLogout }) {
   return (
     <header>
       <div className="masthead">
@@ -35,18 +33,6 @@ export function Header({ onGuide, onSound, sound, lang, profile, onLogout }) {
           </div>
         </div>
         <nav aria-label="Portal controls">
-          <button
-            className={'utility sound ' + (sound ? 'active' : '')}
-            aria-label={copy(lang, 'sound') + ' ' + (sound ? 'on' : 'off')}
-            aria-pressed={sound}
-            onClick={onSound}
-          >
-            {sound ? <Music2 size={16} /> : <VolumeX size={16} />}
-            <span>
-              {copy(lang, 'sound')} {sound ? 'on' : 'off'}
-            </span>
-          </button>
-          <span className="nav-rule" />
           <button className="utility" aria-label="Demo guide" onClick={onGuide}>
             <BookOpen size={17} />
             <span>Demo guide</span>

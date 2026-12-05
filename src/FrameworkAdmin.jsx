@@ -1586,7 +1586,7 @@ function withoutEditorKeys(value) {
     )
   return value
 }
-export function FrameworkAdmin({ state, api, refresh }) {
+export function FrameworkAdmin({ state, api, refresh, onCycleSaved }) {
   const rights = state.rights || []
   const can = (right) => rights.includes(right)
   const frameworks = state.frameworks || []
@@ -2124,6 +2124,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
       )}
       {tab === 'cycles' && (
         <CycleAdmin
+          onSaved={onCycleSaved}
           cycles={state.cycles}
           frameworks={frameworks}
           api={api}
