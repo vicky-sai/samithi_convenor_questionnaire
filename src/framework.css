@@ -145,9 +145,6 @@
 .sdf-actions {
   margin: 1.25rem 0 0.65rem;
 }
-.sdf-question > small[aria-live]:not(:empty) {
-  margin-top: 0.75rem;
-}
 @media (max-width: 500px) {
   .sdf-actions > button {
     flex: 1;
@@ -310,3 +307,34 @@ main.convenor-workspace {
   outline: 2px solid #714987;
   outline-offset: 2px;
 }
+
+.sdf-section-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .45rem;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sdf-section-status.complete { color: #326349; }
+.sdf-section-status.partial { color: #77501a; }
+.section-links .sdf-section-status svg { color: inherit; }
+.sdf-review-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .9rem;
+  margin: .75rem 0;
+}
+.sdf-review-counts strong {
+  padding: .35rem .65rem;
+  border-radius: .4rem;
+  background: #f2ecf7;
+  color: var(--deep);
+}
+.sdf-skipped { display: block; font-weight: 600; }
+.sdf-review-link { margin-bottom: .85rem; }
+.convenor-workspace .sdf-save-error { flex-wrap: wrap; }
+.sdf-save-error p { flex-basis: 100%; }
+.convenor-workspace .sdf-save-error button { font-size: .9rem; }

@@ -221,7 +221,7 @@ function rowValues(q, row, source) {
   return values
 }
 // Computed blanks and empty nested groups do not count as answers. Zero does.
-function hasAnswer(value) {
+export function hasAnswer(value) {
   if (!present(value)) return false
   return typeof value === 'object' ? Object.values(value).some(hasAnswer) : true
 }
@@ -352,6 +352,57 @@ export function progress(catalog, answers, source) {
     items,
     done,
     percent: items.length ? Math.round((100 * done.length) / items.length) : 0,
+  }
+}
+
+// Apply queued edits in the same order in the browser and in the saved revision.
+export function applyCardEdit(record, catalog, question, operation, provenance) {
+  const skipped = new Set(record.skipped || [])
+  record.cursor = question.id
+  if (operation.action === 'skip') {
+    skipped.add(question.id)
+  } else {
+    skipped.delete(question.id)
+    record.answers[question.id] = materialize(question, operation.value, record.source) ?? null
+    record.edits[question.id] = provenance
+    for (const section of catalog.sections) {
+      for (const item of catalog.questions.filter((q) => q.section === section.id)) {
+        if (section.active === false || item.active === false || item.sourceMode === 'backend' ||
+            !matches(item.when, record.answers, record.source)) {
+          delete record.answers[item.id]
+          delete record.edits[item.id]
+          skipped.delete(item.id)
+        } else if (!Object.hasOwn(record.answers, item.id)) {
+          const initial = materialize(item, undefined, record.source)
+          if (initial != null) record.answers[item.id] = initial
+        }
+      }
+    }
+  }
+  record.skipped = [...skipped]
+}
+
+export function assessmentSummary(catalog, record) {
+  const { items, done } = progress(catalog, record.answers, record.source)
+  const valid = new Set(done.map((q) => q.id))
+  const skipped = new Set(record.skipped || [])
+  const completed = new Set()
+  const filled = new Set()
+  const remaining = []
+  for (const q of items) {
+    if (!valid.has(q.id) || (q.required && skipped.has(q.id))) remaining.push(q)
+    if (!valid.has(q.id) || skipped.has(q.id)) continue
+    completed.add(q.id)
+    const value = record.answers[q.id]
+    const confirmedEmptyList = q.type === 'records' && Array.isArray(value) && !value.length &&
+      record.edits?.[q.id]
+    if (hasAnswer(value) || confirmedEmptyList)
+      filled.add(q.id)
+  }
+  return {
+    items, completed, filled, remaining,
+    skipped: items.filter((q) => skipped.has(q.id)),
+    percent: items.length ? Math.round(100 * completed.size / items.length) : 0,
   }
 }
 

@@ -3,7 +3,8 @@ import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
-  Check,
+  Circle,
+  CircleDashed,
   CircleCheck,
   ListTree,
   ChevronRight,
@@ -19,7 +20,8 @@ import {
   Wallet,
 } from 'lucide-react'
 import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
-import { issue, label, progress, sectionTitle } from './framework.js'
+import { assessmentSummary, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
+
 const icons = [
   FileText,
   BookOpen,
@@ -33,83 +35,72 @@ const icons = [
   Wallet,
   Layers,
 ]
+function SectionStatus({ complete, started }) {
+  const Icon = complete ? CircleCheck : started ? CircleDashed : Circle
+  return (
+    <span className={'sdf-section-status ' + (complete ? 'complete' : started ? 'partial' : '')}>
+      <Icon size={15} aria-hidden="true" />
+      {complete ? 'Complete' : started ? 'Partially completed' : 'Not started'}
+    </span>
+  )
+}
+
+export function ReviewCounts({ summary }) {
+  return (
+    <p className="sdf-review-counts">
+      <strong>{summary.filled.size} filled</strong>
+      <strong>{summary.skipped.length} skipped</strong>
+      <span>{summary.items.length} cards in total</span>
+    </p>
+  )
+}
 export function Assessment({
   a,
   catalog,
   lang,
   t,
   busy,
-  save,
+  enqueue,
+  saveFailed,
   onSubmit,
   onProfile,
-  onDirty,
+  onInvalidEdit,
 }) {
   const dictionary = useQuestionDictionary()
-  const { items, done, percent } = progress(catalog, a.answers, a.source),
-    doneIds = new Set(done.map((q) => q.id))
+  const summary = assessmentSummary(catalog, a)
+  const { items, completed, remaining, percent } = summary
+  const skipped = new Set(summary.skipped.map((q) => q.id))
   const last = items.findIndex((q) => q.id === a.cursor)
-  const first =
-    [
-      ...items.slice(Math.max(0, last)),
-      ...items.slice(0, Math.max(0, last)),
-    ].find((q) => !doneIds.has(q.id))?.id || 'review'
+  const ordered = [...items.slice(Math.max(0, last)), ...items.slice(0, Math.max(0, last))]
+  const first = ordered.find((q) => !completed.has(q.id) && !skipped.has(q.id) && !sourceLocked(q, a.source))?.id ||
+    remaining[0]?.id || 'review'
   const [current, setCurrent] = useState(() =>
-    Object.keys(a.edits).length || a.unit.phone === '9000000102'
-      ? first
-      : 'overview',
+    Object.keys(a.edits).length || a.skipped?.length || a.unit.phone === '9000000102'
+      ? first : 'overview',
   )
-  const q = items.find((q) => q.id === current),
-    idx = items.indexOf(q)
-  const [draft, setDraft] = useState(),
-    [dirty, setDirty] = useState(false),
-    [failed, setFailed] = useState(false),
-    [attemptedNext, setAttemptedNext] = useState(false),
-    [editingReview, setEditingReview] = useState(false)
-  const seq = useRef(0),
-    timer = useRef(),
-    sent = useRef(false),
-    saveRef = useRef(save)
+  const q = items.find((item) => item.id === current)
+  const idx = items.indexOf(q)
+  const [invalidEdit, setInvalidEdit] = useState(null)
+  const [attemptedNext, setAttemptedNext] = useState(false)
+  const [editingReview, setEditingReview] = useState(false)
   const heading = useRef(null)
   const moved = useRef(false)
-  saveRef.current = save
-  const stored = q && a.answers[q.id],
-    value = dirty ? draft : stored
-  const problem = q && issue(q, value, a.source, a.answers, false)
+  const value = invalidEdit ? invalidEdit.value : q && a.answers[q.id]
   const completeIssue = q && issue(q, value, a.source, a.answers)
-  const feedback = problem || (attemptedNext && completeIssue)
-  function update(v) {
-    seq.current++
-    setDraft(v)
-    setDirty(true)
-    setFailed(false)
+  const feedback = invalidEdit?.message || (attemptedNext && completeIssue)
+  function update(next) {
+    const message = issue(q, next, a.source, a.answers, false)
+    if (message) {
+      setInvalidEdit({ value: next, message })
+    } else {
+      setInvalidEdit(null)
+      enqueue('answer', q.id, next)
+    }
   }
   useEffect(() => {
-    if (!dirty || busy || failed || problem || !q || sent.current) return
-    const snapshot = seq.current
-    timer.current = setTimeout(async () => {
-      sent.current = true
-      const ok = await saveRef.current(q.id, draft)
-      sent.current = false
-      if (seq.current === snapshot) {
-        if (ok) setDirty(false)
-        else setFailed(true)
-      }
-    }, 350)
-    return () => clearTimeout(timer.current)
-  }, [dirty, draft, busy, failed, problem, q?.id])
-  useEffect(() => {
-    onDirty(dirty)
-    return () => onDirty(false)
-  }, [dirty, onDirty])
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+    onInvalidEdit(!!invalidEdit)
+    return () => onInvalidEdit(false)
+  }, [invalidEdit, onInvalidEdit])
   useEffect(() => {
     if (!moved.current || !heading.current) return
     moved.current = false
@@ -125,10 +116,9 @@ export function Assessment({
     setCurrent(id)
     setAttemptedNext(false)
     setEditingReview(false)
-    setDirty(false)
-    setFailed(false)
+    setInvalidEdit(null)
   }
-  const locked = dirty || busy
+  const locked = !!invalidEdit || busy
   const sections = catalog.sections.filter((s) =>
     items.some((i) => s.id === i.section),
   )
@@ -141,11 +131,11 @@ export function Assessment({
         <strong>{percent}%</strong>
         <progress
           aria-label="Overall progress"
-          aria-valuetext={percent + '%, ' + done.length + ' / ' + items.length + ' cards complete'}
+          aria-valuetext={percent + '%, ' + completed.size + ' / ' + items.length + ' cards complete'}
           value={percent}
           max={100}
         />
-        <span>{done.length} / {items.length} cards complete</span>
+        <span>{completed.size} / {items.length} cards complete</span>
       </div>
       {current === 'overview' && (
         <div className="card section-nav sdf-nav">
@@ -153,24 +143,28 @@ export function Assessment({
           <button className="primary" onClick={() => go(first)}>
             {first === 'review' ? t('review') : 'Continue form'}
           </button>
+          {first !== 'review' && (
+            <button className="secondary sdf-review-link" onClick={() => go('review')}>{t('review')}</button>
+          )}
           {fallback && <small>English appears wherever a translation is pending.</small>}
           <div className="section-links">
-            <button onClick={onProfile}>
+            <button onClick={onProfile} disabled={busy}>
               <CircleCheck />
               <span>
                 Verified unit details<small>{a.unit.samithi}</small>
+                <SectionStatus complete />
               </span>
               <ChevronRight />
             </button>
             {sections.map((s, i) => {
               const group = items.filter((q) => q.section === s.id),
-                count = group.filter((q) => doneIds.has(q.id)).length,
+                count = group.filter((q) => completed.has(q.id)).length,
                 Icon = icons[i] || BookOpen
               return (
                 <button
                   key={s.id}
                   onClick={() =>
-                    go((group.find((q) => !doneIds.has(q.id)) || group[0]).id)
+                    go((group.find((q) => !completed.has(q.id)) || group[0]).id)
                   }
                 >
                   <Icon />
@@ -179,8 +173,10 @@ export function Assessment({
                     <small>
                       {count} of {group.length} cards complete
                     </small>
+                    <SectionStatus complete={count === group.length}
+                      started={count > 0 || group.some((q) => skipped.has(q.id) || hasAnswer(a.answers[q.id]))} />
                   </span>
-                  {count === group.length ? <Check /> : <ChevronRight />}
+                  <ChevronRight />
                 </button>
               )
             })}
@@ -218,32 +214,8 @@ export function Assessment({
               {feedback}
             </p>
           )}
-          <small aria-live="polite">
-            {failed
-              ? 'Save failed. Your edit is still here.'
-              : problem
-                ? 'Edit the highlighted response to save.'
-                : dirty || busy
-                  ? t('saving')
-                  : stored !== undefined || a.edits[q.id]
-                    ? t('saved')
-                    : ''}
-          </small>
-          {failed && (
-            <button className="secondary" onClick={() => setFailed(false)}>
-              Retry save
-            </button>
-          )}
-          {dirty && !busy && (failed || problem) && (
-            <button
-              className="text-button"
-              onClick={() => {
-                setDirty(false)
-                setFailed(false)
-              }}
-            >
-              Discard unsaved edit
-            </button>
+          {invalidEdit && (
+            <button className="text-button" onClick={() => setInvalidEdit(null)}>Discard invalid edit</button>
           )}
           <div className="sdf-actions">
             <button
@@ -253,12 +225,23 @@ export function Assessment({
             >
               {t('previous')}
             </button>
+            {!sourceLocked(q, a.source) && (
+              <button className="text-button" disabled={busy} onClick={() => {
+                enqueue('skip', q.id)
+                go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
+              }}>
+                {invalidEdit ? 'Discard invalid edit and skip' : 'Skip for now'}
+              </button>
+            )}
             <button
               className="primary"
               disabled={locked}
               onClick={() => {
                 if (completeIssue) setAttemptedNext(true)
-                else go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
+                else {
+                  if (skipped.has(q.id)) enqueue('answer', q.id, value)
+                  go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
+                }
               }}
             >
               {editingReview || idx === items.length - 1 ? t('review') : t('next')}
@@ -272,6 +255,15 @@ export function Assessment({
             <ListTree size={18} aria-hidden="true" /> All sections
           </button>
           <h2 ref={heading} tabIndex={-1}>{t('review')}</h2>
+          <ReviewCounts summary={summary} />
+          {remaining.length > 0 && (
+            <p>{remaining.length} {remaining.length === 1 ? 'card needs' : 'cards need'} attention before you can submit.</p>
+          )}
+          {summary.skipped.length > 0 && (
+            <button className="secondary" onClick={() => { go(summary.skipped[0].id); setEditingReview(true) }}>
+              Revisit skipped cards
+            </button>
+          )}
           <ResponseContent
             {...{ catalog, record: a, lang }}
             edit={(id) => {
@@ -281,10 +273,10 @@ export function Assessment({
           />
           <button
             className="primary wide"
-            disabled={busy}
-            onClick={first === 'review' ? onSubmit : () => go(first)}
+            disabled={busy || (!remaining.length && saveFailed)}
+            onClick={remaining.length ? () => { go(remaining[0].id); setEditingReview(true) } : onSubmit}
           >
-            {first === 'review' ? t('submit') : t('continue')}
+            {remaining.length ? 'Go to an incomplete card' : t('submit')}
           </button>
         </div>
       )}
@@ -300,7 +292,7 @@ export function ResponseList(props) {
 }
 function ResponseContent({ catalog, record, lang, edit }) {
   const dictionary = useQuestionDictionary()
-  const { items } = progress(catalog, record.answers, record.source)
+  const items = visible(catalog, record.answers, record.source)
   return (
     <div className="sdf-response-list">
       {catalog.sections
@@ -315,6 +307,7 @@ function ResponseContent({ catalog, record, lang, edit }) {
                   <strong>
                     {displayCode(q)} · {label(q.label, lang, dictionary)}
                   </strong>
+                  {record.skipped?.includes(q.id) && <small className="sdf-skipped">Skipped for now</small>}
                   <div>
                     <AnswerText
                       {...{

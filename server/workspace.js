@@ -41,7 +41,9 @@ import {
   materialize,
   progress,
   visible,
-  matches,
+  applyCardEdit,
+  assessmentSummary,
+  sourceLocked,
 } from '../src/framework.js'
 
 export function reject(status, message) {
@@ -1091,37 +1093,20 @@ export async function workspace(p, b) {
       )
     )
       reject(400, 'Verify all three unit details first.')
-    if (b.action === 'answer') {
+    if (b.action === 'answer' || b.action === 'skip') {
       const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)
       if (!q) reject(400, 'This question is unavailable.')
-      const value = materialize(q, b.value, f.source)
-      const problem = issue(q, value, f.source, f.answers, false)
-      if (problem) reject(400, problem)
-      f.answers[q.id] = value ?? null
-      // Dependencies follow configured display order. Recompute after each parent changes.
-      for (const section of catalog.sections)
-        for (const item of catalog.questions.filter(
-          (q) => q.section === section.id,
-        )) {
-          if (
-            section.active === false ||
-            item.active === false ||
-            item.sourceMode === 'backend' ||
-            !matches(item.when, f.answers, f.source)
-          ) {
-            delete f.answers[item.id]
-            delete f.edits[item.id]
-          } else if (!Object.hasOwn(f.answers, item.id)) {
-            const initial = materialize(item, undefined, f.source)
-            if (initial != null) f.answers[item.id] = initial
-          }
-        }
-      f.percent = progress(catalog, f.answers, f.source).percent
-      f.cursor = q.id
-      f.edits[q.id] = { actor: p.phone, at: now() }
+      if (b.action === 'answer') {
+        const value = materialize(q, b.value, f.source)
+        const problem = issue(q, value, f.source, f.answers, false)
+        if (problem) reject(400, problem)
+      } else if (sourceLocked(q, f.source)) {
+        reject(400, 'This card is read-only.')
+      }
+      applyCardEdit(f, catalog, q, b, { actor: p.phone, at: now() })
+      f.percent = assessmentSummary(catalog, f).percent
     } else if (b.action === 'submit') {
-      const check = progress(catalog, f.answers, f.source)
-      if (check.done.length !== check.items.length)
+      if (assessmentSummary(catalog, f).remaining.length)
         reject(400, 'Complete the applicable questions before submitting.')
       f.has_submitted = true
       f.submitted_at = now()

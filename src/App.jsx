@@ -1,6 +1,7 @@
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { api } from './api.js'
+import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -14,7 +15,8 @@ import {
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
-import { Assessment, ResponseList } from './Assessment.jsx'
+import { assessmentSummary } from './framework.js'
+import { Assessment, ResponseList, ReviewCounts } from './Assessment.jsx'
 import { FrameworkAdmin } from './FrameworkAdmin.jsx'
 import './framework.css'
 import {
@@ -64,13 +66,28 @@ export default function App() {
     [challenge, setChallenge] = useState(''),
     [error, setError] = useState('')
   const [profile, setProfile] = useState(null),
-    [a, setA] = useState(null),
+    [savedAssessment, setSavedAssessment] = useState(null),
     [workspace, setWorkspace] = useState(null),
     [method, setMethod] = useState('otp'),
-    [dirty, setDirty] = useState(false),
+    [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false)
   const [returned, setReturned] = useState(false)
   const pending = useRef(false)
+  const { view: a, enqueue, pending: savingAnswers, failure, retry } =
+    useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
+  const dirty = savingAnswers || invalidEdit
+  useEffect(() => {
+    if (failure) setModal((current) => current === 'submit' ? '' : current)
+  }, [failure])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
   const t = (key) => copy(lang, key)
   function setLang(id) {
     setLocale(id)
@@ -105,7 +122,7 @@ export default function App() {
       return
     }
     const record = state.assessment
-    setA(record)
+    setSavedAssessment(record)
     setReturned(!!record?.has_submitted)
     if (!record || (!state.cycle.writable && !record.has_submitted)) {
       setPage('cycleReview')
@@ -205,15 +222,14 @@ export default function App() {
       setCredential('')
       enter(verified.workspace || (await api('state')))
     })
-  function change(action, data) {
+  function submitAssessment() {
     return run(async () => {
-      const r = await api(action, {
+      const r = await api('submit', {
         unit: a.unit.phone,
         cycleId: workspace.cycle?.id,
         revision: a.revision,
-        ...data,
       })
-      setA(r.assessment)
+      setSavedAssessment(r.assessment)
     })
   }
   const logout = () =>
@@ -223,7 +239,7 @@ export default function App() {
         sessionStorage.removeItem('sdf-cycle-selection')
       } catch {}
       setProfile(null)
-      setA(null)
+      setSavedAssessment(null)
       setWorkspace(null)
       setPhone('')
       setCredential('')
@@ -391,6 +407,15 @@ export default function App() {
         </div>}
         {!convenor && page !== 'admin' && cycleSelector}
         {!convenor && unitSelector}
+        {failure && (
+          <div className="error sdf-save-error" role="alert">
+            <p>Your changes are still on this page. {failure.message}</p>
+            {failure.status !== 409 && <button className="secondary" onClick={retry}>Retry save</button>}
+            <button className="text-button" onClick={() => window.location.reload()}>
+              Reload and discard unsaved changes
+            </button>
+          </div>
+        )}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -564,7 +589,7 @@ export default function App() {
             {page === 'details' && (
               <Verification
                 {...{ profile, a, busy, t }}
-                onSave={(field, value) => change('confirm', { field, value })}
+                onSave={(field, value) => enqueue('confirm', field, value)}
                 onContinue={() => go('form')}
               />
             )}
@@ -588,11 +613,12 @@ export default function App() {
           <QuestionLanguage locale={lang} release={workspace.catalog.translationReleaseId}>
             <Assessment
               key={a.id}
-              onDirty={setDirty}
+              onInvalidEdit={setInvalidEdit}
               catalog={workspace.catalog}
               {...{ a, lang, t, busy }}
               onProfile={() => go('details')}
-              save={(id, value) => change('answer', { id, value })}
+              enqueue={enqueue}
+              saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
             />
           </QuestionLanguage>
@@ -608,15 +634,7 @@ export default function App() {
           />
         )}
         {cardPage && !convenor && (
-          <Journey
-            step={
-              page === 'welcome'
-                ? 0
-                : ['phone', 'otp', 'details'].includes(page)
-                  ? 1
-                  : 3
-            }
-          />
+          <Journey step={page === 'welcome' ? 0 : 1} />
         )}
       </main>
       <Footer />
@@ -679,6 +697,7 @@ export default function App() {
             if (!busy) setModal('')
           }}
         >
+          <ReviewCounts summary={assessmentSummary(workspace.catalog, a)} />
           <p>
             Submitting will save this version of your responses for authorised
             office bearers. You can sign in again to see your receipt.
@@ -693,9 +712,9 @@ export default function App() {
             </button>
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || dirty || !!failure}
               onClick={async () => {
-                const ok = await change('submit', {})
+                const ok = await submitAssessment()
                 setModal('')
                 if (ok) {
                   setReturned(false)

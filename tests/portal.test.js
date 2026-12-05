@@ -384,11 +384,21 @@ test('role workflows, scope, versions, immutable submission and resume', async (
   const open = (await submitter('state')).body.assessment
   assert.equal(open.has_submitted, false)
   assert.deepEqual(open.source, result.record.source)
-  assert.equal(
-    (await submitter('submit', { revision: open.revision })).body.assessment
-      .has_submitted,
-    true,
-  )
+  const skipped = await submitter('skip', { id: 'PR-ESTABLISHED', revision: open.revision })
+  assert.equal(skipped.statusCode, 200, skipped.body.error)
+  const resumedSkip = (await submitter('state')).body.assessment
+  assert.deepEqual(resumedSkip.skipped, ['PR-ESTABLISHED'])
+  assert.equal(resumedSkip.answers['PR-ESTABLISHED'], open.answers['PR-ESTABLISHED'])
+  assert.equal((await submitter('submit', { revision: resumedSkip.revision })).statusCode, 400)
+  const answered = await submitter('answer', {
+    id: 'PR-ESTABLISHED', value: open.answers['PR-ESTABLISHED'], revision: resumedSkip.revision,
+  })
+  assert.deepEqual(answered.body.assessment.skipped, [])
+  const optional = await submitter('skip', { id: 'REF-04', revision: answered.body.assessment.revision })
+  assert.equal(optional.statusCode, 200, optional.body.error)
+  const submitted = await submitter('submit', { revision: optional.body.assessment.revision })
+  assert.equal(submitted.body.assessment.has_submitted, true)
+  assert.deepEqual(submitted.body.assessment.skipped, ['REF-04'])
   assert.ok(
     (await approver('state')).body.audit.some(
       (e) => e.detail === 'Requested correction',
@@ -458,11 +468,13 @@ test('nested visibility, dependent value cleanup, locked source fields and stale
   }
   await save(parent.id, child.when.values[0])
   await save(child.id, child.options[0].id)
+  assert.equal((await unit('skip', { id: child.id, revision: rev++ })).statusCode, 200)
   const changed = await save(
     parent.id,
     parent.options.find((o) => !child.when.values.includes(o.id)).id,
   )
   assert.equal(changed.answers[child.id], undefined)
+  assert.deepEqual(changed.skipped, [])
   const readonly = await save('PR-IDENTITY', { unitName: 'Different unit' })
   assert.equal(readonly.answers['PR-IDENTITY'].unitName, 'Whitefield')
   const before = readonly.revision
