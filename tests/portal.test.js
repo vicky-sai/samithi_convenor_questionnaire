@@ -1056,7 +1056,10 @@ test('publish reports a missing translation on an active answer choice and keeps
     (await translator('saveTranslation', { ...args, locale: 'te' })).statusCode,
     403,
   )
-  assert.equal((await admin('saveTranslation', args)).statusCode, 403)
+  const editor = await login('9000000107', true)
+  const approver = await login('9000000108', true)
+  assert.equal((await editor('saveTranslation', args)).statusCode, 403)
+  assert.equal((await approver('saveTranslation', args)).statusCode, 403)
   assert.equal(
     (await translator('saveTranslation', { ...args, locale: 'en' })).statusCode,
     400,
@@ -1145,6 +1148,26 @@ test('publish reports a missing translation on an active answer choice and keeps
     ).statusCode,
     403,
   )
+  const hindiEdit = {
+    ...args,
+    revision: current.draftRevision,
+    locale: 'hi',
+    changes: [{ key: field.key, text: 'नई हिंदी प्रतिक्रिया' }],
+    status: undefined,
+    reviews: [],
+  }
+  assert.equal((await admin('saveTranslation', hindiEdit)).statusCode, 200)
+  const hindiList = await admin('translationList', { id, locale: 'hi' })
+  const phrase = hindiList.body.items.find((i) => i.group === row.group && i.id === row.id)
+    .fields.find((f) => f.key === field.key)
+  assert.equal(phrase.text, 'नई हिंदी प्रतिक्रिया')
+  assert.equal(phrase.status, 'draft')
+  assert.equal((await admin('saveTranslation', {
+    ...hindiEdit,
+    revision: hindiList.body.revision,
+    changes: [],
+    reviews: [{ key: field.key, status: 'reviewed' }],
+  })).statusCode, 200)
 })
 
 test('a changed phrase with complete regional wording needs approval before publication', async () => {

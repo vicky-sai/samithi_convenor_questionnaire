@@ -22,3 +22,9 @@ export function allowedRights(role) {
     ? ['dashboard', 'responses', 'export']
     : grants[role] || []
 }
+export function canEditTranslations(profile) {
+  return (
+    (profile.role === 'admin' && profile.rights.includes('configure')) ||
+    (profile.role === 'translator' && profile.rights.includes('translate'))
+  )
+}

@@ -5,6 +5,7 @@ export async function api(action, data = {}) {
     body: JSON.stringify({
       action,
       ...(action === 'state' && { masterWorkspace: true }),
+      ...(['state', 'verifyPassword'].includes(action) && { includeUnitReport: false }),
       ...data,
     }),
   })

@@ -14,7 +14,6 @@ import {
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
 import { Assessment, ResponseList } from './Assessment.jsx'
-import { RegionalReport } from './RegionalReport.jsx'
 import { FrameworkAdmin } from './FrameworkAdmin.jsx'
 import './framework.css'
 import {
@@ -247,23 +246,6 @@ export default function App() {
         ...(includeEvent && { audit: [auditEvent, ...current.audit] }),
       }
     })
-    // The unit report depends on which categories participate in the selected cycle.
-    if (
-      workspace.report &&
-      selected.id === id &&
-      (!previous || Object.keys(previous.bindings).sort().join(',') !==
-        Object.keys(selected.bindings).sort().join(','))
-    ) {
-      api('state', { cycleId: id }).then(
-        ({ report }) => setWorkspace((current) =>
-          current?.profile.phone === workspace.profile.phone &&
-          current?.cycle?.id === id && current.cycle.revision === selected.revision
-            ? { ...current, report }
-            : current,
-        ),
-        (err) => setError(err.message),
-      )
-    }
   }
   const cycleSelector = profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
@@ -324,7 +306,7 @@ export default function App() {
       </select>
     </label>
   )
-  const title = page === 'admin' ? 'Administration' : page === 'report' ? 'Unit monitoring' : t('newTitle')
+  const title = page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
@@ -597,18 +579,6 @@ export default function App() {
             refresh={async () => setWorkspace(await cycleApi('state'))}
           />
         )}
-        {['admin', 'report'].includes(page) &&
-          workspace?.rights?.some((r) =>
-            ['dashboard', 'export', 'responses'].includes(r),
-          ) && (
-            <RegionalReport
-              cycleSelector={page === 'admin' ? cycleSelector : null}
-              key={'report-' + workspace.cycle?.id}
-              state={workspace}
-              api={cycleApi}
-              lang={lang}
-            />
-          )}
         {cardPage && (
           <Journey
             step={

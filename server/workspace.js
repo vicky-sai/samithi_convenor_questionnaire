@@ -5,7 +5,7 @@ import { formSummaries, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
-import { allowedRights } from '../src/data/roles.js'
+import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { query, transaction } from './database.js'
 import { languagePacks } from './catalog-store.js'
 import {
@@ -162,7 +162,7 @@ function publicAccount(a) {
   const { audit, ...rest } = a
   return rest
 }
-async function reviewerState(p, cycle, masterOnly) {
+async function reviewerState(p, cycle, masterOnly, includeUnitReport) {
   const result = { profile: publicAccount(p), rights: p.rights }
   if (p.role === 'translator') {
     result.frameworks = permits(p, 'translate')
@@ -172,6 +172,7 @@ async function reviewerState(p, cycle, masterOnly) {
   }
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const audit = permits(p, 'audit')
+  const dashboard = includeUnitReport && permits(p, 'dashboard')
   const frames =
     configure || audit
       ? await list(
@@ -200,16 +201,16 @@ async function reviewerState(p, cycle, masterOnly) {
       })),
     )
   const accounts =
-    permits(p, 'users') || permits(p, 'dashboard') || audit
+    permits(p, 'users') || dashboard || audit
       ? (await list('account')).filter((a) => scoped(p, a))
       : []
   if (permits(p, 'users')) result.accounts = accounts.map(publicAccount)
   const forms =
-    permits(p, 'reopen') || permits(p, 'dashboard') || audit
+    permits(p, 'reopen') || dashboard || audit
       ? (await formSummaries(query, cycle.id)).filter((f) => scoped(p, f.unit))
       : []
   if (permits(p, 'reopen')) result.submissions = forms.map(summary)
-  if (permits(p, 'dashboard'))
+  if (dashboard)
     result.report = accounts
       .filter((a) => a.role === 'convenor' && covers(cycle, a.category))
       .map((a) => {
@@ -249,16 +250,17 @@ async function manage(p, b, cycle) {
   const id = masterEdit ? masterFrameworkId : b.id
   if (action === 'translationList' || action === 'saveTranslation') {
     const editing = action === 'saveTranslation'
-    const translating = p.role === 'translator' && permits(p, 'translate')
-    const approving =
+    const translating = canEditTranslations(p)
+    const approvalOnly =
       permits(p, 'publish') &&
       Array.isArray(b.reviews) &&
       b.reviews.length > 0 &&
+      b.reviews.every((review) => review?.status === 'approved') &&
       b.changes?.length === 0 &&
       b.status === undefined
     if (
       editing
-        ? !translating && !approving
+        ? !translating && !approvalOnly
         : !['translate', 'configure', 'publish'].some((right) =>
             permits(p, right),
           )
@@ -271,7 +273,7 @@ async function manage(p, b, cycle) {
       )
     if (!questionLanguages.some((l) => l.id === b.locale))
       reject(400, 'Choose a regional language.')
-    if (translating && !p.translationLanguages?.includes(b.locale))
+    if (p.role === 'translator' && !p.translationLanguages?.includes(b.locale))
       reject(403, 'This language is not assigned to your translator account.')
     const frame = await get('framework', id)
     if (!frame) reject(404, 'Framework was not found.')
@@ -364,6 +366,7 @@ async function manage(p, b, cycle) {
       Array.from(fields.keys(), (key) => ({ key, status: b.status }))
     const edited = new Set(b.changes.map((change) => change.key))
     for (const key of edited) setPhraseStatus(item, key, b.locale, 'draft')
+    const seenReviews = new Set()
     const packs = await languagePacks(
       query,
       b.locale,
@@ -372,12 +375,15 @@ async function manage(p, b, cycle) {
     for (const review of reviews) {
       const field = fields.get(review?.key)
       if (!field) reject(400, 'Select a phrase to review.')
+      if (seenReviews.has(field.key)) reject(400, 'Choose one status per phrase.')
+      seenReviews.add(field.key)
       const current =
         item.reviewByPhrase?.[field.key]?.[b.locale] ||
         item.translationStatus?.[b.locale] ||
         'draft'
-      if (approving) {
-        if (review.status !== 'approved' || current !== 'reviewed')
+      if (review.status === 'approved') {
+        requireRight(p, 'publish')
+        if (current !== 'reviewed' || edited.has(field.key))
           reject(400, 'Only reviewed translations can be approved.')
       } else if (!['draft', 'reviewed'].includes(review.status))
         reject(403, 'Only an approver can approve a reviewed translation.')
@@ -402,7 +408,7 @@ async function manage(p, b, cycle) {
           b.group,
           item.id,
           b.locale,
-          approving ? 'approved' : b.status || 'updated',
+          approvalOnly ? 'approved' : b.status || 'updated',
         ].join(' · '),
       ),
     )
@@ -995,7 +1001,7 @@ export async function workspace(p, b) {
     const cycle = choose(available)
     return b.action === 'state'
       ? {
-          ...(await reviewerState(p, cycle, b.masterWorkspace === true)),
+          ...(await reviewerState(p, cycle, b.masterWorkspace === true, b.includeUnitReport !== false)),
           cycle,
           cycles: available,
         }

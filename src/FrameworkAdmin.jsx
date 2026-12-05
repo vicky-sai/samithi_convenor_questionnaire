@@ -9,7 +9,7 @@ import {
 import { selectionInstruction } from './data/selection-instruction.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
-import { grants as roleDefaults, allowedRights } from './data/roles.js'
+import { grants as roleDefaults, allowedRights, canEditTranslations } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -2435,6 +2435,7 @@ export function FrameworkAdmin({
                 key={frame.id + kind}
                 beta={kind === 'translationBeta'}
                 frame={frame.id}
+                editable={canEditTranslations(state.profile)}
                 canApprove={can('publish')}
                 onSaved={refresh}
               />
@@ -2548,7 +2549,7 @@ export function FrameworkAdmin({
           beta={tab === 'translationBeta'}
           frame={frame?.id}
           assignedLanguages={state.profile.translationLanguages || []}
-          editable
+          editable={canEditTranslations(state.profile)}
         />
       )}
       {['audit', 'submissions'].includes(tab) && cycleSelector}

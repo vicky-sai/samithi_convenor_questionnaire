@@ -220,6 +220,9 @@ export function Translations({
   }
   const dirty =
     Object.keys(changes).length > 0 || Object.keys(reviews).length > 0
+  const savingApprovals = canApprove && Object.keys(changes).length === 0 &&
+    Object.values(reviews).every((status) => status === 'approved') &&
+    (dirty || !editable)
   const reset = () => {
     setChanges({})
     setReviews({})
@@ -292,10 +295,11 @@ export function Translations({
   return (
     <section className="fa-panel fa-stack">
       <h2>{beta ? 'Translation Beta' : 'Translations'}</h2>
-      {!editable && !beta && (
+      {!editable && (
         <p>
-          Translators edit the regional wording here. Use Frameworks to edit the
-          English original.
+          {canApprove
+            ? 'You can approve reviewed translations here.'
+            : 'You have view-only access to regional wording.'}
         </p>
       )}
       <fieldset className="fa-unset fa-cols" disabled={busy || dirty}>
@@ -512,7 +516,7 @@ export function Translations({
                         Mark reviewed
                       </label>
                     )}
-                  {canApprove && f.status === 'reviewed' && (
+                  {canApprove && f.status === 'reviewed' && text === f.text && (
                     <label className="fa-tick">
                       <input
                         type="checkbox"
@@ -533,7 +537,7 @@ export function Translations({
                 className={beta ? 'fa-actions translation-save' : 'fa-actions'}
               >
                 <button className="fa-action accent" disabled={!dirty || busy}>
-                  {canApprove ? 'Save approval' : 'Save translation'}
+                  {savingApprovals ? 'Save approval' : 'Save translation'}
                 </button>
                 {dirty && (
                   <button

@@ -211,9 +211,9 @@ export const demoAccounts = [
   ['9000000101', 'New convenor', 'Start with an empty form'],
   ['9000000102', 'In progress', 'Resume a half-filled form'],
   ['9000000103', 'Submitted', 'View a submission receipt'],
-  ['9000000104', 'District President', 'Review your district'],
-  ['9000000105', 'State office', 'View district summaries'],
-  ['9000000106', 'National office', 'View the national demo'],
+  ['9000000104', 'District President', 'View assessment cycles'],
+  ['9000000105', 'State office', 'View assessment cycles'],
+  ['9000000106', 'National office', 'View assessment cycles'],
   ['9000000110', 'Bhajan Mandali', 'Open the Mandali framework'],
 ]
 export function Guide({ onPick, canPick }) {

@@ -117,7 +117,11 @@ async function handle(req, res, body) {
       )
     const initialState =
       passwordLogin && body.includeWorkspace === true
-        ? await workspace(account, { action: 'state', masterWorkspace: true })
+        ? await workspace(account, {
+            action: 'state',
+            masterWorkspace: true,
+            includeUnitReport: body.includeUnitReport,
+          })
         : null
     res.setHeader(
       'Set-Cookie',

@@ -7,7 +7,6 @@
 }
 .sdf-top,
 .sdf-question,
-.sdf-unit,
 .sdf-nav {
   padding: clamp(1rem, 3vw, 2rem);
   min-width: 0;
@@ -64,7 +63,6 @@
 }
 .sdf-group,
 .sdf-input,
-.sdf-unit,
 .sdf-options,
 .sdf-detail {
   display: grid;
@@ -154,17 +152,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.sdf-unit-grid {
-  display: grid;
-  gap: 1rem;
-}
-.sdf-unit h2,
-.sdf-unit p {
-  margin: 0;
-}
-.sdf-unit small {
-  display: block;
-}
 .sdf-unit-switch {
   display: block;
   max-width: 35rem;
@@ -183,9 +170,6 @@
   overflow-wrap: anywhere;
 }
 @media (min-width: 720px) {
-  .sdf-unit-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .sdf-nav .section-links {
     display: grid;
     grid-template-columns: 1fr 1fr;
