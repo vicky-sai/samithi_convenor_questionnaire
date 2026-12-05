@@ -101,7 +101,7 @@ npm run build
 npm run preview
 ```
 
-The Vercel build command is `npm run build`, with output in `dist` and the API in `api/portal.js`. The deployed function needs TCP connectivity to the configured database.
+The Vercel build command is `npm run build`, with output in `dist` and the API in `api/portal.js`. The function runs in Mumbai (`bom1`) alongside the MySQL host in AWS Mumbai (`ap-south-1`). If the database moves, update `regions` in `vercel.json` to keep database round trips local.
 
 ## Storage and source provenance
 
