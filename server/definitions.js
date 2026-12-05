@@ -131,6 +131,24 @@ export function validateCatalog(c, old, publish = false) {
     )
       fail('Invalid source mapping path.')
     if (q.options) definitions(q.options, prior?.options)
+    if (q.type === 'multi') {
+      if (q.min != null && (!Number.isSafeInteger(q.min) || q.min < 0))
+        fail('Minimum selections must be a whole number of zero or more.')
+      if (q.max != null && (!Number.isSafeInteger(q.max) || q.max < 1))
+        fail('Maximum selections must be a positive whole number.')
+      if (
+        publish &&
+        q.active !== false &&
+        !q.optionsSource &&
+        q.min > 1 &&
+        q.min > options(q).filter((option) => !option.exclusive).length
+      )
+        fail(
+          'Add more active choices or lower the minimum selections for ' +
+            q.id +
+            '.',
+        )
+    }
     if (
       ['choice', 'multi'].includes(q.type) &&
       publish &&

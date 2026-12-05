@@ -247,6 +247,11 @@
   margin: 0;
   accent-color: #714987;
 }
+.sdf-options label:has(input:disabled) {
+  background: #f6f4f7;
+  color: #69626e;
+  cursor: default;
+}
 .sdf-options label:focus-within {
   outline: 2px solid #714987;
   outline-offset: 2px;

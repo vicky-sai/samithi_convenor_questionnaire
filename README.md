@@ -67,7 +67,7 @@ Under **Administration → Frameworks → Questions / Indicators**, choose **Add
 
 For a shared question, select the categories under **Which units use this?** and choose **Share across selected categories**. Saving updates their drafts together and keeps each category’s placement, source bindings and indicator settings. Choose **Keep a version for this category only** to make a category-specific variation. Publish each category when ready.
 
-Under **Questions / Indicators → Edit → Answers → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. The editor shows the effective layout for older questions. Preview the draft and publish it to make its controls available to forms using that version.
+Under **Questions / Indicators → Edit → Answers → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. For **Multi select**, set the minimum, the maximum, or both. A maximum of 2 allows up to two choices. A minimum and maximum of 3 requires exactly three. A minimum of 2 requires at least two. Leave both blank to allow all applicable choices. Preview the draft and publish it to make its controls available to forms using that version.
 
 ## Run and deploy
 

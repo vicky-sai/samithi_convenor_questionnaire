@@ -5,6 +5,7 @@ import {
   questionId,
   suggestedNumber,
 } from './data/definition-codes.js'
+import { selectionInstruction } from './data/selection-instruction.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
 import { grants as roleDefaults, allowedRights } from './data/roles.js'
@@ -598,10 +599,11 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
       />
     </Field>
   )
-  const numberInput = (label, key) => (
+  const numberInput = (label, key, bounds) => (
     <Field label={label}>
       <input
         type="number"
+        {...bounds}
         step={item.type === 'decimal' ? 'any' : '1'}
         value={item[key] ?? ''}
         onChange={(e) =>
@@ -655,18 +657,29 @@ function ValueEditor({ item, change, locale, nested = false, preceding = [] }) {
           <OptionsEditor item={item} change={change} locale={locale} />
         </details>
       )}
-      {['multi', 'decimal', 'number'].includes(item.type) && (
+      {item.type === 'multi' && (
+        <fieldset className="fa-stack">
+          <legend>How many options can people select?</legend>
+          <div className="fa-cols">
+            {numberInput('Minimum selections', 'min', {
+              min: 0,
+              max: item.max,
+            })}
+            {numberInput('Maximum selections', 'max', {
+              min: Math.max(1, item.min || 0),
+            })}
+          </div>
+          <small>
+            Leave both limits blank for all applicable options. Use the same
+            number in both fields for an exact count.
+          </small>
+          <span aria-live="polite">{selectionInstruction(item)}</span>
+        </fieldset>
+      )}
+      {['decimal', 'number'].includes(item.type) && (
         <div className="fa-cols">
-          {numberInput(
-            item.type === 'multi' ? 'Minimum selections' : 'Minimum value',
-            'min',
-          )}
-          {numberInput(
-            item.type === 'multi'
-              ? 'Maximum selections (optional)'
-              : 'Maximum value (optional)',
-            'max',
-          )}
+          {numberInput('Minimum value', 'min')}
+          {numberInput('Maximum value (optional)', 'max')}
         </div>
       )}
       {['group', 'records'].includes(item.type) && (

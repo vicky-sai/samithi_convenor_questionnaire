@@ -1,3 +1,5 @@
+import { selectionInstruction } from './data/selection-instruction.js'
+
 export function label(value, lang = 'en', dictionary = {}) {
   const english = typeof value === 'string' ? value : value?.en || ''
   const explicit = value?.[lang]
@@ -206,13 +208,15 @@ export function issue(q, value, source, siblings = {}, complete = true) {
       exclusive = chosen.some((o) => o.exclusive)
     if (exclusive && ids.length > 1)
       return 'Choose the exclusive option on its own.'
+    if (q.type === 'multi' && !ids.length && !q.required) return ''
+    if (complete && q.required && !ids.length) return 'Please enter a response.'
     if (
-      (complete &&
-        !exclusive &&
-        ids.length < (q.min ?? (q.required ? 1 : 0))) ||
+      (complete && !exclusive && ids.length < (q.min ?? 0)) ||
       ids.length > (q.max ?? Infinity)
     )
-      return 'Check the number of selections.'
+      return q.type === 'multi'
+        ? selectionInstruction(q)
+        : 'Check the number of selections.'
     if (
       chosen.some((o) => o.detail) &&
       (complete || present(value?.detail)) &&

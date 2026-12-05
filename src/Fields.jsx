@@ -1,3 +1,4 @@
+import { selectionInstruction } from './data/selection-instruction.js'
 import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useId } from 'react'
 import {
@@ -114,6 +115,13 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
       </div>
     )
   }
+  const ids =
+    q.type === 'multi' && Array.isArray(selected(value)) ? selected(value) : []
+  const choices = options(q)
+  const atLimit = q.max != null && ids.length >= q.max
+  const exclusiveSelected = choices.some(
+    (o) => o.exclusive && ids.includes(o.id),
+  )
   const records = Array.isArray(value) ? value : q.initialRows || []
   const none = value?.unknown || value?.notApplicable
   return (
@@ -236,17 +244,28 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
               </div>
             ))}
           {q.type === 'multi' && (
-            <div className="sdf-options" role="group" aria-label={name}>
-              {options(q).map((o) => {
-                const ids = Array.isArray(selected(value))
-                  ? selected(value)
-                  : []
+            <div
+              className="sdf-options"
+              role="group"
+              aria-label={name}
+              aria-describedby={groupName + '-rule'}
+            >
+              <small id={groupName + '-rule'}>
+                {selectionInstruction(q, lang)}
+              </small>
+              {choices.map((o) => {
                 const checked = ids.includes(o.id)
                 return (
                   <label key={o.id}>
                     <input
                       type="checkbox"
                       checked={checked}
+                      disabled={
+                        !checked &&
+                        atLimit &&
+                        !o.exclusive &&
+                        !exclusiveSelected
+                      }
                       onChange={() =>
                         setChoice(
                           checked

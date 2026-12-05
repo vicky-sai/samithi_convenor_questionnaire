@@ -8,6 +8,7 @@ import {
   questionLanguages,
   missingQuestionTranslation,
 } from '../server/question-languages.js'
+import { selectionInstruction } from '../src/data/selection-instruction.js'
 import { label } from '../src/framework.js'
 import { operatorCode } from '../server/access.js'
 import { validateCatalog } from '../server/definitions.js'
@@ -168,6 +169,52 @@ test('amended V1.3 structure, configuration constraints and input semantics', ()
       ['b'],
     ),
     '',
+  )
+})
+test('multi-select counts apply per question, with draft and exclusive-answer exceptions', () => {
+  const options = ['a', 'b', 'c', 'd'].map((id) => ({ id, label: { en: id } }))
+  options.push({ id: 'none', label: { en: 'None' }, exclusive: true })
+  const question = {
+    id: 'count',
+    section: baseline.sections[0].id,
+    type: 'multi',
+    label: { en: 'Choose' },
+    options,
+  }
+  for (const [bounds, hint, lengths] of [
+    [{ max: 2 }, 'Select up to 2.', [1, 2]],
+    [{ min: 3, max: 3 }, 'Select exactly 3.', [3]],
+    [{ min: 2 }, 'Select at least 2.', [2, 3, 4]],
+    [{}, 'Select all applicable.', [1, 2, 3, 4]],
+    [{ min: 2, max: 3 }, 'Select between 2 and 3.', [2, 3]],
+  ]) {
+    const q = { ...question, ...bounds, required: true }
+    assert.equal(selectionInstruction(q), hint)
+    for (let n = 1; n <= 4; n++) {
+      const ids = options.slice(0, n).map((o) => o.id)
+      assert.equal(issue(q, ids), lengths.includes(n) ? '' : hint)
+    }
+    assert.equal(issue(q, ['none']), '')
+    assert.ok(issue(q, []))
+    assert.equal(issue({ ...q, required: false }, []), '')
+    assert.equal(issue(q, ['a'], undefined, {}, false), '')
+  }
+  const catalog = (limits) => ({
+    ...baseline,
+    questions: [...baseline.questions, { ...question, ...limits }],
+  })
+  for (const limits of [
+    { min: -1 },
+    { max: 0 },
+    { min: 1.5 },
+    { max: 2.5 },
+    { min: 3, max: 2 },
+  ]) {
+    assert.throws(() => validateCatalog(catalog(limits)), /minimum|maximum/i)
+  }
+  assert.throws(
+    () => validateCatalog(catalog({ min: 5 }), null, true),
+    /more active choices/,
   )
 })
 test('role workflows, scope, versions, immutable submission and resume', async () => {
