@@ -13,6 +13,7 @@ import { operatorCode } from '../server/access.js'
 import { validateCatalog } from '../server/definitions.js'
 import { materialize, issue, progress } from '../src/framework.js'
 import { portal } from '../server/portal.js'
+import { formCatalog } from '../server/presentation.js'
 
 await isolatedDatabase()
 await seedPortal()
@@ -441,6 +442,14 @@ test('category drafts, independent indicator inputs and published question histo
     section: 'FV',
     type: 'choice',
     choiceDisplay: 'dropdown',
+    indicator: {
+      classification: 'E',
+      critical: true,
+      questions: [],
+      responseInput: { source: 'manual', active: true },
+      requiredFrequency: 'Weekly',
+      findingsIncluded: true,
+    },
     options: [{ id: 'weekly', label: { en: 'Weekly' } }],
     label: { en: 'Weekly' },
   }
@@ -579,6 +588,19 @@ test('category drafts, independent indicator inputs and published question histo
     live.questions.find((q) => q.id === item.id).choiceDisplay,
     'dropdown',
   )
+  const unified = live.questions.find((q) => q.id === item.id)
+  assert.equal(unified.indicator.classification, 'E')
+  assert.equal(unified.indicator.responseInput.source, 'manual')
+  assert.equal(unified.indicator.requiredFrequency, 'Weekly')
+  assert.equal(unified.indicator.findingsIncluded, true)
+  assert.equal(
+    live.indicators.some((i) => i.id === item.id),
+    false,
+  )
+  assert.equal(
+    formCatalog(live).questions.find((q) => q.id === item.id).indicator,
+    undefined,
+  )
   assert.equal(indicator.critical, true)
   assert.equal(indicator.evaluationEnabled, false)
   assert.equal(indicator.inclusionEnabled, true)
@@ -603,6 +625,7 @@ test('category drafts, independent indicator inputs and published question histo
     [id, edition, item.id],
   )
   assert.deepEqual(links, [
+    { indicator_id: item.id, is_active: 1, source_selection: 'manual' },
     { indicator_id: mapped.id, is_active: 0, source_selection: 'manual' },
     { indicator_id: second.id, is_active: 1, source_selection: 'original' },
   ])

@@ -60,7 +60,7 @@ export function formView(form, catalog) {
 }
 export function formCatalog(catalog) {
   const strip = (q) => {
-    const { inputLinks, ...result } = q
+    const { inputLinks, indicator, ...result } = q
     if (q.fields) result.fields = fields(q).map(strip)
     return result
   }

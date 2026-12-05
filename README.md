@@ -11,13 +11,13 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 - District Presidents see a card per unit with progress, submission status and details flagged for correction. State and national users can filter district summaries. Permissions govern individual responses, dashboard access and export separately.
 - Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
 - Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
-- The indicator master records classifications, criticality and independent evaluation and inclusion settings. Each question–indicator link has its own source selection and active setting. Indicators can also draw solely on source data.
+- Questions / Indicators is one inventory. Each response-bearing indicator has one stable ID for its wording, answer choices, responses and configuration. Additional evidence inputs have independent source and activation settings.
 - Sai Connect data and sign-in are simulated. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. The regional-language wording starts as a machine-translated draft for review by the language teams. The next integration inputs are the approved sign-in and data contracts, verified source mappings and reviewed translations.
 
 ## Questionnaire languages
 
 - Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers. The same translated wording is available in the administrator preview and the District President’s response view.
-- In **Questions → Edit → Editing language**, administrators can read the draft translation, replace the wording, and set its review status. New wording can be saved as a draft. Publishing checks every active question, option and subfield in the applicable sections and identifies any missing languages.
+- In **Questions / Indicators → Edit → Editing language**, administrators can read the draft translation, replace the wording, and set its review status. New wording can be saved as a draft. Publishing checks every active question, option and subfield in the applicable sections and identifies any missing languages.
 - MySQL stores each translation under its key, locale and release in `translation_entry`. The application fetches one language at a time. Framework-specific translations take precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
 - Drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
 
@@ -61,9 +61,9 @@ The configuration editor (**9000000107**), approver (**9000000108**) and additio
 
 ### Indicator and question controls
 
-Under **Administration → Frameworks → Indicators**, edit an indicator to set its active switch, illustrative frequency, assessment flag, criticality and inclusion settings. Turning on **Include in pillar gradation** also selects **Include directly in overall gradation**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. These settings are stored with the framework version for future interpretation.
+Under **Administration → Frameworks → Questions / Indicators**, choose **Add indicator** or edit an existing item. Set the wording and response type, then open **Indicator settings** to configure classification, frequency, criticality, evidence and inclusion. Existing evidence-only definitions are available in the same list. Turning on **Include in pillar gradation** also selects **Include directly in overall gradation**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. These settings are stored with the framework version for future interpretation.
 
-Under **Questions → Edit → Response type**, choose **Radio buttons (single select)**, **Dropdown (single select)** or **Multi-select (checkboxes)**. Radio buttons and dropdowns both save a single option ID. Multi-select saves a list of IDs. Existing single-select questions keep their automatic layout until edited. Preview the draft and publish it to make its controls available to forms using that version.
+Under **Questions / Indicators → Edit → Response type**, choose **Radio buttons (single select)**, **Dropdown (single select)** or **Multi-select (checkboxes)**. Radio buttons and dropdowns both save a single option ID. Multi-select saves a list of IDs. Existing single-select questions keep their automatic layout until edited. Preview the draft and publish it to make its controls available to forms using that version.
 
 ## Run and deploy
 

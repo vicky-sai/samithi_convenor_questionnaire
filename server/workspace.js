@@ -190,7 +190,13 @@ async function manage(p, b, cycle) {
       let draft
       if (action === 'deleteQuestion') {
         if (!prior) reject(404, 'Question was not found.')
-        if (c.indicators.some((i) => i.questions.includes(prior.id)))
+        if (
+          c.indicators.some((i) => i.questions.includes(prior.id)) ||
+          c.questions.some(
+            (q) =>
+              q.id !== prior.id && q.indicator?.questions.includes(prior.id),
+          )
+        )
           reject(
             400,
             'Remove the indicator link before deleting ' + prior.id + '.',

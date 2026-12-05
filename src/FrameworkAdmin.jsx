@@ -1,7 +1,6 @@
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Activity,
   ArchiveRestore,
   BookOpen,
   CheckCircle2,
@@ -79,8 +78,12 @@ function newCode(list, stem, key = 'id') {
 }
 const blank = {
   section: { kind: 'pillar' },
-  question: { type: 'choice', choiceDisplay: 'radio', required: true },
-  indicator: { classification: 'C', questions: [] },
+  question: {
+    type: 'choice',
+    choiceDisplay: 'radio',
+    required: true,
+    indicator: { classification: 'C', questions: [] },
+  },
 }
 function Field({ label, children, hint }) {
   return (
@@ -499,12 +502,17 @@ function OptionsEditor({ item, change, locale }) {
   return (
     <div className="fa-stack">
       {options.map((o, i) => (
-        <div key={o._new ? 'new:' + o._new : o.id} className="fa-child fa-stack">
+        <div
+          key={o._new ? 'new:' + o._new : o.id}
+          className="fa-child fa-stack"
+        >
           <div className="fa-choice-row">
             <LocalText
               record={o}
               locale={locale}
-              label={'Answer choice ' + (i + 1) + (active(o) ? '' : ' · Inactive')}
+              label={
+                'Answer choice ' + (i + 1) + (active(o) ? '' : ' · Inactive')
+              }
               change={(n) => patch(i, n)}
               required={locale === 'en'}
               autoFocus={Boolean(o._new)}
@@ -513,7 +521,9 @@ function OptionsEditor({ item, change, locale }) {
               name={title(o.label, locale, dictionary) || o.id}
               index={i}
               count={options.length}
-              onMove={(d) => change({ ...item, options: move(options, i, i + d) })}
+              onMove={(d) =>
+                change({ ...item, options: move(options, i, i + d) })
+              }
             />
           </div>
           <details>
@@ -557,7 +567,9 @@ function OptionsEditor({ item, change, locale }) {
           </details>
           {o._new && (
             <Action
-              onClick={() => change({ ...item, options: options.filter((_, j) => j !== i) })}
+              onClick={() =>
+                change({ ...item, options: options.filter((_, j) => j !== i) })
+              }
             >
               Remove choice
             </Action>
@@ -860,12 +872,210 @@ const primaryProperties = new Set([
   'fixedRowsBy',
   'uniqueBy',
   'summaries',
+  'indicator',
   'classification',
   'questions',
   'critical',
   'applicable',
   '_new',
 ])
+function IndicatorSettings({ item, change, catalog, owner }) {
+  const update = (key, value) => change({ ...item, [key]: value })
+  return (
+    <div className="fa-stack">
+      <Field label="Classification">
+        <Select
+          value={item.classification}
+          options={Object.fromEntries(
+            (catalog.indicatorClasses || []).map((c) => [
+              c.code,
+              c.code + ' · ' + c.name,
+            ]),
+          )}
+          onChange={(v) => update('classification', v)}
+        />
+      </Field>
+      <small>
+        {
+          catalog.indicatorClasses?.find((c) => c.code === item.classification)
+            ?.description
+        }
+      </small>
+      <Field label="Required frequency (illustrative)">
+        <input
+          list="sdf-frequency-options"
+          maxLength={100}
+          value={item.requiredFrequency || ''}
+          onChange={(e) => update('requiredFrequency', e.target.value)}
+        />
+      </Field>
+      <datalist id="sdf-frequency-options">
+        {[
+          'Daily',
+          'Weekly',
+          'Monthly',
+          'Quarterly',
+          'Half-yearly',
+          'Annually',
+          'As required',
+        ].map((f) => (
+          <option key={f} value={f} />
+        ))}
+      </datalist>
+      <Tick
+        label="Undertake indicator assessment"
+        checked={item.evaluationEnabled}
+        onChange={(v) => update('evaluationEnabled', v)}
+      />
+      <Tick
+        label="Include in pillar gradation"
+        checked={item.pillarIncluded}
+        onChange={(v) =>
+          change({
+            ...item,
+            pillarIncluded: v,
+            ...(v ? { overallIncluded: true } : {}),
+          })
+        }
+      />
+      <Tick
+        label="Include directly in overall gradation"
+        checked={item.overallIncluded ?? item.pillarIncluded}
+        onChange={(v) => update('overallIncluded', v)}
+      />
+      <Tick
+        label="Include in developmental findings"
+        checked={item.findingsIncluded}
+        onChange={(v) => update('findingsIncluded', v)}
+      />
+      <Tick
+        label="Include indicator in results"
+        checked={item.inclusionEnabled}
+        onChange={(v) => update('inclusionEnabled', v)}
+      />
+      <Tick
+        label="Critical indicator"
+        checked={item.critical}
+        onChange={(v) => update('critical', v)}
+      />
+      <p className="fa-note" aria-live="polite">
+        {[
+          catalog.indicatorClasses?.find((c) => c.code === item.classification)
+            ?.name,
+          item.requiredFrequency,
+          item.evaluationEnabled ? 'Assessment on' : 'Assessment off',
+          item.pillarIncluded ? 'Pillar included' : 'Pillar excluded',
+          (item.overallIncluded ?? item.pillarIncluded)
+            ? 'Direct overall included'
+            : 'Direct overall excluded',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      {[
+        ['applicability', 'Applicable conditions'],
+        ['formula', 'Formula'],
+        ['outcomeRules', 'Outcome rules'],
+        ['findings', 'Findings'],
+        ['responsibility', 'Responsibility'],
+      ].map(([key, label]) => (
+        <Field key={key} label={label}>
+          <textarea
+            value={item[key] || ''}
+            onChange={(e) => update(key, e.target.value)}
+          />
+        </Field>
+      ))}
+      <fieldset className="fa-checks fa-scroll">
+        <legend>Linked responses</legend>
+        {catalog.questions
+          .filter((q) => q.id !== owner?.id)
+          .map((q) => (
+            <Tick
+              key={q.id}
+              label={q.id + ' · ' + title(q.label)}
+              checked={(item.questions || []).includes(q.id)}
+              onChange={(v) =>
+                update(
+                  'questions',
+                  v
+                    ? [...(item.questions || []), q.id]
+                    : (item.questions || []).filter((id) => id !== q.id),
+                )
+              }
+            />
+          ))}
+      </fieldset>
+      {(owner ? [owner.id, ...item.questions] : item.questions).map((id) => {
+        const own = owner && id === owner.id
+        const rule = (own ? item.responseInput : item.inputLinks?.[id]) || {}
+        const editLink = (next) =>
+          own
+            ? update('responseInput', { ...rule, ...next })
+            : update('inputLinks', {
+                ...item.inputLinks,
+                [id]: { ...rule, ...next },
+              })
+        const q = own ? owner : catalog.questions.find((v) => v.id === id)
+        return (
+          <details key={id} className="fa-disclosure">
+            <summary>{own ? 'This response' : id} · Input mapping</summary>
+            <Tick
+              label="Input active"
+              checked={rule.active !== false}
+              onChange={(active) => editLink({ active })}
+            />
+            <Field label="Source value">
+              <Select
+                value={rule.source || 'confirmed'}
+                options={{
+                  original: 'Original source',
+                  manual: 'Manual response',
+                  confirmed: 'Confirmed response',
+                  derived: 'Calculated field',
+                }}
+                onChange={(source) => editLink({ source })}
+              />
+            </Field>
+            {q?.fields?.length > 0 && (
+              <Field label="Linked field">
+                <select
+                  value={rule.field || ''}
+                  onChange={(e) => editLink({ field: e.target.value })}
+                >
+                  <option value="">Entire response</option>
+                  {q.fields.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {title(f.label)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </details>
+        )
+      })}
+      <Field label="Additional source data points">
+        <select
+          multiple
+          value={item.dataPoints || []}
+          onChange={(e) =>
+            update(
+              'dataPoints',
+              Array.from(e.target.selectedOptions, (o) => o.value),
+            )
+          }
+        >
+          {(catalog.dataPoints || []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {title(p.label)}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  )
+}
 function DefinitionEditor({
   editor,
   setEditor,
@@ -933,13 +1143,11 @@ function DefinitionEditor({
         multiline
         change={change}
       />
-      {kind !== 'indicator' && (
-        <Tick
-          label="Active in this framework"
-          checked={active(item)}
-          onChange={(v) => update('active', v)}
-        />
-      )}
+      <Tick
+        label="Active in this framework"
+        checked={active(item)}
+        onChange={(v) => update('active', v)}
+      />
       {['question', 'section'].includes(kind) && (
         <fieldset className="fa-checks">
           <legend>Applicable categories</legend>
@@ -1040,205 +1248,29 @@ function DefinitionEditor({
           </details>
         </>
       )}
-      {kind === 'indicator' && (
-        <>
-          <Field label="Classification">
-            <Select
-              value={item.classification}
-              options={Object.fromEntries(
-                (catalog.indicatorClasses || []).map((c) => [
-                  c.code,
-                  c.code + ' · ' + c.name,
-                ]),
-              )}
-              onChange={(v) => update('classification', v)}
+      {kind === 'question' && (
+        <details className="fa-disclosure">
+          <summary>Indicator settings</summary>
+          {item.indicator ? (
+            <IndicatorSettings
+              catalog={catalog}
+              owner={item}
+              item={item.indicator}
+              change={(v) => update('indicator', v)}
             />
-          </Field>
-          <small>
-            {
-              catalog.indicatorClasses?.find(
-                (c) => c.code === item.classification,
-              )?.description
-            }
-          </small>
-          <Field label="Required frequency (illustrative)">
-            <input
-              list="sdf-frequency-options"
-              maxLength={100}
-              value={item.requiredFrequency || ''}
-              onChange={(e) => update('requiredFrequency', e.target.value)}
-            />
-          </Field>
-          <datalist id="sdf-frequency-options">
-            {[
-              'Daily',
-              'Weekly',
-              'Monthly',
-              'Quarterly',
-              'Half-yearly',
-              'Annually',
-              'As required',
-            ].map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
-          <label className="fa-tick fa-toggle">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={active(item)}
-              onChange={(e) => update('active', e.target.checked)}
-            />
-            Indicator active
-          </label>
-          <Tick
-            label="Undertake indicator assessment"
-            checked={item.evaluationEnabled}
-            onChange={(v) => update('evaluationEnabled', v)}
-          />
-          <Tick
-            label="Include in pillar gradation"
-            checked={item.pillarIncluded}
-            onChange={(v) =>
-              change({
-                ...item,
-                pillarIncluded: v,
-                ...(v ? { overallIncluded: true } : {}),
-              })
-            }
-          />
-          <Tick
-            label="Include directly in overall gradation"
-            checked={item.overallIncluded ?? item.pillarIncluded}
-            onChange={(v) => update('overallIncluded', v)}
-          />
-          <Tick
-            label="Include in developmental findings"
-            checked={item.findingsIncluded}
-            onChange={(v) => update('findingsIncluded', v)}
-          />
-          <Tick
-            label="Include indicator in results"
-            checked={item.inclusionEnabled}
-            onChange={(v) => update('inclusionEnabled', v)}
-          />
-          <Tick
-            label="Critical indicator"
-            checked={item.critical}
-            onChange={(v) => update('critical', v)}
-          />
-          <p className="fa-note" aria-live="polite">
-            {[
-              catalog.indicatorClasses?.find(
-                (c) => c.code === item.classification,
-              )?.name,
-              item.requiredFrequency,
-              item.evaluationEnabled ? 'Assessment on' : 'Assessment off',
-              item.pillarIncluded ? 'Pillar included' : 'Pillar excluded',
-              (item.overallIncluded ?? item.pillarIncluded)
-                ? 'Direct overall included'
-                : 'Direct overall excluded',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {[
-            ['applicability', 'Applicable conditions'],
-            ['formula', 'Formula'],
-            ['outcomeRules', 'Outcome rules'],
-            ['findings', 'Findings'],
-            ['responsibility', 'Responsibility'],
-          ].map(([key, label]) => (
-            <Field key={key} label={label}>
-              <textarea
-                value={item[key] || ''}
-                onChange={(e) => update(key, e.target.value)}
-              />
-            </Field>
-          ))}
-          <fieldset className="fa-checks fa-scroll">
-            <legend>Linked questionnaire items</legend>
-            {catalog.questions.map((q) => (
-              <Tick
-                key={q.id}
-                label={q.id + ' · ' + title(q.label)}
-                checked={(item.questions || []).includes(q.id)}
-                onChange={(v) =>
-                  update(
-                    'questions',
-                    v
-                      ? [...(item.questions || []), q.id]
-                      : (item.questions || []).filter((id) => id !== q.id),
-                  )
-                }
-              />
-            ))}
-          </fieldset>
-          {(item.questions || []).map((id) => {
-            const rule = item.inputLinks?.[id] || {}
-            const editLink = (next) =>
-              update('inputLinks', {
-                ...item.inputLinks,
-                [id]: { ...rule, ...next },
-              })
-            const q = catalog.questions.find((v) => v.id === id)
-            return (
-              <details key={id} className="fa-disclosure">
-                <summary>{id} · Input mapping</summary>
-                <Tick
-                  label="Input active"
-                  checked={rule.active !== false}
-                  onChange={(active) => editLink({ active })}
-                />
-                <Field label="Source value">
-                  <Select
-                    value={rule.source || 'confirmed'}
-                    options={{
-                      original: 'Original source',
-                      manual: 'Manual response',
-                      confirmed: 'Confirmed response',
-                      derived: 'Calculated field',
-                    }}
-                    onChange={(source) => editLink({ source })}
-                  />
-                </Field>
-                {q?.fields?.length > 0 && (
-                  <Field label="Linked field">
-                    <select
-                      value={rule.field || ''}
-                      onChange={(e) => editLink({ field: e.target.value })}
-                    >
-                      <option value="">Entire response</option>
-                      {q.fields.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {title(f.label)}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                )}
-              </details>
-            )
-          })}
-          <Field label="Additional source data points">
-            <select
-              multiple
-              value={item.dataPoints || []}
-              onChange={(e) =>
-                update(
-                  'dataPoints',
-                  Array.from(e.target.selectedOptions, (o) => o.value),
-                )
+          ) : (
+            <Action
+              onClick={() =>
+                update('indicator', { ...blank.question.indicator })
               }
             >
-              {(catalog.dataPoints || []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {title(p.label)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </>
+              Configure indicator settings
+            </Action>
+          )}
+        </details>
+      )}
+      {kind === 'indicator' && (
+        <IndicatorSettings catalog={catalog} item={item} change={change} />
       )}
       <details className="fa-disclosure">
         <summary>Additional definition properties</summary>
@@ -1340,9 +1372,19 @@ const collection = {
 }
 const headings = {
   section: 'Sections and pillars',
-  question: 'Questions',
-  indicator: 'Indicators',
+  question: 'Questions / Indicators',
   point: 'Sai Connect data points',
+}
+function definitionList(catalog, kind) {
+  if (!catalog) return []
+  return kind === 'question'
+    ? [...catalog.questions, ...catalog.indicators]
+    : catalog[collection[kind]] || []
+}
+function definitionKind(catalog, kind, item) {
+  return kind === 'question' && catalog.indicators.includes(item)
+    ? 'indicator'
+    : kind
 }
 function Definitions({
   kind,
@@ -1358,7 +1400,7 @@ function Definitions({
   remove,
   frameworks,
 }) {
-  const all = catalog[collection[kind]] || []
+  const all = definitionList(catalog, kind)
   let group = all
   if (!['section', 'point'].includes(kind) && section)
     group = all.filter((x) => x.section === section)
@@ -1384,7 +1426,7 @@ function Definitions({
               Use existing
             </Action>
             <Action icon={Plus} onClick={create}>
-              Add {kind}
+              Add {kind === 'question' ? 'indicator' : kind}
             </Action>
           </div>
         )}
@@ -1415,14 +1457,15 @@ function Definitions({
           </thead>
           <tbody>
             {visible.map((item) => {
+              const rowKind = definitionKind(catalog, kind, item)
               const sameGroup =
-                kind === 'question'
-                  ? all.filter((q) => q.section === item.section)
+                rowKind === 'question'
+                  ? catalog.questions.filter((q) => q.section === item.section)
                   : all
               const i = sameGroup.findIndex((v) => v.id === item.id)
               const parent = catalog.sections.find((s) => s.id === item.section)
               return (
-                <tr key={item.id}>
+                <tr key={rowKind + ':' + item.id}>
                   <td data-label="Definition">
                     <small>{item.id}</small>
                     <b>
@@ -1430,7 +1473,18 @@ function Definitions({
                         ? sectionTitle(item)
                         : title(item.label)}
                     </b>
-                    {parent && <small>{sectionTitle(parent)}</small>}
+                    {!editable &&
+                      (item.indicator || rowKind === 'indicator') && (
+                        <Action icon={Eye} onClick={() => edit(item, rowKind)}>
+                          View indicator settings
+                        </Action>
+                      )}
+                    {parent && (
+                      <small>
+                        {sectionTitle(parent)}
+                        {rowKind === 'indicator' && ' · Evidence only'}
+                      </small>
+                    )}
                   </td>
                   <td data-label="Status">
                     <span
@@ -1448,84 +1502,22 @@ function Definitions({
                         : 'Details'
                     }
                   >
-                    {['question', 'section'].includes(kind) ? (
-                      frameworks
-                        .filter((f) =>
-                          (f.draft || f.live)?.[collection[kind]]?.some(
-                            (d) =>
-                              d.id === item.id && d.categoryEnabled !== false,
-                          ),
-                        )
-                        .map((f) => title(f.label))
-                        .join(', ') || 'None'
-                    ) : kind === 'indicator' ? (
-                      <details>
-                        <summary>
-                          {item.classification}
-                          {item.critical ? ' · Critical' : ''}
-                        </summary>
-                        <dl>
-                          {[
-                            ['Description', title(item.description)],
-                            ['Required frequency', item.requiredFrequency],
-                            [
-                              'Pillar gradation',
-                              item.pillarIncluded ? 'Included' : 'Excluded',
-                            ],
-                            [
-                              'Direct overall gradation',
-                              item.overallIncluded ? 'Included' : 'Excluded',
-                            ],
-                            [
-                              'Developmental findings',
-                              item.findingsIncluded ? 'Included' : 'Excluded',
-                            ],
-                            ['Applicability', item.applicability],
-                            ['Formula', item.formula],
-                            ['Outcome rules', item.outcomeRules],
-                            [
-                              'Evaluation',
-                              item.evaluationEnabled ? 'Enabled' : 'Disabled',
-                            ],
-                            [
-                              'Inclusion',
-                              item.inclusionEnabled ? 'Enabled' : 'Disabled',
-                            ],
-                            ['Findings', item.findings],
-                            ['Responsibility', item.responsibility],
-                            ['Data points', (item.dataPoints || []).join(', ')],
-                            [
-                              'Question inputs',
-                              (item.questions || [])
-                                .map(
-                                  (id) =>
-                                    id +
-                                    ' · ' +
-                                    (item.inputLinks?.[id]?.source ||
-                                      'confirmed') +
-                                    ' · ' +
-                                    (item.inputLinks?.[id]?.active === false
-                                      ? 'inactive'
-                                      : 'active'),
-                                )
-                                .join(', '),
-                            ],
-                          ].map(([name, v]) => (
-                            <React.Fragment key={name}>
-                              <dt>{name}</dt>
-                              <dd>{v || '—'}</dd>
-                            </React.Fragment>
-                          ))}
-                        </dl>
-                      </details>
-                    ) : (
-                      item.path
-                    )}
+                    {['question', 'section'].includes(kind)
+                      ? frameworks
+                          .filter((f) =>
+                            (f.draft || f.live)?.[collection[rowKind]]?.some(
+                              (d) =>
+                                d.id === item.id && d.categoryEnabled !== false,
+                            ),
+                          )
+                          .map((f) => title(f.label))
+                          .join(', ') || 'None'
+                      : item.path}
                   </td>
                   {editable && (
                     <td data-label="Actions">
                       <div className="fa-line">
-                        {kind !== 'indicator' && (
+                        {rowKind !== 'indicator' && (
                           <Order
                             name={item.id}
                             index={i}
@@ -1538,11 +1530,11 @@ function Definitions({
                         <Action
                           icon={Pencil}
                           aria-label={'Edit ' + item.id}
-                          onClick={() => edit(item)}
+                          onClick={() => edit(item, rowKind)}
                         >
                           Edit
                         </Action>
-                        {kind === 'question' && (
+                        {rowKind === 'question' && (
                           <Action
                             aria-label={'Delete ' + item.id}
                             onClick={() => remove(item)}
@@ -1768,24 +1760,23 @@ export function FrameworkAdmin({ state, api, refresh }) {
     setMessage('')
     setError('')
   }
-  const edit = (item) =>
-    open({ mode: 'definition', kind, item: structuredClone(item), ...base() })
+  const edit = (item, rowKind) =>
+    open({
+      mode: can('configure') ? 'definition' : 'inspect',
+      kind: rowKind,
+      item: structuredClone(item),
+      ...base(),
+    })
   function create() {
-    const records = catalog[collection[kind]] || []
+    const records = definitionList(catalog, kind)
     const item = {
       ...blank[kind],
-      id: newCode(records, kind + '-'),
+      id: newCode(records, (kind === 'question' ? 'indicator' : kind) + '-'),
       label: { en: '' },
       active: true,
     }
     if (!['section', 'point'].includes(kind))
       item.section = section || catalog.sections[0]?.id || ''
-    if (kind === 'indicator')
-      item.section =
-        catalog.sections.find((s) => s.kind === 'pillar' && s.id === section)
-          ?.id ||
-        catalog.sections.find((s) => s.kind === 'pillar')?.id ||
-        ''
     if (kind === 'question')
       item.options = [
         { id: 'yes', label: { en: 'Yes' } },
@@ -1928,33 +1919,36 @@ export function FrameworkAdmin({ state, api, refresh }) {
         break
       case 'import': {
         const source = frameworks.find((f) => f.id === editor.source)
-        const collectionKey = collection[editor.kind]
-        const selected = (source?.draft || source?.live)?.[collectionKey]?.find(
-          (i) => i.id === editor.definition,
+        const sourceCatalog = source?.draft || source?.live
+        const selected = definitionList(sourceCatalog, editor.kind).find(
+          (item) =>
+            definitionKind(sourceCatalog, editor.kind, item) + ':' + item.id ===
+            editor.definition,
         )
         if (!selected) {
           setError('Choose an existing definition.')
           return
         }
+        const kind = definitionKind(sourceCatalog, editor.kind, selected)
         const item = structuredClone(selected)
         if (
-          !['section', 'point'].includes(editor.kind) &&
+          !['section', 'point'].includes(kind) &&
           !editor.catalog.sections.some((s) => s.id === item.section)
         )
           item.section = section || editor.catalog.sections[0]?.id || ''
         if (
-          editor.kind === 'indicator' &&
+          kind === 'indicator' &&
           !editor.catalog.sections.some(
             (s) => s.id === item.section && s.kind === 'pillar',
           )
         )
           item.section =
             editor.catalog.sections.find((s) => s.kind === 'pillar')?.id || ''
-        if (editor.kind === 'indicator')
+        if (kind === 'indicator')
           item.questions = (item.questions || []).filter((id) =>
             editor.catalog.questions.some((q) => q.id === id),
           )
-        open({ ...editor, mode: 'definition', isNew: true, item })
+        open({ ...editor, kind, mode: 'definition', isNew: true, item })
         break
       }
     }
@@ -1970,10 +1964,13 @@ export function FrameworkAdmin({ state, api, refresh }) {
       ),
     )
   const modalTitles = {
-    deleteQuestion: 'Delete question',
+    deleteQuestion: 'Delete indicator',
     period: 'Reporting period',
-    definition: (editor?.isNew ? 'Add ' : 'Edit ') + (editor?.kind || ''),
+    definition:
+      (editor?.isNew ? 'Add ' : 'Edit ') +
+      (editor?.kind === 'question' ? 'indicator' : editor?.kind || ''),
     preview: 'Questionnaire preview',
+    inspect: 'Indicator settings',
     publish: 'Publish framework version',
     clone: 'Clone framework',
     restore: 'Restore a published version',
@@ -2097,7 +2094,6 @@ export function FrameworkAdmin({ state, api, refresh }) {
               {[
                 [ListChecks, 'question'],
                 [BookOpen, 'section'],
-                [Activity, 'indicator'],
                 [GitBranch, 'point'],
               ].map(([Icon, k]) => (
                 <button
@@ -2113,7 +2109,7 @@ export function FrameworkAdmin({ state, api, refresh }) {
                 >
                   <Icon size={17} />
                   <span>{headings[k]}</span>
-                  <small>{catalog[collection[k]]?.length || 0}</small>
+                  <small>{definitionList(catalog, k).length}</small>
                 </button>
               ))}
             </aside>
@@ -2324,6 +2320,17 @@ export function FrameworkAdmin({ state, api, refresh }) {
             <div className="fa-dialog-body">
               <Preview catalog={editor.catalog} />
             </div>
+          ) : editor.mode === 'inspect' ? (
+            <div className="fa-dialog-body">
+              <h3>{title(editor.item.label)}</h3>
+              <fieldset className="fa-unset" disabled>
+                <IndicatorSettings
+                  item={editor.item.indicator || editor.item}
+                  catalog={editor.catalog}
+                  owner={editor.kind === 'question' ? editor.item : undefined}
+                />
+              </fieldset>
+            </div>
           ) : (
             <form onSubmit={submit}>
               <div className="fa-dialog-body fa-stack">
@@ -2478,15 +2485,24 @@ export function FrameworkAdmin({ state, api, refresh }) {
                         }
                       >
                         <option value="">Choose a definition</option>
-                        {(
-                          (source?.draft || source?.live)?.[
-                            collection[editor.kind]
-                          ] || []
-                        ).map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.id} · {title(d.label)}
-                          </option>
-                        ))}
+                        {definitionList(
+                          source?.draft || source?.live,
+                          editor.kind,
+                        ).map((d) => {
+                          const key =
+                            definitionKind(
+                              source.draft || source.live,
+                              editor.kind,
+                              d,
+                            ) +
+                            ':' +
+                            d.id
+                          return (
+                            <option key={key} value={key}>
+                              {d.id} · {title(d.label)}
+                            </option>
+                          )
+                        })}
                       </select>
                     </Field>
                   </>

@@ -108,7 +108,7 @@ export function RegionalReport({ state, api, lang }) {
                   {rows.filter((r) => r.has_submitted).length} submitted
                 </p>
                 <label>
-                  Find a unit or convenor
+                  Find a Samithi or convenor
                   <input
                     type="search"
                     value={term}

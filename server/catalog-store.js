@@ -177,10 +177,13 @@ export async function readCatalog(q, version) {
         break
     }
   }
+  const settingOwners = new Map()
   for (const s of settings) {
-    const n = nodes.get(s.indicator_id)
+    const node = nodes.get(s.indicator_id)
+    const n = catalog.questions.includes(node) ? (node.indicator ??= {}) : node
+    settingOwners.set(s.indicator_id, n)
+    if (n === node) n.section = nodes.get(s.pillar_id).id
     Object.assign(n, {
-      section: nodes.get(s.pillar_id).id,
       classification: s.classification_code,
       critical: Boolean(s.critical),
       evaluationEnabled: Boolean(s.assess_indicator),
@@ -193,18 +196,22 @@ export async function readCatalog(q, version) {
     })
   }
   for (const l of links) {
-    const n = nodes.get(l.indicator_id),
+    const n = settingOwners.get(l.indicator_id),
       input = nodes.get(l.input_entity_id)
     if (catalog.dataPoints.includes(input)) {
       n.dataPoints.push(input.id)
       continue
     }
     if (!catalog.questions.includes(input)) continue
-    n.questions.push(input.id)
-    n.inputLinks[input.id] = {
+    const link = {
       active: Boolean(l.active),
       source: l.source_selection.toLowerCase(),
       field: l.field_code || '',
+    }
+    if (l.input_entity_id === l.indicator_id) n.responseInput = link
+    else {
+      n.questions.push(input.id)
+      n.inputLinks[input.id] = link
     }
   }
   return catalog
@@ -284,10 +291,14 @@ export async function writeCatalog(q, versionId, catalog) {
       add(s.kind === 'pillar' ? 'PILLAR' : 'SECTION', s.id, s, null, i),
     ),
   )
-  catalog.questions.forEach((n, i) =>
-    questions.set(n.id, add('QUESTION', n.id, n, sections.get(n.section), i)),
-  )
-  catalog.indicators.forEach((n, i) => {
+  catalog.questions.forEach((n, i) => {
+    const { indicator, ...question } = n
+    questions.set(
+      n.id,
+      add('QUESTION', n.id, question, sections.get(n.section), i),
+    )
+  })
+  function addSettings(entry, n) {
     const {
       questions: inputs = [],
       dataPoints = [],
@@ -298,10 +309,9 @@ export async function writeCatalog(q, versionId, catalog) {
       pillarIncluded,
       overallIncluded = pillarIncluded,
       findingsIncluded,
-      ...body
+      ...metadata
     } = n
-    const parent = sections.get(n.section)
-    const entry = add('INDICATOR', n.id, body, parent, i)
+    const parent = entry.parent
     settings.push([
       entry,
       parent,
@@ -326,6 +336,25 @@ export async function writeCatalog(q, versionId, catalog) {
         link.field || null,
       ])
     })
+    return metadata
+  }
+  for (const n of catalog.questions) {
+    if (!n.indicator) continue
+    const entry = questions.get(n.id)
+    const { responseInput = {}, ...settings } = n.indicator
+    entry.body.indicator = addSettings(entry, settings)
+    links.push([
+      entry,
+      entry,
+      responseInput.active !== false,
+      (responseInput.source || 'confirmed').toUpperCase(),
+      settings.questions.length,
+      responseInput.field || null,
+    ])
+  }
+  catalog.indicators.forEach((n, i) => {
+    const entry = add('INDICATOR', n.id, n, sections.get(n.section), i)
+    entry.body = addSettings(entry, entry.body)
   })
   const key = (type, code) => type + ':' + code
   await insertRows(

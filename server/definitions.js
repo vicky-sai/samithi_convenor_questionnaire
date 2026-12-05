@@ -151,6 +151,20 @@ export function validateCatalog(c, old, publish = false) {
   }
   for (const key of ['sections', 'questions', 'indicators'])
     definitions(c[key], old?.[key])
+  const questionIds = new Set(c.questions.map((q) => q.id))
+  if (
+    old &&
+    c.indicators.some(
+      (i) =>
+        questionIds.has(i.id) &&
+        !(
+          old.indicators.some((p) => p.id === i.id) &&
+          old.questions.some((p) => p.id === i.id)
+        ),
+    )
+  ) {
+    fail('That indicator ID is already in use.')
+  }
   const ordered = c.sections.flatMap((s) =>
     c.questions.filter((q) => q.section === s.id),
   )
@@ -175,15 +189,9 @@ export function validateCatalog(c, old, publish = false) {
         ),
     ),
   )
-  for (const i of c.indicators)
-    if (
-      !c.sections.some((s) => s.id === i.section) ||
-      !['E', 'C', 'EN', 'D'].includes(i.classification) ||
-      !Array.isArray(i.questions) ||
-      i.questions.some((id) => !c.questions.some((q) => q.id === id))
-    )
-      fail('Check the indicator classification and links.')
   for (const i of c.indicators) {
+    if (!c.sections.some((s) => s.id === i.section))
+      fail('Choose an existing section for ' + i.id + '.')
     if (
       !c.sections.some((s) => s.id === i.section && s.kind === 'pillar') &&
       old &&
@@ -192,6 +200,21 @@ export function validateCatalog(c, old, publish = false) {
       )
     )
       fail('Choose a developmental pillar for ' + i.id + '.')
+    validateSettings(i)
+  }
+  for (const q of c.questions)
+    if (q.indicator !== undefined) validateSettings(q.indicator, q)
+
+  function validateSettings(i, owner) {
+    if (
+      !i ||
+      !['E', 'C', 'EN', 'D'].includes(i.classification) ||
+      !Array.isArray(i.questions) ||
+      i.questions.some((id) => !c.questions.some((q) => q.id === id)) ||
+      (owner && i.questions.includes(owner.id)) ||
+      (i.dataPoints !== undefined && !Array.isArray(i.dataPoints))
+    )
+      fail('Check the indicator classification and links.')
     if (
       i.requiredFrequency != null &&
       (typeof i.requiredFrequency !== 'string' ||
@@ -222,19 +245,29 @@ export function validateCatalog(c, old, publish = false) {
         fail('Choose a valid flag for ' + key + '.')
     if ((i.dataPoints || []).some((id) => !points.some((p) => p.id === id)))
       fail('An indicator refers to a missing source data point.')
-    for (const id of i.questions || []) {
-      const link = i.inputLinks?.[id],
-        q = c.questions.find((q) => q.id === id)
-      if (
-        link?.source &&
-        !['confirmed', 'manual', 'original', 'derived'].includes(link.source)
+    if (owner) validateInput(i.responseInput, owner)
+    for (const id of i.questions) {
+      validateInput(
+        i.inputLinks?.[id],
+        c.questions.find((q) => q.id === id),
       )
-        fail('Choose a supported input source.')
-      if (link?.active != null && typeof link.active !== 'boolean')
-        fail('Choose an active or inactive mapping.')
-      if (link?.field && !q.fields?.some((f) => f.id === link.field))
-        fail('An indicator refers to a missing field.')
     }
+  }
+  function validateInput(link, q) {
+    if (
+      link !== undefined &&
+      (!link || typeof link !== 'object' || Array.isArray(link))
+    )
+      fail('Choose a valid input mapping.')
+    if (
+      link?.source &&
+      !['confirmed', 'manual', 'original', 'derived'].includes(link.source)
+    )
+      fail('Choose a supported input source.')
+    if (link?.active != null && typeof link.active !== 'boolean')
+      fail('Choose an active or inactive mapping.')
+    if (link?.field && !q.fields?.some((f) => f.id === link.field))
+      fail('An indicator refers to a missing field.')
   }
   if (
     publish &&
