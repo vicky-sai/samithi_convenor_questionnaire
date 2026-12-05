@@ -497,7 +497,8 @@
 .fa-col-actions {
   width: 10rem;
 }
-.fa-inventory[data-kind='question'] .fa-col-actions {
+.fa-inventory[data-kind='question'] .fa-col-actions,
+.fa-inventory[data-kind='point'] .fa-col-actions {
   width: 14.5rem;
 }
 .fa-inventory[data-kind='point'] .fa-col-details {
@@ -525,6 +526,9 @@
 }
 .fa-inventory td[data-label='Actions'] .fa-line {
   gap: 0.3rem;
+}
+.fa-inventory[data-kind='point'] td[data-label='Actions'] .fa-line {
+  flex-wrap: nowrap;
 }
 .fa-inventory td[data-label='Actions'] button {
   white-space: nowrap;
