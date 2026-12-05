@@ -50,7 +50,7 @@ export function manageMasterDraft(b, actor) {
     (!name || name.length > 100)
   )
     fail(400, 'Enter a draft name of up to 100 characters.')
-  if (!['create', 'replace', 'rename'].includes(b.mode))
+  if (!['create', 'replace', 'rename', 'discard'].includes(b.mode))
     fail(400, 'Choose a draft action.')
   return transaction(async (q) => {
     const [frame] = await q(
@@ -70,8 +70,11 @@ export function manageMasterDraft(b, actor) {
         409,
         'The source edition changed. Reload the versions and try again.',
       )
-    const target =
-      b.mode === 'rename' ? source : versions.find((v) => v.id === b.targetId)
+    const target = b.mode === 'replace'
+      ? versions.find((v) => v.id === b.targetId)
+      : source
+    if (b.mode === 'discard' && source.status !== 'DRAFT')
+      fail(409, 'Only a working draft can be discarded.')
     if (
       b.mode !== 'create' &&
       (target?.status !== 'DRAFT' ||
@@ -84,7 +87,7 @@ export function manageMasterDraft(b, actor) {
         'Choose a different working draft and check its latest revision.',
       )
     if (
-      b.mode !== 'replace' &&
+      (b.mode === 'rename' || b.mode === 'create') &&
       versions.some(
         (v) =>
           v.status === 'DRAFT' &&
@@ -100,6 +103,10 @@ export function manageMasterDraft(b, actor) {
         'UPDATE framework_version SET edition_name=?,lock_version=lock_version+1 WHERE id=?',
         [name, id],
       )
+    } else if (b.mode === 'discard') {
+      await clearDraft(q, id)
+      await q('DELETE FROM rule_definition WHERE version_id=?', [id])
+      await q("DELETE FROM framework_version WHERE id=? AND status='DRAFT'", [id])
     } else {
       if (b.mode === 'create') {
         id = (
@@ -143,7 +150,7 @@ export function manageMasterDraft(b, actor) {
           created_at: new Date().toISOString(),
           detail: {
             name:
-              b.mode === 'replace'
+              b.mode === 'replace' || b.mode === 'discard'
                 ? target.edition_name || 'Working draft'
                 : name,
             sourceId: source.id,
@@ -152,6 +159,11 @@ export function manageMasterDraft(b, actor) {
         }),
       ],
     )
+    if (b.mode === 'discard') {
+      const active = versions.find((v) => v.status === 'PUBLISHED')
+      const other = versions.find((v) => v.status === 'DRAFT' && v.id !== id)
+      return { editionId: active?.id ?? other?.id ?? null }
+    }
     return { editionId: id }
   })
 }

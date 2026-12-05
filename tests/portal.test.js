@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { query } from '../server/database.js'
+import { json, query } from '../server/database.js'
 import { isolatedDatabase, seedPortal, selectUnit } from './mysql.js'
 import assert from 'node:assert/strict'
 import { firstFutureDate, cycleDateIssue } from '../src/data/cycle-dates.js'
@@ -2274,4 +2274,37 @@ test('named master drafts isolate edits, replacement, translations and publicati
   assert.equal((await load(live.id)).inspection.questions.find((q) => q.id === changed.id).required, original.required)
   assert.equal(await regional(b), 'परीक्षण संस्करण')
   assert.deepEqual(latest.cycles.map((c) => c.bindings), initial.cycles.map((c) => c.bindings))
+})
+
+test('discard removes only the selected working draft and rejects stale requests', async () => {
+  const admin = await login('9000000109', true)
+  const approver = await login('9000000108', true)
+  const editions = async () => (await admin('masterVersions')).body.versions
+  const before = await editions()
+  const live = before.find((v) => v.status === 'PUBLISHED')
+  const discard = (user, edition) => user('manageMasterDraft', {
+    mode: 'discard', sourceId: edition.id, sourceRevision: edition.revision,
+  })
+  const created = await admin('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Discard test',
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const draft = (await editions()).find((v) => v.id === created.body.editionId)
+  assert.equal((await discard(approver, draft)).statusCode, 403)
+  assert.equal((await discard(admin, live)).statusCode, 409)
+  const archived = before.find((v) => v.status === 'ARCHIVED')
+  if (archived) assert.equal((await discard(admin, archived)).statusCode, 409)
+  const renamed = await admin('manageMasterDraft', {
+    mode: 'rename', sourceId: draft.id, sourceRevision: draft.revision, name: 'Renamed test',
+  })
+  assert.equal(renamed.statusCode, 200, renamed.body.error)
+  assert.equal((await discard(admin, draft)).statusCode, 409)
+  const current = (await editions()).find((v) => v.id === draft.id)
+  const removed = await discard(admin, current)
+  assert.equal(removed.statusCode, 200, removed.body.error)
+  assert.equal(removed.body.editionId, live.id)
+  assert.deepEqual(await editions(), before)
+  assert.equal((await discard(admin, current)).statusCode, 404)
+  const [event] = await query("SELECT details FROM audit_event WHERE action_code='discardMasterDraft' ORDER BY id DESC LIMIT 1")
+  assert.deepEqual(json(event.details).detail, { name: 'Renamed test', draftId: draft.id, sourceId: draft.id })
 })

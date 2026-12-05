@@ -61,6 +61,7 @@ const actionNames = {
   createMasterDraft: 'Created a working draft',
   replaceMasterDraft: 'Replaced a working draft',
   renameMasterDraft: 'Renamed a working draft',
+  discardMasterDraft: 'Discarded a working draft',
   cloneFramework: 'Copied a framework',
   saveAccount: 'Updated an account',
   reopenForm: 'Reopened a submission',
@@ -2268,6 +2269,11 @@ export function FrameworkAdmin({
           'Question removed from the master draft.',
         )
         break
+      case 'discard':
+        run('manageMasterDraft', {
+          mode: 'discard', sourceId: editor.source.id, sourceRevision: editor.source.revision,
+        }, 'Working draft discarded.', () => setSection(''))
+        break
       case 'rename':
       case 'restore': {
         const rename = editor.mode === 'rename'
@@ -2362,6 +2368,7 @@ export function FrameworkAdmin({
     versions: 'Version summary',
     restore: 'Use for a draft',
     rename: 'Rename draft',
+    discard: 'Discard working draft?',
     import: 'Copy an existing item',
     reopen: 'Reopen submission',
     account: editor?.isNew ? 'Add account' : 'Edit account',
@@ -2430,6 +2437,12 @@ export function FrameworkAdmin({
                 <Action icon={Pencil} disabled={busy || translationEditing} onClick={() =>
                   open({ mode: 'rename', source: edition, name: editionLabel(edition) })}>
                   Rename draft
+                </Action>
+              )}
+              {configurable && (
+                <Action icon={Trash2} disabled={busy || translationEditing}
+                  onClick={() => open({ mode: 'discard', source: edition })}>
+                  Discard draft
                 </Action>
               )}
               <Action
@@ -2791,6 +2804,9 @@ export function FrameworkAdmin({
                     Existing published forms keep their copy.
                   </p>
                 )}
+                {editor.mode === 'discard' && (
+                  <p>Discard <strong>{editionLabel(editor.source)}</strong>? This permanently removes this working draft and its unpublished edits.</p>
+                )}
                 {editor.mode === 'restore' && (
                   <>
                     <p>Copy from <strong>{editionLabel(editor.source)}</strong>.</p>
@@ -2907,6 +2923,7 @@ export function FrameworkAdmin({
                         definition: 'Save draft',
                         restore: editor.destination === 'replace' ? 'Replace selected draft' : 'Create draft',
                         rename: 'Save name',
+                        discard: 'Discard draft',
                         publish: 'Publish version',
                         account: 'Save account',
                         reopen: 'Reopen submission',
