@@ -124,7 +124,6 @@ function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
 }
 
 export function Translations({
-  beta = false,
   assignedLanguages,
   frame,
   editable = false,
@@ -144,7 +143,7 @@ export function Translations({
   const [data, setData] = useState(null)
   const [changes, setChanges] = useState({})
   const [reviews, setReviews] = useState({})
-  const [filter, setFilter] = useState(beta ? '' : 'all')
+  const [filter, setFilter] = useState('')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -190,13 +189,12 @@ export function Translations({
     const title = [
       entry.name,
       entry.code || entry.id,
-      beta && sectionNames.get(entry.section),
+      sectionNames.get(entry.section),
     ]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
     if (title.includes(term)) return fields
-    if (!beta) return []
     return fields.filter((f) =>
       [f.english, f.text, f.context, captions[f.prop]].some((value) =>
         value?.toLowerCase().includes(term),
@@ -206,17 +204,15 @@ export function Translations({
   const items = (data?.items || []).filter((i) => visibleFields(i).length)
   const item = items.find((i) => itemKey(i) === selected) || items[0]
   const buckets = new Map()
-  if (beta) {
-    for (const [id, name] of sectionNames)
-      buckets.set('section:' + id, { id, name, items: [] })
-    for (const entry of items) {
-      const id = sectionNames.has(entry.section)
-        ? 'section:' + entry.section
-        : 'group:' + entry.group
-      if (!buckets.has(id))
-        buckets.set(id, { id, name: groups[entry.group], items: [] })
-      buckets.get(id).items.push(entry)
-    }
+  for (const [id, name] of sectionNames)
+    buckets.set('section:' + id, { id, name, items: [] })
+  for (const entry of items) {
+    const id = sectionNames.has(entry.section)
+      ? 'section:' + entry.section
+      : 'group:' + entry.group
+    if (!buckets.has(id))
+      buckets.set(id, { id, name: groups[entry.group], items: [] })
+    buckets.get(id).items.push(entry)
   }
   const dirty =
     Object.keys(changes).length > 0 || Object.keys(reviews).length > 0
@@ -280,7 +276,7 @@ export function Translations({
   if (!language)
     return (
       <section className="fa-panel fa-stack">
-        <h2>{beta ? 'Translation Beta' : 'Translations'}</h2>
+        <h2>Translation</h2>
         <p>
           No translation languages are assigned to your account. Ask an
           administrator to assign your languages under Accounts.
@@ -294,7 +290,7 @@ export function Translations({
         type="search"
         value={search}
         disabled={busy || dirty}
-        placeholder={beta ? 'Search wording, code or pillar' : undefined}
+        placeholder="Search wording, code or pillar"
         onChange={(e) => {
           reset()
           setSearch(e.target.value)
@@ -304,7 +300,7 @@ export function Translations({
   )
   return (
     <section className="fa-panel fa-stack">
-      <h2>{beta ? 'Translation Beta' : 'Translations'}</h2>
+      <h2>Translation</h2>
       {!editable && (
         <p>
           {canApprove
@@ -329,7 +325,6 @@ export function Translations({
             ))}
           </select>
         </label>
-        {!beta && searchBox}
         <label className="fa-field">
           Show phrases
           <select
@@ -340,7 +335,7 @@ export function Translations({
             }}
           >
             {Object.entries({
-              ...(beta && { attention: 'Needs attention' }),
+              attention: 'Needs attention',
               all: 'All phrases',
               missing: 'Missing translation',
               ...statuses,
@@ -351,30 +346,6 @@ export function Translations({
             ))}
           </select>
         </label>
-        {!beta && items.length > 0 && (
-          <label className="fa-field">
-            Item to translate
-            <select
-              value={itemKey(item)}
-              onChange={(e) => {
-                reset()
-                setSelected(e.target.value)
-              }}
-            >
-              {Object.entries(groups).map(([g, label]) => (
-                <optgroup key={g} label={label}>
-                  {items
-                    .filter((i) => i.group === g)
-                    .map((i) => (
-                      <option key={i.id} value={itemKey(i)}>
-                        {i.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-        )}
       </fieldset>
       {error && (
         <p className="fa-error" role="alert">
@@ -383,29 +354,26 @@ export function Translations({
       )}
       {notice && <p role="status">{notice}</p>}
       {!data && !error && frame && <p role="status">Loading wording…</p>}
-      {!beta && (!frame || (data && !item)) && <p>No matching items.</p>}
       {error && !dirty && (
         <button className="fa-action" onClick={() => setReload((v) => v + 1)}>
           Reload wording
         </button>
       )}
-      <div className={beta ? 'translation-workspace' : undefined}>
-        {beta && (
-          <TranslationQueue
-            groups={[...buckets.values()].filter((g) => g.items.length)}
-            item={item}
-            filter={filter}
-            searchBox={searchBox}
-            locked={busy || dirty}
-            choose={(entry) => {
-              reset()
-              setSelected(itemKey(entry))
-              if (window.matchMedia('(max-width: 760px)').matches)
-                requestAnimationFrame(() => editorHeading.current?.focus())
-            }}
-          />
-        )}
-        {beta && data && !item && (
+      <div className="translation-workspace">
+        <TranslationQueue
+          groups={[...buckets.values()].filter((g) => g.items.length)}
+          item={item}
+          filter={filter}
+          searchBox={searchBox}
+          locked={busy || dirty}
+          choose={(entry) => {
+            reset()
+            setSelected(itemKey(entry))
+            if (window.matchMedia('(max-width: 760px)').matches)
+              requestAnimationFrame(() => editorHeading.current?.focus())
+          }}
+        />
+        {data && !item && (
           <div className="fa-stack translation-empty">
             <h3>
               {filter === 'attention' && !term
@@ -430,13 +398,11 @@ export function Translations({
         {item && (
           <form onSubmit={save} className="fa-stack">
             <header>
-              {beta && (
-                <small>
-                  {[sectionNames.get(item.section), groups[item.group]]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              )}
+              <small>
+                {[sectionNames.get(item.section), groups[item.group]]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
               <h3 ref={editorHeading} tabIndex={-1}>
                 {item.name}
               </h3>
@@ -451,32 +417,20 @@ export function Translations({
                 .filter(Boolean)
                 .join(' · ')
               return (
-                <div
-                  key={f.key}
-                  className={beta ? 'translation-phrase' : 'fa-child'}
-                >
-                  {beta ? (
-                    <>
-                      <div className="translation-phrase-heading">
-                        <h4>{context}</h4>
-                        <span className="translation-phrase-status">
-                          {!text.trim() && <PhraseStatus status="missing" />}
-                          {(text.trim() || status !== 'draft') && (
-                            <PhraseStatus status={status} />
-                          )}
-                        </span>
-                      </div>
-                      <div className="translation-source">
-                        <small>English original</small>
-                        <p lang="en">{f.english}</p>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <small>{context}</small>
-                      <p lang="en">{f.english}</p>
-                    </>
-                  )}
+                <div key={f.key} className="translation-phrase">
+                  <div className="translation-phrase-heading">
+                    <h4>{context}</h4>
+                    <span className="translation-phrase-status">
+                      {!text.trim() && <PhraseStatus status="missing" />}
+                      {(text.trim() || status !== 'draft') && (
+                        <PhraseStatus status={status} />
+                      )}
+                    </span>
+                  </div>
+                  <div className="translation-source">
+                    <small>English original</small>
+                    <p lang="en">{f.english}</p>
+                  </div>
                   {f.previousEnglish && (
                     <details className="translation-history">
                       <summary>Previous wording</summary>
@@ -523,11 +477,6 @@ export function Translations({
                       onChange={(e) => editTranslation(f, e.target.value)}
                     />
                   </div>
-                  {!beta && (
-                    <p>
-                      Review status · <strong>{statuses[status]}</strong>
-                    </p>
-                  )}
                   {editable &&
                     (reviews[f.key] === 'reviewed' ||
                       !['reviewed', 'approved'].includes(f.status) ||
@@ -564,9 +513,7 @@ export function Translations({
               )
             })}
             {(editable || canApprove) && (
-              <div
-                className={beta ? 'fa-actions translation-save' : 'fa-actions'}
-              >
+              <div className="fa-actions translation-save">
                 <button className="fa-action accent" disabled={!dirty || busy}>
                   {savingApprovals ? 'Save approval' : 'Save translation'}
                 </button>

@@ -1548,8 +1548,7 @@ const headings = {
   section: 'Sections and pillars',
   question: 'Questions / Indicators',
   point: 'Sai Connect Data Points',
-  translations: 'Translations',
-  translationBeta: 'Translation Beta',
+  translations: 'Translation',
 }
 function definitionList(catalog, kind) {
   if (!catalog) return []
@@ -2036,13 +2035,7 @@ export function FrameworkAdmin({
     },
     {
       id: 'translations',
-      label: 'Translations',
-      icon: BookOpen,
-      show: can('translate') && !can('configure') && !can('publish'),
-    },
-    {
-      id: 'translationBeta',
-      label: 'Translation Beta',
+      label: 'Translation',
       icon: Languages,
       show: can('translate') && !can('configure') && !can('publish'),
     },
@@ -2409,7 +2402,6 @@ export function FrameworkAdmin({
                 [ListChecks, 'question'],
                 [GitBranch, 'point'],
                 [Languages, 'translations'],
-                [Languages, 'translationBeta'],
               ].map(([Icon, k]) => (
                 <button
                   key={k}
@@ -2430,10 +2422,9 @@ export function FrameworkAdmin({
                 </button>
               ))}
             </aside>
-            {['translations', 'translationBeta'].includes(kind) ? (
+            {kind === 'translations' ? (
               <Translations
                 key={frame.id + kind}
-                beta={kind === 'translationBeta'}
                 frame={frame.id}
                 editable={canEditTranslations(state.profile)}
                 canApprove={can('publish')}
@@ -2543,10 +2534,9 @@ export function FrameworkAdmin({
           refresh={refresh}
         />
       )}
-      {['translations', 'translationBeta'].includes(tab) && (
+      {tab === 'translations' && (
         <Translations
           key={tab}
-          beta={tab === 'translationBeta'}
           frame={frame?.id}
           assignedLanguages={state.profile.translationLanguages || []}
           editable={canEditTranslations(state.profile)}
