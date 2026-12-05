@@ -32,6 +32,8 @@ import { newForm, grants, publicNumbers } from './fixtures.js'
 import { validId, validateCatalog } from './definitions.js'
 import {
   bindSources,
+  label,
+  sectionTitle,
   issue,
   materialize,
   progress,
@@ -230,6 +232,8 @@ async function manage(p, b, cycle) {
       )
     if (!questionLanguages.some((l) => l.id === b.locale))
       reject(400, 'Choose a regional language.')
+    if (translating && !p.translationLanguages?.includes(b.locale))
+      reject(403, 'This language is not assigned to your translator account.')
     const frame = await get('framework', id)
     if (!frame) reject(404, 'Framework was not found.')
     const catalog = frame.draft || (await versionCatalog(id, frame.published))
@@ -245,7 +249,8 @@ async function manage(p, b, cycle) {
           (catalog[group] || []).map((item) => ({
             group,
             id: item.id,
-            name: item.label?.en || item.id,
+            name: label(item.label) || item.id,
+            section: group === 'sections' ? item.id : item.section,
             code: displayCode(item),
             status: item.translationStatus?.[b.locale] || 'draft',
             fields: wordingFields(item).map(
@@ -273,7 +278,14 @@ async function manage(p, b, cycle) {
           })),
         )
         .filter((item) => item.fields.length)
-      return { revision: frame.revision, items }
+      return {
+        revision: frame.revision,
+        sections: catalog.sections.map((s) => ({
+          id: s.id,
+          name: sectionTitle(s) || s.id,
+        })),
+        items,
+      }
     }
     if (frame.revision !== b.revision) conflict()
     const item =
@@ -673,6 +685,18 @@ async function manage(p, b, cycle) {
     const old = await get('account', a.phone)
     if (old && old.revision !== a.revision) conflict()
     const rights = a.role === 'translator' ? ['translate'] : a.rights
+    if (
+      a.role === 'translator' &&
+      (!Array.isArray(a.translationLanguages) ||
+        !a.translationLanguages.length ||
+        a.translationLanguages.some(
+          (id) => !questionLanguages.some((language) => language.id === id),
+        ))
+    )
+      reject(
+        400,
+        'Assign at least one supported regional language to this translator.',
+      )
     const allowed = allowedRights(a.role)
     if (a.rights.some((r) => !allowed.includes(r)))
       reject(400, 'Choose permissions available to this role.')
@@ -705,6 +729,9 @@ async function manage(p, b, cycle) {
     )
     Object.assign(account, {
       rights,
+      ...(a.role === 'translator' && {
+        translationLanguages: [...new Set(a.translationLanguages)],
+      }),
       unitIds,
       active: a.active !== false,
       audit: [

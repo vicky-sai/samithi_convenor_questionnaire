@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { languages } from './data/catalog.js'
 
@@ -24,21 +24,82 @@ const statuses = {
   reviewed: 'Reviewed',
   approved: 'Approved',
 }
+const itemKey = (item) => item.group + ':' + item.id
+
+function TranslationQueue({ groups, item, filter, choose, locked, searchBox }) {
+  return (
+    <aside className="translation-queue" aria-label="Items to translate">
+      {searchBox}
+      <div className="translation-groups">
+        {groups.map(({ id, name, items }) => (
+          <details key={id} open={items.includes(item) || undefined}>
+            <summary>
+              {name} <small>{items.length}</small>
+            </summary>
+            <ul>
+              {items.map((entry) => {
+                const count = (predicate) =>
+                  entry.fields.filter(predicate).length
+                const missing = count((f) => !f.text.trim())
+                const changed = count((f) => f.status === 'changed')
+                const counts = [
+                  missing && missing + ' missing',
+                  changed && changed + ' English changed',
+                ].filter(Boolean)
+                return (
+                  <li key={itemKey(entry)}>
+                    <button
+                      type="button"
+                      aria-current={item === entry ? 'true' : undefined}
+                      disabled={locked}
+                      onClick={() => choose(entry)}
+                    >
+                      <strong>{entry.name}</strong>
+                      <small>
+                        {[
+                          entry.group === 'sections'
+                            ? 'Section wording'
+                            : entry.code,
+                          ...counts,
+                          !counts.length && statuses[filter],
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
+        ))}
+      </div>
+    </aside>
+  )
+}
+
 export function Translations({
-  frameworks,
+  beta = false,
+  assignedLanguages,
   frame,
-  onFrameworkChange,
   editable = false,
   canApprove = false,
   onSaved,
 }) {
-  const [locale, setLocale] = useState('hi')
+  const available = languages.filter(
+    (l) =>
+      l.id !== 'en' && (!assignedLanguages || assignedLanguages.includes(l.id)),
+  )
+  const [preferred, setLocale] = useState('')
+  const language = available.find((l) => l.id === preferred) || available[0]
+  const locale = language?.id
+  const editorHeading = useRef(null)
   const [selected, setSelected] = useState('')
   const [search, setSearch] = useState('')
   const [data, setData] = useState(null)
   const [changes, setChanges] = useState({})
   const [reviews, setReviews] = useState({})
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(beta ? '' : 'all')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -47,10 +108,23 @@ export function Translations({
     let current = true
     setData(null)
     setError('')
-    if (frame)
+    if (frame && locale)
       api('translationList', { id: frame, locale }).then(
         (result) => {
-          if (current) setData(result)
+          if (current) {
+            setData(result)
+            setFilter(
+              (prior) =>
+                prior ||
+                (result.items.some((i) =>
+                  i.fields.some(
+                    (f) => !f.text.trim() || f.status === 'changed',
+                  ),
+                )
+                  ? 'attention'
+                  : 'all'),
+            )
+          }
         },
         (err) => {
           if (current) setError(err.message)
@@ -60,18 +134,45 @@ export function Translations({
       current = false
     }
   }, [frame, locale, reload])
-  const key = (i) => i.group + ':' + i.id
   const matches = (f) =>
     filter === 'all' ||
+    (filter === 'attention' && (!f.text.trim() || f.status === 'changed')) ||
     (filter === 'missing' ? !f.text.trim() : f.status === filter)
-  const items = (data?.items || [])
-    .filter((i) => i.fields.some(matches))
-    .filter((i) =>
-      (i.name + ' ' + (i.code || i.id))
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+  const term = search.trim().toLowerCase()
+  const sectionNames = new Map(data?.sections?.map((s) => [s.id, s.name]))
+  function visibleFields(entry) {
+    const fields = entry.fields.filter(matches)
+    const title = [
+      entry.name,
+      entry.code || entry.id,
+      beta && sectionNames.get(entry.section),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    if (title.includes(term)) return fields
+    if (!beta) return []
+    return fields.filter((f) =>
+      [f.english, f.text, f.context, captions[f.prop]].some((value) =>
+        value?.toLowerCase().includes(term),
+      ),
     )
-  const item = items.find((i) => key(i) === selected) || items[0]
+  }
+  const items = (data?.items || []).filter((i) => visibleFields(i).length)
+  const item = items.find((i) => itemKey(i) === selected) || items[0]
+  const buckets = new Map()
+  if (beta) {
+    for (const [id, name] of sectionNames)
+      buckets.set('section:' + id, { id, name, items: [] })
+    for (const entry of items) {
+      const id = sectionNames.has(entry.section)
+        ? 'section:' + entry.section
+        : 'group:' + entry.group
+      if (!buckets.has(id))
+        buckets.set(id, { id, name: groups[entry.group], items: [] })
+      buckets.get(id).items.push(entry)
+    }
+  }
   const dirty =
     Object.keys(changes).length > 0 || Object.keys(reviews).length > 0
   const reset = () => {
@@ -108,7 +209,7 @@ export function Translations({
         changes: Object.entries(changes).map(([key, text]) => ({ key, text })),
       })
       reset()
-      setSelected(key(item))
+      setSelected(itemKey(item))
       setNotice('Translation saved to the draft.')
       setReload((v) => v + 1)
       await onSaved?.()
@@ -118,35 +219,41 @@ export function Translations({
       setBusy(false)
     }
   }
+  if (!language)
+    return (
+      <section className="fa-panel fa-stack">
+        <h2>{beta ? 'Translation Beta' : 'Translations'}</h2>
+        <p>
+          No translation languages are assigned to your account. Ask an
+          administrator to assign your languages under Accounts.
+        </p>
+      </section>
+    )
+  const searchBox = (
+    <label className="fa-field">
+      Find an item
+      <input
+        type="search"
+        value={search}
+        disabled={busy || dirty}
+        placeholder={beta ? 'Search wording, code or pillar' : undefined}
+        onChange={(e) => {
+          reset()
+          setSearch(e.target.value)
+        }}
+      />
+    </label>
+  )
   return (
     <section className="fa-panel fa-stack">
-      <h2>Translations</h2>
-      {!editable && (
+      <h2>{beta ? 'Translation Beta' : 'Translations'}</h2>
+      {!editable && !beta && (
         <p>
           Translators edit the regional wording here. Use Frameworks to edit the
           English original.
         </p>
       )}
       <fieldset className="fa-unset fa-cols" disabled={busy || dirty}>
-        {onFrameworkChange && (
-          <label className="fa-field">
-            Framework
-            <select
-              value={frame}
-              onChange={(e) => {
-                reset()
-                onFrameworkChange(e.target.value)
-                setSelected('')
-              }}
-            >
-              {frameworks.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <label className="fa-field">
           Translation language
           <select
@@ -156,36 +263,25 @@ export function Translations({
               setLocale(e.target.value)
             }}
           >
-            {languages
-              .filter((l) => l.id !== 'en')
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.english} · {l.name}
-                </option>
-              ))}
+            {available.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.english} · {l.name}
+              </option>
+            ))}
           </select>
         </label>
-        <label className="fa-field">
-          Find an item
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              reset()
-              setSearch(e.target.value)
-            }}
-          />
-        </label>
+        {!beta && searchBox}
         <label className="fa-field">
           Show phrases
           <select
-            value={filter}
+            value={filter || 'all'}
             onChange={(e) => {
               reset()
               setFilter(e.target.value)
             }}
           >
             {Object.entries({
+              ...(beta && { attention: 'Needs attention' }),
               all: 'All phrases',
               missing: 'Missing translation',
               ...statuses,
@@ -196,11 +292,11 @@ export function Translations({
             ))}
           </select>
         </label>
-        {items.length > 0 && (
+        {!beta && items.length > 0 && (
           <label className="fa-field">
             Item to translate
             <select
-              value={key(item)}
+              value={itemKey(item)}
               onChange={(e) => {
                 reset()
                 setSelected(e.target.value)
@@ -211,7 +307,7 @@ export function Translations({
                   {items
                     .filter((i) => i.group === g)
                     .map((i) => (
-                      <option key={i.id} value={key(i)}>
+                      <option key={i.id} value={itemKey(i)}>
                         {i.name}
                       </option>
                     ))}
@@ -228,111 +324,169 @@ export function Translations({
       )}
       {notice && <p role="status">{notice}</p>}
       {!data && !error && frame && <p role="status">Loading wording…</p>}
-      {(!frame || (data && !item)) && <p>No matching items.</p>}
+      {!beta && (!frame || (data && !item)) && <p>No matching items.</p>}
       {error && !dirty && (
         <button className="fa-action" onClick={() => setReload((v) => v + 1)}>
           Reload wording
         </button>
       )}
-      {item && (
-        <form onSubmit={save} className="fa-stack">
-          <h3>{item.name}</h3>
-          {item.fields.filter(matches).map((f) => (
-            <div key={f.key} className="fa-child">
-              <small>
-                {[f.context, captions[f.prop]].filter(Boolean).join(' · ')}
-              </small>
-              <p lang="en">{f.english}</p>
-              {f.previousEnglish && (
-                <details>
-                  <summary>Previous wording</summary>
-                  <p lang="en">{f.previousEnglish}</p>
-                  {f.previousText && <p lang={locale}>{f.previousText}</p>}
-                </details>
+      <div className={beta ? 'translation-workspace' : undefined}>
+        {beta && (
+          <TranslationQueue
+            groups={[...buckets.values()].filter((g) => g.items.length)}
+            item={item}
+            filter={filter}
+            searchBox={searchBox}
+            locked={busy || dirty}
+            choose={(entry) => {
+              reset()
+              setSelected(itemKey(entry))
+              if (window.matchMedia('(max-width: 760px)').matches)
+                requestAnimationFrame(() => editorHeading.current?.focus())
+            }}
+          />
+        )}
+        {beta && data && !item && (
+          <div className="fa-stack translation-empty">
+            <h3>
+              {filter === 'attention' && !term
+                ? 'No missing or changed phrases'
+                : 'No matching items'}
+            </h3>
+            {(term || filter !== 'all') && (
+              <button
+                type="button"
+                className="fa-action"
+                onClick={() => {
+                  reset()
+                  setSearch('')
+                  setFilter('all')
+                }}
+              >
+                Show all phrases
+              </button>
+            )}
+          </div>
+        )}
+        {item && (
+          <form onSubmit={save} className="fa-stack">
+            <header>
+              {beta && (
+                <small>
+                  {[sectionNames.get(item.section), groups[item.group]]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               )}
-              <label className="fa-field">
-                {languages.find((l) => l.id === locale).english} translation
-                <textarea
-                  lang={locale}
-                  dir="auto"
-                  readOnly={!editable}
-                  disabled={busy}
-                  value={changes[f.key] ?? f.text}
-                  maxLength={6000}
-                  onChange={(e) => {
-                    const next = { ...changes }
-                    if (e.target.value === f.text) delete next[f.key]
-                    else next[f.key] = e.target.value
-                    setChanges(next)
-                    setReview(f.key, null)
-                    setNotice('')
-                  }}
-                />
-              </label>
-              <p>
-                Review status ·{' '}
-                <strong>
-                  {
-                    statuses[
-                      reviews[f.key] ||
-                        (Object.hasOwn(changes, f.key) ? 'draft' : f.status)
-                    ]
-                  }
-                </strong>
-              </p>
-              {editable &&
-                (reviews[f.key] === 'reviewed' ||
-                  !['reviewed', 'approved'].includes(f.status) ||
-                  Object.hasOwn(changes, f.key)) && (
+              <h3 ref={editorHeading} tabIndex={-1}>
+                {item.name}
+              </h3>
+            </header>
+            {visibleFields(item).map((f) => (
+              <div key={f.key} className="fa-child">
+                <small>
+                  {[f.context, captions[f.prop]].filter(Boolean).join(' · ')}
+                </small>
+                {beta && (
+                  <div className="translation-source-label">
+                    English original
+                  </div>
+                )}
+                <p lang="en">{f.english}</p>
+                {f.previousEnglish && (
+                  <details>
+                    <summary>Previous wording</summary>
+                    <p lang="en">{f.previousEnglish}</p>
+                    {f.previousText && <p lang={locale}>{f.previousText}</p>}
+                  </details>
+                )}
+                <label className="fa-field">
+                  {language.english} translation
+                  {beta && !(changes[f.key] ?? f.text).trim() && ' · Missing'}
+                  <textarea
+                    lang={locale}
+                    dir="auto"
+                    readOnly={!editable}
+                    disabled={busy}
+                    value={changes[f.key] ?? f.text}
+                    maxLength={6000}
+                    onChange={(e) => {
+                      const next = { ...changes }
+                      if (e.target.value === f.text) delete next[f.key]
+                      else next[f.key] = e.target.value
+                      setChanges(next)
+                      setReview(f.key, null)
+                      setNotice('')
+                    }}
+                  />
+                </label>
+                <p>
+                  Review status ·{' '}
+                  <strong>
+                    {
+                      statuses[
+                        reviews[f.key] ||
+                          (Object.hasOwn(changes, f.key) ? 'draft' : f.status)
+                      ]
+                    }
+                  </strong>
+                </p>
+                {editable &&
+                  (reviews[f.key] === 'reviewed' ||
+                    !['reviewed', 'approved'].includes(f.status) ||
+                    Object.hasOwn(changes, f.key)) && (
+                    <label className="fa-tick">
+                      <input
+                        type="checkbox"
+                        checked={reviews[f.key] === 'reviewed'}
+                        disabled={busy || !(changes[f.key] ?? f.text).trim()}
+                        onChange={(e) =>
+                          setReview(f.key, e.target.checked ? 'reviewed' : null)
+                        }
+                      />
+                      Mark reviewed
+                    </label>
+                  )}
+                {canApprove && f.status === 'reviewed' && (
                   <label className="fa-tick">
                     <input
                       type="checkbox"
-                      checked={reviews[f.key] === 'reviewed'}
-                      disabled={busy || !(changes[f.key] ?? f.text).trim()}
+                      disabled={busy}
+                      checked={reviews[f.key] === 'approved'}
                       onChange={(e) =>
-                        setReview(f.key, e.target.checked ? 'reviewed' : null)
+                        setReview(f.key, e.target.checked ? 'approved' : null)
                       }
                     />
-                    Mark reviewed
+                    Approve translation
                   </label>
                 )}
-              {canApprove && f.status === 'reviewed' && (
-                <label className="fa-tick">
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    checked={reviews[f.key] === 'approved'}
-                    onChange={(e) =>
-                      setReview(f.key, e.target.checked ? 'approved' : null)
-                    }
-                  />
-                  Approve translation
-                </label>
-              )}
-            </div>
-          ))}
-          {(editable || canApprove) && (
-            <div className="fa-actions">
-              <button className="fa-action accent" disabled={!dirty || busy}>
-                {canApprove ? 'Save approval' : 'Save translation'}
-              </button>
-              {dirty && (
-                <button
-                  className="fa-action"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    reset()
-                    setReload((v) => v + 1)
-                  }}
-                >
-                  Discard changes and reload
+              </div>
+            ))}
+            {(editable || canApprove) && (
+              <div
+                className={beta ? 'fa-actions translation-save' : 'fa-actions'}
+              >
+                <button className="fa-action accent" disabled={!dirty || busy}>
+                  {canApprove ? 'Save approval' : 'Save translation'}
                 </button>
-              )}
-            </div>
-          )}
-        </form>
-      )}
+                {dirty && (
+                  <button
+                    className="fa-action"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      reset()
+                      setReload((v) => v + 1)
+                    }}
+                  >
+                    Discard changes and reload
+                  </button>
+                )}
+              </div>
+            )}
+          </form>
+        )}
+      </div>
     </section>
   )
 }

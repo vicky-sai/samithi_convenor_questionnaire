@@ -1435,6 +1435,7 @@ const headings = {
   question: 'Questions / Indicators',
   point: 'Sai Connect Data Points',
   translations: 'Translations',
+  translationBeta: 'Translation Beta',
 }
 function definitionList(catalog, kind) {
   if (!catalog) return []
@@ -1731,6 +1732,33 @@ function AccountEditor({ item, change, isNew, frameworks }) {
           </Field>
         </div>
       )}
+      {item.role === 'translator' && (
+        <fieldset className="fa-checks">
+          <legend>
+            Languages this person can translate (choose at least one)
+          </legend>
+          {languages
+            .filter((l) => l.id !== 'en')
+            .map((l) => {
+              const assigned = item.translationLanguages || []
+              return (
+                <Tick
+                  key={l.id}
+                  label={l.english}
+                  checked={assigned.includes(l.id)}
+                  onChange={(yes) =>
+                    update(
+                      'translationLanguages',
+                      yes
+                        ? [...assigned, l.id]
+                        : assigned.filter((id) => id !== l.id),
+                    )
+                  }
+                />
+              )
+            })}
+        </fieldset>
+      )}
       {item.role === 'convenor' && (
         <Field
           label="Additional authorised unit numbers"
@@ -1870,6 +1898,12 @@ export function FrameworkAdmin({
       id: 'translations',
       label: 'Translations',
       icon: BookOpen,
+      show: can('translate') && !can('configure') && !can('publish'),
+    },
+    {
+      id: 'translationBeta',
+      label: 'Translation Beta',
+      icon: Languages,
       show: can('translate') && !can('configure') && !can('publish'),
     },
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
@@ -2227,6 +2261,7 @@ export function FrameworkAdmin({
                 [ListChecks, 'question'],
                 [GitBranch, 'point'],
                 [Languages, 'translations'],
+                [Languages, 'translationBeta'],
               ].map(([Icon, k]) => (
                 <button
                   key={k}
@@ -2241,15 +2276,16 @@ export function FrameworkAdmin({
                 >
                   <Icon size={17} />
                   <span>{headings[k]}</span>
-                  {k !== 'translations' && (
+                  {['section', 'question', 'point'].includes(k) && (
                     <small>{definitionList(catalog, k).length}</small>
                   )}
                 </button>
               ))}
             </aside>
-            {kind === 'translations' ? (
+            {['translations', 'translationBeta'].includes(kind) ? (
               <Translations
-                key={frame.id}
+                key={frame.id + kind}
+                beta={kind === 'translationBeta'}
                 frame={frame.id}
                 canApprove={can('publish')}
                 onSaved={refresh}
@@ -2350,8 +2386,14 @@ export function FrameworkAdmin({
           refresh={refresh}
         />
       )}
-      {tab === 'translations' && (
-        <Translations frameworks={frameworks} frame={frame?.id} editable />
+      {['translations', 'translationBeta'].includes(tab) && (
+        <Translations
+          key={tab}
+          beta={tab === 'translationBeta'}
+          frame={frame?.id}
+          assignedLanguages={state.profile.translationLanguages || []}
+          editable
+        />
       )}
       {['audit', 'submissions'].includes(tab) && cycleSelector}
       {['accounts', 'audit', 'submissions'].includes(tab) && (

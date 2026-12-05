@@ -987,16 +987,27 @@ test('publish reports a missing translation on an active answer choice and keeps
     200,
   )
   const phone = '9000000117'
+  const account = {
+    phone,
+    name: 'Language reviewer',
+    role: 'translator',
+    active: true,
+    rights: ['translate'],
+  }
+  for (const assignment of [undefined, [], ['en'], ['unknown']]) {
+    assert.equal(
+      (
+        await admin('saveAccount', {
+          account: { ...account, translationLanguages: assignment },
+        })
+      ).statusCode,
+      400,
+    )
+  }
   assert.equal(
     (
       await admin('saveAccount', {
-        account: {
-          phone,
-          name: 'Language reviewer',
-          role: 'translator',
-          active: true,
-          rights: ['translate'],
-        },
+        account: { ...account, translationLanguages: ['ta', 'hi'] },
       })
     ).statusCode,
     200,
@@ -1012,11 +1023,22 @@ test('publish reports a missing translation on an active answer choice and keeps
   assert.equal(workspace.submissions, undefined)
   assert.equal(workspace.audit, undefined)
   assert.deepEqual(Object.keys(workspace.frameworks[0]).sort(), ['id', 'label'])
+  assert.deepEqual(workspace.profile.translationLanguages, ['ta', 'hi'])
+  assert.equal(
+    (await translator('translationList', { id, locale: 'hi' })).statusCode,
+    200,
+  )
+  assert.equal(
+    (await translator('translationList', { id, locale: 'te' })).statusCode,
+    403,
+  )
   const translations = await translator('translationList', { id, locale: 'ta' })
   assert.equal(translations.statusCode, 200)
   const row = translations.body.items.find(
     (i) => i.group === 'questions' && i.id === q.id,
   )
+  assert.equal(row.section, q.section)
+  assert.ok(translations.body.sections.find((s) => s.id === row.section)?.name)
   const field = row.fields.find((x) => x.english === option.label.en)
   assert.equal(field.status, 'changed')
   assert.ok(field.previousEnglish)
@@ -1030,6 +1052,10 @@ test('publish reports a missing translation on an active answer choice and keeps
     changes: [{ key: field.key, text: 'சோதனை' }],
     status: 'draft',
   }
+  assert.equal(
+    (await translator('saveTranslation', { ...args, locale: 'te' })).statusCode,
+    403,
+  )
   assert.equal((await admin('saveTranslation', args)).statusCode, 403)
   assert.equal(
     (await translator('saveTranslation', { ...args, locale: 'en' })).statusCode,
@@ -1092,6 +1118,22 @@ test('publish reports a missing translation on an active answer choice and keeps
   const target = current.draft.questions.find((i) => i.id === row.id)
   assert.equal(target.reviewByPhrase[field.key].ta, 'approved')
   assert.equal(target.reviewByPhrase[field.key].hi, 'changed')
+  const currentAccount = (await admin('state')).body.accounts.find(
+    (a) => a.phone === phone,
+  )
+  assert.equal(
+    (
+      await admin('saveAccount', {
+        account: { ...currentAccount, translationLanguages: ['hi'] },
+      })
+    ).statusCode,
+    200,
+  )
+  assert.equal(
+    (await translator('translationList', { id, locale: 'ta' })).statusCode,
+    403,
+  )
+  assert.equal((await translator('saveTranslation', args)).statusCode, 403)
   delete target.reviewByPhrase
   assert.equal(
     (
