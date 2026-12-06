@@ -218,7 +218,16 @@ export default function App() {
           })
         : await api('verifyOtp', { otp: credential, challenge })
       setCredential('')
-      enter(verified.workspace || (await api('state')))
+      selectAccessMode(null)
+      try {
+        enter(verified.workspace || (await api('state')))
+      } catch (e) {
+        if (e.status === 403) {
+          setChallenge('')
+          setPage('phone')
+        }
+        throw e
+      }
     })
   function submitAssessment() {
     return run(async () => {
@@ -484,11 +493,10 @@ export default function App() {
                         maxLength={80}
                         value={phone}
                         placeholder="Sai Connect ID or 10-digit mobile number"
-                        onChange={(e) =>
-                          setPhone(
-                            e.target.value.trim(),
-                          )
-                        }
+                        onChange={(e) => {
+                          setPhone(e.target.value.trim())
+                          setError('')
+                        }}
                       />
                     </div>
                     {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>setSaiReview(e.target.checked)}/>Test Sai Connect access with a demo account</label>}
@@ -699,6 +707,7 @@ export default function App() {
             onPick={(n) => {
               setModal('')
               setPhone(n)
+              setSaiReview(false)
               go('phone')
             }}
           />

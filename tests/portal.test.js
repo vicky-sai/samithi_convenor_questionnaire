@@ -126,6 +126,35 @@ test('system administrator requires the configured password and a password sign-
   }
 })
 
+test('a denied Sai Connect review session can switch to the password administrator', async () => {
+  const active = await query('SELECT id FROM sai_permission_rule WHERE review_only=1 AND active=1')
+  try {
+    await query('UPDATE sai_permission_rule SET active=0 WHERE review_only=1')
+    const review = await call('requestOtp', { phone: 'DEMO102' })
+    const verified = await call('verifyOtp', { challenge: review.body.challenge, otp: '123456' })
+    assert.equal(verified.statusCode, 200)
+    const deniedCookie = verified.headers['Set-Cookie'].split(';')[0]
+    assert.equal((await call('state', {}, deniedCookie)).statusCode, 403)
+
+    for (const saiReview of [false, true]) {
+      const admin = await call('requestOtp', { phone: '9000000109', saiReview }, deniedCookie)
+      assert.equal(admin.body.method, 'password')
+      const challenge = admin.body.challenge
+      assert.equal((await call('verifyPassword', { challenge, password: 'wrong' }, deniedCookie)).statusCode, 401)
+      const signedIn = await call('verifyPassword', { challenge, password: process.env.ADMIN_PASSWORD }, deniedCookie)
+      assert.equal(signedIn.statusCode, 200)
+      const cookie = signedIn.headers['Set-Cookie'].split(';')[0]
+      const state = await call('state', { masterWorkspace: true, includeUnitReport: false }, cookie)
+      assert.equal(state.statusCode, 200)
+      assert.equal(state.body.profile.phone, '9000000109')
+    }
+    assert.equal((await call('state', {}, deniedCookie)).statusCode, 403)
+  } finally {
+    for (const { id } of active)
+      await query('UPDATE sai_permission_rule SET active=1 WHERE id=?', [id])
+  }
+})
+
 test('V1.3 structure, configuration constraints and input semantics', () => {
   assert.throws(() => mysqlConfig({}), /MYSQL_HOST/)
   assert.equal(
