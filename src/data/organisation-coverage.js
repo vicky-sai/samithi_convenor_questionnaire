@@ -6,12 +6,15 @@ export function coverageTree(rows, filter, selected) {
     leaves = new Map(),
     visible = new Set(),
     byId = new Map(rows.map((r) => [r.unitId, r]))
+  const term = filter.name?.trim().toLowerCase()
   for (const row of rows) {
     if (!children.has(row.parentId)) children.set(row.parentId, [])
     children.get(row.parentId).push(row)
+    let nameMatches = !term
+    for (let node = row; node && !nameMatches; node = byId.get(node.parentId))
+      nameMatches = node.name.toLowerCase().includes(term)
     const match =
-      (!filter.name ||
-        row.name.toLowerCase().includes(filter.name.toLowerCase())) &&
+      nameMatches &&
       (!filter.category || row.category === filter.category) &&
       (!filter.state ||
         String(row.stateId) === filter.state ||

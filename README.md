@@ -146,11 +146,11 @@ Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishi
 
 ### Organisational snapshot and coverage
 
-Run migration 010 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
+Run the numbered migrations through 012 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
 
-1. Save an assessment cycle as a draft. The backend requests `GET /api/v1/organisation/snapshot` from the configured Sai Connect origin with the existing server-side bearer credential. The endpoint path is stored under **Assessment cycles → Organisational snapshot → Sai Connect endpoint**. The service returns the hierarchy at capture time. The separate unit profile request continues to use the cycle’s reporting dates.
+1. In **Administration → Organisational snapshots**, choose **Capture snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. Saving a new cycle also creates a capture. The backend requests `GET /api/v1/organisation/snapshot` from the configured Sai Connect origin with the existing server-side bearer credential. The endpoint path is stored under **Organisational snapshots → Snapshot tools and history → Sai Connect endpoint** for a draft with its current snapshot. The service returns the hierarchy at capture time. The separate unit profile request continues to use the cycle’s reporting dates.
 2. Review the capture time, counts, hierarchy, comparison and import history. An unsuccessful initial request leaves the draft available for retry. **Regenerate draft snapshot** fetches a fresh hierarchy, retains eligible selections by permanent unit ID and clears confirmation. Failed imports preserve the last valid tree and record the error. Resolve a failed import and regenerate before opening.
-3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. Inactive units and categories without a cycle binding remain visible. Save coverage and confirm the displayed totals.
+3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. Inactive units and categories without a cycle binding remain visible. Choose the draft under **Assessment coverage** and select **Use in assessment cycle** to apply the capture and selection. For the cycle’s current capture, choose **Save coverage** after editing. Confirm the displayed totals before opening.
 4. An administrator with publishing permission chooses **Open cycle**. This freezes coverage, checks the reporting period for overlaps and creates one **NOT_STARTED** assessment per selected unit using its category’s pinned framework version. The submission window still controls when a convenor can enter answers.
 5. In **Accounts**, assign each convenor their verified functional-unit Locale ID. Monitoring uses the selected cycle’s names, category and parent districts and states. Current account assignments determine access. National administrators can count selected units that are still awaiting a convenor assignment.
 
@@ -174,6 +174,7 @@ The authenticated portal API accepts the actions below with the cycle’s extern
 | --- | --- |
 | Create/edit a draft, read cycle details | saveCycle, state |
 | Review hierarchy, validation, comparison and generation history | organisationSnapshot, optionally with compareCycleId |
+| Browse and retrieve standalone captures, create a capture, apply it to a draft with selected unit IDs | captureLibrary, viewCapture, captureOrganisation, applyCapture |
 | Generate or refresh from the source | generateSnapshot, regenerateSnapshot |
 | Set the same-origin service path or reconcile a verified identity | saveOrganisationEndpoint, reconcileSourceIdentifier |
 | Set absolute coverage by permanent unit IDs, confirm, record a readiness check | saveCoverage, confirmCoverage, validateSnapshot |

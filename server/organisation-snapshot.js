@@ -13,7 +13,7 @@ import {
 } from './organisation-source.js'
 
 const cycleSql = `SELECT AssessmentCycleID AS id,source_code AS code,name,status,reference_start,reference_end,
-  snapshot_generation AS generation,coverage_confirmed_at AS confirmed,lock_version AS revision,
+  snapshot_generation AS generation,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,coverage_confirmed_at AS confirmed,lock_version AS revision,
   IF(snapshot_generation IS NULL,NULL,COALESCE((SELECT source_mode FROM snapshot_import WHERE id=snapshot_generation),'live')) AS capturedSource FROM assessment_cycle WHERE source_code=?`
 async function cycleRow(q, code, lock = false) {
   if (typeof code !== 'string' || !code)
@@ -195,6 +195,195 @@ async function organisationService(q, lock = false) {
   if (!r) throw problem(503, 'The organisation service is not configured.')
   return r
 }
+async function fetchCapture(service, mode) {
+  const payload = normaliseOrganisation(
+    mode === 'sample'
+      ? sampleOrganisation()
+      : await retrieveOrganisation(service.path),
+  )
+  if (mode === 'sample')
+    for (const row of payload.rows)
+      row.key = 'review:' + row.level + ':' + row.locale
+  return payload
+}
+
+const captureSelect =
+  'SELECT id,captured_at AS captured,source_mode AS sourceMode,unit_count AS units FROM organisation_capture'
+async function capturedSnapshot(q, id) {
+  if (!Number.isSafeInteger(id) || id < 1)
+    throw problem(400, 'Choose a captured snapshot.')
+  const [capture] = await q(captureSelect + ' WHERE id=?', [id])
+  if (!capture) throw problem(404, 'Captured snapshot not found.')
+  const rows = await q(
+    `SELECT n.unit_id AS unitId,n.parent_id AS parentId,n.name,n.kind,n.operational AS active,cat.code AS category,
+    IF(n.kind='unit',n.parent_id,NULL) AS districtId,
+    IF(n.kind='unit',p.parent_id,IF(n.kind='district',n.parent_id,NULL)) AS stateId,1 AS binding,0 AS selected
+    FROM organisation_capture_unit n LEFT JOIN organisation_capture_unit p ON p.capture_id=n.capture_id AND p.unit_id=n.parent_id
+    LEFT JOIN category cat ON cat.id=n.category_id WHERE n.capture_id=? ORDER BY n.name,n.unit_id`,
+    [id],
+  )
+  return { capture, rows }
+}
+
+async function storeCapture(q, actor, mode, { rows, captured }, cycle) {
+  const mapped = await identityMap(q, rows, mode === 'sample')
+  const header = await q(
+    `INSERT INTO organisation_capture(captured_at,source_mode,created_by,unit_count)
+    SELECT ?,?,id,? FROM app_user WHERE external_subject=?`,
+    [captured, mode, rows.filter((r) => r.kind === 'unit').length, actor],
+  )
+  if (!header.insertId)
+    throw problem(403, 'An authorised administrator is required.')
+  const categories = new Map(
+    (await q('SELECT id,code FROM category')).map((r) => [r.code, r.id]),
+  )
+  const identities = new Map(
+    rows.map((r) => [r.level + ':' + r.locale, r.unitId]),
+  )
+  await insertRows(
+    q,
+    'organisation_capture_unit',
+    [
+      'capture_id',
+      'unit_id',
+      'parent_id',
+      'level_id',
+      'locale_id',
+      'kind',
+      'name',
+      'category_id',
+      'operational',
+      'established_on',
+    ],
+    rows.map((r) => {
+      const category = categories.get(r.category) || null
+      if (r.kind === 'unit' && !category)
+        throw problem(422, 'Missing SDF category mapping for ' + r.key)
+      return [
+        header.insertId,
+        r.unitId,
+        r.kind === 'national'
+          ? null
+          : identities.get(r.parentLevel + ':' + r.parentLocale),
+        r.level,
+        r.locale,
+        r.kind,
+        r.name,
+        category,
+        r.active,
+        r.established,
+      ]
+    }),
+  )
+  await q(
+    `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+    SELECT created_by,'ORGANISATION_CAPTURE',?,'Capture organisation hierarchy',? FROM organisation_capture WHERE id=?`,
+    [
+      'snapshot-' + header.insertId,
+      mode +
+        ' · ' +
+        rows.length +
+        ' records, ' +
+        mapped +
+        ' new source mappings.',
+      header.insertId,
+    ],
+  )
+  if (cycle)
+    await audit(
+      q,
+      cycle,
+      actor,
+      'Reconcile organisation identities',
+      mapped + ' new source mappings.',
+    )
+  return header.insertId
+}
+
+async function useCapture(q, c, actor, id, operation, units) {
+  const { capture, rows } = await capturedSnapshot(q, id)
+  const before = await q(rowsSql, [c.id])
+  if (before.some((r) => !r.kind))
+    throw problem(
+      409,
+      'The draft has legacy snapshot rows. Reconcile them before importing.',
+    )
+  const bindings = new Set(
+    (
+      await q(
+        'SELECT cat.code FROM cycle_framework b JOIN category cat ON cat.id=b.category_id WHERE b.cycle_id=?',
+        [c.id],
+      )
+    ).map((r) => r.code),
+  )
+  const eligible = new Set(
+    rows
+      .filter(
+        (r) => r.kind === 'unit' && r.active !== 0 && bindings.has(r.category),
+      )
+      .map((r) => r.unitId),
+  )
+  if (
+    units !== undefined &&
+    (!Array.isArray(units) || units.some((id) => !eligible.has(id)))
+  )
+    throw problem(400, 'Coverage includes an ineligible unit.')
+  const selected =
+    units ??
+    before
+      .filter((r) => r.selected && eligible.has(r.unitId))
+      .map((r) => r.unitId)
+  for (const kind of [...levels].reverse())
+    await q(
+      'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND level_kind=?',
+      [c.id, kind],
+    )
+  for (const kind of levels)
+    await q(
+      `INSERT INTO organisation_snapshot(AssessmentCycleID,AdminLevelID,LocaleID,ParentAdminLevelID,ParentLocaleID,unit_id,name,category_id,selected,captured_at,level_kind,operational,established_on)
+      SELECT ?,n.level_id,n.locale_id,p.level_id,p.locale_id,n.unit_id,n.name,n.category_id,0,h.captured_at,n.kind,n.operational,n.established_on
+      FROM organisation_capture_unit n JOIN organisation_capture h ON h.id=n.capture_id
+      LEFT JOIN organisation_capture_unit p ON p.capture_id=n.capture_id AND p.unit_id=n.parent_id WHERE n.capture_id=? AND n.kind=?`,
+      [c.id, id, kind],
+    )
+  for (let i = 0; i < selected.length; i += 500) {
+    const part = selected.slice(i, i + 500)
+    await q(
+      'UPDATE organisation_snapshot SET selected=1 WHERE AssessmentCycleID=? AND unit_id IN (' +
+        part.map(() => '?').join(',') +
+        ')',
+      [c.id, ...part],
+    )
+  }
+  const changes = differences(before, await q(rowsSql, [c.id]))
+  const gen = await receipt(
+    q,
+    c,
+    actor,
+    operation,
+    rows.length,
+    'Applied',
+    (capture.sourceMode === 'sample' ? 'Sample hierarchy · ' : '') +
+      rows.length +
+      ' records, ' +
+      changes.length +
+      ' changes.',
+    capture.sourceMode,
+  )
+  await q('UPDATE snapshot_import SET capture_id=? WHERE id=?', [id, gen])
+  await insertRows(
+    q,
+    'snapshot_change',
+    ['import_id', 'unit_id', 'attribute', 'before_value', 'after_value'],
+    changes.map((r) => [gen, r.unitId, r.attribute, r.before, r.after]),
+  )
+  await q(
+    'UPDATE assessment_cycle SET snapshot_generation=?,coverage_confirmed_at=NULL,lock_version=lock_version+1 WHERE AssessmentCycleID=?',
+    [gen, c.id],
+  )
+  return gen
+}
+
 export async function generateOrganisationSnapshot(
   code,
   actor,
@@ -217,15 +406,8 @@ export async function generateOrganisationSnapshot(
     try {
       const service = await organisationService(query)
       mode = c.capturedSource || service.mode
-      const sample = mode === 'sample'
-      const { rows, captured } = normaliseOrganisation(
-        sample
-          ? sampleOrganisation()
-          : await retrieveOrganisation(service.path),
-      )
-      if (sample)
-        for (const row of rows)
-          row.key = 'review:' + row.level + ':' + row.locale
+      const payload = await fetchCapture(service, mode)
+      const { rows } = payload
       await transaction(async (q) => {
         const lockedCycle = await cycleRow(q, code, true)
         draft(lockedCycle)
@@ -233,7 +415,7 @@ export async function generateOrganisationSnapshot(
         const latestService = await organisationService(q, true)
         if (
           (lockedCycle.capturedSource || latestService.mode) !== mode ||
-          (!sample && latestService.path !== service.path)
+          (mode === 'live' && latestService.path !== service.path)
         )
           throw problem(
             409,
@@ -250,102 +432,19 @@ export async function generateOrganisationSnapshot(
             422,
             'Sai Connect has not supplied a reconciled source identifier. Verify the new identifier and retry.',
           )
-        const reconciled = await identityMap(q, rows, sample)
-        const before = await q(rowsSql, [c.id])
-        const selected = new Set(
-          before.filter((r) => r.selected).map((r) => r.unitId),
-        )
-        const categories = new Map(
-          (await q('SELECT id,code FROM category')).map((r) => [r.code, r.id]),
-        )
-        const bindings = new Set(
-          (
-            await q(
-              'SELECT category_id FROM cycle_framework WHERE cycle_id=?',
-              [c.id],
-            )
-          ).map((r) => r.category_id),
-        )
-        if (before.some((r) => !r.kind))
-          throw problem(
-            409,
-            'The draft has legacy snapshot rows. Reconcile them before importing.',
-          )
-        for (const kind of [...levels].reverse())
-          await q(
-            'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND level_kind=?',
-            [c.id, kind],
-          )
-        for (const kind of levels) {
-          const values = rows
-            .filter((r) => r.kind === kind)
-            .map((r) => {
-              const category = categories.get(r.category) || null
-              if (kind === 'unit' && !category)
-                throw problem(422, 'Missing SDF category mapping for ' + r.key)
-              return [
-                c.id,
-                r.level,
-                r.locale,
-                r.parentLevel,
-                r.parentLocale,
-                r.unitId,
-                r.name,
-                category,
-                selected.has(r.unitId) &&
-                  bindings.has(category) &&
-                  r.active !== false,
-                captured,
-                kind,
-                r.active,
-                r.established,
-              ]
-            })
-          await insertRows(
-            q,
-            'organisation_snapshot',
-            [
-              'AssessmentCycleID',
-              'AdminLevelID',
-              'LocaleID',
-              'ParentAdminLevelID',
-              'ParentLocaleID',
-              'unit_id',
-              'name',
-              'category_id',
-              'selected',
-              'captured_at',
-              'level_kind',
-              'operational',
-              'established_on',
-            ],
-            values,
-          )
-        }
-        const changes = differences(before, await q(rowsSql, [c.id]))
-        const gen = await receipt(
+        const captureId = await storeCapture(
           q,
-          c,
           actor,
-          operation,
-          rows.length,
-          'Applied',
-          (sample ? 'Sample hierarchy · ' : '') +
-            rows.length +
-            ' records, ' +
-            changes.length +
-            ' changes.',
           mode,
+          payload,
+          lockedCycle,
         )
-        await insertRows(
+        const gen = await useCapture(
           q,
-          'snapshot_change',
-          ['import_id', 'unit_id', 'attribute', 'before_value', 'after_value'],
-          changes.map((r) => [gen, r.unitId, r.attribute, r.before, r.after]),
-        )
-        await q(
-          'UPDATE assessment_cycle SET snapshot_generation=?,coverage_confirmed_at=NULL,lock_version=lock_version+1 WHERE AssessmentCycleID=?',
-          [gen, c.id],
+          lockedCycle,
+          actor,
+          captureId,
+          operation,
         )
         if (pending.length)
           await q(
@@ -353,13 +452,6 @@ export async function generateOrganisationSnapshot(
           WHERE i.cycle_id=? AND r.verified_in IS NULL`,
             [gen, c.id],
           )
-        await audit(
-          q,
-          c,
-          actor,
-          'Reconcile organisation identities',
-          reconciled + ' new source mappings.',
-        )
       })
     } catch (error) {
       const message = error.status
@@ -398,7 +490,7 @@ async function ready(q, c, rows) {
       'Every selected unit needs an eligible category and published framework binding.',
     )
   const [last] = await q(
-    "SELECT outcome,explanation FROM snapshot_import WHERE cycle_id=? AND operation IN ('Generate snapshot','Regenerate snapshot','Reconcile source identifier') AND outcome<>'Superseded' ORDER BY id DESC LIMIT 1",
+    "SELECT outcome,explanation FROM snapshot_import WHERE cycle_id=? AND operation IN ('Generate snapshot','Regenerate snapshot','Apply captured snapshot','Reconcile source identifier') AND outcome<>'Superseded' ORDER BY id DESC LIMIT 1",
     [c.id],
   )
   if (last?.outcome === 'Pending')
@@ -462,7 +554,11 @@ async function review(q, c, compareCode) {
   const changes =
     c.generation &&
     history.some(
-      (h) => h.id === c.generation && h.operation === 'Regenerate snapshot',
+      (h) =>
+        h.id === c.generation &&
+        ['Regenerate snapshot', 'Apply captured snapshot'].includes(
+          h.operation,
+        ),
     )
       ? await q(
           `SELECT h.unit_id AS unitId,COALESCE(s.name,h.before_value) AS name,h.attribute,h.before_value AS beforeValue,h.after_value AS afterValue FROM snapshot_change h
@@ -489,6 +585,10 @@ async function review(q, c, compareCode) {
   }
 }
 export const snapshotActions = [
+  'captureLibrary',
+  'viewCapture',
+  'captureOrganisation',
+  'applyCapture',
   'organisationSnapshot',
   'generateSnapshot',
   'regenerateSnapshot',
@@ -501,6 +601,20 @@ export const snapshotActions = [
 ]
 export async function snapshotAction(b, actor) {
   const { action, cycleId: code } = b
+  if (action === 'captureLibrary')
+    return { captures: await query(captureSelect + ' ORDER BY id DESC') }
+  if (action === 'viewCapture')
+    return transaction((q) => capturedSnapshot(q, b.captureId), true)
+  if (action === 'captureOrganisation') {
+    const service = await organisationService(query)
+    const payload = await fetchCapture(service, service.mode)
+    return transaction(async (q) => {
+      const latest = await organisationService(q, true)
+      if (latest.mode !== service.mode || latest.path !== service.path)
+        throw problem(409, 'Source changed during retrieval. Capture again.')
+      return { captureId: await storeCapture(q, actor, service.mode, payload) }
+    })
+  }
   if (action === 'generateSnapshot' || action === 'regenerateSnapshot')
     await generateOrganisationSnapshot(code, actor, {
       regenerate: action === 'regenerateSnapshot',
@@ -531,6 +645,40 @@ export async function snapshotAction(b, actor) {
       }
       draft(c)
       current(c, b.revision)
+      if (action === 'applyCapture') {
+        const service = await organisationService(q, true)
+        const [capture] = await q(captureSelect + ' WHERE id=?', [
+          b.captureId ?? null,
+        ])
+        if (
+          !capture ||
+          capture.sourceMode !== (c.capturedSource || service.mode)
+        )
+          throw problem(
+            400,
+            'Choose a snapshot from the same organisation source as the cycle.',
+          )
+        const pending = await q(
+          'SELECT r.import_id FROM snapshot_identity_review r JOIN snapshot_import i ON i.id=r.import_id WHERE i.cycle_id=? AND r.verified_in IS NULL LIMIT 1',
+          [c.id],
+        )
+        if (pending.length)
+          throw problem(
+            409,
+            'Regenerate the snapshot to verify the reconciled identifier.',
+          )
+        if (!Array.isArray(b.units))
+          throw problem(400, 'Select the participating units.')
+        await useCapture(
+          q,
+          c,
+          actor,
+          b.captureId,
+          'Apply captured snapshot',
+          b.units,
+        )
+        return
+      }
       if (action === 'reconcileSourceIdentifier') {
         const { oldLevel, oldLocale, newLevel, newLocale, reason } = b
         if (

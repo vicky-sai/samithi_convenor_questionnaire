@@ -1036,7 +1036,7 @@ export async function workspace(p, b) {
   }
   if (snapshotActions.includes(b.action)) {
     if (b.action === 'reconcileSourceIdentifier') requireRight(p, 'publish')
-    const read = ['organisationSnapshot', 'validateSnapshot'].includes(b.action)
+    const read = ['organisationSnapshot', 'validateSnapshot', 'captureLibrary', 'viewCapture'].includes(b.action)
     requireRight(
       p,
       b.action === 'openCycle' || (read && permits(p, 'publish'))

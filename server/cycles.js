@@ -19,7 +19,7 @@ const cycleSelect = (
 ) => `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
-  snapshot_generation AS snapshotGeneration,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
+  snapshot_generation AS snapshotGeneration,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
 async function readCycles(q, withQuestions = false) {
   const cycles = await q(
     (withQuestions ? cycleSelect(questionnaireColumn) : cycleSelect()) +

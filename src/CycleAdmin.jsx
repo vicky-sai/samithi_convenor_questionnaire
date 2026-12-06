@@ -12,7 +12,6 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 
-import { OrganisationSnapshot } from './OrganisationSnapshot.jsx'
 
 export function CycleAdmin({
   configure,
@@ -22,9 +21,9 @@ export function CycleAdmin({
   api,
   refresh,
   onSaved,
+  onSnapshot,
   renderSettings,
 }) {
-  const [snapshot, setSnapshot] = useState(null)
   const formId = useId()
   const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
@@ -145,7 +144,7 @@ export function CycleAdmin({
           ? 'Draft saved. ' + result.snapshotIssue
           : 'Assessment cycle saved.',
       )
-      if (!draft.id) setSnapshot(result.cycles.find((c) => c.id === result.id))
+      if (!draft.id) onSnapshot(result.id)
     } catch (e) {
       setError(e.message)
       if (e.status === 409) {
@@ -375,19 +374,6 @@ export function CycleAdmin({
           </form>
         </AdminDialog>
       )}
-      {snapshot && (
-        <OrganisationSnapshot
-          cycle={snapshot}
-          cycles={cycles}
-          configure={configure}
-          publish={publish}
-          api={api}
-          close={() => {
-            setSnapshot(null)
-            refresh().catch((e) => setError(e.message))
-          }}
-        />
-      )}
       {cycles.map((c) => (
         <article className="fa-record" key={c.id}>
           <div className="fa-record-info">
@@ -420,7 +406,7 @@ export function CycleAdmin({
               )
             })}
           </div>
-          <button className="fa-action" onClick={() => setSnapshot(c)}>
+          <button className="fa-action" onClick={() => onSnapshot(c.id)}>
             Organisational snapshot
           </button>
           <button

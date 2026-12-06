@@ -1197,11 +1197,46 @@
   .translation-groups { max-height: 32vh; }
 }
 
-.org-tree, .org-tree ul { list-style: none; margin: 0; padding-inline-start: 1rem; }
-.org-tree { padding: .5rem; max-height: 52vh; overflow: auto; border: 1px solid #ddd5e4; border-radius: .5rem; }
-.org-node { display: flex; align-items: center; gap: .5rem; padding: .4rem 0; }
-.org-node button { background: transparent; color: inherit; border: 0; text-align: start; font: inherit; cursor: pointer; }
-.org-node small { color: #645c6e; }
-.org-snapshot h3, .org-snapshot p { margin-block: .25rem; }
-
-.org-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.org-page { display: grid; gap: 1.25rem; min-width: 0; }
+.org-page-header, .org-section-heading, .org-capture, .org-filter-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .8rem; }
+.org-page h2, .org-page h3, .org-page p { margin: 0; }
+.org-page-header p, .org-coverage p, .org-filter-note small { color: var(--fa-muted); font-size: .9rem; line-height: 1.5; }
+.org-page-header p { margin-top: .35rem; }
+.org-capture { justify-content: flex-start; gap: 1.25rem; padding: 1rem 1.25rem; background: #f0ebf5; border-radius: .8rem; }
+.org-capture label { min-width: 0; }
+.org-capture p { font-size: .85rem; color: var(--fa-muted); }
+.org-source { display: inline-block; margin-inline-end: .5rem; color: #513666; font-weight: 600; }
+.org-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1.25rem; align-items: start; }
+.org-card, .org-tools { min-width: 0; background: #fff; border: 1px solid var(--fa-stroke); border-radius: .85rem; padding: clamp(1rem, 2vw, 1.5rem); }
+.org-card, .org-tools > div { display: grid; gap: 1rem; }
+.org-coverage { position: sticky; top: 1rem; }
+.org-coverage select { max-width: 100%; }
+.org-totals { font-size: .86rem; color: var(--fa-muted); }
+.org-summary { padding-block: .75rem; border-block: 1px solid var(--fa-stroke); display: grid; gap: .45rem; }
+.org-summary > strong { font-size: 1.5rem; color: #503467; }
+.org-summary > strong span { font-size: .95rem; }
+.org-summary div { display: flex; justify-content: space-between; font-size: .9rem; }
+.org-link { color: var(--fa-accent); background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2em; font-size: .86rem; padding: .35rem; cursor: pointer; }
+.org-page summary { cursor: pointer; font-weight: 600; font-size: .9rem; color: #513666; }
+.org-page details[open] > summary { margin-bottom: .75rem; }
+.org-tree, .org-tree ul { list-style: none; margin: 0; padding: 0; }
+.org-tree ul { border-inline-start: 1px solid #d9cedf; margin-inline-start: .95rem; padding-inline-start: .75rem; }
+.org-node { display: flex; align-items: center; gap: .55rem; min-height: 3.2rem; padding: .4rem .55rem; border-bottom: 1px solid #eeeaf1; }
+.org-national { background: #eee8f4; border-radius: .4rem; }
+.org-state { background: #f8f6fa; }
+.org-node-label { display: grid; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.org-node-label small { font-size: .76rem; text-transform: capitalize; color: var(--fa-muted); }
+.org-unit strong { font-weight: 500; }
+.org-count { margin-inline-start: auto; white-space: nowrap; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--fa-muted); }
+.org-expand { display: grid; place-items: center; background: transparent; color: var(--fa-accent); border: 0; width: 1.65rem; height: 2rem; padding: 0; cursor: pointer; }
+.org-leaf-mark { width: 1.65rem; flex-shrink: 0; }
+.org-node input[type=checkbox], .org-category input { width: 1.1rem; height: 1.1rem; margin: 0; flex-shrink: 0; accent-color: var(--fa-accent); }
+.org-category { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; }
+.org-tools > div { margin-top: 1rem; }
+@media (max-width: 800px) {
+  .org-layout { grid-template-columns: minmax(0, 1fr); }
+  .org-coverage { position: static; }
+  .org-capture label { width: 100%; }
+  .org-tree ul { margin-inline-start: .4rem; padding-inline-start: .35rem; }
+  .org-leaf-mark { width: .75rem; }
+}

@@ -434,3 +434,88 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     )
   }
 })
+
+test('reuses an independent capture across drafts with separate coverage and frozen history', async (t) => {
+  let calls = 0
+  const body = sourceFixture()
+  // Use source IDs independent of the identity reconciliation exercised above.
+  for (const row of body.data) {
+    row.LocaleID += 10000
+    if (row.ParentLocaleID !== null) row.ParentLocaleID += 10000
+  }
+  useSource(t, () => {
+    calls++
+    return Response.json(body)
+  })
+  const act = (action, params = {}) =>
+    snapshotAction({ action, ...params }, actor)
+  const { captureId } = await act('captureOrganisation')
+  const saved = await act('viewCapture', { captureId })
+  assert.ok(
+    (await act('captureLibrary')).captures.some((c) => c.id === captureId),
+  )
+  const samithi = saved.rows.find((r) => r.category === 'samithi')
+  const mandali = saved.rows.find((r) => r.category === 'bhajan-mandali')
+  body.data.find((r) => String(r.LocaleID) === String(13912)).Name =
+    'New name after capture'
+  const year = new Date().getFullYear() + 9
+  const create = (name, bindings) =>
+    saveCycle(
+      {
+        name,
+        bindings,
+        status: 'draft',
+        dateFrom: year + '-01-01',
+        dateTo: year + '-02-28',
+      },
+      actor,
+    )
+  const a = await create('Shared capture A', { samithi: 1 })
+  const b = await create('Shared capture B', { 'bhajan-mandali': 1 })
+  const before = calls
+  const target = a.cycles.find((c) => c.id === a.id)
+  const apply = (id, revision, units) =>
+    act('applyCapture', { captureId, cycleId: id, revision, units })
+  await assert.rejects(apply(a.id, target.revision, [mandali.unitId]), {
+    status: 400,
+  })
+  let first = await apply(a.id, target.revision, [samithi.unitId])
+  const second = await apply(
+    b.id,
+    b.cycles.find((c) => c.id === b.id).revision,
+    [mandali.unitId],
+  )
+  assert.equal(first.cycle.captureId, captureId)
+  assert.equal(second.cycle.captureId, captureId)
+  assert.deepEqual(
+    first.rows.filter((r) => r.selected).map((r) => r.name),
+    [samithi.name],
+  )
+  assert.deepEqual(
+    second.rows.filter((r) => r.selected).map((r) => r.name),
+    [mandali.name],
+  )
+  assert.equal(first.history[0].operation, 'Apply captured snapshot')
+  await assert.rejects(apply(a.id, target.revision, []), { status: 409 })
+  first = await act('confirmCoverage', {
+    cycleId: a.id,
+    revision: first.cycle.revision,
+  })
+  first = await act('openCycle', {
+    cycleId: a.id,
+    revision: first.cycle.revision,
+  })
+  await assert.rejects(apply(a.id, first.cycle.revision, []), /frozen/)
+  assert.deepEqual(await act('viewCapture', { captureId }), saved)
+  assert.equal(calls, before)
+  for (const action of [
+    'viewCapture',
+    'captureLibrary',
+    'captureOrganisation',
+    'applyCapture',
+  ])
+    await assert.rejects(
+      workspace(await get('account', '9000000101'), { action, captureId }),
+      { status: 403 },
+    )
+})

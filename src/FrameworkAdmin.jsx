@@ -46,6 +46,7 @@ import {
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
+import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor, QuestionGuidance } from './Fields.jsx'
 import './admin.css'
@@ -2089,6 +2090,7 @@ export function FrameworkAdmin({
       icon: History,
       show: can('configure') || can('publish'),
     },
+    { id: 'snapshots', label: 'Organisational snapshots', icon: GitBranch, show: can('configure') || can('publish') },
     {
       id: 'submissions',
       label: 'Submissions',
@@ -2104,6 +2106,8 @@ export function FrameworkAdmin({
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
+  const [snapshotCycle, setSnapshotCycle] = useState('')
+  const [snapshotGuard, setSnapshotGuard] = useState(false)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
   const editions = state.masterEditions || []
@@ -2193,6 +2197,9 @@ export function FrameworkAdmin({
   }
   const base = () => ({ catalog, revision: frame.draftRevision, id: frame.id })
   const changeTab = (id) => {
+    if (tab === 'snapshots' && id !== tab && snapshotGuard && !window.confirm('Leave this page and discard unsaved unit selections?')) return
+    if (tab !== id) setSnapshotGuard(false)
+    if (id === 'snapshots' && tab !== id) setSnapshotCycle('')
     setTab(id)
     setTerm('')
     setFilter('all')
@@ -2649,6 +2656,9 @@ export function FrameworkAdmin({
       {tab === 'framework' && !catalog && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
+      {tab === 'snapshots' && (
+        <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
+      )}
       {tab === 'cycles' && (
         <CycleAdmin
           configure={can('configure')}
@@ -2656,6 +2666,7 @@ export function FrameworkAdmin({
           renderSettings={(props) => (
             <IndicatorSettings {...props} includeEvidence={false} />
           )}
+          onSnapshot={(id) => { changeTab('snapshots'); setSnapshotCycle(id) }}
           onSaved={onCycleSaved}
           cycles={state.cycles}
           frameworks={frameworks}
