@@ -1,3 +1,4 @@
+import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import {
@@ -2106,11 +2107,12 @@ export function FrameworkAdmin({
       show: can('translate') && !can('configure') && !can('publish'),
     },
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
+    { id: 'access', label: 'User access', icon: ShieldCheck, show: can('users') },
     {
       id: 'integrations',
       label: 'Integration settings',
       icon: ShieldCheck,
-      show: state.profile?.role === 'admin' && can('configure'),
+      show: (state.profile?.role === 'admin' && can('configure')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
@@ -2381,6 +2383,7 @@ export function FrameworkAdmin({
           'reopenForm',
           {
             phone: editor.item.phone,
+            assessmentId:editor.item.assessmentId,
             revision: editor.item.revision,
             reason: editor.reason.trim(),
           },
@@ -2676,6 +2679,7 @@ export function FrameworkAdmin({
       {tab === 'framework' && !catalog && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
+      {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
@@ -2707,7 +2711,7 @@ export function FrameworkAdmin({
             editionId={edition?.id}
             onEditingChange={setTranslationEditing}
             frame={frame?.id}
-            assignedLanguages={state.profile.translationLanguages || []}
+            assignedLanguages={state.profile.role==='translator' ? state.profile.translationLanguages || [] : undefined}
             editable={isDraft && canEditTranslations(state.profile)}
           />
         </>
@@ -2781,7 +2785,7 @@ export function FrameworkAdmin({
             ))}
           {tab === 'submissions' &&
             searchRows(state.submissions || []).map((a) => (
-              <article key={a.phone} className="fa-record">
+              <article key={a.assessmentId || a.phone} className="fa-record">
                 <div className="fa-record-info">
                   <div className="fa-id">
                     {a.has_submitted ? 'Submitted' : 'In progress'} · Revision{' '}

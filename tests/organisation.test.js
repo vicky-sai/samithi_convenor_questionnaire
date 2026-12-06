@@ -437,6 +437,13 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     assert.equal(view.sourceMode, 'sample')
     view = await act('confirmCoverage', { revision: view.cycle.revision })
     await act('openCycle', { revision: view.cycle.revision })
+    const {saiWorkspace,reviewMember}=await import('../server/sai-workspace.js')
+    const review=(alias,action,params={})=>saiWorkspace(reviewMember(alias),{action,...params},{review:true})
+    const started=await review('DEMO101','state',{cycleId:code})
+    assert.equal(started.assessment.unit.samithi,'Samithi A')
+    await review('DEMO101','confirm',{cycleId:code,revision:started.assessment.revision,field:'state',value:true})
+    assert.equal((await review('DEMO104','state')).submissions.length,0)
+    await assert.rejects(review('DEMO103','state',{cycleId:code}),{status:404})
     const convenor = await get('account', '9000000101')
     const state = await workspace(convenor, { action: 'state', cycleId: code })
     assert.equal(state.assessment.unit.samithi, 'Samithi A')
@@ -476,6 +483,16 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       revision: submitted.assessment.revision,
       reason: 'Check the snapshot on a reopened form',
     })
+    for(const [alias,groups] of [['DEMO104',['unit']],['DEMO105',['district','unit']],['DEMO106',['state','district','unit']]]) {
+      const history=await review(alias,'state')
+      assert.deepEqual(history.groupLevels,groups)
+      assert.equal(history.submissions.length,1)
+      const row=history.submissions[0]
+      assert.equal(row.originalDistrict,'District A')
+      const detail=await review(alias,'submissionDetail',{assessmentId:row.assessmentId})
+      assert.equal(detail.record.has_submitted,true)
+      assert.equal(detail.record.revision,submitted.assessment.revision)
+    }
     const reopened = await get('form', form.id)
     assert.equal(reopened.captureId, view.cycle.captureId)
     assert.equal(reopened.history[0].captureId, view.cycle.captureId)
@@ -771,4 +788,42 @@ test('only system administrators with configuration access can read and update t
   assert.deepEqual(await workspace(admin, edit), { path: edit.path })
   await assert.rejects(workspace(admin, edit), { status: 409 })
   await workspace(admin, { ...edit, previousPath: edit.path, path })
+})
+
+test('a transfer moves both cycles of submission history to the new district while preserving each frozen location',async t=>{
+  const {saiWorkspace}=await import('../server/sai-workspace.js')
+  const body=sourceFixture()
+  const unit=body.data.find(r=>r.LocaleID===3912)
+  const district=body.data.find(r=>r.AdminLevelName==='District')
+  const origin=district.LocaleID,destination=81001
+  body.data.push({...district,LocaleID:destination,Name:'New district'})
+  body.totalRecords++
+  body.summary.districts++
+  useSource(t,async()=>Response.json(body))
+  await query("INSERT INTO sai_access_rule(access_type,source_type,source_id,name,scope_kind,active) VALUES ('viewer','designation',6701,'District officer','district',1)")
+  const member=locale=>({saiId:'SCTEST'+locale,memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,key:'sc:3:'+locale}]})
+  const state=locale=>saiWorkspace(member(locale),{action:'state'})
+  const cycles=[]
+  for(const [idx,scope] of [origin,destination].entries()) {
+    unit.ParentLocaleID=scope
+    const year=new Date().getUTCFullYear()+25+idx
+    const c=await saveCycle({name:'District transfer '+year,status:'draft',dateFrom:year+'-01-01',dateTo:year+'-02-01',bindings:{samithi:1}},actor)
+    const action=(action,attrs={})=>snapshotAction({action,cycleId:c.id,...attrs},actor)
+    let v=await action('organisationSnapshot')
+    const selected=v.rows.find(r=>r.locale==='3912')
+    v=await action('saveCoverage',{revision:v.cycle.revision,units:[selected.unitId]})
+    v=await action('confirmCoverage',{revision:v.cycle.revision})
+    v=await action('openCycle',{revision:v.cycle.revision})
+    await query(`INSERT INTO assessment_revision(assessment_id,revision_no,lock_version,status,created_by,submitted_at,portal_details)
+      SELECT a.id,1,1,'FROZEN',u.id,UTC_TIMESTAMP(6),JSON_OBJECT() FROM assessment a JOIN app_user u ON u.external_subject=? WHERE a.cycle_id=? AND a.unit_id=?`,[actor,v.cycle.id,selected.unitId])
+    cycles.unshift(c.id)
+  }
+  const here=await state(destination)
+  const history=here.submissions.filter(r=>cycles.includes(r.cycleId))
+  assert.deepEqual(history.map(r=>r.cycleId),cycles)
+  assert.deepEqual(history.map(r=>r.originalDistrict),['New district',district.Name])
+  assert.equal(new Set(history.map(r=>r.unit.id)).size,1)
+  assert.ok(history.every(r=>r.district.name==='New district'))
+  assert.ok(!(await state(origin)).submissions.some(r=>cycles.includes(r.cycleId)))
+  await assert.rejects(saiWorkspace(member(origin),{action:'submissionDetail',assessmentId:history[1].assessmentId}),{status:404})
 })

@@ -1,9 +1,11 @@
+let accessMode
+export function selectAccessMode(value) { accessMode=value || undefined }
 export async function api(action, data = {}) {
   const result = await fetch('/api/portal', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      action,
+      action, accessMode,
       ...(action === 'state' && { masterWorkspace: true }),
       ...(['state', 'verifyPassword'].includes(action) && { includeUnitReport: false }),
       ...data,

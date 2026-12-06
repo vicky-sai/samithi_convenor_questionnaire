@@ -34,6 +34,26 @@ The Word questionnaire provides the content. Sections 01–10 of Developer Speci
 
 Some document items share a card. For example, YS-07a contains six youth counts, and MP-09 preserves the two Centenary years. Office positions and other fixed rows retain their identities. Configurable questions support multi-select limits, exclusive answers, extra details, repeatable records, conditional subfields, explicit unknowns, calculated totals and subset validation. Blank counts, unknown counts and zero have distinct meanings.
 
+## Sai Connect user access
+
+Under **Administration → User access**, add a questionnaire rule using the convenor designation ID and functional-unit scope. For submission viewers, select a designation or custom role ID and its National, State or District scope. The provider supplies each member’s actual level and locale. Names are display labels. Viewers follow the current organisation tree and see submitted questionnaires by cycle, with their original locations. Reopened drafts are visible to the convenor while viewers continue to see the last submitted revision.
+
+Create an admin role with the required features, then assign one or more roles to a profile identified by Sai Connect ID. Access changes apply to the next request. A person with several assignments can switch workspaces or questionnaire units.
+
+In review mode, tick **Test Sai Connect access with a demo account** and use the existing demo code. Use **9000000101** for the convenor, **9000000104** for the district, **9000000105** for the state and **9000000106** for national access. Their ID aliases are **DEMO101**, **DEMO104**, **DEMO105** and **DEMO106**. These accounts use sample snapshots. Open a sample cycle covering the unit and submit its questionnaire to see history. Use the existing super-admin login to manage rules and create the first real admin profile.
+
+### Live OTP integration
+
+Review sign-in is the default. Live mode uses POST **/api/v1/validate-user** and the configurable OTP endpoints. The following are the adapter’s provisional contract assumptions pending confirmation from Sai Connect.
+
+| Request | Expected provider behaviour |
+| --- | --- |
+| Validate | Accept either `{"SaiConnectID":"…"}` or `{"RegisteredMobile":"…"}` with the existing bearer service credential. Return the supplied member, designations and custom roles format. |
+| Send OTP | Accept `SaiConnectID` and `MemberID` (decimal string). Deliver a six-digit code to the registered mobile and return `Success: true` and a string `Data.ChallengeID`. |
+| Verify OTP | Accept the same identity plus `ChallengeID` and string `OTP`. Return `Success: true`, `Data.Verified: true`, `Data.MemberID` and `Data.SaiConnectID` for the verified challenge. |
+
+After confirming the provider contract and provisioning the first admin, configure `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH` and `SAICONNECT_AUTH_MODE=otp` on the server. This mode accepts only Sai Connect OTP sessions. A member lookup alone cannot sign anyone in. Each scoped request checks the member and current hierarchy again. A provider outage denies access to scoped submissions.
+
 ## Try the demo
 
 In a database provisioned with the demonstration roster, these synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
@@ -146,7 +166,7 @@ Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishi
 
 ### Organisational snapshot and coverage
 
-Run the numbered migrations through 014 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
+Run the numbered migrations through 015 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
 
 1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. Saving a new cycle in the admin portal prepares a capture for review. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots are marked **Finalized**. The register shows captured hierarchy counts and lists each linked cycle separately with its status. Previous links are labeled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description from the detail view. The backend requests `GET /api/v1/organisation/snapshot` from the configured Sai Connect origin with the existing server-side bearer credential. System administrators with configuration access manage the endpoint under **Administration → Integration settings**. The service returns the hierarchy at capture time. The separate unit profile request continues to use the cycle’s reporting dates.
 2. Review the capture time, counts, hierarchy, comparison and import history. An unsuccessful initial request leaves the draft available for retry. **Regenerate draft snapshot** prepares a fresh hierarchy. Finalizing it retains eligible selections by permanent unit ID and clears confirmation. Failed imports preserve the last valid tree and record the error. Resolve a failed import and regenerate before opening.

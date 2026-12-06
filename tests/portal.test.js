@@ -2387,3 +2387,62 @@ test('discard removes only the selected working draft and rejects stale requests
   const [event] = await query("SELECT details FROM audit_event WHERE action_code='discardMasterDraft' ORDER BY id DESC LIMIT 1")
   assert.deepEqual(json(event.details).detail, { name: 'Renamed test', draftId: draft.id, sourceId: draft.id })
 })
+
+test('Sai Connect review sign-in applies editable rules and keeps admin grants private', async () => {
+  const admin=await login('9000000109')
+  const {body:config}=await admin('accessConfiguration')
+  const rule=config.rules.find(r=>r.sourceId===201)
+  assert.equal(rule.reviewOnly,1)
+  const start=await call('requestOtp',{phone:'DEMO104'})
+  const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'123456'})
+  const cookie=signed.headers['Set-Cookie'].split(';')[0]
+  assert.equal((await call('state',{},cookie)).body.profile.role,'viewer')
+  assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
+  assert.equal((await call('submissionDetail',{assessmentId:1},cookie)).statusCode,404)
+  assert.equal((await call('state',{accessMode:'admin'},cookie)).statusCode,403)
+  assert.equal((await admin('saveAccessRule',{item:{...rule,active:false}})).statusCode,200)
+  assert.equal((await call('state',{},cookie)).statusCode,403)
+  assert.equal((await admin('saveAccessRule',{item:{...rule,active:true}})).statusCode,409)
+})
+
+test('OTP cutover isolates review cookies, binds the verified identity and enforces assigned admin features', async t=>{
+  const {useSource}=await import('./organisation-fixture.js')
+  const admin=await login('9000000109')
+  const role=await admin('saveAccessRole',{item:{name:'Audit only',features:['audit']}})
+  assert.equal(role.statusCode,200,role.body.error)
+  const roleId=role.body.roles.find(r=>r.name==='Audit only').id
+  assert.equal((await admin('saveAccessAdmin',{item:{saiId:'SC0009',name:'Officer',active:true,roleIds:[roleId]}})).statusCode,200)
+  const member={MemberID:9,SaiConnectID:'SC0009',RegisteredMobile:'9876543210',MemberName:'Officer',Designations:[],CustomRoles:[]}
+  let verified='ANOTHER'
+  useSource(t,async(url,request)=>{
+    assert.equal(request.method,'POST')
+    const b=JSON.parse(request.body)
+    if(url.pathname==='/api/v1/validate-user'){
+      assert.ok(b.SaiConnectID===member.SaiConnectID || b.RegisteredMobile===member.RegisteredMobile)
+      return Response.json({Success:true,Data:member})
+    }
+    if(url.pathname==='/send')return Response.json({Success:true,Data:{ChallengeID:'provider-issued'}})
+    assert.equal(url.pathname,'/verify')
+    assert.equal(b.ChallengeID,'provider-issued')
+    return Response.json({Success:true,Data:{Verified:true,SaiConnectID:verified,MemberID:9}})
+  })
+  const keys=['SAICONNECT_AUTH_MODE','SAICONNECT_OTP_SEND_PATH','SAICONNECT_OTP_VERIFY_PATH']
+  const prior=keys.map(k=>process.env[k])
+  t.after(()=>keys.forEach((k,i)=>{if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i]}))
+  Object.assign(process.env,{SAICONNECT_AUTH_MODE:'otp',SAICONNECT_OTP_SEND_PATH:'/send',SAICONNECT_OTP_VERIFY_PATH:'/verify'})
+  assert.equal((await admin('state')).statusCode,401)
+  const request=await call('requestOtp',{phone:member.RegisteredMobile})
+  assert.equal(request.statusCode,200,request.body.error)
+  assert.equal((await call('requestOtp',{phone:member.SaiConnectID})).statusCode,429)
+  const codes={otp:'123456',challenge:request.body.challenge}
+  assert.equal((await call('verifyOtp',codes)).statusCode,401)
+  verified=member.SaiConnectID
+  const result=await call('verifyOtp',codes)
+  assert.equal(result.statusCode,200,result.body.error)
+  assert.equal((await call('verifyOtp',codes)).statusCode,401)
+  const cookie=result.headers['Set-Cookie'].split(';')[0]
+  assert.deepEqual((await call('state',{},cookie)).body.rights,['audit'])
+  assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
+  await query('UPDATE sai_admin_profile SET active=0 WHERE sai_id=?',[member.SaiConnectID])
+  assert.equal((await call('state',{},cookie)).statusCode,403)
+})

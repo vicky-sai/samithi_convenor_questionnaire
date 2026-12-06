@@ -1,3 +1,4 @@
+import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -7,7 +8,7 @@ import {
   snapshotAction,
   organisationEndpointSettings,
 } from './organisation-snapshot.js'
-import { formSummaries, saveForm } from './form-store.js'
+import { formSummaries, readForms, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
@@ -87,6 +88,7 @@ function scoped(p, unit) {
 function summary(f) {
   return {
     ...f.unit,
+    assessmentId:f.assessmentId,
     captureId: f.captureId,
     revision: f.revision,
     version: f.version,
@@ -99,9 +101,13 @@ function summary(f) {
     submitted_at: f.submitted_at,
   }
 }
-async function unitForm(unit, cycle, create) {
+async function unitForm(unit, cycle, create, assigned = null) {
   const key = formKey(unit.phone, cycle.id)
-  let form = await get('form', key)
+  const read = async () => assigned
+    ? (await readForms(query,{assessmentId:assigned.assessmentId}))[0]
+    : get('form',key)
+  let form = await read()
+  if (assigned && form) form.unit.phone = unit.phone
   if (!form && (!create || !cycle.writable)) return {}
   const category = form?.unit.category || unit.category
   const v = form?.version ?? cycle.bindings[category]
@@ -150,17 +156,15 @@ async function unitForm(unit, cycle, create) {
         percent: progress(bound, answers, source).percent,
         updated_at: now(),
       }
-      if (!(await transaction((q) => saveForm(q, next, form.revision, true))))
+      if (!(await transaction((q) => saveForm(q, next, form.revision, true, assigned?.unitId))))
         conflict()
     } else {
-      await put(
-        'form',
-        key,
-        { ...newForm(unit, v, catalog, false, source), cycleId: cycle.id },
-        null,
-      )
+      const data = { ...newForm(unit, v, catalog, false, source), cycleId: cycle.id }
+      if (assigned) await transaction(q => saveForm(q,data,null,false,assigned.unitId))
+      else await put('form',key,data,null)
     }
-    form = await get('form', key)
+    form = await read()
+    if (assigned && form) form.unit.phone = unit.phone
   }
   return {
     form,
@@ -168,12 +172,12 @@ async function unitForm(unit, cycle, create) {
   }
 }
 function publicAccount(a) {
-  const { audit, ...rest } = a
+  const { audit, saiParticipation, ...rest } = a
   return rest
 }
 // Classify by the frozen tree. Authorise against current account assignments.
 async function authorisedParticipants(p,cycleId) {
-  const unrestricted = !publicNumbers.has(p.phone) && ['admin','national','approver','config'].includes(p.role)
+  const unrestricted = !publicNumbers.has(p.phone) && ['admin','delegated','national','approver','config'].includes(p.role)
   const rows = await query(`SELECT s.*,o.phone,a.portal_profile,a.active FROM cycle_participant s
     LEFT JOIN convenor_organisation o ON o.unit_id=s.unitId
     LEFT JOIN app_user a ON a.external_subject=o.phone WHERE s.cycle_code=? ORDER BY s.unitId,a.active DESC,o.phone`,[cycleId])
@@ -195,7 +199,7 @@ async function accessibleForm(p,cycle,phone) {
 }
 async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
   const result = { profile: publicAccount(p), rights: p.rights }
-  if (p.role === 'translator') {
+  if (p.role === 'translator' || (p.role==='delegated' && p.rights.every(r=>r==='translate'))) {
     const frames = permits(p, 'translate')
       ? await list('framework', null, false, editionId, masterOnly) : []
     result.frameworks = frames.map(({ id, label }) => ({ id, label }))
@@ -207,19 +211,20 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     return result
   }
   const configure = permits(p, 'configure') || permits(p, 'publish')
+  const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
   const dashboard = includeUnitReport && permits(p, 'dashboard')
   const frames =
-    configure || audit
+    configure || audit || translates
       ? await list(
           'framework',
           null,
           masterOnly ? masterFrameworkId : undefined,
-          editionId, masterOnly && configure,
+          editionId, masterOnly && (configure || translates),
         )
       : []
   const master = frames.find((f) => f.id === masterFrameworkId)
-  if (masterOnly && configure && master) {
+  if (masterOnly && (configure || translates) && master) {
     result.masterEditions = master.editions
     result.selectedEditionId = master.selectedId
   }
@@ -227,6 +232,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     result.indicatorCodes = [
       ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
     ]
+  if (!configure && translates) result.frameworks = frames.map(({id,label}) => ({id,label}))
   if (configure)
     result.frameworks = await Promise.all(
       frames.map(async (f) => ({
@@ -249,21 +255,21 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
       : []
   if (permits(p, 'users')) result.accounts = accounts.map(publicAccount)
   const participants =
-    cycle.snapshotGeneration && (dashboard || audit || permits(p, 'reopen'))
+    cycle?.snapshotGeneration && (dashboard || audit || permits(p, 'reopen'))
       ? await authorisedParticipants(p, cycle.id)
       : []
   const byId = new Map(participants.map((r) => [r.unitId, r]))
   const forms =
-    permits(p, 'reopen') || dashboard || audit
+    cycle && (permits(p, 'reopen') || dashboard || audit)
       ? (await formSummaries(query, cycle.id)).flatMap((f) => {
           if (!cycle.snapshotGeneration) return scoped(p, f.unit) ? [f] : []
           const unit = byId.get(f.unitId)
-          return unit ? [{ ...f, unit: { ...f.unit, ...unit } }] : []
+          return unit ? [{ ...f, unit: { ...f.unit, ...unit,phone:unit.phone || f.unit.phone } }] : []
         })
       : []
   if (permits(p, 'reopen')) result.submissions = forms.map(summary)
   if (dashboard) {
-    const units = cycle.snapshotGeneration
+    const units = !cycle ? [] : cycle.snapshotGeneration
       ? participants
       : accounts.filter(
           (a) => a.role === 'convenor' && covers(cycle, a.category),
@@ -290,7 +296,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   if (audit)
     result.audit = [...frames, ...forms, ...accounts]
       .flatMap((r) => r.audit || [])
-      .concat(await cycleAudit(cycle.id))
+      .concat(cycle ? await cycleAudit(cycle.id) : [])
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
   return result
 }
@@ -885,8 +891,14 @@ async function manage(p, b, cycle) {
   }
   if (action === 'reopenForm') {
     requireRight(p, 'reopen')
-    if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
-    const f = await accessibleForm(p, cycle, b.phone)
+    let f
+    if (cycle.captureId && Number.isSafeInteger(b.assessmentId) && ['admin','delegated','approver'].includes(p.role)) {
+      const [record] = await readForms(query,{assessmentId:b.assessmentId})
+      if(record?.cycleId===cycle.id && record.captureId===cycle.captureId) f=record
+    } else {
+      if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
+      f=await accessibleForm(p,cycle,b.phone)
+    }
     if (!f) reject(404, 'Submission was not found.')
     if (f.revision !== b.revision) conflict()
     if (
@@ -909,7 +921,9 @@ async function manage(p, b, cycle) {
     f.has_submitted = false
     f.submitted_at = null
     f.updated_at = now()
-    await write('form', f.id, f, f.revision)
+    if(cycle.captureId && f.unitId) {
+      if(!(await transaction(q=>saveForm(q,f,f.revision,false,f.unitId)))) conflict()
+    } else await write('form', f.id, f, f.revision)
     return { ok: true }
   }
   if (action === 'exportReport') {
@@ -966,6 +980,8 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  if (['accessConfiguration','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
+    return manageSaiAccess(p,b)
   if (b.action === 'questionLanguage') {
     if (!questionLanguages.some((l) => l.id === b.locale))
       reject(400, 'Choose a supported question language.')
@@ -1040,8 +1056,8 @@ export async function workspace(p, b) {
     return { catalog }
   }
   if (['getOrganisationEndpoint', 'saveOrganisationEndpoint'].includes(b.action)) {
-    requireRight(p, 'configure')
-    if (p.role !== 'admin') reject(403, 'System administrator access is required for integration settings.')
+    requireRight(p, p.role==='delegated'?'integrations':'configure')
+    if (p.role !== 'admin' && !(p.role==='delegated' && permits(p,'integrations'))) reject(403, 'System administrator access is required for integration settings.')
     return organisationEndpointSettings(b, p.phone)
   }
   if (snapshotActions.includes(b.action)) {
@@ -1102,17 +1118,17 @@ export async function workspace(p, b) {
   const unit = b.unit && b.unit !== p.phone ? await get('account', b.unit) : p
   if (!unit || !scoped(p, unit) || unit.role !== 'convenor' || !unit.active)
     reject(403, 'This unit is outside your access.')
-  const participation = cycles.some((c) => c.snapshotGeneration)
+  const participation = p.saiParticipation ?? (cycles.some((c) => c.snapshotGeneration)
     ? await query(
         'SELECT s.* FROM cycle_participant s JOIN convenor_organisation o ON o.unit_id=s.unitId WHERE o.phone=?',
         [unit.phone],
       )
-    : []
+    : [])
   const frozenUnits = new Map(participation.map((s) => [s.cycle_code, s]))
   const available = cycles.filter(
     (c) =>
       c.status !== 'draft' &&
-      (c.snapshotGeneration ? frozenUnits.has(c.id) : covers(c, unit.category)),
+      (p.saiParticipation || c.snapshotGeneration ? frozenUnits.has(c.id) : covers(c, unit.category)),
   )
 
   const cycle = choose(available)
@@ -1121,6 +1137,7 @@ export async function workspace(p, b) {
         { ...unit, ...frozenUnits.get(cycle.id) },
         cycle,
         b.action === 'state',
+        p.saiParticipation && frozenUnits.get(cycle.id),
       )
     : {}
   if (b.action === 'state') {
@@ -1192,7 +1209,9 @@ export async function workspace(p, b) {
     } else reject(400, 'Unknown action.')
   }
   f.updated_at = now()
-  await write('form', f.id, f, f.revision)
+  if (p.saiParticipation) {
+    if (!(await transaction(q => saveForm(q,f,f.revision,false,frozenUnits.get(cycle.id).unitId)))) conflict()
+  } else await write('form', f.id, f, f.revision)
   f.revision++
   return { assessment: formView(f, catalog) }
 }

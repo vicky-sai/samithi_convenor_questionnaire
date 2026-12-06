@@ -33,10 +33,10 @@ export function Header({ onGuide, lang, profile, onLogout }) {
           </div>
         </div>
         <nav aria-label="Portal controls">
-          <button className="utility" aria-label="Demo guide" onClick={onGuide}>
+          {onGuide && <button className="utility" aria-label="Demo guide" onClick={onGuide}>
             <BookOpen size={17} />
             <span>Demo guide</span>
-          </button>
+          </button>}
           {profile && (
             <button className="utility signout" onClick={onLogout}>
               {copy(lang, 'logout')}

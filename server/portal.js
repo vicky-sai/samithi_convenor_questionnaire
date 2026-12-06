@@ -1,3 +1,5 @@
+import { saiWorkspace, reviewMember } from './sai-workspace.js'
+import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
 import { PortalConfigurationError } from './config.js'
@@ -67,6 +69,38 @@ async function handle(req, res, body) {
     res.setHeader('Set-Cookie', cookie('', 0))
     return { ok: true }
   }
+  const session = (req.headers.cookie || '')
+    .split(';')
+    .map((v) => v.trim())
+    .find((v) => v.startsWith('samithi_session='))
+    ?.slice(16)
+  if (action === 'loginOptions') return { live:liveSignIn() }
+  if (liveSignIn()) {
+    if(action==='requestOtp') return sendCode(String(body.phone || '').trim())
+    if(action==='verifyOtp') {
+      const subject=await verifyCode(body.challenge,body.otp)
+      res.setHeader('Set-Cookie',cookie(token(subject,'sai-session',28800),28800))
+      return {ok:true}
+    }
+    const subject=verify(session,'sai-session')
+    if(!subject) reject(401,'Please sign in with Sai Connect.')
+    const member=await validateMember(subject.saiId)
+    if(member.memberId!==subject.memberId) reject(401,'Please sign in again.')
+    return saiWorkspace(member,body)
+  }
+  if(action==='requestOtp' && (body.saiReview===true || /^DEMO\d{3}$/i.test(body.phone))) {
+    const member=reviewMember(body.phone)
+    if(!member || !(await get('account',member.phone))?.active) reject(403,'Choose a supported demo account.')
+    return {challenge:token(member.phone,'sai-review-code',300),method:'reviewOtp'}
+  }
+  if(action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
+    const phone=verify(body.challenge,'sai-review-code')
+    if(body.otp!=='123456' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
+    res.setHeader('Set-Cookie',cookie(token(phone,'sai-review-session',28800),28800))
+    return {ok:true}
+  }
+  const reviewPhone=verify(session,'sai-review-session')
+  if(reviewPhone) return saiWorkspace(reviewMember(reviewPhone),body,{review:true})
   if (action === 'requestOtp') {
     const phone = String(body.phone || '')
     const account = /^\d{10}$/.test(phone) && (await get('account', phone))
@@ -136,11 +170,6 @@ async function handle(req, res, body) {
     )
     return initialState ? { ok: true, workspace: initialState } : { ok: true }
   }
-  const session = (req.headers.cookie || '')
-    .split(';')
-    .map((v) => v.trim())
-    .find((v) => v.startsWith('samithi_session='))
-    ?.slice(16)
   const translator = verify(session, 'translator-session')
   const phone = translator || verify(session, 'session-v13')
   if (!phone) reject(401, 'Please sign in to continue.')

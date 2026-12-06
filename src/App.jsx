@@ -1,6 +1,8 @@
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
-import { api } from './api.js'
+import { SubmissionHistory } from './SubmissionHistory.jsx'
+import { validSaiId } from './data/sai-access.js'
+import { api, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
@@ -71,6 +73,8 @@ export default function App() {
     [method, setMethod] = useState('otp'),
     [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false)
+  const [liveLogin,setLiveLogin]=useState(null),[saiReview,setSaiReview]=useState(false)
+  useEffect(()=>{ api('loginOptions').then(r=>setLiveLogin(r.live)).catch(e=>setError(e.message)) },[])
   const [returned, setReturned] = useState(false)
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
@@ -101,11 +105,13 @@ export default function App() {
   }, [workspace?.selectedUnit, workspace?.cycle?.id, workspace?.selectedEditionId, workspace?.profile.phone])
   function enter(state) {
     setProfile(state.profile)
+    selectAccessMode(state.accessMode)
     setWorkspace(state)
+    if (['viewer','access'].includes(state.profile.role)) { setPage(state.profile.role); return }
     if (state.profile.role !== 'convenor') {
       setPage(
         state.rights.some((r) =>
-          ['users', 'configure', 'publish', 'reopen', 'audit', 'translate'].includes(r),
+          ['users', 'configure', 'publish', 'reopen', 'audit', 'translate', 'integrations'].includes(r),
         )
           ? 'admin'
           : 'report',
@@ -193,7 +199,7 @@ export default function App() {
   }
   const requestOtp = () =>
     run(async () => {
-      const r = await api('requestOtp', { phone })
+      const r = await api('requestOtp', { phone:phone.trim(), saiReview })
       setChallenge(r.challenge)
       setMethod(r.method || (r.operator ? 'operator' : 'otp'))
       setCredential('')
@@ -229,6 +235,7 @@ export default function App() {
       try {
         sessionStorage.removeItem('sdf-cycle-selection')
       } catch {}
+      selectAccessMode(null)
       setProfile(null)
       setSavedAssessment(null)
       setWorkspace(null)
@@ -339,7 +346,7 @@ export default function App() {
       </select>
     </label>
   )
-  const title = page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
+  const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your workspace' : page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
   const convenor = profile?.role === 'convenor'
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
@@ -348,7 +355,7 @@ export default function App() {
     <>
       {!convenor && <Header
         {...{ lang, profile }}
-        onGuide={() => setModal('guide')}
+        onGuide={liveLogin===false ? () => setModal('guide') : undefined}
         onLogout={() =>
           dirty
             ? setError('Save or discard your current edit before signing out.')
@@ -453,7 +460,7 @@ export default function App() {
                   }
                   description={
                     page === 'phone'
-                      ? 'Use the mobile number registered with your Samithi.'
+                      ? 'Enter your Sai Connect ID or registered mobile number.'
                       : passwordLogin
                         ? 'Enter your admin password.'
                         : operator
@@ -464,30 +471,30 @@ export default function App() {
                 {page === 'phone' ? (
                   <>
                     <label className="input-label" htmlFor="phone">
-                      {t('phone')}
+                      Sai Connect ID or mobile number
                     </label>
                     <div className="phone-input">
-                      <span>+91</span>
+
                       <input
                         id="phone"
-                        autoComplete="tel-national"
-                        type="tel"
+                        autoComplete="username"
+                        type="text"
                         required
-                        pattern="[0-9]{10}"
-                        inputMode="numeric"
+                        maxLength={80}
                         value={phone}
-                        placeholder="10-digit mobile number"
+                        placeholder="Sai Connect ID or 10-digit mobile number"
                         onChange={(e) =>
                           setPhone(
-                            e.target.value.replace(/\D/g, '').slice(0, 10),
+                            e.target.value.trim(),
                           )
                         }
                       />
                     </div>
+                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>setSaiReview(e.target.checked)}/>Test Sai Connect access with a demo account</label>}
                   </>
                 ) : passwordLogin ? (
                   <>
-                    <p className="phone-hint">+91 {phone}</p>
+                    <p className="phone-hint">{phone}</p>
                     <label className="input-label" htmlFor="admin-password">
                       Admin password
                     </label>
@@ -503,7 +510,7 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <p className="phone-hint">+91 {phone}</p>
+                    <p className="phone-hint">{phone}</p>
                     <label className="input-label" htmlFor="otp">
                       {t('otp')}
                     </label>
@@ -530,7 +537,7 @@ export default function App() {
                         'Use the current operator access code.'
                       ) : (
                         <>
-                          Demo OTP <b>123456</b> · Valid for 5 minutes
+                          {method==='saiOtp' ? 'Enter the code sent to your registered mobile.' : <>Demo OTP <b>123456</b> · Valid for 5 minutes</>}
                         </>
                       )}
                     </p>
@@ -541,7 +548,7 @@ export default function App() {
                   disabled={
                     busy ||
                     (page === 'phone'
-                      ? phone.length !== 10
+                      ? !(/^\d{10}$/.test(phone) || validSaiId(phone))
                       : passwordLogin
                         ? credential.length === 0
                         : credential.length !== (operator ? 16 : 6))
@@ -567,14 +574,14 @@ export default function App() {
                     Request a fresh code
                   </button>
                 )}
-                <button
+                {liveLogin===false && <button
                   type="button"
                   className="guide-link"
                   onClick={() => setModal('guide')}
                 >
                   <BookOpen size={16} />
                   View demo accounts
-                </button>
+                </button>}
               </form>
             )}
             {page === 'details' && (
@@ -587,10 +594,16 @@ export default function App() {
             {page === 'receipt' && <Receipt {...{ a, t, returned }} />}
           </div>
         )}
+        {workspace?.accessModes?.length>1 && <label className="sdf-unit-switch">Workspace
+          <select value={workspace.accessMode || ''} disabled={busy||dirty} onChange={e=>run(async()=>{
+            const mode=e.target.value
+            enter(await api('state',{accessMode:mode}))
+          })}><option value="" disabled>Choose a workspace</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+        {page==='viewer' && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang}/>}
         {page === 'cycleReview' && (
           <section className="sdf-flow">
-            <h2>{a ? 'Saved responses' : 'No form started'}</h2>
-            <p>This cycle is outside its data-entry window.</p>
+            <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycle'}</h2>
+            <p>{workspace.cycle ? 'This cycle is outside its data-entry window.' : 'Your unit has no assessment cycle available for this questionnaire.'}</p>
             {a && (
               <ResponseList
                 catalog={workspace.catalog}
@@ -603,7 +616,7 @@ export default function App() {
         {page === 'form' && a && (
           <QuestionLanguage locale={lang} release={workspace.catalog.translationReleaseId}>
             <Assessment
-              key={a.id}
+              key={[workspace.accessMode,a.id].join('/')}
               onInvalidEdit={setInvalidEdit}
               catalog={workspace.catalog}
               {...{ a, lang, t, busy }}
@@ -640,7 +653,7 @@ export default function App() {
             <button className="secondary" onClick={() => setModal('languages')}>
               <Globe2 size={16} /> {t('choose')} · {languages.find((l) => l.id === lang)?.name}
             </button>
-            <button className="text-button" onClick={() => setModal('guide')}>Demo guide</button>
+            {liveLogin===false && <button className="text-button" onClick={() => setModal('guide')}>Demo guide</button>}
             <button className="text-button" disabled={dirty || busy} onClick={async () => {
               if (await logout()) setModal('')
             }}>{t('logout')}</button>

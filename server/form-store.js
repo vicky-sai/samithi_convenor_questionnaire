@@ -10,7 +10,7 @@ const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_ke
 // Monitoring and audit screens only need the latest revision metadata.
 export async function formSummaries(q, cycleId) {
   const rows = await q(
-    `SELECT a.unit_id AS unitId,a.organisation_capture_id AS captureId,v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
+    `SELECT a.id AS assessmentId,a.unit_id AS unitId,a.organisation_capture_id AS captureId,v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
      FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
      JOIN stable_unit u ON u.id=a.unit_id JOIN framework_version v ON v.id=a.version_id
      JOIN assessment_revision r ON r.id=(SELECT latest.id FROM assessment_revision latest
@@ -22,6 +22,7 @@ export async function formSummaries(q, cycleId) {
     ...json(row.portal_details),
     captureId: row.captureId,
     unitId: row.unitId,
+    assessmentId:row.assessmentId,
     revision: row.lock_version,
     version: row.version_no,
     has_submitted: row.status === 'FROZEN',
@@ -31,23 +32,23 @@ export async function formSummaries(q, cycleId) {
   }))
 }
 
-export async function readForms(q, { id, cycleId }) {
+export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = false }) {
   const [phone, cycle = 'initial'] = id?.split(':') || []
-  const where = id
+  const where = assessmentId != null ? ' WHERE a.id=?' : id
     ? ' WHERE c.source_code=? AND ((c.snapshot_generation IS NULL AND u.source_key=?) OR (c.snapshot_generation IS NOT NULL AND EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=? AND o.unit_id=a.unit_id)))'
     : cycleId
       ? ' WHERE c.source_code=?'
       : ''
   const forms = await q(
     formSql + where + ' ORDER BY u.source_key',
-    id ? [cycle, phone, phone] : cycleId ? [cycleId] : [],
+    assessmentId != null ? [assessmentId] : id ? [cycle, phone, phone] : cycleId ? [cycleId] : [],
   )
   const result = []
   for (const f of forms) {
     const revisions = await q(
       `SELECT r.id,r.lock_version,r.status,r.portal_details,r.submitted_at,s.payload AS source
       FROM assessment_revision r LEFT JOIN source_snapshot s ON s.revision_id=r.id
-      WHERE r.assessment_id=? ORDER BY r.revision_no`,
+      WHERE r.assessment_id=? ${frozenOnly ? "AND r.status='FROZEN'" : ''} ORDER BY r.revision_no`,
       [f.id],
     )
     const history = []
@@ -90,7 +91,7 @@ export async function readForms(q, { id, cycleId }) {
   return result
 }
 
-export async function saveForm(q, data, revision, replaceSource = false) {
+export async function saveForm(q, data, revision, replaceSource = false, assignedUnitId = null) {
   const {
     unit,
     cycleId = 'initial',
@@ -123,8 +124,8 @@ export async function saveForm(q, data, revision, replaceSource = false) {
     FROM stable_unit u JOIN app_user a ON a.external_subject=?
     JOIN category c ON c.code=? JOIN cycle_framework b ON b.category_id=c.id AND b.cycle_id=?
     JOIN framework_version v ON v.id=b.version_id AND v.version_no=?
-    WHERE ${cycle.snapshot_generation ? 'EXISTS(SELECT 1 FROM convenor_organisation o JOIN organisation_snapshot s ON s.unit_id=o.unit_id AND s.AssessmentCycleID=b.cycle_id AND s.selected=1 WHERE o.phone=a.external_subject AND o.unit_id=u.id)' : 'u.source_key=a.external_subject'}`,
-    [unit.phone, unit.category, cycle.id, version],
+    WHERE ${assignedUnitId != null ? 'u.id=? AND EXISTS(SELECT 1 FROM organisation_snapshot s WHERE s.unit_id=u.id AND s.AssessmentCycleID=b.cycle_id AND s.selected=1)' : cycle.snapshot_generation ? 'EXISTS(SELECT 1 FROM convenor_organisation o JOIN organisation_snapshot s ON s.unit_id=o.unit_id AND s.AssessmentCycleID=b.cycle_id AND s.selected=1 WHERE o.phone=a.external_subject AND o.unit_id=u.id)' : 'u.source_key=a.external_subject'}`,
+    [unit.phone, unit.category, cycle.id, version, ...(assignedUnitId != null ? [assignedUnitId] : [])],
   )
   if (!identity)
     throw Object.assign(
