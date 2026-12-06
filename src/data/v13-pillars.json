@@ -2715,6 +2715,47 @@
       "applicable": true
     },
     {
+      "id": "OD-06",
+      "section": "OD",
+      "label": {
+        "en": "How many days in advance are members generally informed about forthcoming Samithi activities, other than regularly scheduled activities?"
+      },
+      "type": "choice",
+      "required": true,
+      "subsection": {
+        "en": "Planning and Coordination"
+      },
+      "help": {
+        "en": "Exclude regularly scheduled and emergency activities."
+      },
+      "options": [
+        {
+          "id": "seven-days-or-more",
+          "label": {
+            "en": "Seven days or more"
+          }
+        },
+        {
+          "id": "three-to-six-days",
+          "label": {
+            "en": "Three to six days"
+          }
+        },
+        {
+          "id": "one-or-two-days",
+          "label": {
+            "en": "One or two days"
+          }
+        },
+        {
+          "id": "same-day",
+          "label": {
+            "en": "Same day"
+          }
+        }
+      ]
+    },
+    {
       "id": "OD-07",
       "section": "OD",
       "label": {

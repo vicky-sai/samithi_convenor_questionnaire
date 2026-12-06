@@ -122,7 +122,7 @@ test('system administrator requires the configured password and a password sign-
   }
 })
 
-test('amended V1.3 structure, configuration constraints and input semantics', () => {
+test('V1.3 structure, configuration constraints and input semantics', () => {
   assert.throws(() => mysqlConfig({}), /MYSQL_HOST/)
   assert.equal(
     mysqlConfig({
@@ -133,10 +133,15 @@ test('amended V1.3 structure, configuration constraints and input semantics', ()
     3306,
   )
   assert.equal(baseline.sections.filter((s) => s.kind === 'pillar').length, 9)
-  assert.equal(baseline.questions.length, 127)
-  assert.equal(
-    baseline.questions.some((q) => q.id === 'OD-06'),
-    false,
+  assert.equal(baseline.questions.length, 128)
+  const advanceNotice = baseline.questions.findIndex((q) => q.id === 'OD-06')
+  assert.deepEqual(
+    baseline.questions.slice(advanceNotice - 1, advanceNotice + 2).map((q) => q.id),
+    ['OD-05', 'OD-06', 'OD-07'],
+  )
+  assert.deepEqual(
+    baseline.questions[advanceNotice].options.map((o) => o.label.en),
+    ['Seven days or more', 'Three to six days', 'One or two days', 'Same day'],
   )
   assert.ok(baseline.questions.some((q) => q.id === 'OD-13'))
   validateCatalog(baseline, null, true)

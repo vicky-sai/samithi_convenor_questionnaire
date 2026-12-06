@@ -7,12 +7,12 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 ## Team update · 5 December 2026
 
 - Convenors and Bhajana Mandali convenors can use the V1.3 questionnaire on a phone. Each card saves to the database and a returning convenor can resume or view a submission receipt.
-- The questionnaire contains 32 profile cards, 91 questions across nine developmental pillars and four reflections. The visible count depends on earlier responses. The V1.1 amendment removes OD-06 and retains OD-13.
+- The questionnaire contains 32 profile cards, 92 questions across nine developmental pillars and four reflections. The visible count depends on earlier responses. OD-06 covers advance notice and OD-13 covers reporting timeliness.
 - District, state and national office users can select an assessment cycle to see its reporting dates and status.
 - Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
 - Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
 - Questions / Indicators is one inventory. Each response-bearing indicator has one stable ID for its wording, answer choices, responses and configuration. Additional evidence inputs have independent source and activation settings.
-- Public demonstration accounts use synthetic unit data and demo sign-in. Managed convenors use their assigned Sai Connect unit. The 127 V1.3 questions, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. Regional wording starts as a machine-translated draft for review.
+- Public demonstration accounts use synthetic unit data and demo sign-in. Managed convenors use their assigned Sai Connect unit. Questionnaire text, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. Regional wording starts as a machine-translated draft for review.
 
 ## Questionnaire languages
 
