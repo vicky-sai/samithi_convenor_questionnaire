@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { AdminDialog } from './AdminDialog.jsx'
 import {
-  accessFeatures,
   scopeNames,
   validRulePermission,
 } from './data/sai-access.js'
+import { adminPermissions } from './data/permissions.js'
+import { PermissionList } from './PermissionList.jsx'
 
 const lists = {
   rules: ['Sai Connect access rules', 'Add access rule', 'saveAccessRule'],
@@ -185,7 +186,7 @@ export function SaiAccessAdmin({ api }) {
           .join(', '),
       ].filter(Boolean).join(' · ')
     if (tab === 'roles')
-      return row.features.map((f) => accessFeatures[f]).join(' · ')
+      return row.features.map((f) => adminPermissions[f].label).join(' · ')
     return [
       row.canFill && 'Fill and submit',
       row.canView && 'View submissions and tracker',
@@ -206,6 +207,9 @@ export function SaiAccessAdmin({ api }) {
       .filter(Boolean)
       .join(' · ')
   }
+  const assignedPermissions = tab === 'admins' && item
+    ? [...new Set(data.roles.filter((role) => item.roleIds.includes(role.id)).flatMap((role) => role.features))]
+    : []
   return (
     <section className="fa-panel fa-stack" aria-label="User access">
       <nav className="fa-tabs" aria-label="Access configuration">
@@ -349,21 +353,11 @@ export function SaiAccessAdmin({ api }) {
                 <RuleFields item={item} edit={edit} api={api} />
               )}
               {tab === 'roles' && (
-                <fieldset className="fa-checks">
-                  <legend>Permitted features</legend>
-                  {Object.entries(accessFeatures).map(([key, label]) => (
-                    <label key={key} className="fa-tick">
-                      <input
-                        type="checkbox"
-                        checked={item.features.includes(key)}
-                        onChange={(e) =>
-                          toggle('features', key, e.target.checked)
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </fieldset>
+                <section className="fa-stack" aria-label="Permitted features">
+                  <h3>Permitted features</h3>
+                  <PermissionList codes={Object.keys(adminPermissions)} checked={item.features}
+                    onChange={(key, yes) => toggle('features', key, yes)} />
+                </section>
               )}
               {tab === 'admins' && (
                 <>
@@ -402,11 +396,20 @@ export function SaiAccessAdmin({ api }) {
                         />
                         <span>
                           {r.name}<br />
-                          <small>{r.features.map((f) => accessFeatures[f]).join(' · ')}</small>
+                          <small>{r.features.map((f) => adminPermissions[f].label).join(' · ')}</small>
                         </span>
                       </label>
                     ))}
                   </fieldset>
+                  <section className="fa-stack" aria-label="Combined permissions">
+                    <h3>Combined permissions ({assignedPermissions.length})</h3>
+                    {assignedPermissions.length ? (
+                      <>
+                        {!item.active && <p className="fa-note">These permissions take effect when this profile is active.</p>}
+                        <PermissionList codes={assignedPermissions} />
+                      </>
+                    ) : <p className="fa-note">Select a role to see the actions and scope it grants.</p>}
+                  </section>
                 </>
               )}
               {tab !== 'roles' && (

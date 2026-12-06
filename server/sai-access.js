@@ -6,11 +6,11 @@ import {
 import { json, query, transaction } from './database.js'
 import { checkedId, problem } from './organisation-source.js'
 import {
-  accessFeatures,
   scopeNames,
   validSaiId,
   validRulePermission,
 } from '../src/data/sai-access.js'
+import { adminPermissions } from '../src/data/permissions.js'
 
 const positiveId = (v) => checkedId(v, 9007199254740991n)
 const text = (v, max) =>
@@ -54,7 +54,7 @@ async function configuration(q) {
     roles: roles.map((r) => ({
       ...r,
       features: features
-        .filter((f) => f.id === r.id && Object.hasOwn(accessFeatures, f.code))
+        .filter((f) => f.id === r.id && Object.hasOwn(adminPermissions, f.code))
         .map((f) => f.code),
     })),
     admins: admins.map((a) => ({
@@ -217,7 +217,7 @@ export async function manageSaiAccess(profile, body) {
         if (
           !Array.isArray(item.features) ||
           !item.features.length ||
-          item.features.some((f) => !Object.hasOwn(accessFeatures, f))
+          item.features.some((f) => !Object.hasOwn(adminPermissions, f))
         )
           throw problem(400, 'Select at least one supported permission.')
         objectId = item.id
@@ -371,7 +371,7 @@ export async function memberRights(member) {
   )
   return rows
     .map((r) => r.feature)
-    .filter((f) => Object.hasOwn(accessFeatures, f))
+    .filter((f) => Object.hasOwn(adminPermissions, f))
 }
 
 export const accessRules = async (review) =>

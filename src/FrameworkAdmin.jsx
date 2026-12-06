@@ -11,6 +11,7 @@ import {
 import { selectionInstruction } from './data/selection-instruction.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
+import { PermissionList } from './PermissionList.jsx'
 import { grants as roleDefaults, allowedRights, canEditTranslations } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
@@ -99,17 +100,6 @@ const roles = {
   approver: 'Approver',
   admin: 'System administrator',
   translator: 'Translator',
-}
-const grants = {
-  configure: 'Edit frameworks',
-  publish: 'Publish versions',
-  reopen: 'Reopen submitted forms',
-  users: 'Manage accounts',
-  translate: 'Edit regional translations',
-  audit: 'See who changed what',
-  dashboard: 'View dashboards',
-  responses: 'View responses',
-  export: 'Export records',
 }
 const active = (item) => item.active !== false
 const setItem = (list, at, next) =>
@@ -1976,27 +1966,18 @@ function AccountEditor({ item, change, isNew, frameworks }) {
           />
         </Field>
       )}
-      <fieldset className="fa-checks">
-        <legend>What this person can do</legend>
-        {Object.entries(grants)
-          .filter(([key]) => allowedRights(item.role).includes(key))
-          .map(([k, v]) => (
-            <Tick
-              key={k}
-              label={v}
-              checked={(item.rights || []).includes(k)}
-              disabled={item.role === 'translator'}
-              onChange={(yes) =>
-                update(
-                  'rights',
-                  yes
-                    ? [...(item.rights || []), k]
-                    : (item.rights || []).filter((x) => x !== k),
-                )
-              }
-            />
-          ))}
-      </fieldset>
+      {!!allowedRights(item.role).length && (
+        <section className="fa-stack" aria-label="What this person can do">
+          <h3>What this person can do</h3>
+          <PermissionList
+            codes={allowedRights(item.role)} checked={item.rights || []}
+            disabled={item.role === 'translator'} local
+            onChange={(key, yes) => update('rights', yes
+              ? [...(item.rights || []), key]
+              : (item.rights || []).filter((right) => right !== key))}
+          />
+        </section>
+      )}
       <Tick
         label="Account active"
         checked={active(item)}

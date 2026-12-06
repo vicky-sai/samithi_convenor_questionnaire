@@ -1290,3 +1290,19 @@
 .org-edit-details .org-metadata { margin-bottom: .75rem; }
 .org-capture select { max-width: 100%; }
 .org-capture label { max-width: 100%; }
+
+.fa-permission-group {
+  margin: 0;
+  padding: 0 .9rem .2rem;
+  min-width: 0;
+  border: 1px solid var(--fa-stroke);
+  border-radius: 9px;
+}
+.fa-permission-group legend { padding: 0 .35rem; font-weight: 600; color: var(--fa-accent); }
+.fa-permission-row { display: flex; align-items: flex-start; gap: .65rem; padding: .75rem 0; }
+.fa-permission-row + .fa-permission-row { border-top: 1px solid var(--fa-stroke); }
+label.fa-permission-row { cursor: pointer; }
+.fa-permission-row input { flex: none; width: 17px; height: 17px; margin: .18rem 0 0; accent-color: var(--fa-accent); }
+.fa-permission-copy { display: grid; gap: .2rem; line-height: 1.5; font-size: .92rem; overflow-wrap: anywhere; }
+.fa-permission-copy small { display: block; color: var(--fa-muted); margin-top: .3rem; font-size: .85rem; }
+.fa-permission-copy small b { margin-right: .2rem; }

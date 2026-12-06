@@ -1,6 +1,7 @@
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
+import { adminPermissions } from './data/permissions.js'
 import { validSaiId } from './data/sai-access.js'
 import { api, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
@@ -111,9 +112,7 @@ export default function App() {
     if (['viewer','access'].includes(state.profile.role)) { setPage(state.profile.role); return }
     if (state.profile.role !== 'convenor') {
       setPage(
-        state.rights.some((r) =>
-          ['users', 'configure', 'publish', 'reopen', 'audit', 'translate', 'integrations'].includes(r),
-        )
+        state.rights.some((right) => Object.hasOwn(adminPermissions, right))
           ? 'admin'
           : 'report',
       )
