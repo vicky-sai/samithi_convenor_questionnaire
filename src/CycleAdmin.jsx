@@ -204,6 +204,16 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
+  async function assess(cycle) {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const {processed,pending}=await api('runQuestionAssessment',{cycleId:cycle.id})
+      setMessage(cycle.name + ' · ' + (processed ? processed + ' submitted revisions assessed.' : 'No new submitted revisions with configured rules to assess.') +
+        (pending ? ' '+pending+' queued. Run again to continue.' : ''))
+    } catch(e) {setError(e.message)} finally {setBusy(false)}
+  }
   if(tracking) return <CycleTracker cycle={tracking} canRead={canRead} canReopen={canReopen} onChanged={refresh} onBack={()=>setTracking(null)}/>
   return (
     <section className="fa-panel fa-stack">
@@ -454,6 +464,8 @@ export function CycleAdmin({
             })}</details>
           </div>
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
+          {publish && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
+            <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
           <button className="fa-action" onClick={() => onSnapshot(c.id)}>
             Organisational snapshot
           </button>

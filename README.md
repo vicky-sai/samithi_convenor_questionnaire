@@ -24,7 +24,7 @@ Sri Sathya Sai Seva Organisations, India · National IT demonstration
 
 ## Questionnaire and scope
 
-The Word questionnaire provides the content. Sections 01–10 of Developer Specification V1.1 inform the implementation, subject to National IT’s explicit scope. The release covers convenor capture, configuration and review. The rule engine, indicator evaluation, gradation and periodic support are excluded. A completion percentage measures form completion. Each published configuration has one reference period.
+The Word questionnaire provides the content. Sections 01–10 of Developer Specification V1.1 inform the implementation, subject to National IT’s explicit scope. The release covers convenor capture, configuration and review. Level 1 question assessment runs separately after submissions close. Pillar and overall gradation and periodic support are outside this release. A completion percentage measures form completion. Each published configuration has one reference period.
 
 | Section | What the convenor records |
 | --- | --- |
@@ -101,6 +101,14 @@ In **Details**, edit the English question, explanatory notes and answer instruct
 Publish a master question once. In **Assessment cycles**, each participating category can use its own master version, indicator settings and enabled answer choices.
 
 Under **Questions / Indicators → Edit → Answers → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. For **Multi select**, set the minimum, the maximum, or both. A maximum of 2 allows up to two choices. A minimum and maximum of 3 requires exactly three. A minimum of 2 requires at least two. Leave both blank to allow all applicable choices. Preview the draft and publish it to make its controls available to forms using that version.
+
+### Level 1 question assessment
+
+Install the additive tables on the intended MariaDB database with `npm run db:question-assessment` before deploying this feature. The installer is repeatable and uses the configured MariaDB connection.
+
+In a working framework draft, open **Edit indicator → Assessment → Configure fulfilment rules**. Choose the primary evidence, map the choices or configure the fulfilled expectation, and optionally add applicability, partial fulfilment, additional conditions and developmental findings. **Test this question** uses sample evidence. Publish the reviewed edition and select it for the cycle. Under **Cycle questions → Settings**, a draft cycle can customise the rules for its category. Opening the cycle freezes the effective settings.
+
+Submitting a questionnaire freezes the answers. After the cycle closes or its submission deadline passes, an admin with publishing permission can select **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on subsequent runs.
 
 ## Run and deploy
 

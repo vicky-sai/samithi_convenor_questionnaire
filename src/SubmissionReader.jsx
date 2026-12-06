@@ -359,7 +359,8 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
             <h3>Assessment outcomes</h3>
             {outcomes.map((o) => (
               <p key={o.stage + o.target}>
-                {o.stage} · {o.target} — {o.outcome}
+                {o.stage} · {o.stage==='Question' ? L(catalog.questions.find(q=>q.id===o.target)?.label) || o.target : o.target} — {o.outcome}
+                {o.reason && <small> · {o.reason}</small>}
               </p>
             ))}
           </section>

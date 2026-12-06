@@ -1,3 +1,5 @@
+import {calculationError} from '../src/data/record-calculation.js'
+import {evidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
 import { options } from '../src/framework.js'
@@ -89,6 +91,10 @@ export function validateCatalog(c, old, publish = false) {
   for (const p of points)
     if (!validSourcePath(p.path))
       fail('Enter a valid response path for ' + p.id + '.')
+  for (const p of points) if (p.calculation) {
+    const error=calculationError(p.calculation,c)
+    if (error) fail(p.id + ' · ' + error)
+  }
   function field(q, prior, previous, depth = 0) {
     if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
       fail('Choose whether respondents can add records for ' + q.id + '.')
@@ -102,7 +108,7 @@ export function validateCatalog(c, old, publish = false) {
       (q.type !== 'choice' || !['radio', 'dropdown'].includes(q.choiceDisplay))
     )
       fail('Choose a supported single-select layout.')
-    if (q.dataPoint && !points.some((p) => p.id === q.dataPoint))
+    if (q.dataPoint && !points.some((p) => p.id === q.dataPoint && !p.calculation))
       fail('The linked data point is missing.')
     if (q.fields?.length === 0 && publish && q.active !== false)
       fail('Add at least one subfield to ' + q.id + '.')
@@ -245,6 +251,10 @@ export function validateCatalog(c, old, publish = false) {
       fail('Choose a developmental pillar for ' + i.id + '.')
     validateSettings(i)
   }
+  if (publish && c.questions.some(q=>q.indicator?.assessmentRule && q.indicator.evaluationEnabled)) {
+    const missing=c.questions.find(q=>q.active!==false && q.categoryEnabled!==false && enabledSection(q.section) && q.indicator?.evaluationEnabled && !q.indicator.assessmentRule)
+    if (missing) fail(missing.id+' needs a fulfilment rule before publishing, or turn off assessment for this question.')
+  }
   for (const q of c.questions)
     if (q.indicator !== undefined) validateSettings(q.indicator, q)
 
@@ -288,6 +298,10 @@ export function validateCatalog(c, old, publish = false) {
         fail('Choose a valid flag for ' + key + '.')
     if ((i.dataPoints || []).some((id) => !points.some((p) => p.id === id)))
       fail('An indicator refers to a missing source data point.')
+    if (owner && i.assessmentRule != null) {
+      const error = ruleError(i.assessmentRule,evidenceInputs(owner,i,c))
+      if (error) fail(owner.id + ' · ' + error)
+    }
     if (owner) validateInput(i.responseInput, owner)
     for (const id of i.questions) {
       validateInput(

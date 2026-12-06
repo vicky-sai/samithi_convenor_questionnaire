@@ -130,7 +130,7 @@ export async function saiConnectSnapshot(unit, catalog) {
   const points = new Map((catalog.dataPoints || []).map((p) => [p.id, p]))
   function includePoint(id) {
     const point = points.get(id)
-    if (point && point.active !== false) paths.add(point.path)
+    if (point && !point.calculation && point.active !== false) paths.add(point.path)
   }
   function visit(field) {
     if (field.dataPoint) includePoint(field.dataPoint)

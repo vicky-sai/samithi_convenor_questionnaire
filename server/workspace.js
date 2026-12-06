@@ -1,3 +1,4 @@
+import {runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
@@ -1033,6 +1034,11 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  if (b.action === 'runQuestionAssessment') {
+    requireRight(p,'publish')
+    if (typeof b.cycleId !== 'string') reject(400,'Choose an assessment cycle.')
+    return runQuestionAssessments(b.cycleId,p.phone)
+  }
   if (
     ['trackerCycles', 'cycleTracker', 'submissionDetail'].includes(b.action)
   ) {

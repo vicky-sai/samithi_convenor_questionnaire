@@ -1,3 +1,4 @@
+import {cycleQuestionRules} from './question-assessment-store.js'
 import { sampleOrganisation, reviewConvenors } from './organisation-sample.js'
 import { connect, query, transaction, json } from './database.js'
 import { insertRows, readCatalog } from './catalog-store.js'
@@ -586,17 +587,17 @@ async function ready(q, c, rows) {
       'SELECT policy FROM assessment_cycle WHERE AssessmentCycleID=?',
       [c.id],
     )
-    const rules = json(policy.policy)?.questionnaire || {}
+    const rules = await cycleQuestionRules(q,c.id,json(policy.policy)?.questionnaire || {})
     for (const v of await q(
       'SELECT v.*,cat.code FROM cycle_framework b JOIN category cat ON cat.id=b.category_id JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=?',
       [c.id],
     )) {
       if (!['PUBLISHED', 'ARCHIVED'].includes(v.status))
         errors.push('Select a published framework version.')
-      if (rules[v.code]) {
+      {
         const catalog = await readCatalog(q, v)
         try {
-          validateCycleQuestions(catalog, rules[v.code], true)
+          validateCycleQuestions(catalog, rules[v.code] || {}, true)
         } catch (e) {
           if (e.status !== 400) throw e
           errors.push(e.message)

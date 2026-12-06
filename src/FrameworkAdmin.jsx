@@ -1,3 +1,5 @@
+import {AssessmentDataPoint} from './AssessmentDataPoint.jsx'
+import {QuestionAssessment} from './QuestionAssessment.jsx'
 import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
@@ -1058,6 +1060,7 @@ function IndicatorSettings({
           />
         </Field>
       ))}
+      {owner && <QuestionAssessment {...{owner,item,change,catalog}} />}
       {includeEvidence && (
         <IndicatorEvidence {...{ item, change, catalog, owner }} />
       )}
@@ -1140,7 +1143,7 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
           </details>
         )
       })}
-      <Field label="Other information from Sai Connect">
+      <Field label="Sai Connect and calculated data points">
         <select
           multiple
           value={item.dataPoints || []}
@@ -1285,7 +1288,8 @@ function DefinitionEditor({ editor, setEditor }) {
         </Field>
       ) : kind === 'point' ? (
         <div className="fa-stack">
-          {[
+          <AssessmentDataPoint {...{item,change,catalog}} />
+          {!item.calculation && [
             ['path', 'Location in Sai Connect'],
             ['dataType', 'Value type'],
             ['schemaVersion', 'Sai Connect data version'],
@@ -1343,7 +1347,7 @@ function DefinitionEditor({ editor, setEditor }) {
         item={item}
         change={change}
         locale={locale}
-        points={catalog.dataPoints || []}
+        points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
       <details className="fa-disclosure">
         <summary>When to show this question</summary>

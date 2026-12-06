@@ -1,3 +1,4 @@
+import {cycleQuestionRules} from './question-assessment-store.js'
 import {
   sectionAbbreviation,
   displayCode,
@@ -110,14 +111,15 @@ export async function list(kind, cycleId, draftFor, editionId, selectMaster) {
 export async function versionCatalog(code, version, cycleId, category = code) {
   return transaction(async (q) => {
     const [v] = await q(
-      `SELECT v.* ${cycleId ? ",JSON_EXTRACT(c.policy,'$.questionnaire') AS cycle_rules" : ''}
+      `SELECT v.* ${cycleId ? ",c.AssessmentCycleID AS cycle_id,JSON_EXTRACT(c.policy,'$.questionnaire') AS cycle_rules" : ''}
        FROM framework_version v JOIN framework f ON f.id=v.framework_id
        ${cycleId ? 'JOIN assessment_cycle c ON c.source_code=?' : ''}
        WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
       cycleId ? [cycleId, code, version] : [code, version],
     )
     const master = await readCatalog(q, v)
-    return applyCycleQuestions(master, json(v?.cycle_rules)?.[category])
+    const rules = v?.cycle_id ? await cycleQuestionRules(q,v.cycle_id,json(v.cycle_rules) || {}) : {}
+    return applyCycleQuestions(master, rules[category])
   }, true)
 }
 async function saveFrame(q, code, data, revision, publishing = false) {

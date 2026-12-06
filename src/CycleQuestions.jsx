@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import {
   choiceFields,
+  applyCycleQuestions,
   cycleQuestions,
   cycleSettings,
   indicatorOverrides,
@@ -134,6 +135,7 @@ export function CycleQuestions({
       </p>
     )
   if (!catalog) return <p role="status">Loading the published framework…</p>
+  const effective = applyCycleQuestions(catalog, rules)
   const questions = cycleQuestions(catalog)
   const word = search.trim().toLowerCase()
   const shown = questions.filter((q) =>
@@ -230,7 +232,8 @@ export function CycleQuestions({
               <>
                 {renderSettings({
                   item: settings,
-                  catalog,
+                  owner: effective.questions.find((item) => item.id === q.id),
+                  catalog: effective,
                   change: (result) => setSettings(q, result),
                 })}
                 {rule.settings && (

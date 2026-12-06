@@ -1,3 +1,4 @@
+import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule} from './question-assessment-store.js'
 import { cycleDateIssue, cycleStatusLabel } from '../src/data/cycle-dates.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
@@ -75,12 +76,12 @@ async function readCycles(q, withQuestions = false) {
       byVersion.get(row.version_id).push(row)
     }
   }
-  return cycles.map(
-    ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
+  return Promise.all(cycles.map(
+    async ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
       const categories = bindings.filter(
         (b) => b.cycle_id === AssessmentCycleID,
       )
-      const questionnaire = json(stored) || {}
+      const questionnaire = withQuestions ? await cycleQuestionRules(q,AssessmentCycleID,json(stored) || {}) : {}
       return {
         ...cycle,
         writable: Boolean(cycle.writable),
@@ -112,7 +113,7 @@ async function readCycles(q, withQuestions = false) {
         }),
       }
     },
-  )
+  ))
 }
 export const listCycles = (withQuestions = false) =>
   transaction((q) => readCycles(q, withQuestions), true)
@@ -198,7 +199,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
       )
         fail(400, 'The published versions are fixed once a cycle has opened.')
     }
-    const previous = json(old?.questionnaire) || {}
+    const previous = old ? await cycleQuestionRules(q,old.AssessmentCycleID,json(old.questionnaire) || {}) : {}
     const rules =
       value.questionnaire === undefined ? previous : value.questionnaire
     if (
@@ -230,7 +231,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
         'UPDATE assessment_cycle SET ' +
           fields +
           ",policy=JSON_SET(policy,'$.questionnaire',JSON_EXTRACT(?,'$')),lock_version=lock_version+1 WHERE AssessmentCycleID=?",
-        [...dates, JSON.stringify(rules), cycle],
+        [...dates, JSON.stringify(withoutAssessmentRules(rules)), cycle],
       )
     else
       cycle = (
@@ -238,7 +239,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
           'INSERT INTO assessment_cycle SET ' +
             fields +
             ",policy=?,source_code=?,timezone='Asia/Kolkata'",
-          [...dates, JSON.stringify({ questionnaire: rules }), id],
+          [...dates, JSON.stringify({ questionnaire: withoutAssessmentRules(rules) }), id],
         )
       ).insertId
     if (!initial && (!old || old.status === 'draft')) {
@@ -248,6 +249,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
             [cycle],
           )
         : []
+      await q('DELETE FROM question_assessment_rule WHERE cycle_id=?',[cycle])
       await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
       for (const [code, v] of Object.entries(bindings)) {
         // Existing drafts can retain a legacy binding or switch to the master.
@@ -270,6 +272,11 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
             rules[code],
             status !== 'draft',
           )
+        for (const [question, entry] of Object.entries(rules[code] || {})) {
+          if (!entry.settings?.assessmentRule) continue
+          const [entity] = await q("SELECT m.id FROM master_entity m JOIN version_definition d ON d.entity_id=m.id WHERE d.version_id=? AND m.entity_type='QUESTION' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code)=?",[version.id,question])
+          await writeQuestionRule(q,version.id,entity.id,entry.settings.assessmentRule,cycle,version.category_id)
+        }
         await q(
           'INSERT INTO cycle_framework (cycle_id,framework_id,category_id,version_id) VALUES (?,?,?,?)',
           [cycle, version.framework_id, version.category_id, version.id],

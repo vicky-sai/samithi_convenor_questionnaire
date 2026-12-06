@@ -47,6 +47,7 @@ export async function isolatedDatabase() {
   })
   delete process.env.MYSQL_SSL_CA
   execFileSync(process.execPath, ['scripts/migrate.js'], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['scripts/install-question-assessment.js'])
 }
 
 export async function selectUnit(q, phone, cycle) {

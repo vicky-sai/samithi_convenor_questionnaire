@@ -1,3 +1,4 @@
+import {readQuestionRules, writeQuestionRule} from './question-assessment-store.js'
 import { transaction } from './database.js'
 import { clearDraft } from './catalog-store.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
@@ -21,6 +22,7 @@ async function copyContents(q, source, target) {
     [target, source],
   )
   for (const [table, columns] of [
+    ['question_assessment_calculation','point_id,source_question_id,operation,value_field,filter_field,filter_option'],
     ['definition_source', 'entity_id,binding_kind,data_point_id'],
     [
       'indicator_setting',
@@ -41,6 +43,7 @@ async function copyContents(q, source, target) {
       [target, source],
     )
   }
+  for (const {entity,rule} of await readQuestionRules(q,source)) await writeQuestionRule(q,target,entity,rule)
 }
 
 export function manageMasterDraft(b, actor) {

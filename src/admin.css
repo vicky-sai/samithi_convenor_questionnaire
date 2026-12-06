@@ -1310,3 +1310,9 @@ label.fa-permission-row { cursor: pointer; }
 .fa-permission-copy { display: grid; gap: .2rem; line-height: 1.5; font-size: .92rem; overflow-wrap: anywhere; }
 .fa-permission-copy small { display: block; color: var(--fa-muted); margin-top: .3rem; font-size: .85rem; }
 .fa-permission-copy small b { margin-right: .2rem; }
+
+.qa-editor {border-top: 1px solid var(--line, #ded8e5); padding-top: 1rem;}
+.qa-editor h4 {margin: 0;}
+.qa-pair {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: .75rem;}
+.qa-condition + .qa-condition {border-top: 1px solid var(--line, #ded8e5); padding-top: .75rem;}
+.qa-editor button {justify-self: start;}

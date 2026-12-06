@@ -1,0 +1,223 @@
+import { readCatalog } from './catalog-store.js'
+import { readForms } from './form-store.js'
+import { query, transaction, json } from './database.js'
+import { readQuestionRules } from './question-assessment-store.js'
+import { applyCycleQuestions } from './cycle-questionnaire.js'
+import { cycleQuestions } from '../src/data/cycle-questionnaire.js'
+import { bindSources } from '../src/framework.js'
+import {
+  evaluateQuestion,
+  evidenceInputs,
+  frozenEvidence,
+  outcomes,
+} from '../src/data/question-assessment.js'
+
+const engine = 'question-assessment-v1'
+const closed =
+  "(c.status IN ('CLOSED','ARCHIVED') OR (c.status='OPEN' AND c.closes_at<=UTC_TIMESTAMP(6)))"
+const eligible = `FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+  JOIN assessment_revision r ON r.assessment_id=a.id AND r.revision_no=(SELECT MAX(n.revision_no) FROM assessment_revision n WHERE n.assessment_id=a.id)
+  WHERE ${closed} AND r.status='FROZEN' AND EXISTS (SELECT 1 FROM question_assessment_rule cfg
+    WHERE cfg.version_id=a.version_id AND (cfg.cycle_id IS NULL OR (cfg.cycle_id=a.cycle_id AND cfg.category_id=a.category_id)))`
+
+async function enqueue(cycleCode, actor) {
+  return transaction(async (q) => {
+    const [c] = await q(
+      `SELECT c.AssessmentCycleID AS id,${closed} AS ready FROM assessment_cycle c WHERE c.source_code=? FOR UPDATE`,
+      [cycleCode],
+    )
+    if (!c?.ready)
+      throw Object.assign(
+        Error(
+          'Question assessment is available after the submission window closes.',
+        ),
+        { status: 409 },
+      )
+    const queued = await q(
+      `INSERT INTO evaluation_run(revision_id,version_id,engine_version,status,reason)
+       SELECT r.id,a.version_id,?,'QUEUED','Manual assessment' ${eligible} AND a.cycle_id=?
+       AND NOT EXISTS(SELECT 1 FROM evaluation_run e WHERE e.revision_id=r.id AND e.engine_version=?)`,
+      [engine, c.id, engine],
+    )
+    if (queued.affectedRows)
+      await q(
+        `INSERT INTO evaluation_job(run_id,status,available_at)
+         SELECT e.id,'QUEUED',UTC_TIMESTAMP(6) FROM evaluation_run e
+         JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+         WHERE a.cycle_id=? AND e.engine_version=? AND e.status='QUEUED'
+         AND NOT EXISTS(SELECT 1 FROM evaluation_job j WHERE j.run_id=e.id)`,
+        [c.id, engine],
+      )
+    if (queued.affectedRows)
+      await q(
+        `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+      SELECT id,'Queued question assessment','CYCLE',?,? FROM app_user WHERE external_subject=?`,
+        [
+          cycleCode,
+          String(queued.affectedRows) + ' submitted revisions',
+          actor,
+        ],
+      )
+    return c.id
+  })
+}
+
+async function processNext(cycleId) {
+  return transaction(async (q) => {
+    const [job] = await q(
+      `SELECT j.id,j.run_id,e.revision_id,a.id AS assessment_id,a.version_id,a.category_id,a.cycle_id,
+      r.revision_no,cat.code AS category,c.policy FROM evaluation_job j
+      JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+      JOIN category cat ON cat.id=a.category_id JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+      WHERE e.engine_version=? AND a.cycle_id=? AND j.status='QUEUED' AND ${closed} AND r.status='FROZEN'
+      ORDER BY j.id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+      [engine, cycleId],
+    )
+    if (!job) return false
+    const [version] = await q('SELECT * FROM framework_version WHERE id=?', [
+      job.version_id,
+    ])
+    const master = await readCatalog(q, version)
+    const overrides = await readQuestionRules(
+      q,
+      version.id,
+      cycleId,
+      job.category_id,
+    )
+    const lookup = new Map(
+      (await readQuestionRules(q, version.id)).map((r) => [r.entity, r.id]),
+    )
+    const settings = json(job.policy)?.questionnaire?.[job.category] || {}
+    for (const r of overrides) {
+      lookup.set(r.entity, r.id)
+      const entry = (settings[r.code] ??= {})
+      ;(entry.settings ??= {}).assessmentRule = r.rule
+    }
+    const [record] = await readForms(q, {
+      assessmentId: job.assessment_id,
+      revisionNo: job.revision_no,
+      frozenOnly: true,
+    })
+    const catalog = bindSources(
+      applyCycleQuestions(master, settings),
+      record.source,
+    )
+    const ids = await q(
+      `SELECT d.entity_id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS code
+      FROM version_definition d JOIN master_entity m ON m.id=d.entity_id AND m.entity_type='QUESTION' WHERE d.version_id=?`,
+      [version.id],
+    )
+    const entities = new Map(ids.map((r) => [r.code, r.entity_id]))
+    for (const question of cycleQuestions(catalog)) {
+      const config = question.indicator
+      const entity = entities.get(question.id)
+      let result = {
+        outcome: 'NOT_ASSESSED',
+        reason: 'Assessment is disabled for this question.',
+        trace: [],
+      }
+      if (config?.evaluationEnabled) {
+        const inputs = evidenceInputs(question, config, catalog)
+        result = evaluateQuestion(
+          config.assessmentRule,
+          inputs,
+          frozenEvidence(inputs, record),
+        )
+      }
+      const assessed = Object.hasOwn(outcomes, result.outcome)
+      await q(
+        `INSERT INTO question_assessment_result(run_id,question_id,rule_id,outcome,processing_status,reason,reportable,show_findings)
+        VALUES(?,?,?,?,?,?,?,?)`,
+        [
+          job.run_id,
+          entity,
+          lookup.get(entity) ?? null,
+          assessed ? result.outcome : null,
+          assessed ? 'ASSESSED' : result.outcome,
+          result.reason,
+          config?.inclusionEnabled !== false,
+          Boolean(config?.findingsIncluded),
+        ],
+      )
+      for (const t of result.trace) {
+        const trace = await q(
+          'INSERT INTO question_assessment_trace(run_id,question_id,purpose,position_no,condition_key,input_key,truth_value) VALUES(?,?,?,?,?,?,?)',
+          [
+            job.run_id,
+            entity,
+            t.group,
+            t.index,
+            t.key ?? null,
+            t.input,
+            t.truth,
+          ],
+        )
+        const observed = Array.isArray(t.value) ? t.value : [t.value]
+        for (const [i, v] of observed.entries()) {
+          if (['string', 'boolean', 'number'].includes(typeof v))
+            await q(
+              'INSERT INTO question_assessment_trace_value VALUES(?,?,?)',
+              [trace.insertId, i, String(v)],
+            )
+        }
+      }
+    }
+    await q(
+      "UPDATE evaluation_job SET status='COMPLETE',attempts=attempts+1 WHERE id=?",
+      [job.id],
+    )
+    await q(
+      "UPDATE evaluation_run SET status='COMPLETE',authoritative=1 WHERE id=?",
+      [job.run_id],
+    )
+    return true
+  })
+}
+
+export async function runQuestionAssessments(cycleCode, actor) {
+  const cycleId = await enqueue(cycleCode, actor)
+  let processed = 0
+  while (processed < 5 && (await processNext(cycleId))) processed++
+  const [row] = await query(
+    `SELECT COUNT(*) AS pending FROM evaluation_job j JOIN evaluation_run e ON e.id=j.run_id
+    JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+    WHERE a.cycle_id=? AND e.engine_version=? AND j.status='QUEUED'`,
+    [cycleId, engine],
+  )
+  return { processed, pending: row.pending }
+}
+
+export async function questionOutcomes(q, revision) {
+  const rows = await q(
+    `SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS target,s.processing_status,s.outcome,s.reason,s.reportable,
+    g.finding_text,g.recommendation,g.responsibility FROM evaluation_run e JOIN question_assessment_result s ON s.run_id=e.id
+    JOIN master_entity m ON m.id=s.question_id JOIN version_definition d ON d.entity_id=m.id AND d.version_id=e.version_id LEFT JOIN question_assessment_guidance g ON g.rule_id=s.rule_id AND s.show_findings=1 AND
+    (g.outcome=s.outcome OR EXISTS(SELECT 1 FROM question_assessment_trace t WHERE t.run_id=s.run_id AND t.question_id=s.question_id AND t.condition_key=g.condition_key AND t.truth_value=g.expected_truth))
+    WHERE e.revision_id=? AND e.engine_version=? AND e.authoritative=1 AND e.status='COMPLETE'
+    ORDER BY m.id,g.position_no`,
+    [revision, engine],
+  )
+  const results = new Map(),
+    findings = []
+  for (const r of rows) {
+    if (r.reportable)
+      results.set(r.target, {
+        stage: 'Question',
+        target: r.target,
+        outcome:
+          outcomes[r.outcome] ||
+          (r.processing_status === 'NOT_ASSESSED'
+            ? 'Not assessed'
+            : 'Configuration error'),
+        reason: r.reason,
+      })
+    if (r.finding_text)
+      findings.push({
+        target: r.target,
+        text: [r.finding_text, r.recommendation, r.responsibility]
+          .filter(Boolean)
+          .join(' · '),
+      })
+  }
+  return { outcomes: [...results.values()], findings }
+}

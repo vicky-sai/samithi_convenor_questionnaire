@@ -1,3 +1,4 @@
+import {readQuestionRules, writeQuestionRule} from './question-assessment-store.js'
 import { createHash } from 'node:crypto'
 import { json } from './database.js'
 
@@ -214,6 +215,12 @@ export async function readCatalog(q, version) {
       n.inputLinks[input.id] = link
     }
   }
+  const calculations=await q('SELECT * FROM question_assessment_calculation WHERE version_id=?',params)
+  for (const c of calculations) nodes.get(c.point_id).calculation={question:nodes.get(c.source_question_id).id,operation:c.operation,field:c.value_field,filter:c.filter_field,option:c.filter_option}
+  for (const {entity,rule} of await readQuestionRules(q,version.id)) {
+    const owner = nodes.get(entity)
+    if (owner?.indicator) owner.indicator.assessmentRule = rule
+  }
   return catalog
 }
 
@@ -281,7 +288,9 @@ export async function writeCatalog(q, versionId, catalog) {
     return entry
   }
   for (const [i, p] of (catalog.dataPoints || []).entries()) {
-    const entry = add('DATA_POINT', p.id, p, null, i)
+    const {calculation,...point} = p
+    const entry = add('DATA_POINT', p.id, point, null, i)
+    entry.calculation=calculation
     points.set(p.id, entry)
     if (!paths.has(p.path)) paths.set(p.path, entry)
   }
@@ -341,7 +350,8 @@ export async function writeCatalog(q, versionId, catalog) {
   for (const n of catalog.questions) {
     if (!n.indicator) continue
     const entry = questions.get(n.id)
-    const { responseInput = {}, ...settings } = n.indicator
+    const { responseInput = {}, assessmentRule, ...settings } = n.indicator
+    entry.assessmentRule = assessmentRule
     entry.body.indicator = addSettings(entry, settings)
     links.push([
       entry,
@@ -430,6 +440,13 @@ export async function writeCatalog(q, versionId, catalog) {
     ],
     links.map(([n, p, ...rest]) => [versionId, n.dbId, p.dbId, ...rest]),
   )
+  for (const entry of points.values()) {
+    const c=entry.calculation
+    if (c) await q('INSERT INTO question_assessment_calculation VALUES(?,?,?,?,?,?,?)',[versionId,entry.dbId,questions.get(c.question).dbId,c.operation,c.field,c.filter,c.option])
+  }
+  for (const entry of questions.values()) {
+    if (entry.assessmentRule) await writeQuestionRule(q,versionId,entry.dbId,entry.assessmentRule)
+  }
   const {
     sections: unusedSections,
     questions: unusedQuestions,

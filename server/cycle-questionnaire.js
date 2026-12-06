@@ -1,6 +1,8 @@
+import {evidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import {
   cycleQuestions,
   choiceFields,
+  applyCycleQuestions,
   cycleSettingKeys,
   indicatorTextSettings,
   cycleSettings,
@@ -13,62 +15,7 @@ function invalid(message) {
 export const object = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-function applyChoices(field, rules) {
-  const here = rules.find((r) => !r.path.length)
-  const result = { ...field }
-  if (here) {
-    result.cycleDisabledOptions = here.disabled
-    result.options = (field.options || []).map((o) =>
-      here.disabled.includes(o.id) ? { ...o, active: false } : o,
-    )
-  }
-  if (field.fields)
-    result.fields = field.fields.map((child) => {
-      const children = rules
-        .filter((r) => r.path[0] === child.id)
-        .map((r) => ({ ...r, path: r.path.slice(1) }))
-      return children.length ? applyChoices(child, children) : child
-    })
-  return result
-}
-
-export function applyCycleQuestions(master, rules) {
-  if (!rules || !Object.keys(rules).length) return master
-  const questions = cycleQuestions(master)
-    .filter((q) => !rules[q.id]?.excluded)
-    .map((q) => {
-      const rule = rules[q.id]
-      const field = rule?.choices?.length ? applyChoices(q, rule.choices) : q
-      if (!rule?.settings) return field
-      return {
-        ...field,
-        indicator: { questions: [], ...cycleSettings(q, rule.settings) },
-      }
-    })
-  const included = new Set(questions.map((q) => q.id))
-  const sections = new Set(questions.map((q) => q.section))
-  function evidence(indicator) {
-    return {
-      ...indicator,
-      questions: (indicator.questions || []).filter((id) => included.has(id)),
-      inputLinks: Object.fromEntries(
-        Object.entries(indicator.inputLinks || {}).filter(([id]) =>
-          included.has(id),
-        ),
-      ),
-    }
-  }
-  return {
-    ...master,
-    sections: master.sections.filter((s) => sections.has(s.id)),
-    questions: questions.map((q) =>
-      q.indicator ? { ...q, indicator: evidence(q.indicator) } : q,
-    ),
-    indicators: master.indicators
-      .filter((i) => sections.has(i.section))
-      .map(evidence),
-  }
-}
+export { applyCycleQuestions }
 
 export function validateCycleQuestions(master, rules, opening) {
   if (!object(rules)) invalid('Choose questions from the published framework.')
@@ -91,7 +38,12 @@ export function validateCycleQuestions(master, rules, opening) {
       for (const [key, value] of Object.entries(rule.settings)) {
         if (!cycleSettingKeys.includes(key))
           invalid('Unknown indicator setting on ' + id + '.')
-        if (key === 'classification') {
+        if (key === 'assessmentRule') {
+          if (!object(value)) invalid('Choose a valid assessment rule.')
+          const settings=cycleSettings(q,rule.settings)
+          const error=ruleError(value,evidenceInputs(q,settings,master))
+          if (rule.excluded && error) invalid(id + ' · ' + error)
+        } else if (key === 'classification') {
           if (!master.indicatorClasses.some((c) => c.code === value))
             invalid('Choose a master indicator classification for ' + id + '.')
         } else if (indicatorTextSettings.includes(key)) {
@@ -124,8 +76,18 @@ export function validateCycleQuestions(master, rules, opening) {
       }
     }
   }
-  if (!opening || !Object.keys(rules).length) return
   const catalog = applyCycleQuestions(master, rules)
+  const questions=cycleQuestions(catalog)
+  const assessing=questions.some(q=>q.indicator?.evaluationEnabled && q.indicator?.assessmentRule)
+  for (const q of questions) {
+    if (opening && assessing && q.indicator?.evaluationEnabled && !q.indicator.assessmentRule)
+      invalid(q.id+' needs a fulfilment rule before opening, or turn off assessment for this question.')
+    const settings = q.indicator
+    if (!settings?.assessmentRule) continue
+    const error = ruleError(settings.assessmentRule,evidenceInputs(q,settings,catalog))
+    if (error) invalid(q.id + ' · ' + error)
+  }
+  if (!opening || !Object.keys(rules).length) return
   if (!catalog.questions.some((q) => q.sourceMode !== 'backend'))
     invalid('Include at least one question for this category.')
   const included = new Map(catalog.questions.map((q) => [q.id, q]))

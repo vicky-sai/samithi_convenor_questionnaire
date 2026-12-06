@@ -38,6 +38,7 @@ export const indicatorFlags = [
 ]
 export const cycleSettingKeys = [
   'classification',
+  'assessmentRule',
   ...indicatorTextSettings,
   ...indicatorFlags,
 ]
@@ -57,6 +58,7 @@ export function cycleSettings(question, overrides) {
   const settings = {
     ...base,
     overallIncluded: base.overallIncluded ?? base.pillarIncluded,
+    inclusionEnabled: base.inclusionEnabled ?? defaultIndicatorSettings.inclusionEnabled,
   }
   for (const key of indicatorFlags) settings[key] = Boolean(settings[key])
   for (const key of indicatorTextSettings) settings[key] ??= ''
@@ -69,7 +71,7 @@ export function indicatorOverrides(question, settings) {
   const defaults = cycleSettings(question)
   const entries = cycleSettingKeys
     .filter(
-      (key) => settings[key] !== undefined && settings[key] !== defaults[key],
+      (key) => settings[key] !== undefined && (key === 'assessmentRule' ? JSON.stringify(settings[key]) !== JSON.stringify(defaults[key]) : settings[key] !== defaults[key]),
     )
     .map((key) => [key, settings[key]])
   return entries.length || !question.indicator
@@ -103,4 +105,61 @@ export function compatibleCycleRules(rules, catalog) {
     if (Object.keys(rest).length) result[id] = rest
   }
   return result
+}
+
+function applyChoices(field, rules) {
+  const here = rules.find((r) => !r.path.length)
+  const result = { ...field }
+  if (here) {
+    result.cycleDisabledOptions = here.disabled
+    result.options = (field.options || []).map((o) =>
+      here.disabled.includes(o.id) ? { ...o, active: false } : o,
+    )
+  }
+  if (field.fields)
+    result.fields = field.fields.map((child) => {
+      const children = rules
+        .filter((r) => r.path[0] === child.id)
+        .map((r) => ({ ...r, path: r.path.slice(1) }))
+      return children.length ? applyChoices(child, children) : child
+    })
+  return result
+}
+
+export function applyCycleQuestions(master, rules) {
+  if (!rules || !Object.keys(rules).length) return master
+  const questions = cycleQuestions(master)
+    .filter((q) => !rules[q.id]?.excluded)
+    .map((q) => {
+      const rule = rules[q.id]
+      const field = rule?.choices?.length ? applyChoices(q, rule.choices) : q
+      if (!rule?.settings) return field
+      return {
+        ...field,
+        indicator: { questions: [], ...cycleSettings(q, rule.settings) },
+      }
+    })
+  const included = new Set(questions.map((q) => q.id))
+  const sections = new Set(questions.map((q) => q.section))
+  function evidence(indicator) {
+    return {
+      ...indicator,
+      questions: (indicator.questions || []).filter((id) => included.has(id)),
+      inputLinks: Object.fromEntries(
+        Object.entries(indicator.inputLinks || {}).filter(([id]) =>
+          included.has(id),
+        ),
+      ),
+    }
+  }
+  return {
+    ...master,
+    sections: master.sections.filter((s) => sections.has(s.id)),
+    questions: questions.map((q) =>
+      q.indicator ? { ...q, indicator: evidence(q.indicator) } : q,
+    ),
+    indicators: master.indicators
+      .filter((i) => sections.has(i.section))
+      .map(evidence),
+  }
 }

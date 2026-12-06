@@ -1,3 +1,4 @@
+import {questionOutcomes} from './question-assessment-job.js'
 import { query, transaction, json } from './database.js'
 import { readForms } from './form-store.js'
 import { versionCatalog } from './store.js'
@@ -199,7 +200,7 @@ export async function submittedDetail(
     })
     const [run] = canEvaluate
       ? await q(
-          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
+          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.engine_version<>'question-assessment-v1' AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
           [row.assessmentId, rev.id],
         )
       : []
@@ -215,13 +216,14 @@ export async function submittedDetail(
           [run.id],
         )
       : []
+    const levelOne=canEvaluate ? await questionOutcomes(q,rev.id) : {outcomes:[],findings:[]}
     return {
       f,
       revisions: revisions.map(({ number, submittedAt }) => ({
         number,
         submittedAt,
       })),
-      outcomes,
+      outcomes: [...outcomes,...levelOne.outcomes],
       findings: findings.map(({ target, details }) => {
         const data = json(details)
         return {
@@ -239,7 +241,7 @@ export async function submittedDetail(
                   .filter((v) => typeof v === 'string')
                   .join(' · ') || target,
         }
-      }),
+      }).concat(levelOne.findings),
     }
   }, true)
   const { f, revisions, outcomes, findings } = result

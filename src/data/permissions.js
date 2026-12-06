@@ -4,7 +4,7 @@ export const permissions = {
     adminRole: true,
     group: 'Frameworks and assessment cycles',
     label: 'Edit framework and assessment cycles',
-    action: 'Create and edit framework drafts, questions and answer settings. Set up cycles, capture the organisational hierarchy and select participating units.',
+    action: 'Create and edit framework drafts, questions, answer settings and question assessment rules. Set up cycles, capture the organisational hierarchy and select participating units.',
     scope: 'Shared framework and cycle configuration across the portal. Publishing a version and opening a cycle require the publishing permission.',
     localScope: 'Shared framework and cycle configuration. System administrators with this permission can also edit translations and manage the hierarchy endpoint.',
   },
@@ -12,7 +12,7 @@ export const permissions = {
     adminRole: true,
     group: 'Frameworks and assessment cycles',
     label: 'Publish frameworks and open cycles',
-    action: 'Publish a framework version, approve reviewed translations and open assessment cycles once their coverage is confirmed.',
+    action: 'Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed and run question assessments after submissions close.',
     scope: 'Framework releases and assessment cycles across the portal. Changing draft content or coverage requires the editing permission.',
   },
   translate: {
