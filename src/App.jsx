@@ -381,7 +381,7 @@ export default function App() {
               <span />
               {page === 'admin'
                 ? 'Samithi Development Framework'
-                : page === 'report'
+                : ['report','viewer'].includes(page)
                   ? 'Office bearer portal'
                   : 'Convenor portal'}
             </div>
@@ -404,7 +404,7 @@ export default function App() {
             </button>
           )}
         </div>}
-        {!convenor && page !== 'admin' && cycleSelector}
+        {!convenor && !['admin','viewer'].includes(page) && !(page==='report' && workspace?.rights.includes('responses')) && cycleSelector}
         {!convenor && unitSelector}
         {failure && (
           <div className="error sdf-save-error" role="alert">
@@ -600,7 +600,7 @@ export default function App() {
             const mode=e.target.value
             enter(await api('state',{accessMode:mode}))
           })}><option value="" disabled>Choose a workspace</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-        {page==='viewer' && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang}/>}
+        {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang}/>}
         {page === 'cycleReview' && (
           <section className="sdf-flow">
             <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycle'}</h2>

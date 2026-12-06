@@ -222,6 +222,7 @@ async function seedRound(year, round, rules) {
       percent: summary.percent,
       has_submitted: !partial,
       submitted_at: partial ? null : at,
+      submittedBy: partial ? null : account.name,
     })
     records.push({ form, unitId: unit.unitId })
   }

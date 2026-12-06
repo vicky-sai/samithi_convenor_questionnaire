@@ -50,6 +50,7 @@ import { AdminDialog } from './AdminDialog.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
+import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor, QuestionGuidance } from './Fields.jsx'
 import './admin.css'
@@ -2081,6 +2082,7 @@ export function FrameworkAdmin({
   const can = (right) => rights.includes(right)
   const frameworks = state.frameworks || []
   const tabs = [
+    {id:'tracker',label:'Submission tracker',icon:History,show:can('responses') && !can('configure') && !can('publish')},
     {
       id: 'framework',
       label: 'Frameworks',
@@ -2684,6 +2686,7 @@ export function FrameworkAdmin({
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
+      {tab === 'tracker' && <SubmissionHistory state={state} lang="en"/>}
       {tab === 'cycles' && (
         <CycleAdmin
           configure={can('configure')}
@@ -2697,6 +2700,7 @@ export function FrameworkAdmin({
             setSnapshotReview(reviewId || null)
           }}
           onSaved={onCycleSaved}
+          cards={state.cards}
           cycles={state.cycles}
           frameworks={frameworks}
           api={api}

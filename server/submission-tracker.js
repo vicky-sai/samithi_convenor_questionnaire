@@ -1,0 +1,289 @@
+import { query, transaction, json } from './database.js'
+import { readForms } from './form-store.js'
+import { versionCatalog } from './store.js'
+import { formView, formCatalog } from './presentation.js'
+import { bindSources } from '../src/framework.js'
+import { problem } from './organisation-source.js'
+
+const parentJoin = (alias, child) => `JOIN organisation_snapshot ${alias}
+  ON ${alias}.AssessmentCycleID=c.AssessmentCycleID AND ${alias}.AdminLevelID=${child}.ParentAdminLevelID
+  AND ${alias}.LocaleID=${child}.ParentLocaleID`
+
+// The snapshot determines the denominator. All restrictions passed here originate on the server.
+export async function coverageRows(
+  { keys, mode, allowedParticipants },
+  { cycleId, assessmentId } = {},
+) {
+  if (keys && !keys.length) return []
+  const rows = await query(
+    `SELECT c.source_code AS cycleId,c.name AS cycleName,LOWER(c.status) AS cycleStatus,
+    c.reference_start AS dateFrom,c.reference_end AS dateTo,cat.code AS category,
+    n.unit_id AS nationalId,n.name AS nationalName,s.unit_id AS stateId,s.name AS stateName,
+    d.unit_id AS districtId,d.name AS districtName,u.unit_id AS unitId,u.name AS unitName,
+    a.id AS assessmentId,a.status AS assessmentStatus,fr.code AS framework,
+    frozen.submitted_at AS submittedAt,frozen.revision_no AS revisionNo,
+    CASE WHEN latest.status='FROZEN' THEN 'Submitted'
+      WHEN latest.id IS NOT NULL OR a.status IN ('IN_PROGRESS','REOPENED') THEN 'In Progress'
+      ELSE 'Not Started' END AS status ${keys ? ',x.source_key AS sourceKey' : ''}
+    FROM assessment_cycle c JOIN snapshot_import i ON i.id=c.snapshot_generation
+    JOIN organisation_capture h ON h.id=i.capture_id
+    JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.level_kind='unit' AND u.selected=1
+    JOIN cycle_framework cf ON cf.cycle_id=c.AssessmentCycleID AND cf.category_id=u.category_id
+    JOIN category cat ON cat.id=u.category_id
+    ${parentJoin('d', 'u')} ${parentJoin('s', 'd')} ${parentJoin('n', 's')}
+    ${keys ? "JOIN unit_crosswalk x ON x.unit_id=u.unit_id JOIN JSON_TABLE(?, '$[*]' COLUMNS (source_key VARCHAR(160) PATH '$')) k ON x.source_key=BINARY k.source_key" : ''}
+    LEFT JOIN assessment a ON a.cycle_id=c.AssessmentCycleID AND a.unit_id=u.unit_id AND a.organisation_capture_id=h.id
+    LEFT JOIN framework_version v ON v.id=a.version_id LEFT JOIN framework fr ON fr.id=v.framework_id
+    LEFT JOIN assessment_revision latest ON latest.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id ORDER BY r.revision_no DESC LIMIT 1)
+    LEFT JOIN assessment_revision frozen ON frozen.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id AND r.status='FROZEN' ORDER BY r.revision_no DESC LIMIT 1)
+    WHERE c.coverage_confirmed_at IS NOT NULL ${mode ? 'AND h.source_mode=?' : ''}
+    ${cycleId != null ? 'AND c.source_code=?' : ''} ${assessmentId != null ? 'AND a.id=?' : ''}
+    ORDER BY c.reference_end DESC,c.AssessmentCycleID DESC,n.name,s.name,d.name,u.name,u.unit_id`,
+    [
+      ...(keys ? [JSON.stringify(keys)] : []),
+      ...(mode ? [mode] : []),
+      ...(cycleId != null ? [cycleId] : []),
+      ...(assessmentId != null ? [assessmentId] : []),
+    ],
+  )
+  if (!allowedParticipants) return rows
+  const allowed = new Map()
+  for (const id of new Set(rows.map((r) => r.cycleId)))
+    allowed.set(
+      id,
+      new Set((await allowedParticipants(id)).map((r) => r.unitId)),
+    )
+  return rows.filter((r) => allowed.get(r.cycleId).has(r.unitId))
+}
+
+function counts(rows) {
+  const required = rows.length,
+    submitted = rows.filter((r) => r.status === 'Submitted').length
+  return {
+    required,
+    submitted,
+    pending: required - submitted,
+    percent: required ? Math.round((100 * submitted) / required) : 0,
+  }
+}
+function group(rows, prop) {
+  return Map.groupBy(rows, (r) => r[prop])
+}
+export function cycleCards(rows) {
+  return Array.from(group(rows, 'cycleId'), ([id, units]) => {
+    const { cycleName: name, dateFrom, dateTo, cycleStatus: status } = units[0]
+    return {
+      id,
+      name,
+      dateFrom,
+      dateTo,
+      status,
+      categories: Object.fromEntries(
+        ['samithi', 'bhajan-mandali'].map((k) => [
+          k,
+          counts(units.filter((u) => u.category === k)),
+        ]),
+      ),
+    }
+  })
+}
+function options(rows, level) {
+  return Array.from(group(rows, level + 'Id'), ([id, items]) => ({
+    id,
+    name: items[0][level + 'Name'],
+  }))
+}
+export function cycleTracker(rows, filter = {}) {
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter))
+    throw problem(400, 'Choose valid tracker filters.')
+  const states = options(rows, 'state'),
+    stateRows = rows.filter(
+      (r) => !filter.state || String(r.stateId) === String(filter.state),
+    )
+  const districts = options(stateRows, 'district')
+  const term = String(filter.search || '')
+    .trim()
+    .toLocaleLowerCase()
+  const filtered = stateRows.filter(
+    (r) =>
+      (!filter.district || String(r.districtId) === String(filter.district)) &&
+      (!filter.category || filter.category === r.category) &&
+      (!filter.status || filter.status === r.status) &&
+      r.unitName.toLocaleLowerCase().includes(term),
+  )
+  function branches(items, levels) {
+    const [level, ...rest] = levels
+    if (!level)
+      return items.map(
+        ({
+          unitId: id,
+          unitName: name,
+          category,
+          status,
+          revisionNo,
+          assessmentId,
+        }) => ({
+          id,
+          name,
+          category,
+          status,
+          assessmentId: revisionNo ? assessmentId : null,
+        }),
+      )
+    return Array.from(group(items, level + 'Id'), ([id, children]) => ({
+      id,
+      name: children[0][level + 'Name'],
+      ...counts(children),
+      children: branches(children, rest),
+    }))
+  }
+  const categories = [
+    ...new Set(
+      stateRows
+        .filter(
+          (r) =>
+            !filter.district ||
+            String(r.districtId) === String(filter.district),
+        )
+        .map((r) => r.category),
+    ),
+  ]
+  return {
+    states,
+    districts,
+    categories,
+    summary: counts(filtered),
+    tree: branches(filtered, ['national', 'state', 'district']),
+  }
+}
+
+export async function submittedDetail(
+  scope,
+  body,
+  { canExport, canEvaluate = true },
+) {
+  if (
+    !Number.isSafeInteger(body.assessmentId) ||
+    body.assessmentId < 1 ||
+    (body.revisionNo != null &&
+      (!Number.isSafeInteger(body.revisionNo) || body.revisionNo < 1))
+  )
+    throw problem(400, 'Choose a submitted revision.')
+  if (body.output && !canExport)
+    throw problem(403, 'Export permission is required.')
+  const [row] = await coverageRows(scope, body)
+  if (!row?.revisionNo) throw problem(404, 'Submission was not found.')
+  const revisionNo = body.revisionNo ?? row.revisionNo
+  const result = await transaction(async (q) => {
+    const revisions = await q(
+      "SELECT revision_no AS number,submitted_at AS submittedAt,id FROM assessment_revision WHERE assessment_id=? AND status='FROZEN' ORDER BY revision_no DESC",
+      [row.assessmentId],
+    )
+    const rev = revisions.find((r) => r.number === revisionNo)
+    if (!rev) throw problem(404, 'Submitted revision was not found.')
+    const [f] = await readForms(q, {
+      assessmentId: row.assessmentId,
+      frozenOnly: true,
+      revisionNo,
+    })
+    const [run] = canEvaluate
+      ? await q(
+          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
+          [row.assessmentId, rev.id],
+        )
+      : []
+    const outcomes = run
+      ? await q(
+          "SELECT stage,target_code AS target,outcome FROM evaluation_result WHERE run_id=? AND stage IN ('INDICATOR','PILLAR','OVERALL') ORDER BY id",
+          [run.id],
+        )
+      : []
+    const findings = run
+      ? await q(
+          'SELECT r.target_code AS target,f.details FROM finding f JOIN rule_definition r ON r.id=f.rule_id WHERE f.run_id=? ORDER BY f.id',
+          [run.id],
+        )
+      : []
+    return {
+      f,
+      revisions: revisions.map(({ number, submittedAt }) => ({
+        number,
+        submittedAt,
+      })),
+      outcomes,
+      findings: findings.map(({ target, details }) => {
+        const data = json(details)
+        return {
+          target,
+          text:
+            typeof data === 'string'
+              ? data
+              : [
+                  data?.title,
+                  data?.description,
+                  data?.message,
+                  data?.text,
+                  data?.label?.en,
+                ]
+                  .filter((v) => typeof v === 'string')
+                  .join(' · ') || target,
+        }
+      }),
+    }
+  }, true)
+  const { f, revisions, outcomes, findings } = result
+  const source = f.source ?? { data: {} }
+  const catalog = bindSources(
+    await versionCatalog(row.framework, f.version, row.cycleId, row.category),
+    source,
+  )
+  const safe = formView({ ...f, source }, catalog)
+  const locales = await query(
+    'SELECT locale_code AS code FROM translation_release_locale WHERE release_id=?',
+    [catalog.translationReleaseId],
+  )
+  const submitEvent = f.audit?.findLast((e) => e.action === 'Submitted')
+  const submittedBy =
+    f.submittedBy ||
+    (submitEvent?.actor === f.unit.phone ? f.unit.name : submitEvent?.actor) ||
+    null
+  const {
+    unitName,
+    category,
+    stateName,
+    districtName,
+    cycleName,
+    dateFrom,
+    dateTo,
+    assessmentStatus,
+  } = row
+  return {
+    header: {
+      unitName,
+      category,
+      stateName,
+      districtName,
+      cycleName,
+      dateFrom,
+      dateTo,
+      assessmentStatus,
+      revisionNo,
+      submittedAt: f.submitted_at,
+      submittedBy,
+    },
+    record: {
+      answers: safe.answers,
+      source: safe.source,
+      version: f.version,
+      revision: f.revision,
+      has_submitted: true,
+      submitted_at: f.submitted_at,
+    },
+    catalog: formCatalog(catalog),
+    locales: locales.map((l) => l.code),
+    revisions,
+    canExport,
+    outcomes,
+    findings,
+  }
+}

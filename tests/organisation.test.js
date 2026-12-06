@@ -494,9 +494,63 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       assert.equal(detail.record.has_submitted,true)
       assert.equal(detail.record.revision,submitted.assessment.revision)
     }
+    const reader = {
+      action: 'submissionDetail',
+      cycleId: code,
+      assessmentId: (await review('DEMO104', 'state')).submissions[0]
+        .assessmentId,
+    }
+    const prior = await workspace(admin, {
+      ...reader,
+      revisionNo: 1,
+      output: 'pdf',
+    })
+    assert.equal(prior.header.revisionNo, 1)
+    assert.equal(prior.record.has_submitted, true)
+    assert.equal(prior.revisions.length, 1)
+    assert.equal(prior.header.submittedBy, convenor.name)
+    assert.ok(prior.locales.includes('hi'))
+    const currentTracker = await workspace(admin, {
+      action: 'cycleTracker',
+      cycleId: code,
+      filters: { search: prior.header.unitName },
+    })
+    assert.deepEqual(currentTracker.summary, {
+      required: 1,
+      submitted: 0,
+      pending: 1,
+      percent: 0,
+    })
+    assert.equal(
+      currentTracker.tree[0].children[0].children[0].children[0].status,
+      'In Progress',
+    )
+    await assert.rejects(workspace(admin, { ...reader, revisionNo: 2 }), {
+      status: 404,
+    })
+    await assert.rejects(
+      workspace(
+        { ...admin, rights: ['responses'] },
+        { ...reader, output: 'print' },
+      ),
+      { status: 403 },
+    )
     const reopened = await get('form', form.id)
     assert.equal(reopened.captureId, view.cycle.captureId)
     assert.equal(reopened.history[0].captureId, view.cycle.captureId)
+    await workspace(convenor, {
+      action: 'submit',
+      cycleId: code,
+      revision: reopened.revision,
+    })
+    const second = await workspace(admin, reader)
+    assert.equal(second.header.revisionNo, 2)
+    assert.deepEqual(
+      second.revisions.map((r) => r.number),
+      [2, 1],
+    )
+    const firstAgain = await workspace(admin, { ...reader, revisionNo: 1 })
+    assert.deepEqual(firstAgain.record, prior.record)
     const adminState = await workspace(admin, {
       action: 'state',
       cycleId: code,
@@ -813,7 +867,25 @@ test('a transfer moves both cycles of submission history to the new district whi
     let v=await action('organisationSnapshot')
     const selected=v.rows.find(r=>r.locale==='3912')
     v=await action('saveCoverage',{revision:v.cycle.revision,units:[selected.unitId]})
-    v=await action('confirmCoverage',{revision:v.cycle.revision})
+    const tracker = () =>
+      saiWorkspace(member(scope), { action: 'cycleTracker', cycleId: c.id })
+    assert.equal((await tracker()).summary.required, 0)
+    v = await action('confirmCoverage', { revision: v.cycle.revision })
+    const covered = await tracker()
+    assert.deepEqual(covered.summary, {
+      required: 1,
+      submitted: 0,
+      pending: 1,
+      percent: 0,
+    })
+    assert.equal(
+      covered.tree[0].children[0].children[0].children[0].status,
+      'Not Started',
+    )
+    assert.equal(
+      covered.tree[0].children[0].children[0].children[0].assessmentId,
+      null,
+    )
     v=await action('openCycle',{revision:v.cycle.revision})
     await query(`INSERT INTO assessment_revision(assessment_id,revision_no,lock_version,status,created_by,submitted_at,portal_details)
       SELECT a.id,1,1,'FROZEN',u.id,UTC_TIMESTAMP(6),JSON_OBJECT() FROM assessment a JOIN app_user u ON u.external_subject=? WHERE a.cycle_id=? AND a.unit_id=?`,[actor,v.cycle.id,selected.unitId])
@@ -825,6 +897,30 @@ test('a transfer moves both cycles of submission history to the new district whi
   assert.deepEqual(history.map(r=>r.originalDistrict),['New district',district.Name])
   assert.equal(new Set(history.map(r=>r.unit.id)).size,1)
   assert.ok(history.every(r=>r.district.name==='New district'))
+  const transferred = await saiWorkspace(member(destination), {
+    action: 'cycleTracker',
+    cycleId: cycles[1],
+  })
+  assert.equal(transferred.districts[0].name, district.Name)
+  const legacy = await saiWorkspace(member(destination), {
+    action: 'submissionDetail',
+    assessmentId: history[1].assessmentId,
+  })
+  assert.equal(legacy.header.districtName, district.Name)
+  assert.equal(legacy.header.submittedBy, null)
+  assert.deepEqual(legacy.record.answers, {})
+  assert.deepEqual(transferred.summary, {
+    required: 1,
+    submitted: 1,
+    pending: 0,
+    percent: 100,
+  })
+  const hidden = await saiWorkspace(member(origin), {
+    action: 'cycleTracker',
+    cycleId: cycles[1],
+    filters: { district: transferred.districts[0].id },
+  })
+  assert.deepEqual([hidden.states, hidden.districts, hidden.tree], [[], [], []])
   assert.ok(!(await state(origin)).submissions.some(r=>cycles.includes(r.cycleId)))
   await assert.rejects(saiWorkspace(member(origin),{action:'submissionDetail',assessmentId:history[1].assessmentId}),{status:404})
 })

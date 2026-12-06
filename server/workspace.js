@@ -1,3 +1,4 @@
+import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
@@ -193,6 +194,11 @@ async function authorisedParticipants(p,cycleId) {
   }
   return [...allowed.values()]
 }
+function trackerScope(p) {
+  return p.role === 'admin' && !publicNumbers.has(p.phone)
+    ? {}
+    : { allowedParticipants: (id) => authorisedParticipants(p, id) }
+}
 async function accessibleForm(p,cycle,phone) {
   const form=await get('form',formKey(phone,cycle.id))
   if(!form || (p.role==='delegated' && (!cycle.captureId || form.captureId!==cycle.captureId || !p.saiViewUnitIds?.has(form.unitId)))) return null
@@ -213,6 +219,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     }
     return result
   }
+  if (permits(p,'responses') && masterOnly) result.cards = cycleCards(await coverageRows(trackerScope(p)))
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
@@ -990,6 +997,25 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  if (
+    ['trackerCycles', 'cycleTracker', 'submissionDetail'].includes(b.action)
+  ) {
+    requireRight(p, 'responses')
+    const scope = trackerScope(p)
+    if (b.action === 'submissionDetail')
+      return submittedDetail(scope, b, {
+        canExport: permits(p, 'export'),
+        canEvaluate: permits(p, 'dashboard'),
+      })
+    if (b.action === 'trackerCycles')
+      return { cards: cycleCards(await coverageRows(scope)) }
+    if (typeof b.cycleId !== 'string')
+      reject(400, 'Choose an assessment cycle.')
+    return cycleTracker(
+      await coverageRows(scope, { cycleId: b.cycleId }),
+      b.filters,
+    )
+  }
   if (['accessConfiguration','accessCatalogue','deactivateAccessRule','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
     return manageSaiAccess(p,b)
   if (b.action === 'questionLanguage') {
@@ -1216,6 +1242,7 @@ export async function workspace(p, b) {
         reject(400, 'Complete the applicable questions before submitting.')
       f.has_submitted = true
       f.submitted_at = now()
+      f.submittedBy = p.name || p.phone
       f.audit.push(event(p, 'Submitted', f.unit.samithi + ' · v' + f.version))
     } else reject(400, 'Unknown action.')
   }

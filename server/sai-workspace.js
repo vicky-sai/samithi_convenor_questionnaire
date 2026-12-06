@@ -1,6 +1,6 @@
 import { workspace } from './workspace.js'
-import { get, versionCatalog } from './store.js'
-import { query, transaction } from './database.js'
+import { get } from './store.js'
+import { query } from './database.js'
 import {
   accessRules,
   matchedScopes,
@@ -14,9 +14,12 @@ import {
 } from './organisation-source.js'
 import { sampleMember, sampleOrganisation } from './organisation-sample.js'
 import { publicNumbers } from './fixtures.js'
-import { readForms } from './form-store.js'
-import { formView, formCatalog } from './presentation.js'
-import { bindSources } from '../src/framework.js'
+import {
+  coverageRows,
+  cycleCards,
+  cycleTracker,
+  submittedDetail,
+} from './submission-tracker.js'
 
 export function reviewMember(identifier) {
   const response = sampleMember(identifier)
@@ -45,86 +48,75 @@ export function unitLocations(rows, grants) {
 const databaseKey = (key, review) =>
   review ? key.replace(/^sc:/, 'review:') : key
 
-async function scopedAssessments(locations, review, id) {
-  const keys = [...locations.keys()].map((k) => databaseKey(k, review))
-  if (!keys.length) return []
-  return query(
-    `SELECT x.source_key AS sourceKey,a.id AS assessmentId,c.source_code AS cycleId,c.name AS cycleName,
-    c.reference_start AS dateFrom,c.reference_end AS dateTo,sp.state AS originalState,sp.district AS originalDistrict,
-    sp.samithi AS originalUnit,sp.category,a.status AS trackerStatus,fr.code AS framework,r.submitted_at AS submittedAt
-    FROM JSON_TABLE(?, '$[*]' COLUMNS (source_key VARCHAR(160) PATH '$')) k
-    JOIN unit_crosswalk x ON x.source_key=BINARY k.source_key JOIN assessment a ON a.unit_id=x.unit_id
-    JOIN organisation_capture h ON h.id=a.organisation_capture_id AND h.source_mode=?
-    JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
-    JOIN cycle_participant sp ON sp.cycle_code=c.source_code AND sp.unitId=a.unit_id
-    JOIN framework_version v ON v.id=a.version_id JOIN framework fr ON fr.id=v.framework_id
-    LEFT JOIN assessment_revision r ON r.id=(SELECT last.id FROM assessment_revision last WHERE last.assessment_id=a.id AND last.status='FROZEN' ORDER BY last.revision_no DESC LIMIT 1)
-    WHERE c.status<>'DRAFT' ${id != null ? 'AND a.id=? AND r.id IS NOT NULL' : ''}
-    ORDER BY c.reference_end DESC,c.reference_start DESC,c.AssessmentCycleID DESC`,
-    [
-      JSON.stringify(keys),
-      review ? 'sample' : 'live',
-      ...(id != null ? [id] : []),
-    ],
-  )
-}
-
 async function viewer(member, body, locations, review) {
-  const detail = body.action === 'submissionDetail'
+  const scope = {
+    keys: [...locations.keys()].map((k) => databaseKey(k, review)),
+    mode: review ? 'sample' : 'live',
+  }
+  if (body.action === 'submissionDetail')
+    return submittedDetail(scope, body, { canExport: true })
   if (
-    !detail &&
-    !['state', 'exportReport', 'submissionTracker', 'dashboard'].includes(
-      body.action,
-    )
+    ![
+      'state',
+      'trackerCycles',
+      'cycleTracker',
+      'submissionTracker',
+      'dashboard',
+      'exportReport',
+    ].includes(body.action)
   )
     throw problem(403, 'This account has read-only submission access.')
-  if (
-    detail &&
-    (!Number.isSafeInteger(body.assessmentId) || body.assessmentId < 1)
+  if (body.action === 'cycleTracker' && typeof body.cycleId !== 'string')
+    throw problem(400, 'Choose an assessment cycle.')
+  const rows = await coverageRows(
+    scope,
+    body.action === 'trackerCycles' ? {} : { cycleId: body.cycleId },
   )
-    throw problem(400, 'Choose a submission.')
-  const list = await scopedAssessments(
-    locations,
-    review,
-    detail ? body.assessmentId : null,
-  )
-  if (detail) {
-    if (!list.length) throw problem(404, 'Submission was not found.')
-    const row = list[0]
-    const [f] = await transaction(
-      (q) => readForms(q, { assessmentId: row.assessmentId, frozenOnly: true }),
-      true,
+  if (body.action === 'cycleTracker') return cycleTracker(rows, body.filters)
+  const cards = cycleCards(rows)
+  if (body.action === 'trackerCycles') return { cards }
+  if (body.action === 'state' && body.masterWorkspace === true)
+    return {
+      profile: { role: 'viewer', name: member.name },
+      rights: ['responses'],
+      cycles: [],
+      cards,
+    }
+  const tracker = rows.map((r) => {
+    const { unit, state, district } = locations.get(
+      r.sourceKey.replace(/^review:/, 'sc:'),
     )
-    if (!f) throw problem(404, 'Submission was not found.')
-    const catalog = bindSources(
-      await versionCatalog(row.framework, f.version, row.cycleId, row.category),
-      f.source,
-    )
-    return { record: formView(f, catalog), catalog: formCatalog(catalog) }
-  }
-  const tracker = list
-    .map(({ sourceKey, framework, ...r }) => {
-      const { unit, district, state } = locations.get(
-        sourceKey.replace(/^review:/, 'sc:'),
-      )
-      return {
-        ...r,
-        unit: { id: unit.key, name: unit.name },
-        district: { id: district.key, name: district.name },
-        state: { id: state.key, name: state.name },
-      }
-    })
-    .filter((row) => body.cycleId == null || row.cycleId === body.cycleId)
-  if (body.action === 'exportReport') return { records: tracker }
+    return {
+      assessmentId: r.assessmentId,
+      cycleId: r.cycleId,
+      cycleName: r.cycleName,
+      dateFrom: r.dateFrom,
+      dateTo: r.dateTo,
+      status: r.status,
+      trackerStatus: r.assessmentStatus || 'NOT_STARTED',
+      category: r.category,
+      submittedAt: r.submittedAt,
+      originalState: r.stateName,
+      originalDistrict: r.districtName,
+      originalUnit: r.unitName,
+      unit: { id: unit.key, name: unit.name },
+      district: { id: district.key, name: district.name },
+      state: { id: state.key, name: state.name },
+    }
+  })
   if (body.action === 'submissionTracker') return { tracker }
-  const submissions = tracker.filter((row) => row.submittedAt)
+  if (body.action === 'exportReport') return { records: tracker }
   if (body.action === 'dashboard')
-    return { total: tracker.length, submitted: submissions.length }
+    return {
+      total: rows.length,
+      submitted: rows.filter((r) => r.status === 'Submitted').length,
+    }
   return {
     profile: { role: 'viewer', name: member.name },
     rights: ['responses'],
     cycles: [],
-    submissions,
+    cards,
+    submissions: tracker.filter((r) => r.submittedAt),
     tracker,
   }
 }

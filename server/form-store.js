@@ -32,7 +32,7 @@ export async function formSummaries(q, cycleId) {
   }))
 }
 
-export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = false }) {
+export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = false, revisionNo }) {
   const [phone, cycle = 'initial'] = id?.split(':') || []
   const where = assessmentId != null ? ' WHERE a.id=?' : id
     ? ' WHERE c.source_code=? AND ((c.snapshot_generation IS NULL AND u.source_key=?) OR (c.snapshot_generation IS NOT NULL AND EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=? AND o.unit_id=a.unit_id)))'
@@ -48,13 +48,13 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
     const revisions = await q(
       `SELECT r.id,r.lock_version,r.status,r.portal_details,r.submitted_at,s.payload AS source
       FROM assessment_revision r LEFT JOIN source_snapshot s ON s.revision_id=r.id
-      WHERE r.assessment_id=? ${frozenOnly ? "AND r.status='FROZEN'" : ''} ORDER BY r.revision_no`,
-      [f.id],
+      WHERE r.assessment_id=? ${frozenOnly ? "AND r.status='FROZEN'" : ''} ${revisionNo != null ? 'AND r.revision_no=?' : ''} ORDER BY r.revision_no`,
+      [f.id, ...(revisionNo != null ? [revisionNo] : [])],
     )
     const history = []
     for (const r of revisions) {
       const values = await q(
-        `SELECT d.definition,m.code,r.value_json,r.provenance FROM response r
+        `SELECT d.definition,m.code,r.value_json,r.state,r.provenance FROM response r
         JOIN master_entity m ON m.id=r.field_id JOIN version_definition d ON d.entity_id=m.id
         WHERE r.revision_id=? AND d.version_id=?`,
         [r.id, f.version_id],
@@ -63,16 +63,16 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
         edits = {}
       for (const v of values) {
         const key = json(v.definition).id || v.code
-        answers[key] = json(v.value_json)
+        answers[key] = v.state==='UNKNOWN' ? {unknown:true} : v.state==='NOT_APPLICABLE' ? {notApplicable:true} : json(v.value_json)
         if (v.provenance) edits[key] = json(v.provenance)
       }
-      const details = json(r.portal_details)
+      const details = json(r.portal_details) || {}
       const record = {
         ...details,
         captureId: f.captureId,
         unitId: f.unitId,
         unit: { ...details.unit, ...(phone && { phone }) },
-        id: formKey(phone || details.unit.phone, f.source_code),
+        id: formKey(phone || details.unit?.phone || f.source_key, f.source_code),
         cycleId: f.source_code,
         version: f.version_no,
         revision: r.lock_version,

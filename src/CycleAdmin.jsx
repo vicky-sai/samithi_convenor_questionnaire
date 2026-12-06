@@ -1,3 +1,4 @@
+import { CycleTracker, CycleStats } from './SubmissionHistory.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import {
   cycleDateIssue,
@@ -49,6 +50,7 @@ export function CycleAdmin({
   configure,
   publish,
   cycles,
+  cards,
   frameworks,
   api,
   refresh,
@@ -56,6 +58,7 @@ export function CycleAdmin({
   onSnapshot,
   renderSettings,
 }) {
+  const [tracking,setTracking]=useState(null)
   const ask = useConfirmation()
   const formId = useId()
   const master = frameworks.find((f) => f.id === masterFrameworkId)
@@ -199,6 +202,7 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
+  if(tracking) return <CycleTracker cycle={tracking} onBack={()=>setTracking(null)}/>
   return (
     <section className="fa-panel fa-stack">
       <div className="fa-heading-line">
@@ -414,14 +418,16 @@ export function CycleAdmin({
         </AdminDialog>
       )}
       {cycles.map((c) => (
-        <article className="fa-record fa-cycle-card" key={c.id}>
+        <article className="fa-record fa-cycle-card st-cycle" key={c.id}>
           <div className="fa-record-info">
             <h3>{c.name}</h3>
             <small>
               {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}
             </small>
             <CycleOrganisationSummary cycle={c} />
-            {frameworks.map((f) => {
+            {cards && <CycleStats categories={cards.find(card=>card.id===c.id)?.categories}/>}
+            {cards && !cards.some(card=>card.id===c.id) && <small>No confirmed coverage in your submission scope.</small>}
+            <details><summary>Questionnaire versions</summary>{frameworks.map((f) => {
               const version = c.bindings[f.id]
               if (!version)
                 return <small key={f.id}>{f.label} · Not included</small>
@@ -444,8 +450,9 @@ export function CycleAdmin({
                   </ul>
                 </details>
               )
-            })}
+            })}</details>
           </div>
+          <div className="st-cycle-actions">{cards && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           <button className="fa-action" onClick={() => onSnapshot(c.id)}>
             Organisational snapshot
           </button>
@@ -456,7 +463,7 @@ export function CycleAdmin({
             onClick={() => edit(c)}
           >
             Edit
-          </button>
+          </button></div>
         </article>
       ))}
     </section>
