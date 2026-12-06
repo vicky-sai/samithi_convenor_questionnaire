@@ -2,7 +2,7 @@ import { randomBytes, createHash } from 'node:crypto'
 import { query } from './database.js'
 import { saiMember } from './sai-access.js'
 import { problem, servicePath } from './organisation-source.js'
-import { validSaiId } from '../src/data/sai-access.js'
+import { normaliseSaiId } from '../src/data/sai-access.js'
 
 const digest = (value) => createHash('sha256').update(value).digest()
 const denied = () => problem(401, 'The code is incorrect or has expired.')
@@ -45,27 +45,28 @@ async function post(path, body) {
   })
 }
 
-export async function validateMember(identifier) {
-  const mobile = /^\d{10}$/.test(identifier)
-  if (!mobile && !validSaiId(identifier))
+export async function validateMember(identifier, bySaiId = false) {
+  const mobile = !bySaiId && /^\d{10}$/.test(identifier)
+  const saiId = normaliseSaiId(identifier)
+  if (!saiId)
     throw problem(400, 'Enter a Sai Connect ID or registered mobile number.')
   const member = saiMember(
     await post(
       '/api/v1/validate-user',
-      mobile ? { RegisteredMobile: identifier } : { SaiConnectID: identifier },
+      mobile ? { RegisteredMobile: identifier } : { SaiConnectID: saiId },
     ),
   )
   if (
     mobile
       ? member.phone !== identifier
-      : member.saiId !== identifier.toUpperCase()
+      : member.saiId !== saiId
   )
     throw denied()
   return member
 }
 
 // An explicitly configured provider must issue a challenge and attest the verified identity.
-export async function sendCode(identifier) {
+export async function sendCode(identifier, bySaiId) {
   if (
     !process.env.SAICONNECT_OTP_SEND_PATH ||
     !process.env.SAICONNECT_OTP_VERIFY_PATH
@@ -74,7 +75,7 @@ export async function sendCode(identifier) {
       503,
       'Sai Connect OTP delivery and verification are awaiting configuration.',
     )
-  const member = await validateMember(identifier)
+  const member = await validateMember(identifier, bySaiId)
   const challenge = randomBytes(32).toString('base64url'),
     hash = digest(challenge)
   // A unique member row serialises resend requests made by ID or mobile.
@@ -142,7 +143,7 @@ export async function verifyCode(challenge, otp) {
   if (
     reply?.Success !== true ||
     reply.Data?.Verified !== true ||
-    reply.Data.SaiConnectID?.toUpperCase() !== row.saiId ||
+    normaliseSaiId(reply.Data.SaiConnectID) !== row.saiId ||
     String(reply.Data.MemberID) !== row.memberId
   )
     throw denied()

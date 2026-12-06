@@ -76,7 +76,7 @@ async function handle(req, res, body) {
     ?.slice(16)
   if (action === 'loginOptions') return { live:liveSignIn() }
   if (liveSignIn()) {
-    if(action==='requestOtp') return sendCode(String(body.phone || '').trim())
+    if(action==='requestOtp') return sendCode(String(body.phone || '').trim(), body.bySaiId === true)
     if(action==='verifyOtp') {
       const subject=await verifyCode(body.challenge,body.otp)
       res.setHeader('Set-Cookie',cookie(token(subject,'sai-session',28800),28800))
@@ -84,7 +84,7 @@ async function handle(req, res, body) {
     }
     const subject=verify(session,'sai-session')
     if(!subject) reject(401,'Please sign in with Sai Connect.')
-    const member=await validateMember(subject.saiId)
+    const member=await validateMember(subject.saiId, true)
     if(member.memberId!==subject.memberId) reject(401,'Please sign in again.')
     return saiWorkspace(member,body)
   }

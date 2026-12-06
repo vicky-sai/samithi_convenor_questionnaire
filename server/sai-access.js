@@ -7,7 +7,7 @@ import { json, query, transaction } from './database.js'
 import { checkedId, problem } from './organisation-source.js'
 import {
   scopeNames,
-  validSaiId,
+  normaliseSaiId,
   validRulePermission,
 } from '../src/data/sai-access.js'
 import { adminPermissions } from '../src/data/permissions.js'
@@ -242,23 +242,25 @@ export async function manageSaiAccess(profile, body) {
             [objectId, feature],
           )
       } else if (body.action === 'saveAccessAdmin') {
+        objectId = normaliseSaiId(item.saiId)
+        if (!objectId)
+          throw problem(400, 'Enter a numeric Sai Connect ID or an ID beginning with a letter.')
+        if (typeof item.active !== 'boolean')
+          throw problem(400, 'Choose an active or inactive profile status.')
         if (
-          !validSaiId(item.saiId) ||
-          typeof item.active !== 'boolean' ||
           !Array.isArray(item.roleIds) ||
           !item.roleIds.length ||
           item.roleIds.some((id) => !positiveId(id))
         )
           throw problem(
             400,
-            'Enter a Sai Connect ID and assign at least one role.',
+            'Select at least one valid admin role.',
           )
         const mobile = item.mobile
         // An older profile can still be deactivated before its number is recorded.
         const allowMissing = item.revision != null && !item.active && (mobile == null || mobile === '')
         if (!allowMissing && (typeof mobile !== 'string' || !/^\d{10}$/.test(mobile)))
           throw problem(400, 'Enter a 10-digit registered mobile number.')
-        objectId = item.saiId.toUpperCase()
         if (item.revision != null) {
           updated(
             await q(
@@ -298,11 +300,12 @@ export async function manageSaiAccess(profile, body) {
 // Only consume a member returned server-to-server after identity verification.
 export function saiMember(body) {
   const d = body?.Data
+  const saiId = normaliseSaiId(d?.SaiConnectID)
   if (
     body?.Success !== true ||
     !d ||
     !positiveId(d.MemberID) ||
-    !validSaiId(d.SaiConnectID) ||
+    !saiId ||
     !/^\d{10}$/.test(d.RegisteredMobile) ||
     !text(d.MemberName, 160) ||
     !Array.isArray(d.Designations) ||
@@ -331,7 +334,7 @@ export function saiMember(body) {
   }
   return {
     memberId: String(d.MemberID),
-    saiId: d.SaiConnectID.toUpperCase(),
+    saiId,
     phone: d.RegisteredMobile,
     name: d.MemberName.trim(),
     assignments,

@@ -2,7 +2,7 @@ import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { adminPermissions } from './data/permissions.js'
-import { validSaiId } from './data/sai-access.js'
+import { normaliseSaiId } from './data/sai-access.js'
 import { api, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
@@ -74,6 +74,7 @@ export default function App() {
     [method, setMethod] = useState('otp'),
     [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false)
+  const [bySaiId, setBySaiId] = useState(false)
   const [liveLogin,setLiveLogin]=useState(null),[saiReview,setSaiReview]=useState(false)
   useEffect(()=>{ api('loginOptions').then(r=>setLiveLogin(r.live)).catch(e=>setError(e.message)) },[])
   const [returned, setReturned] = useState(false)
@@ -199,7 +200,7 @@ export default function App() {
   }
   const requestOtp = () =>
     run(async () => {
-      const r = await api('requestOtp', { phone:phone.trim(), saiReview })
+      const r = await api('requestOtp', { phone:phone.trim(), saiReview, bySaiId })
       setChallenge(r.challenge)
       setMethod(r.method || (r.operator ? 'operator' : 'otp'))
       setCredential('')
@@ -249,6 +250,7 @@ export default function App() {
       setSavedAssessment(null)
       setWorkspace(null)
       setPhone('')
+      setBySaiId(false)
       setCredential('')
       setChallenge('')
       setPage('welcome')
@@ -494,10 +496,17 @@ export default function App() {
                         placeholder="Sai Connect ID or 10-digit mobile number"
                         onChange={(e) => {
                           setPhone(e.target.value.trim())
+                          setBySaiId(false)
                           setError('')
                         }}
                       />
                     </div>
+                    {liveLogin && /^\d{10}$/.test(phone) && (
+                      <label className="fa-tick">
+                        <input type="checkbox" checked={bySaiId} onChange={e => setBySaiId(e.target.checked)} />
+                        Use these 10 digits as my Sai Connect ID
+                      </label>
+                    )}
                     {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>setSaiReview(e.target.checked)}/>Test Sai Connect access with a demo account</label>}
                   </>
                 ) : passwordLogin ? (
@@ -556,7 +565,7 @@ export default function App() {
                   disabled={
                     busy ||
                     (page === 'phone'
-                      ? !(/^\d{10}$/.test(phone) || validSaiId(phone))
+                      ? !normaliseSaiId(phone)
                       : passwordLogin
                         ? credential.length === 0
                         : credential.length !== (operator ? 16 : 6))

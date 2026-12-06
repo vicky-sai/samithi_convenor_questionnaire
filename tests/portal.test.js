@@ -2444,6 +2444,14 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   assert.equal(role.statusCode,200,role.body.error)
   const roleId=role.body.roles.find(r=>r.name==='Audit only').id
   const profile = {saiId:'SC0009', name:'Officer', active:true, roleIds:[roleId]}
+  const numeric = { ...profile, saiId:'007269', mobile:'9876543210' }
+  const numericSave = await admin('saveAccessAdmin', {item:numeric})
+  assert.equal(numericSave.statusCode, 200)
+  assert.deepEqual(numericSave.body.admins.find(a => a.saiId === numeric.saiId).roleIds, [roleId])
+  const invalidId = await admin('saveAccessAdmin', {item:{...numeric, saiId:'@123'}})
+  assert.match(invalidId.body.error, /Sai Connect ID/)
+  const missingRole = await admin('saveAccessAdmin', {item:{...numeric, roleIds:[]}})
+  assert.match(missingRole.body.error, /role/)
   for (const mobile of [undefined, '12345'])
     assert.equal((await admin('saveAccessAdmin', {item:{...profile, mobile}})).statusCode, 400)
   const created = await admin('saveAccessAdmin', {item:{...profile, mobile:'9876543210'}})
@@ -2490,4 +2498,40 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
   await query('UPDATE sai_admin_profile SET active=0 WHERE sai_id=?',[member.SaiConnectID])
   assert.equal((await call('state',{},cookie)).statusCode,403)
+})
+
+test('numeric Sai Connect identities retain their type of lookup at OTP sign-in and revalidation', async t => {
+  const { useSource } = await import('./organisation-fixture.js')
+  const admin = await login('9000000109')
+  const role = await admin('saveAccessRole', {item:{name:'Numeric ID reviewer', features:['audit']}})
+  const roleIds = [role.body.roles.find(r => r.name === 'Numeric ID reviewer').id]
+  const phone = '9876543210'
+  for (const saiId of ['726971', '1234567890'])
+    assert.equal((await admin('saveAccessAdmin', {item:{saiId, mobile:phone, name:'Reviewer', active:true, roleIds}})).statusCode, 200)
+  let saiId
+  useSource(t, async (url, request) => {
+    const data = JSON.parse(request.body)
+    if (url.pathname === '/api/v1/validate-user') {
+      assert.deepEqual(data, { SaiConnectID: saiId })
+      return Response.json({Success:true, Data:{MemberID:55, SaiConnectID:Number(saiId),
+        RegisteredMobile:phone, MemberName:'Reviewer', Designations:[], CustomRoles:[]}})
+    }
+    if (url.pathname === '/send') return Response.json({Success:true,Data:{ChallengeID:'review'}})
+    assert.equal(url.pathname,'/verify')
+    return Response.json({Success:true,Data:{Verified:true,MemberID:55,SaiConnectID:Number(saiId)}})
+  })
+  const env = {SAICONNECT_AUTH_MODE:'otp', SAICONNECT_OTP_SEND_PATH:'/send', SAICONNECT_OTP_VERIFY_PATH:'/verify'}
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key]
+    process.env[key] = value
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous })
+  }
+  for (saiId of ['726971', '1234567890']) {
+    const request = await call('requestOtp', {phone:saiId, bySaiId:saiId.length === 10})
+    assert.equal(request.statusCode, 200)
+    const verified = await call('verifyOtp', {challenge:request.body.challenge, otp:'123456'})
+    assert.equal(verified.statusCode, 200)
+    const state = await call('state', {}, verified.headers['Set-Cookie'].split(';')[0])
+    assert.deepEqual(state.body.rights, ['audit'])
+  }
 })
