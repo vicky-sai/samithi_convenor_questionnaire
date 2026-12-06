@@ -26,9 +26,10 @@ export async function exportReading(node, output, name) {
     }
     const style = doc.createElement('style')
     style.textContent =
-      '@page{size:A4;margin:12mm}body{background:white;margin:0;padding:8px}.st-document{border:none}.st-document details>summary{list-style:none}.st-section,.st-subsection,.st-cover{break-inside:auto}.st-answer,tr{break-inside:avoid}.st-table-scroll{overflow:visible}.st-records{width:100%;min-width:0;table-layout:fixed;overflow-wrap:anywhere}.st-records th,.st-records td{min-width:0;padding:4px}.st-cover dl{grid-template-columns:repeat(3,1fr)}'
+      '@page{size:A4;margin:12mm}body{background:white;margin:0;padding:8px}.st-document{border:none}.st-document details>summary{list-style:none}.st-section,.st-subsection,.st-cover{break-inside:auto}.st-answer,tr{break-inside:avoid}.st-table-scroll{overflow:visible}.st-records{width:100%;min-width:0;table-layout:fixed;overflow-wrap:anywhere}.st-records th,.st-records td{min-width:0;padding:4px}.st-cover dl{grid-template-columns:repeat(2,minmax(0,1fr))}.st-section>summary svg{display:none}'
     doc.head.append(style)
     const clone = node.cloneNode(true)
+    clone.querySelectorAll('[data-reader-control]').forEach((el) => el.remove())
     clone.querySelectorAll('details').forEach((d) => (d.open = true))
     doc.body.append(clone)
     await doc.fonts.ready

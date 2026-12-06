@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Download, Printer } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ChevronRight,
+  Download,
+  MapPin,
+  Printer,
+} from 'lucide-react'
 import { api } from './api.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
 import { AnswerText } from './Fields.jsx'
@@ -130,8 +138,81 @@ function ResponseValue({ q, value, record, lang, inherited }) {
     </span>
   )
 }
-function ReadingContent({ detail, lang, exportFile, busy }) {
-  const { record, catalog, header: h, outcomes, findings } = detail,
+const periodDate = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+const submittedDate = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Kolkata',
+})
+
+function SubmissionCover({ detail, children }) {
+  const { header: h, record } = detail
+  const status =
+    h.assessmentStatus?.toLowerCase().replaceAll('_', ' ') || 'Not recorded'
+  return (
+    <header className="st-cover">
+      <div className="st-cover-top">
+        <div>
+          <p className="st-edition">
+            Revision {h.revisionNo} <span>·</span> Framework v{record.version}
+          </p>
+          <div className="st-unit-title">
+            <h2>{h.unitName}</h2>
+            <span
+              aria-label={'Current status: ' + status}
+              className={'st-status st-' + status.replaceAll(' ', '-')}
+            >
+              {status[0].toUpperCase() + status.slice(1)}
+            </span>
+          </div>
+          <p className="st-place">
+            <MapPin size={15} aria-hidden="true" />
+            {[categoryName(h.category), h.districtName, h.stateName]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+        <div className="st-cover-options" data-reader-control>
+          {children}
+        </div>
+      </div>
+      <dl>
+        <div>
+          <dt>Assessment cycle</dt>
+          <dd>{h.cycleName}</dd>
+        </div>
+        <div>
+          <dt>Reference period</dt>
+          <dd>
+            {periodDate.formatRange(new Date(h.dateFrom), new Date(h.dateTo))}
+          </dd>
+        </div>
+        <div>
+          <dt>Submitted on</dt>
+          <dd>
+            {h.submittedAt
+              ? submittedDate.format(new Date(h.submittedAt)) + ' IST'
+              : 'Not recorded'}
+          </dd>
+        </div>
+        <div>
+          <dt>Submitted by</dt>
+          <dd>{h.submittedBy || 'Not recorded'}</dd>
+        </div>
+      </dl>
+    </header>
+  )
+}
+function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
+  const { record, catalog, outcomes, findings } = detail,
     dict = useQuestionDictionary(),
     root = useRef(null)
   const L = (v) => label(v, lang, dict)
@@ -139,6 +220,11 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
   const sections = catalog.sections.filter((s) =>
     items.some((q) => q.section === s.id),
   )
+  const [expanded, setExpanded] = useState(sections.length === 1)
+  function syncExpanded() {
+    if (root.current)
+      setExpanded(!root.current.querySelector('details:not([open])'))
+  }
   function expand(open) {
     root.current.querySelectorAll('details').forEach((el) => (el.open = open))
   }
@@ -160,20 +246,22 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
             />
           </div>
         )}
-      <ResponseValue
-        q={q}
-        value={record.answers[q.id]}
-        record={record}
-        lang={lang}
-      />
+      <div className="st-response">
+        <ResponseValue
+          q={q}
+          value={record.answers[q.id]}
+          record={record}
+          lang={lang}
+        />
+      </div>
     </article>
   )
   return (
     <>
-      <div className="st-tools">
+      <div className="st-reading-bar" data-reader-control>
         <label>
-          Go to section
           <select
+            aria-label="Go to section"
             defaultValue=""
             onChange={(e) => {
               const panel =
@@ -189,7 +277,7 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
             }}
           >
             <option value="" disabled>
-              Select a section
+              Go to section
             </option>
             {sections.map((s, i) => (
               <option value={i} key={s.id}>
@@ -198,62 +286,41 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
             ))}
           </select>
         </label>
-        <button className="st-link" onClick={() => expand(true)}>
-          Expand all
-        </button>
-        <button className="st-link" onClick={() => expand(false)}>
-          Collapse all
-        </button>
+        {sections.length > 0 && (
+          <button
+            className="st-reading-action"
+            onClick={() => expand(!expanded)}
+          >
+            {expanded ? (
+              <ChevronsDownUp size={15} />
+            ) : (
+              <ChevronsUpDown size={15} />
+            )}{' '}
+            {expanded ? 'Collapse all' : 'Expand all'}
+          </button>
+        )}
         {detail.canExport && (
-          <>
+          <div className="st-export-actions">
             <button
               disabled={busy}
-              className="st-link"
-              onClick={() => exportFile('print', root.current)}
+              className="st-reading-action"
+              onClick={() => exportFile('print', documentRef.current)}
             >
               <Printer size={15} />
               Print
             </button>
             <button
               disabled={busy}
-              className="st-link"
-              onClick={() => exportFile('pdf', root.current)}
+              className="st-action"
+              onClick={() => exportFile('pdf', documentRef.current)}
             >
               <Download size={15} />
               Download PDF
             </button>
-          </>
+          </div>
         )}
       </div>
-      <div ref={root} className="st-document" lang={lang}>
-        <header className="st-cover">
-          <small>Submitted assessment · Revision {h.revisionNo}</small>
-          <h2>{h.unitName}</h2>
-          <dl>
-            {Object.entries({
-              Category: categoryName(h.category),
-              District: h.districtName,
-              State: h.stateName,
-              'Assessment cycle': h.cycleName,
-              'Reference period': h.dateFrom + ' – ' + h.dateTo,
-              'Submitted on':
-                h.submittedAt &&
-                new Date(h.submittedAt).toLocaleString('en-IN', {
-                  timeZone: 'Asia/Kolkata',
-                }) + ' IST',
-              'Submitted by': h.submittedBy,
-              'Current status': h.assessmentStatus
-                ?.toLowerCase()
-                .replaceAll('_', ' '),
-              'Framework version': record.version,
-            }).map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v ?? 'Not recorded'}</dd>
-              </div>
-            ))}
-          </dl>
-        </header>
+      <div ref={root} className="st-sections" onToggleCapture={syncExpanded}>
         {sections.map((s, index) => {
           const groups = []
           for (const q of items.filter((q) => q.section === s.id)) {
@@ -268,7 +335,10 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
               key={s.id}
               open={index === 0 || undefined}
             >
-              <summary>{sectionTitle(s, lang, dict)}</summary>
+              <summary>
+                <ChevronRight size={17} aria-hidden="true" />
+                {sectionTitle(s, lang, dict)}
+              </summary>
               {groups.map((g, i) =>
                 g.name ? (
                   <details className="st-subsection" open key={i}>
@@ -307,6 +377,7 @@ function ReadingContent({ detail, lang, exportFile, busy }) {
   )
 }
 export function SubmissionReader({ assessmentId, cycleId, onBack, lang }) {
+  const documentRef = useRef(null)
   const [revisionNo, setRevision] = useState(null),
     [locale, language] = useState(lang),
     [data, setData] = useState(null),
@@ -375,12 +446,13 @@ export function SubmissionReader({ assessmentId, cycleId, onBack, lang }) {
         </p>
       )}
       {data ? (
-        <>
-          <div className="st-tools">
+        <div className="st-document" ref={documentRef} lang={selected}>
+          <SubmissionCover detail={data}>
             <label>
-              Questionnaire language
+              Language
               <select
                 disabled={busy}
+                aria-label="Questionnaire language"
                 value={selected}
                 onChange={(e) => language(e.target.value)}
               >
@@ -391,22 +463,28 @@ export function SubmissionReader({ assessmentId, cycleId, onBack, lang }) {
                 ))}
               </select>
             </label>
-            <label>
-              Submitted revision
-              <select
-                disabled={busy}
-                value={data.header.revisionNo}
-                onChange={(e) => setRevision(Number(e.target.value))}
-              >
-                {data.revisions.map((r) => (
-                  <option key={r.number} value={r.number}>
-                    Revision {r.number} · {r.submittedAt?.slice(0, 10)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {busy && <p role="status">Preparing document…</p>}
+            {data.revisions.length > 1 && (
+              <label>
+                Submitted revision
+                <select
+                  disabled={busy}
+                  value={data.header.revisionNo}
+                  onChange={(e) => setRevision(Number(e.target.value))}
+                >
+                  {data.revisions.map((r) => (
+                    <option key={r.number} value={r.number}>
+                      Revision {r.number} · {r.submittedAt?.slice(0, 10)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </SubmissionCover>
+          {busy && (
+            <p role="status" data-reader-control>
+              Preparing document…
+            </p>
+          )}
           <QuestionLanguage
             locale={selected}
             release={data.catalog.translationReleaseId}
@@ -414,11 +492,12 @@ export function SubmissionReader({ assessmentId, cycleId, onBack, lang }) {
             <ReadingContent
               detail={data}
               lang={selected}
+              documentRef={documentRef}
               exportFile={exportFile}
               busy={busy}
             />
           </QuestionLanguage>
-        </>
+        </div>
       ) : (
         !error && <p role="status">Loading submitted revision…</p>
       )}
