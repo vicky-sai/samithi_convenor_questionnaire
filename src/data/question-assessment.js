@@ -1,3 +1,4 @@
+import { responseSources } from './evidence-source.js'
 import { calculationError, calculateRecords } from './record-calculation.js'
 import {
   fields,
@@ -180,6 +181,13 @@ export function evidenceInputs(owner, settings, catalog) {
       })
   }
   return result
+}
+
+// Grouped sibling inputs inherit the selected source. Offer only siblings that
+// can supply it when authoring rules; frozen runs retain their published inputs.
+export function configuredEvidenceInputs(owner, settings, catalog) {
+  return evidenceInputs(owner, settings, catalog).filter(input =>
+    !input.key.startsWith('f/') || responseSources(input.question, input.field.id, catalog).includes(input.source))
 }
 
 export function frozenEvidence(inputs, record, referenceEnd = record.source?.period?.to) {

@@ -1,3 +1,4 @@
+import { evidenceFields, responseSources, responseSourceError, sourceNames } from './data/evidence-source.js'
 import {AssessmentDataPoint} from './AssessmentDataPoint.jsx'
 import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
@@ -1061,6 +1062,59 @@ function IndicatorSettings({
     </div>
   )
 }
+function ResponseSourceSetting({ question, link, catalog, change }) {
+  const source = link.source || 'confirmed'
+  const available = responseSources(question, link.field, catalog)
+  const error = responseSourceError(question, link, catalog)
+  const manualOnly = available.length === 2 && available.includes('manual')
+  const description = {
+    confirmed: manualOnly
+      ? 'Uses the answer entered by the convenor and saved in the submission.'
+      : 'Uses the final answer saved in the submission.',
+    original:
+      'Uses the original Sai Connect value captured with the submission.',
+    manual:
+      'Uses the submitted manual answer. An editable prefill requires a recorded question edit.',
+    derived:
+      'Uses the total calculated from the configured fields and saved in the submission.',
+  }
+  if (!error && (manualOnly || available.length === 1)) {
+    return (
+      <div className="fa-field">
+        <span>Source value</span>
+        <strong>{sourceNames[source]}</strong>
+        <small>
+          {manualOnly ? description.confirmed : description[source]}
+        </small>
+      </div>
+    )
+  }
+  return (
+    <Field label="Source value" hint={error || description[source]}>
+      <select
+        aria-label="Source value"
+        aria-invalid={Boolean(error)}
+        required
+        value={error ? '' : source}
+        onChange={(event) => change(event.target.value)}
+      >
+        {error && (
+          <option value="" disabled>
+            Choose a compatible source
+          </option>
+        )}
+        {available
+          .filter((key) => !manualOnly || key !== 'manual')
+          .map((key) => (
+            <option key={key} value={key}>
+              {sourceNames[key]}
+            </option>
+          ))}
+      </select>
+    </Field>
+  )
+}
+
 function IndicatorEvidence({ item, change, catalog, owner }) {
   const [responseSearch, setResponseSearch] = useState('')
   const [pointSearch, setPointSearch] = useState('')
@@ -1109,6 +1163,12 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
       value?.toLowerCase().includes(pointTerm),
     ),
   )
+  const responses = (owner ? [owner.id, ...linked] : linked).map(id => {
+    const own = id === owner?.id
+    const question = own ? owner : catalog.questions.find(q => q.id === id)
+    const link = (own ? item.responseInput : item.inputLinks?.[id]) || {}
+    return { id, own, question, link, error: responseSourceError(question, link, catalog) }
+  })
   const update = (key, value) => change({ ...item, [key]: value })
   function toggle(key, ids, id, checked) {
     update(key, checked ? [...ids, id] : ids.filter((value) => value !== id))
@@ -1216,15 +1276,9 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
       </details>
       {(owner || linked.length > 0) && (
         <details className="fa-disclosure">
-          <summary>Response evidence settings</summary>
+          <summary>Response evidence settings{responses.some(response => response.error) && ' · Review source'}</summary>
           <div className="fa-stack">
-            {(owner
-              ? [owner.id, ...(item.questions || [])]
-              : item.questions || []
-            ).map((id) => {
-              const own = owner && id === owner.id
-              const rule =
-                (own ? item.responseInput : item.inputLinks?.[id]) || {}
+            {responses.map(({ id, own, question: q, link: rule, error: sourceError }) => {
               const editLink = (next) =>
                 own
                   ? update('responseInput', { ...rule, ...next })
@@ -1232,44 +1286,55 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
                       ...item.inputLinks,
                       [id]: { ...rule, ...next },
                     })
-              const q = own ? owner : catalog.questions.find((v) => v.id === id)
+              const linkedFields = q ? evidenceFields(q) : []
+              const needsField = q?.type === 'group' && !rule.field
+              const isRecordSet = q?.type === 'records' || q?.allowAddRecords
               return (
                 <details key={id} className="fa-disclosure">
                   <summary>
                     {own ? 'This response' : q ? displayCode(q) : id} · Evidence
-                    settings
+                    settings{sourceError && ' · Review source'}
                   </summary>
                   <Tick
                     label="Use this evidence"
                     checked={rule.active !== false}
                     onChange={(active) => editLink({ active })}
                   />
-                  <Field label="Source value">
-                    <Select
-                      value={rule.source || 'confirmed'}
-                      options={{
-                        original: 'Original source',
-                        manual: 'Manual response',
-                        confirmed: 'Confirmed response',
-                        derived: 'Calculated field',
-                      }}
-                      onChange={(source) => editLink({ source })}
-                    />
-                  </Field>
-                  {!own && q?.fields?.length > 0 && (
-                    <Field label="Linked field">
-                      <select
-                        value={rule.field || ''}
-                        onChange={(e) => editLink({ field: e.target.value })}
-                      >
-                        <option value="">Entire response</option>
-                        {q.fields.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {title(f.label)}
-                          </option>
+                  {rule.active !== false && (
+                    <>
+                      {!own && linkedFields.length > 0 && (
+                        <Field label="Linked field">
+                          <select
+                            value={rule.field || ''}
+                            onChange={(e) =>
+                              editLink({ field: e.target.value })
+                            }
+                          >
+                            <option value="">Choose a field</option>
+                            {linkedFields.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {title(f.label)}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      )}
+                      {q &&
+                        (sourceError || (!needsField && !isRecordSet) ? (
+                          <ResponseSourceSetting
+                            question={q}
+                            link={rule}
+                            catalog={catalog}
+                            change={(source) => editLink({ source })}
+                          />
+                        ) : (
+                          <small>
+                            {isRecordSet
+                              ? 'Use a calculated data point to assess a set of records.'
+                              : 'Choose a field to see its available evidence sources.'}
+                          </small>
                         ))}
-                      </select>
-                    </Field>
+                    </>
                   )}
                 </details>
               )

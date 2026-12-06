@@ -1,4 +1,5 @@
-import {evidenceInputs, ruleError} from '../src/data/question-assessment.js'
+import { responseSourceError } from '../src/data/evidence-source.js'
+import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import {
   cycleQuestions,
   choiceFields,
@@ -41,7 +42,7 @@ export function validateCycleQuestions(master, rules, opening) {
         if (key === 'assessmentRule') {
           if (!object(value)) invalid('Choose a valid assessment rule.')
           const settings=cycleSettings(q,rule.settings)
-          const error=ruleError(value,evidenceInputs(q,settings,master))
+          const error=ruleError(value,configuredEvidenceInputs(q,settings,master))
           if (rule.excluded && error) invalid(id + ' · ' + error)
         } else if (key === 'classification') {
           if (!master.indicatorClasses.some((c) => c.code === value))
@@ -84,7 +85,16 @@ export function validateCycleQuestions(master, rules, opening) {
       invalid(q.id+' needs a fulfilment rule before opening, or turn off assessment for this question.')
     const settings = q.indicator
     if (!settings?.assessmentRule) continue
-    const error = ruleError(settings.assessmentRule,evidenceInputs(q,settings,catalog))
+    if (settings.evaluationEnabled) {
+      const ownError = responseSourceError(q, settings.responseInput, catalog)
+      if (ownError) invalid(ownError)
+      for (const id of settings.questions || []) {
+        const question = catalog.questions.find(candidate => candidate.id === id)
+        const linkError = responseSourceError(question, settings.inputLinks?.[id], catalog)
+        if (linkError) invalid(q.id + ' · ' + linkError)
+      }
+    }
+    const error = ruleError(settings.assessmentRule,configuredEvidenceInputs(q,settings,catalog))
     if (error) invalid(q.id + ' · ' + error)
   }
   if (!opening || !Object.keys(rules).length) return

@@ -1,5 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
+import { responseSourceError } from '../src/data/evidence-source.js'
 import {calculationError} from '../src/data/record-calculation.js'
-import {evidenceInputs, ruleError} from '../src/data/question-assessment.js'
+import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
 import { options } from '../src/framework.js'
@@ -303,15 +305,25 @@ export function validateCatalog(c, old, publish = false) {
     if ((i.dataPoints || []).some((id) => !points.some((p) => p.id === id)))
       fail('An indicator refers to a missing source data point.')
     if (owner && i.assessmentRule != null) {
-      const error = ruleError(i.assessmentRule,evidenceInputs(owner,i,c))
+      const error = ruleError(i.assessmentRule,configuredEvidenceInputs(owner,i,c))
       if (error) fail(owner.id + ' · ' + error)
     }
-    if (owner) validateInput(i.responseInput, owner)
+    const prior = owner
+      ? old?.questions.find(q => q.id === owner.id)?.indicator
+      : old?.indicators.find(indicator => indicator.id === i.id)
+    function checkLink(link, question, previousLink) {
+      validateInput(link, question)
+      const error = responseSourceError(question, link, c)
+      if (!error) return
+      // Permit unrelated draft edits while an existing legacy mapping awaits repair.
+      const previousQuestion = old?.questions.find(q => q.id === question.id)
+      if (!publish && isDeepStrictEqual(i, prior) && previousQuestion &&
+          responseSourceError(previousQuestion, previousLink, old) === error) return
+      fail(question === owner ? error : (owner?.id || i.id) + ' · ' + error)
+    }
+    if (owner) checkLink(i.responseInput, owner, prior?.responseInput)
     for (const id of i.questions) {
-      validateInput(
-        i.inputLinks?.[id],
-        c.questions.find((q) => q.id === id),
-      )
+      checkLink(i.inputLinks?.[id], c.questions.find(q => q.id === id), prior?.inputLinks?.[id])
     }
   }
   function validateInput(link, q) {

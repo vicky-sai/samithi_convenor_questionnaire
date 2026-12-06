@@ -2,10 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   evidenceInputs,
+  configuredEvidenceInputs,
   evaluateQuestion,
   frozenEvidence,
   ruleError,
 } from '../src/data/question-assessment.js'
+import { responseSources } from '../src/data/evidence-source.js'
+import { validateCycleQuestions } from '../server/cycle-questionnaire.js'
+import { validateCatalog } from '../server/definitions.js'
+import { baseline } from '../server/fixtures.js'
 import { isolatedDatabase, seedPortal } from './mysql.js'
 import { query, transaction } from '../server/database.js'
 import {
@@ -370,6 +375,53 @@ test('category-specific rules use the options available in that cycle editor and
   )
   assert.ok(ruleError(mapping, evidenceInputs(owner, owner.indicator, master)))
 })
+test('evidence source choices respect the selected field, source mapping and edit provenance', () => {
+  const catalog = { dataPoints: [{ id: 'members', path: 'membership.count' }] }
+  const question = { id: 'activity', type: 'group', fields: [
+    { id: 'held', type: 'choice' },
+    { id: 'members', type: 'number', dataPoint: 'members' },
+    { id: 'total', type: 'number', totalOf: ['members'] },
+  ] }
+  assert.deepEqual(responseSources(question, 'held', catalog), ['confirmed', 'manual'])
+  assert.deepEqual(responseSources(question, 'members', catalog), ['confirmed', 'original'])
+  assert.deepEqual(responseSources(question, 'total', catalog), ['confirmed', 'derived'])
+  assert.deepEqual(responseSources(question, '', catalog), ['confirmed'])
+  assert.deepEqual(responseSources({ ...question, type: 'records' }, 'total', catalog), ['confirmed'])
+  assert.deepEqual(responseSources({ ...question, source: 'activity' }, 'held', catalog),
+    ['confirmed', 'original'])
+  const editable = { type: 'number', source: 'count', sourceMode: 'prefill' }
+  assert.deepEqual(responseSources(editable, '', catalog), ['confirmed', 'original', 'manual'])
+  assert.deepEqual(responseSources({ ...editable, readOnly: true }, '', catalog), ['confirmed', 'original'])
+  assert.deepEqual(responseSources(question, 'members', { dataPoints: [{ ...catalog.dataPoints[0], active: false }] }), ['confirmed'])
+  const settings = { responseInput: { field: 'members', source: 'original' } }
+  assert.deepEqual(configuredEvidenceInputs(question, settings, catalog).map(i => i.key), ['self'])
+})
+
+test('framework validation rejects incompatible own and linked evidence and permits legacy repair', () => {
+  const catalog = structuredClone(baseline)
+  const q = catalog.questions.find(q => q.type === 'choice' && !q.source && !q.dataPoint)
+  q.indicator = { classification: 'C', questions: [], responseInput: { source: 'derived' } }
+  assert.throws(() => validateCatalog(catalog, null), /Calculated field is unavailable/)
+  const prior = structuredClone(catalog)
+  validateCatalog(catalog, prior)
+  assert.throws(() => validateCatalog(catalog, prior, true), /Calculated field is unavailable/)
+  q.indicator.responseInput.source = 'confirmed'
+  validateCatalog(catalog, prior)
+  const other = catalog.questions.find(candidate => candidate.id !== q.id)
+  other.indicator = { classification: 'C', questions: [q.id], inputLinks: { [q.id]: { source: 'original' } } }
+  assert.throws(() => validateCatalog(catalog, prior), /Original source is unavailable/)
+  other.indicator.inputLinks[q.id].source = 'confirmed'
+  validateCatalog(catalog, prior, true)
+})
+
+test('cycle validation catches incompatible sources inherited from an older framework', () => {
+  const catalog = structuredClone(baseline)
+  const question = catalog.questions.find(q => q.type === 'number' && !q.source && !q.dataPoint)
+  question.indicator = { ...question.indicator, evaluationEnabled: true, questions: [],
+    responseInput: { source: 'original' }, assessmentRule: rule }
+  assert.throws(() => validateCycleQuestions(catalog, {}, false), /Original source requires an active Sai Connect mapping/)
+})
+
 test('original, confirmed and skipped evidence are resolved from the submitted record', () => {
   const q = { id: 'members', type: 'number', source: 'members' }
   const catalog = { questions: [q], dataPoints: [] },

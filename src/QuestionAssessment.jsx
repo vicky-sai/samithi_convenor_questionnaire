@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
+import { evidenceFields, sourceNames } from './data/evidence-source.js'
 import { selectionInstruction } from './data/selection-instruction.js'
-import { fields, label } from './framework.js'
+import { label } from './framework.js'
 import { calculationError } from './data/record-calculation.js'
 import { useConfirmation } from './Confirmation.jsx'
 import {
@@ -8,7 +9,7 @@ import {
   conditionInputs,
   measureNames,
   measureKinds,
-  evidenceInputs,
+  configuredEvidenceInputs,
   evaluateQuestion,
   operators,
   outcomes,
@@ -479,17 +480,14 @@ export function QuestionAssessment({
   children,
 }) {
   const ask = useConfirmation()
-  const inputs = evidenceInputs(owner, item, catalog)
+  const inputs = configuredEvidenceInputs(owner, item, catalog)
   const saved = item.assessmentRule
   // Show an empty editor without adding a rule just by opening the tab.
   const rule = saved || (inputs.length ? newRule(inputs[0]) : null)
   const primary = inputs.find((i) => i.key === rule?.primary)
   const update = (assessmentRule) => change({ ...item, assessmentRule })
   const recordSource = owner.type === 'records' || owner.allowAddRecords
-  const ownFields =
-    owner.type === 'group' && !recordSource
-      ? fields(owner).filter((field) => Object.hasOwn(typeNames, field.type))
-      : []
+  const ownFields = evidenceFields(owner)
   const recordPoints =
     recordSource && editableEvidence
       ? (catalog.dataPoints || []).filter(
@@ -506,7 +504,7 @@ export function QuestionAssessment({
     primary && rule.method === (rule.measure ? 'value' : methodFor(primary))
 
   async function selectPrimary(key, settings = item, measure) {
-    const available = evidenceInputs(owner, settings, catalog)
+    const available = configuredEvidenceInputs(owner, settings, catalog)
     const nextInput = available.find((i) => i.key === key)
     if (!nextInput) return
     const next = newRule(nextInput, measure)
@@ -569,12 +567,6 @@ export function QuestionAssessment({
     (k) => rule?.groups[k],
   ).length
   const ownField = item.responseInput?.field
-  const sourceNames = {
-    confirmed: 'Confirmed response',
-    original: 'Original source',
-    manual: 'Manual response',
-    derived: 'Calculated field',
-  }
   const choices = [
     ...inputs.map((i) => [
       i.key,

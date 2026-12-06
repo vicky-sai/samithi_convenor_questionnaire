@@ -571,6 +571,8 @@ test('category drafts, independent indicator inputs and published question histo
     id: 'FV-07',
     section: 'FV',
     type: 'choice',
+    source: 'weeklyFrequency',
+    sourceMode: 'prefill',
     choiceDisplay: 'dropdown',
     indicator: {
       classification: 'E',
