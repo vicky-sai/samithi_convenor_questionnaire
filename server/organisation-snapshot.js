@@ -384,6 +384,37 @@ async function useCapture(q, c, actor, id, operation, units) {
   return gen
 }
 
+async function commitCycleCapture(
+  q,
+  lockedCycle,
+  actor,
+  mode,
+  payload,
+  operation,
+) {
+  const { rows } = payload
+  const pending = await q(
+    `SELECT r.source_key FROM snapshot_identity_review r JOIN snapshot_import i ON i.id=r.import_id
+          WHERE i.cycle_id=? AND r.verified_in IS NULL`,
+    [lockedCycle.id],
+  )
+  const supplied = new Set(rows.map((r) => r.key))
+  if (pending.some((r) => !supplied.has(r.source_key)))
+    throw problem(
+      422,
+      'Sai Connect has not supplied a reconciled source identifier. Verify the new identifier and retry.',
+    )
+  const captureId = await storeCapture(q, actor, mode, payload, lockedCycle)
+  const gen = await useCapture(q, lockedCycle, actor, captureId, operation)
+  if (pending.length)
+    await q(
+      `UPDATE snapshot_identity_review r JOIN snapshot_import i ON i.id=r.import_id SET r.verified_in=?
+          WHERE i.cycle_id=? AND r.verified_in IS NULL`,
+      [gen, lockedCycle.id],
+    )
+  return captureId
+}
+
 export async function generateOrganisationSnapshot(
   code,
   actor,
@@ -407,7 +438,6 @@ export async function generateOrganisationSnapshot(
       const service = await organisationService(query)
       mode = c.capturedSource || service.mode
       const payload = await fetchCapture(service, mode)
-      const { rows } = payload
       await transaction(async (q) => {
         const lockedCycle = await cycleRow(q, code, true)
         draft(lockedCycle)
@@ -421,37 +451,14 @@ export async function generateOrganisationSnapshot(
             409,
             'Endpoint changed during retrieval. Generate again.',
           )
-        const pending = await q(
-          `SELECT r.source_key FROM snapshot_identity_review r JOIN snapshot_import i ON i.id=r.import_id
-          WHERE i.cycle_id=? AND r.verified_in IS NULL`,
-          [c.id],
-        )
-        const supplied = new Set(rows.map((r) => r.key))
-        if (pending.some((r) => !supplied.has(r.source_key)))
-          throw problem(
-            422,
-            'Sai Connect has not supplied a reconciled source identifier. Verify the new identifier and retry.',
-          )
-        const captureId = await storeCapture(
+        await commitCycleCapture(
           q,
+          lockedCycle,
           actor,
           mode,
           payload,
-          lockedCycle,
-        )
-        const gen = await useCapture(
-          q,
-          lockedCycle,
-          actor,
-          captureId,
           operation,
         )
-        if (pending.length)
-          await q(
-            `UPDATE snapshot_identity_review r JOIN snapshot_import i ON i.id=r.import_id SET r.verified_in=?
-          WHERE i.cycle_id=? AND r.verified_in IS NULL`,
-            [gen, c.id],
-          )
       })
     } catch (error) {
       const message = error.status
@@ -584,8 +591,72 @@ async function review(q, c, compareCode) {
         : null,
   }
 }
+const reviewSelect = `SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.source_code AS cycleId,
+  c.name AS cycleName,r.cycle_revision AS revision,r.source_path AS sourcePath,r.capture_id AS captureId
+  FROM organisation_capture_review r JOIN app_user u ON u.id=r.created_by LEFT JOIN assessment_cycle c ON c.AssessmentCycleID=r.cycle_id WHERE u.external_subject=?`
+
+export async function prepareCapture(actor, code, revision) {
+  const cycle = code ? await cycleRow(query, code) : null
+  if (cycle) {
+    draft(cycle)
+    current(cycle, revision)
+  }
+  const service = await organisationService(query)
+  const mode = cycle?.capturedSource || service.mode
+  const { rows, captured } = await fetchCapture(service, mode)
+  return transaction(async (q) => {
+    const header = await q(
+      `INSERT INTO organisation_capture_review(created_by,captured_at,source_mode,source_path,unit_count,cycle_id,cycle_revision)
+      SELECT id,?,?,?,?,?,? FROM app_user WHERE external_subject=?`,
+      [
+        captured,
+        mode,
+        service.path,
+        rows.filter((r) => r.kind === 'unit').length,
+        cycle?.id ?? null,
+        cycle?.revision ?? null,
+        actor,
+      ],
+    )
+    if (!header.insertId)
+      throw problem(403, 'An authorised administrator is required.')
+    await insertRows(
+      q,
+      'organisation_capture_review_unit',
+      [
+        'review_id',
+        'level_id',
+        'locale_id',
+        'parent_level',
+        'parent_locale',
+        'kind',
+        'name',
+        'category_code',
+        'operational',
+        'established_on',
+      ],
+      rows.map((r) => [
+        header.insertId,
+        r.level,
+        r.locale,
+        r.parentLevel,
+        r.parentLocale,
+        r.kind,
+        r.name,
+        r.category ?? null,
+        r.active,
+        r.established,
+      ]),
+    )
+    return { reviewId: header.insertId }
+  })
+}
+
 export const snapshotActions = [
   'captureLibrary',
+  'viewCaptureReview',
+  'finalizeCapture',
+  'discardCapture',
   'viewCapture',
   'captureOrganisation',
   'applyCapture',
@@ -602,18 +673,130 @@ export const snapshotActions = [
 export async function snapshotAction(b, actor) {
   const { action, cycleId: code } = b
   if (action === 'captureLibrary')
-    return { captures: await query(captureSelect + ' ORDER BY id DESC') }
+    return transaction(async (q) => {
+      const captures = await q(captureSelect + ' ORDER BY id DESC')
+      const links =
+        await q(`SELECT i.capture_id AS captureId,c.source_code AS id,c.name,LOWER(c.status) AS status,
+      MAX(i.id=c.snapshot_generation) AS currentLink FROM snapshot_import i JOIN assessment_cycle c ON c.AssessmentCycleID=i.cycle_id
+      WHERE i.capture_id IS NOT NULL GROUP BY i.capture_id,c.source_code,c.name,c.status ORDER BY c.name`)
+      const grouped = new Map(captures.map((c) => [c.id, []]))
+      for (const { captureId, ...cycle } of links)
+        grouped.get(captureId).push(cycle)
+      const drafts = await q(
+        reviewSelect + ' AND r.capture_id IS NULL ORDER BY r.id DESC',
+        [actor],
+      )
+      return {
+        captures: captures.map((c) => ({ ...c, cycles: grouped.get(c.id) })),
+        drafts,
+      }
+    }, true)
   if (action === 'viewCapture')
     return transaction((q) => capturedSnapshot(q, b.captureId), true)
-  if (action === 'captureOrganisation') {
-    const service = await organisationService(query)
-    const payload = await fetchCapture(service, service.mode)
+  if (action === 'captureOrganisation')
+    return prepareCapture(actor, b.targetCycleId, b.revision)
+  if (
+    action === 'viewCaptureReview' ||
+    action === 'finalizeCapture' ||
+    action === 'discardCapture'
+  ) {
     return transaction(async (q) => {
-      const latest = await organisationService(q, true)
-      if (latest.mode !== service.mode || latest.path !== service.path)
-        throw problem(409, 'Source changed during retrieval. Capture again.')
-      return { captureId: await storeCapture(q, actor, service.mode, payload) }
-    })
+      if (!Number.isSafeInteger(b.reviewId))
+        throw problem(400, 'Choose a capture to review.')
+      const [r] = await q(
+        reviewSelect +
+          ' AND r.id=?' +
+          (action === 'viewCaptureReview' ? '' : ' FOR UPDATE'),
+        [actor, b.reviewId],
+      )
+      if (!r) {
+        if (action === 'discardCapture') return { discarded: true }
+        throw problem(404, 'This capture review is unavailable.')
+      }
+      if (r.captureId) {
+        if (action === 'finalizeCapture')
+          return { captureId: r.captureId, cycleId: r.cycleId }
+        throw problem(409, 'This snapshot has already been saved.')
+      }
+      if (action === 'discardCapture') {
+        await q('DELETE FROM organisation_capture_review WHERE id=?', [r.id])
+        return { discarded: true }
+      }
+      const rows = await q(
+        `SELECT level_id AS level,CAST(locale_id AS CHAR) AS locale,parent_level AS parentLevel,
+        CAST(parent_locale AS CHAR) AS parentLocale,kind,name,category_code AS category,operational AS active,established_on AS established
+        FROM organisation_capture_review_unit WHERE review_id=? ORDER BY name,level_id,locale_id`,
+        [r.id],
+      )
+      const prefix = r.sourceMode === 'sample' ? 'review:' : 'sc:'
+      for (const row of rows) row.key = prefix + row.level + ':' + row.locale
+      if (action === 'viewCaptureReview') {
+        const parents = new Map(
+          rows.map((row) => [
+            row.key,
+            row.parentLevel === null
+              ? null
+              : prefix + row.parentLevel + ':' + row.parentLocale,
+          ]),
+        )
+        return {
+          draft: r,
+          rows: rows.map((row) => {
+            const parentId = parents.get(row.key)
+            return {
+              unitId: row.key,
+              parentId,
+              kind: row.kind,
+              name: row.name,
+              category: row.category,
+              active: row.active,
+              binding: 1,
+              districtId: row.kind === 'unit' ? parentId : null,
+              stateId:
+                row.kind === 'unit'
+                  ? parents.get(parentId)
+                  : row.kind === 'district'
+                    ? parentId
+                    : null,
+            }
+          }),
+        }
+      }
+      const cycle = r.cycleId ? await cycleRow(q, r.cycleId, true) : null
+      if (cycle) {
+        draft(cycle)
+        current(cycle, r.revision)
+      }
+      const service = await organisationService(q, true)
+      if (
+        (cycle?.capturedSource || service.mode) !== r.sourceMode ||
+        (r.sourceMode === 'live' && service.path !== r.sourcePath)
+      )
+        throw problem(
+          409,
+          'The organisation source changed. Discard this review and capture again.',
+        )
+      const payload = { rows, captured: r.captured }
+      const captureId = cycle
+        ? await commitCycleCapture(
+            q,
+            cycle,
+            actor,
+            r.sourceMode,
+            payload,
+            cycle.generation ? 'Regenerate snapshot' : 'Generate snapshot',
+          )
+        : await storeCapture(q, actor, r.sourceMode, payload)
+      await q(
+        'UPDATE organisation_capture_review SET capture_id=? WHERE id=?',
+        [captureId, r.id],
+      )
+      await q(
+        'DELETE FROM organisation_capture_review_unit WHERE review_id=?',
+        [r.id],
+      )
+      return { captureId, cycleId: r.cycleId }
+    }, action === 'viewCaptureReview')
   }
   if (action === 'generateSnapshot' || action === 'regenerateSnapshot')
     await generateOrganisationSnapshot(code, actor, {

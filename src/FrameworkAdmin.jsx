@@ -2106,6 +2106,7 @@ export function FrameworkAdmin({
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
+  const [snapshotReview, setSnapshotReview] = useState(null)
   const [snapshotCycle, setSnapshotCycle] = useState('')
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const [tabId, setTab] = useState('')
@@ -2199,7 +2200,10 @@ export function FrameworkAdmin({
   const changeTab = (id) => {
     if (tab === 'snapshots' && id !== tab && snapshotGuard && !window.confirm('Leave this page and discard unsaved unit selections?')) return
     if (tab !== id) setSnapshotGuard(false)
-    if (id === 'snapshots' && tab !== id) setSnapshotCycle('')
+    if (id === 'snapshots' && tab !== id) {
+      setSnapshotCycle('')
+      setSnapshotReview(null)
+    }
     setTab(id)
     setTerm('')
     setFilter('all')
@@ -2657,7 +2661,7 @@ export function FrameworkAdmin({
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
       {tab === 'snapshots' && (
-        <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
+        <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
       {tab === 'cycles' && (
         <CycleAdmin
@@ -2666,7 +2670,11 @@ export function FrameworkAdmin({
           renderSettings={(props) => (
             <IndicatorSettings {...props} includeEvidence={false} />
           )}
-          onSnapshot={(id) => { changeTab('snapshots'); setSnapshotCycle(id) }}
+          onSnapshot={(id, reviewId) => {
+            changeTab('snapshots')
+            setSnapshotCycle(id)
+            setSnapshotReview(reviewId || null)
+          }}
           onSaved={onCycleSaved}
           cycles={state.cycles}
           frameworks={frameworks}
@@ -2764,7 +2772,7 @@ export function FrameworkAdmin({
                   </div>
                   <b>{a.samithi || a.name}</b>
                   <small>
-                    {[a.name, a.phone, a.version ? 'Version ' + a.version : '']
+                    {[a.name, a.phone, a.version ? 'Version ' + a.version : '', a.captureId ? 'Snapshot ' + a.captureId : '']
                       .filter(Boolean)
                       .join(' · ')}
                   </small>

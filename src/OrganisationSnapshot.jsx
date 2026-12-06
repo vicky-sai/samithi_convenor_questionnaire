@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Camera } from 'lucide-react'
 
+import { cycleStatusLabel } from './data/cycle-dates.js'
 import { eligible, coverageTree } from './data/organisation-coverage.js'
 
 const categories = { samithi: 'Samithis', 'bhajan-mandali': 'Bhajan Mandalis' }
@@ -42,7 +43,14 @@ const emptyFilter = {
   category: '',
   included: '',
 }
-function Hierarchy({ rows, selected, toggle, editable, busy }) {
+function Hierarchy({
+  rows,
+  selected,
+  toggle,
+  editable,
+  busy,
+  preview = false,
+}) {
   const [filter, setFilter] = useState(emptyFilter)
   const [expanded, setExpanded] = useState(
     () =>
@@ -123,13 +131,15 @@ function Hierarchy({ rows, selected, toggle, editable, busy }) {
           ) : (
             <span className="org-leaf-mark" aria-hidden="true" />
           )}
-          <Check
-            label={'Include ' + row.name}
-            selected={count}
-            total={ids.length}
-            change={(on) => toggle(ids, on)}
-            disabled={!editable || busy}
-          />
+          {!preview && (
+            <Check
+              label={'Include ' + row.name}
+              selected={count}
+              total={ids.length}
+              change={(on) => toggle(ids, on)}
+              disabled={!editable || busy}
+            />
+          )}
           <span className="org-node-label">
             <strong>{row.name}</strong>
             <small>
@@ -141,7 +151,7 @@ function Hierarchy({ rows, selected, toggle, editable, busy }) {
                   : ''}
             </small>
           </span>
-          {children.length > 0 && (
+          {!preview && children.length > 0 && (
             <span
               className="org-count"
               aria-label={
@@ -197,37 +207,41 @@ function Hierarchy({ rows, selected, toggle, editable, busy }) {
       <details className="org-filters">
         <summary>Filter organisations</summary>
         <div className="fa-cols">
-          {Object.entries(options).map(([key, items]) => (
-            <label className="fa-field" key={key}>
-              {key === 'included'
-                ? 'Coverage'
-                : key[0].toUpperCase() + key.slice(1)}
-              <select
-                value={filter[key]}
-                onChange={(e) =>
-                  setFilter({
-                    ...filter,
-                    [key]: e.target.value,
-                    ...(key === 'state' && { district: '' }),
-                  })
-                }
-              >
-                <option value="">All</option>
-                {items.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+          {Object.entries(options)
+            .filter(([key]) => !preview || key !== 'included')
+            .map(([key, items]) => (
+              <label className="fa-field" key={key}>
+                {key === 'included'
+                  ? 'Coverage'
+                  : key[0].toUpperCase() + key.slice(1)}
+                <select
+                  value={filter[key]}
+                  onChange={(e) =>
+                    setFilter({
+                      ...filter,
+                      [key]: e.target.value,
+                      ...(key === 'state' && { district: '' }),
+                    })
+                  }
+                >
+                  <option value="">All</option>
+                  {items.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
         </div>
       </details>
       {filtered && (
         <div className="org-filter-note">
-          <small>
-            Branch selections include eligible units hidden by filters.
-          </small>
+          {!preview && (
+            <small>
+              Branch selections include eligible units hidden by filters.
+            </small>
+          )}
           <button className="org-link" onClick={() => setFilter(emptyFilter)}>
             Clear filters
           </button>
@@ -243,12 +257,9 @@ function Hierarchy({ rows, selected, toggle, editable, busy }) {
     </section>
   )
 }
-function captureLabel(c) {
+function captureTime(c) {
   const stamp = new Date(c.captured.replace(' ', 'T') + 'Z')
   return (
-    'Snapshot ' +
-    c.id +
-    ' · ' +
     stamp.toLocaleString('en-IN', {
       day: 'numeric',
       month: 'short',
@@ -256,19 +267,203 @@ function captureLabel(c) {
       hour: '2-digit',
       minute: '2-digit',
       timeZone: 'Asia/Kolkata',
-    }) +
-    ' IST'
+    }) + ' IST'
   )
 }
+function captureLabel(c) {
+  return 'Snapshot ' + c.id + ' · ' + captureTime(c)
+}
+
+function SnapshotList({ captures, drafts, open, resume, busy }) {
+  return (
+    <>
+      {!!drafts.length && (
+        <section className="org-card">
+          <h3>Awaiting your review</h3>
+          {drafts.map((d) => (
+            <div key={d.id} className="org-review-row">
+              <div>
+                <strong>{captureTime(d)}</strong>
+                <small>
+                  {d.units} functional units ·{' '}
+                  {d.cycleName || 'Standalone capture'}
+                </small>
+              </div>
+              <button
+                className="fa-action"
+                disabled={busy}
+                onClick={() => resume(d.id)}
+              >
+                Review capture
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      <section className="org-card">
+        <h3>Saved snapshots</h3>
+        {captures.length ? (
+          <div className="org-register">
+            <table>
+              <thead>
+                <tr>
+                  <th>Snapshot</th>
+                  <th>Functional units</th>
+                  <th>Linked assessment cycles</th>
+                </tr>
+              </thead>
+              <tbody>
+                {captures.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <button
+                        className="org-link"
+                        disabled={busy}
+                        onClick={() => open(c.id, '')}
+                      >
+                        Snapshot {c.id}
+                      </button>
+                      <small>
+                        {captureTime(c)} ·{' '}
+                        {c.sourceMode === 'sample'
+                          ? 'Sample hierarchy'
+                          : 'Sai Connect'}
+                      </small>
+                    </td>
+                    <td data-label="Functional units">{c.units}</td>
+                    <td data-label="Linked assessment cycles">
+                      {c.cycles.length
+                        ? c.cycles.map((cycle) => (
+                            <div key={cycle.id}>
+                              {cycle.currentLink ? (
+                                <>
+                                  <button
+                                    className="org-link"
+                                    disabled={busy}
+                                    onClick={() => open(c.id, cycle.id)}
+                                  >
+                                    {cycle.name}
+                                  </button>{' '}
+                                  · {cycleStatusLabel(cycle.status)}
+                                </>
+                              ) : (
+                                <small>{cycle.name} · Previous snapshot</small>
+                              )}
+                            </div>
+                          ))
+                        : 'Unlinked'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p>No saved snapshots yet.</p>
+        )}
+      </section>
+    </>
+  )
+}
+function CaptureReview({ id, api, onDone, busy, setBusy }) {
+  const [data, setData] = useState(null),
+    [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    let active = true
+    setData(null)
+    setError('')
+    api('viewCaptureReview', { reviewId: id })
+      .then((r) => active && setData(r))
+      .catch((e) => active && setError(e.message))
+    return () => {
+      active = false
+    }
+  }, [id, reload])
+  async function finish(save) {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api(save ? 'finalizeCapture' : 'discardCapture', {
+        reviewId: id,
+      })
+      await onDone(result)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      {error && (
+        <p className="fa-error" role="alert">
+          {error}{' '}
+          <button
+            className="org-link"
+            disabled={busy}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            Reload review
+          </button>
+        </p>
+      )}
+      {!data && !error && <p role="status">Loading capture…</p>}
+      {data && (
+        <>
+          <div className="org-card">
+            <h3>Review capture</h3>
+            <p>
+              {captureTime(data.draft)} ·{' '}
+              {data.draft.sourceMode === 'sample'
+                ? 'Sample hierarchy'
+                : 'Sai Connect'}
+            </p>
+            {data.draft.cycleName && (
+              <p>
+                Finalizing will link this snapshot to{' '}
+                <strong>{data.draft.cycleName}</strong>.
+              </p>
+            )}
+            <div className="fa-actions">
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => finish(true)}
+              >
+                Finalize and save
+              </button>
+              <button
+                className="fa-action"
+                disabled={busy}
+                onClick={() => finish(false)}
+              >
+                Discard capture
+              </button>
+            </div>
+          </div>
+          <Hierarchy rows={data.rows} selected={new Set()} preview />
+        </>
+      )}
+    </>
+  )
+}
+
 export function OrganisationSnapshots({
   cycles,
   initialCycle,
+  initialReview,
   configure,
   publish,
   api,
   refresh,
   guard,
 }) {
+  const [screen, setScreen] = useState(
+    initialReview ? 'review' : initialCycle ? 'detail' : 'list',
+  )
+  const [reviewId, setReviewId] = useState(initialReview)
+  const [drafts, setDrafts] = useState([])
   const initial = cycles.find((c) => c.id === initialCycle)
   const [captures, setCaptures] = useState(null),
     [captureId, setCaptureId] = useState(initial?.captureId || 0)
@@ -313,7 +508,7 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
-  const pending = editable && !!capture && dirty
+  const pending = screen === 'detail' && editable && !!capture && dirty
   const frozen = !!cycleId && !!review && !draft
   useEffect(() => {
     guard(pending && !busy)
@@ -324,9 +519,11 @@ export function OrganisationSnapshots({
     setBusy(true)
     setError('')
     api('captureLibrary')
-      .then(({ captures: list }) => {
+      .then(({ captures: list, drafts }) => {
         if (!live) return
         setCaptures(list)
+        setDrafts(drafts)
+        setBusy(false)
         setCaptureId((id) => id || (initialCycle ? 0 : list[0]?.id || 0))
       })
       .catch((e) => {
@@ -340,7 +537,7 @@ export function OrganisationSnapshots({
     }
   }, [reload])
   useEffect(() => {
-    if (!captures) return
+    if (!captures || screen !== 'detail') return
     let live = true
     setBusy(true)
     setError('')
@@ -388,7 +585,7 @@ export function OrganisationSnapshots({
     return () => {
       live = false
     }
-  }, [captures, captureId, cycleId])
+  }, [captures, captureId, cycleId, screen])
   function mayLeave() {
     return (
       !pending ||
@@ -408,6 +605,7 @@ export function OrganisationSnapshots({
     if (cycleId && !mayLeave()) return
     carry.current = !cycleId && selected.size ? selected : null
     comparison.current = ''
+    setReview(null)
     setCycleId(id)
     setNotice('')
     setError('')
@@ -423,22 +621,57 @@ export function OrganisationSnapshots({
     })
     setNotice('')
   }
-  async function create() {
+  function openDetail(id, cycle) {
+    carry.current = null
+    comparison.current = ''
+    setSelected(new Set())
+    setReview(null)
+    setLibraryRows([])
+    setError('')
+    setNotice('')
+    setCaptureId(id)
+    setCycleId(cycle)
+    setScreen('detail')
+  }
+  async function create(forCycle = false) {
     if (!mayLeave()) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const result = await api('captureOrganisation')
-      const list = await api('captureLibrary')
-      comparison.current = ''
-      setCycleId('')
-      setCaptureId(result.captureId)
-      setCaptures(list.captures)
-      setNotice('Snapshot captured.')
+      const result = await api(
+        'captureOrganisation',
+        forCycle
+          ? { targetCycleId: cycleId, revision: review.cycle.revision }
+          : {},
+      )
+      setReviewId(result.reviewId)
+      setScreen('review')
     } catch (e) {
       setError(e.message)
+    } finally {
       setBusy(false)
+    }
+  }
+  function backToList() {
+    if (!mayLeave()) return
+    setError('')
+    setNotice('')
+    setScreen('list')
+    setReload((n) => n + 1)
+  }
+  async function finishReview(result) {
+    const list = await api('captureLibrary')
+    if (result.cycleId) await refresh()
+    setCaptures(list.captures)
+    setDrafts(list.drafts)
+    if (result.captureId) {
+      openDetail(result.captureId, result.cycleId || '')
+      setNotice('Snapshot ' + result.captureId + ' saved.')
+    } else {
+      setScreen('list')
+      setError('')
+      setNotice('Capture discarded.')
     }
   }
   async function run(action, params = {}, message = '') {
@@ -506,8 +739,17 @@ export function OrganisationSnapshots({
             an assessment cycle.
           </p>
         </div>
-        {configure && (
-          <button className="fa-action" disabled={busy} onClick={create}>
+        {screen !== 'list' && (
+          <button className="org-link" onClick={backToList} disabled={busy}>
+            All snapshots
+          </button>
+        )}
+        {configure && screen !== 'review' && (
+          <button
+            className="fa-action"
+            disabled={busy}
+            onClick={() => create()}
+          >
             <Camera size={17} />
             Capture snapshot
           </button>
@@ -535,7 +777,31 @@ export function OrganisationSnapshots({
         </p>
       )}
       {busy && <p role="status">Loading snapshot…</p>}
-      {captures && (
+      {screen === 'review' && (
+        <CaptureReview
+          key={reviewId}
+          id={reviewId}
+          api={api}
+          onDone={finishReview}
+          busy={busy}
+          setBusy={setBusy}
+        />
+      )}
+      {screen === 'list' && captures && (
+        <SnapshotList
+          captures={captures}
+          drafts={drafts}
+          open={openDetail}
+          busy={busy}
+          resume={(id) => {
+            setReviewId(id)
+            setError('')
+            setNotice('')
+            setScreen('review')
+          }}
+        />
+      )}
+      {screen === 'detail' && captures && (
         <>
           <div className="org-capture">
             <label className="fa-field">
@@ -759,7 +1025,7 @@ export function OrganisationSnapshots({
               )}
             </aside>
           </div>
-          {review && (linked || !capture) && (
+          {cycle && review && (linked || !capture) && (
             <SnapshotTools
               key={cycleId}
               data={review}
@@ -770,6 +1036,7 @@ export function OrganisationSnapshots({
               busy={busy}
               dirty={dirty}
               run={run}
+              prepare={() => create(true)}
             />
           )}
         </>
@@ -786,6 +1053,7 @@ function SnapshotTools({
   busy,
   dirty,
   run,
+  prepare,
 }) {
   const [identity, setIdentity] = useState({
     oldLevel: '',
@@ -807,15 +1075,7 @@ function SnapshotTools({
           <button
             className="fa-action"
             disabled={busy || dirty}
-            onClick={() =>
-              run(
-                data.cycle.generation
-                  ? 'regenerateSnapshot'
-                  : 'generateSnapshot',
-                {},
-                'Snapshot generated. Review the participating units.',
-              )
-            }
+            onClick={prepare}
           >
             {data.cycle.generation
               ? 'Regenerate draft snapshot'

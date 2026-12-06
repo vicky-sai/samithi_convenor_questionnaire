@@ -3,14 +3,14 @@ import { cycleOpenSql } from './cycle-window.js'
 import { formKey } from './cycles.js'
 import { insertRows } from './catalog-store.js'
 
-const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key,c.snapshot_generation,a.unit_id AS unitId
+const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key,c.snapshot_generation,a.organisation_capture_id AS captureId,a.unit_id AS unitId
   FROM assessment a JOIN framework_version v ON v.id=a.version_id
   JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN stable_unit u ON u.id=a.unit_id`
 
 // Monitoring and audit screens only need the latest revision metadata.
 export async function formSummaries(q, cycleId) {
   const rows = await q(
-    `SELECT a.unit_id AS unitId,v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
+    `SELECT a.unit_id AS unitId,a.organisation_capture_id AS captureId,v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
      FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
      JOIN stable_unit u ON u.id=a.unit_id JOIN framework_version v ON v.id=a.version_id
      JOIN assessment_revision r ON r.id=(SELECT latest.id FROM assessment_revision latest
@@ -20,6 +20,7 @@ export async function formSummaries(q, cycleId) {
   )
   return rows.map((row) => ({
     ...json(row.portal_details),
+    captureId: row.captureId,
     unitId: row.unitId,
     revision: row.lock_version,
     version: row.version_no,
@@ -67,6 +68,7 @@ export async function readForms(q, { id, cycleId }) {
       const details = json(r.portal_details)
       const record = {
         ...details,
+        captureId: f.captureId,
         unitId: f.unitId,
         unit: { ...details.unit, ...(phone && { phone }) },
         id: formKey(phone || details.unit.phone, f.source_code),
@@ -101,6 +103,7 @@ export async function saveForm(q, data, revision, replaceSource = false) {
     id,
     revision: ignored,
     unitId: ignoredUnitId,
+    captureId: ignoredCaptureId,
     history,
     ...details
   } = data

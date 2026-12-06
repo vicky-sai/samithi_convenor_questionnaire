@@ -136,7 +136,7 @@ export function CycleAdmin({
     setBusy(true)
     setError('')
     try {
-      const result = await api('saveCycle', { cycle: draft })
+      const result = await api('saveCycle', { cycle: { ...draft, reviewSnapshot: true } })
       onSaved(result)
       setDraft(null)
       setMessage(
@@ -144,7 +144,7 @@ export function CycleAdmin({
           ? 'Draft saved. ' + result.snapshotIssue
           : 'Assessment cycle saved.',
       )
-      if (!draft.id) onSnapshot(result.id)
+      if (!draft.id) onSnapshot(result.id,result.reviewId)
     } catch (e) {
       setError(e.message)
       if (e.status === 409) {

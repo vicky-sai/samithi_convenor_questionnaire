@@ -83,6 +83,7 @@ function scoped(p, unit) {
 function summary(f) {
   return {
     ...f.unit,
+    captureId: f.captureId,
     revision: f.revision,
     version: f.version,
     percent: f.percent,

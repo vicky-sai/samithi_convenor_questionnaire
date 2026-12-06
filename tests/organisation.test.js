@@ -14,7 +14,8 @@ import {
 import { saveCycle } from '../server/cycles.js'
 import { workspace } from '../server/workspace.js'
 import { query, connect } from '../server/database.js'
-import { get } from '../server/store.js'
+import { get, put } from '../server/store.js'
+import { newForm, baseline } from '../server/fixtures.js'
 
 await isolatedDatabase()
 await seedPortal()
@@ -418,6 +419,53 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     const convenor = await get('account', '9000000101')
     const state = await workspace(convenor, { action: 'state', cycleId: code })
     assert.equal(state.assessment.unit.samithi, 'Samithi A')
+    const form = await get('form', '9000000101:' + code)
+    const completed = newForm(
+      { ...form.unit, phone: '9000000103' },
+      1,
+      baseline,
+      true,
+      form.source,
+    )
+    assert.equal(
+      await put(
+        'form',
+        form.id,
+        {
+          ...form,
+          answers: completed.answers,
+          confirmations: completed.confirmations,
+        },
+        form.revision,
+      ),
+      true,
+    )
+    const submitted = await workspace(convenor, {
+      action: 'submit',
+      cycleId: code,
+      revision: form.revision + 1,
+    })
+    assert.equal(submitted.assessment.has_submitted, true)
+    assert.equal(submitted.assessment.captureId, view.cycle.captureId)
+    const admin = await get('account', actor)
+    await workspace(admin, {
+      action: 'reopenForm',
+      phone: convenor.phone,
+      cycleId: code,
+      revision: submitted.assessment.revision,
+      reason: 'Check the snapshot on a reopened form',
+    })
+    const reopened = await get('form', form.id)
+    assert.equal(reopened.captureId, view.cycle.captureId)
+    assert.equal(reopened.history[0].captureId, view.cycle.captureId)
+    const adminState = await workspace(admin, {
+      action: 'state',
+      cycleId: code,
+    })
+    assert.equal(
+      adminState.submissions.find((f) => f.phone === convenor.phone).captureId,
+      view.cycle.captureId,
+    )
     const excluded = await get('account', '9000000110')
     await assert.rejects(
       workspace(excluded, { action: 'state', cycleId: code }),
@@ -449,7 +497,29 @@ test('reuses an independent capture across drafts with separate coverage and fro
   })
   const act = (action, params = {}) =>
     snapshotAction({ action, ...params }, actor)
-  const { captureId } = await act('captureOrganisation')
+  const review = await act('captureOrganisation')
+  const preview = await act('viewCaptureReview', review)
+  const library = await act('captureLibrary')
+  assert.ok(library.drafts.some((d) => d.id === review.reviewId))
+  const discarded = await act('captureOrganisation')
+  await assert.rejects(
+    snapshotAction({ action: 'finalizeCapture', ...discarded }, '9000000107'),
+    { status: 404 },
+  )
+  await act('discardCapture', discarded)
+  await assert.rejects(act('finalizeCapture', discarded), { status: 404 })
+  assert.equal(
+    (await act('captureLibrary')).captures.length,
+    library.captures.length,
+  )
+  body.data[1].Name = 'Later state name'
+  const { captureId } = await act('finalizeCapture', review)
+  assert.equal((await act('finalizeCapture', review)).captureId, captureId)
+  await assert.rejects(act('discardCapture', review), { status: 409 })
+  assert.deepEqual(
+    (await act('viewCapture', { captureId })).rows.map((r) => r.name),
+    preview.rows.map((r) => r.name),
+  )
   const saved = await act('viewCapture', { captureId })
   assert.ok(
     (await act('captureLibrary')).captures.some((c) => c.id === captureId),
@@ -506,6 +576,43 @@ test('reuses an independent capture across drafts with separate coverage and fro
     revision: first.cycle.revision,
   })
   await assert.rejects(apply(a.id, first.cycle.revision, []), /frozen/)
+  const links = (await act('captureLibrary')).captures
+  assert.deepEqual(
+    links
+      .find((c) => c.id === captureId)
+      .cycles.map((c) => [c.id, c.status, c.currentLink]),
+    [
+      [a.id, 'open', 1],
+      [b.id, 'draft', 1],
+    ],
+  )
+  assert.equal(
+    links
+      .find((c) => c.id === target.captureId)
+      .cycles.find((c) => c.id === a.id).currentLink,
+    0,
+  )
+  assert.deepEqual(
+    await query(
+      'SELECT organisation_capture_id AS pinned FROM assessment WHERE cycle_id=?',
+      [first.cycle.id],
+    ),
+    [{ pinned: captureId }],
+  )
+  await assert.rejects(
+    query(
+      'UPDATE assessment SET organisation_capture_id=NULL WHERE cycle_id=?',
+      [first.cycle.id],
+    ),
+    /snapshot is fixed/,
+  )
+  await assert.rejects(
+    query(
+      'UPDATE assessment_cycle SET snapshot_generation=NULL WHERE AssessmentCycleID=?',
+      [first.cycle.id],
+    ),
+    /snapshot is frozen/,
+  )
   assert.deepEqual(await act('viewCapture', { captureId }), saved)
   assert.equal(calls, before)
   for (const action of [

@@ -5,7 +5,10 @@ import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object } from './cycle-questionnaire.js'
 import { readCatalog } from './catalog-store.js'
 import { query, transaction, json } from './database.js'
-import { generateOrganisationSnapshot } from './organisation-snapshot.js'
+import {
+  generateOrganisationSnapshot,
+  prepareCapture,
+} from './organisation-snapshot.js'
 import { cycleOpenSql } from './cycle-window.js'
 
 export const formKey = (phone, cycleId) =>
@@ -280,8 +283,13 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
   })
   if (!value.id) {
     try {
-      await generateOrganisationSnapshot(id, actor)
-      result.cycles = await listCycles(true)
+      if (value.reviewSnapshot === true) {
+        const cycle = result.cycles.find((c) => c.id === id)
+        Object.assign(result, await prepareCapture(actor, id, cycle.revision))
+      } else {
+        await generateOrganisationSnapshot(id, actor)
+        result.cycles = await listCycles(true)
+      }
     } catch (error) {
       result.snapshotIssue = error.status
         ? error.message
