@@ -124,7 +124,7 @@ async function viewer(member, body, locations, review) {
 }
 
 // The caller supplies a verified identity from the server. Client-supplied scopes are never used.
-export async function saiWorkspace(member, body, { review = false } = {}) {
+export async function saiWorkspace(member, body, { review = false, reviewAdmin = false } = {}) {
   if (
     review &&
     (!(await get('account', member.phone))?.active ||
@@ -132,7 +132,7 @@ export async function saiWorkspace(member, body, { review = false } = {}) {
   )
     throw problem(403, 'This review account is inactive.')
   const rights = review ? [] : await memberRights(member)
-  const actor = review ? member.phone : 'sai-' + member.saiId
+  const actor = review ? member.phone : (reviewAdmin ? 'review-admin-' : 'sai-') + member.saiId
   const admin = {
     role: 'delegated',
     active: true,

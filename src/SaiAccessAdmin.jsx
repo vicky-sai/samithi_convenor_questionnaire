@@ -143,6 +143,7 @@ export function SaiAccessAdmin({ api }) {
   const [tab, setTab] = useState('rules'),
     [data, setData] = useState(null),
     [item, edit] = useState(null)
+  const [issuedCode, setIssuedCode] = useState(null)
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0)
@@ -254,7 +255,7 @@ export function SaiAccessAdmin({ api }) {
             </button>
           </div>
           {tab === 'admins' && (
-            <p className="fa-note">Assign roles to an existing Sai Connect member. An active profile grants the combined permissions of its assigned roles after Sai Connect OTP sign-in.</p>
+            <p className="fa-note">Assign roles to an existing Sai Connect member. An active profile grants the combined permissions of its assigned roles. {data.canIssueReviewCode && 'Issue a one-time code here for review sign-in.'}</p>
           )}
           {!data[tab].length && (
             <p className="fa-note">
@@ -272,6 +273,20 @@ export function SaiAccessAdmin({ api }) {
                 </b>
                 <small>{description(row)}</small>
               </div>
+              {tab === 'admins' && data.canIssueReviewCode && Boolean(row.active) && row.mobile && row.roleIds.length > 0 && (
+                <button className="fa-action" disabled={busy} onClick={async () => {
+                  setBusy(true)
+                  setError('')
+                  try {
+                    const { code } = await api('issueReviewAdminCode', { saiId: row.saiId })
+                    setIssuedCode({ name: row.name, code })
+                  } catch (e) {
+                    setError(e.message)
+                  } finally {
+                    setBusy(false)
+                  }
+                }}>Issue sign-in code</button>
+              )}
               {tab === 'rules' && Boolean(row.active) && (
                 <button
                   className="fa-action"
@@ -332,6 +347,15 @@ export function SaiAccessAdmin({ api }) {
             </details>
           )}
         </>
+      )}
+      {issuedCode && (
+        <SidePanel title="Admin sign-in code" onClose={() => setIssuedCode(null)}>
+          <div className="fa-dialog-body fa-stack">
+            <p>Share this one-time code privately with {issuedCode.name}.</p>
+            <strong><code>{issuedCode.code}</code></strong>
+            <p className="fa-note">Valid for 10 minutes. Issuing another code replaces this one.</p>
+          </div>
+        </SidePanel>
       )}
       {item && (
         <SidePanel

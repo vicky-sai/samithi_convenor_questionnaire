@@ -207,7 +207,8 @@ export default function App() {
       setPage('otp')
     })
   const passwordLogin = method === 'password'
-  const operator = method === 'operator'
+  const reviewAdminLogin = method === 'reviewAdminCode'
+  const operator = method === 'operator' || reviewAdminLogin
   const verifyCredential = () =>
     run(async () => {
       const verified = passwordLogin
@@ -250,6 +251,7 @@ export default function App() {
       setSavedAssessment(null)
       setWorkspace(null)
       setPhone('')
+      setSaiReview(false)
       setBySaiId(false)
       setCredential('')
       setChallenge('')
@@ -465,8 +467,8 @@ export default function App() {
                   title={
                     page === 'phone'
                       ? t('login')
-                      : passwordLogin
-                        ? 'Admin Sign in'
+                      : passwordLogin || reviewAdminLogin
+                        ? 'Admin sign-in'
                         : t('otp')
                   }
                   description={
@@ -474,9 +476,11 @@ export default function App() {
                       ? 'Enter your numeric Sai Connect ID or registered mobile number.'
                       : passwordLogin
                         ? 'Enter your admin password.'
-                        : operator
-                          ? 'Enter the access code supplied by your portal operator.'
-                          : t('enter')
+                        : reviewAdminLogin
+                          ? 'Enter the one-time review code issued by the system administrator.'
+                          : operator
+                            ? 'Enter the access code supplied by your portal operator.'
+                            : t('enter')
                   }
                 />
                 {page === 'phone' ? (
@@ -503,13 +507,13 @@ export default function App() {
                         }}
                       />
                     </div>
-                    {liveLogin && /^\d{10}$/.test(phone) && (
+                    {!saiReview && /^\d{10}$/.test(phone) && (
                       <label className="fa-tick">
                         <input type="checkbox" checked={bySaiId} onChange={e => setBySaiId(e.target.checked)} />
                         Use these 10 digits as my Sai Connect ID
                       </label>
                     )}
-                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>setSaiReview(e.target.checked)}/>Test Sai Connect access with a demo account</label>}
+                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>{ setSaiReview(e.target.checked); setBySaiId(false) }}/>Test Sai Connect access with a demo account</label>}
                   </>
                 ) : passwordLogin ? (
                   <>
@@ -541,7 +545,7 @@ export default function App() {
                       required
                       pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
                       maxLength={operator ? 16 : 6}
-                      placeholder={operator ? 'Operator code' : '000000'}
+                      placeholder={reviewAdminLogin ? 'Admin review code' : operator ? 'Operator code' : '000000'}
                       value={credential}
                       onChange={(e) =>
                         setCredential(
@@ -552,7 +556,7 @@ export default function App() {
                       }
                     />
                     <p className="fine">
-                      {operator ? (
+                      {reviewAdminLogin ? 'The code expires 10 minutes after issue and can be used once.' : operator ? (
                         'Use the current operator access code.'
                       ) : (
                         <>
@@ -720,6 +724,7 @@ export default function App() {
               onPick={(n) => {
                 setModal('')
                 setPhone(n)
+                setBySaiId(false)
                 setSaiReview(false)
                 go('phone')
               }}

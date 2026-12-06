@@ -1,4 +1,5 @@
 import { saiWorkspace, reviewMember } from './sai-workspace.js'
+import { issueReviewAdminCode, redeemReviewAdminCode, reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
@@ -64,6 +65,16 @@ function passwordAccount(account) {
     (account.phone === systemAdminPhone || account.role === 'translator')
   )
 }
+// Never disclose the other profile identifier in a public sign-in challenge.
+function profileBinding(member) {
+  return sign(JSON.stringify([member.saiId, member.phone, member.revision]))
+}
+async function boundReviewAdmin(subject) {
+  const member = await reviewAdminProfile(subject.identifier, subject.bySaiId)
+  if (!member || profileBinding(member) !== subject.binding)
+    reject(401, 'Your admin profile changed. Please sign in again.')
+  return member
+}
 async function handle(req, res, body) {
   const { action } = body
   if (action === 'logout') {
@@ -89,6 +100,15 @@ async function handle(req, res, body) {
     if(member.memberId!==subject.memberId) reject(401,'Please sign in again.')
     return saiWorkspace(member,body)
   }
+  if (action === 'verifyOtp') {
+    const subject = verify(body.challenge, 'review-admin-challenge')
+    if (subject) {
+      const member = await boundReviewAdmin(subject)
+      if (!await redeemReviewAdminCode(member, body.otp)) reject(401, 'Incorrect or expired admin sign-in code.')
+      res.setHeader('Set-Cookie', cookie(token(subject, 'review-admin-session', 28800), 28800))
+      return { ok: true }
+    }
+  }
   if(action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
     const phone=verify(body.challenge,'sai-review-code')
     if(body.otp!=='123456' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
@@ -98,7 +118,15 @@ async function handle(req, res, body) {
   if (action === 'requestOtp') {
     const phone = normaliseSaiId(body.phone)
     if (!phone) reject(400, 'Enter your numeric Sai Connect ID or registered mobile number.')
-    const account = /^\d{10}$/.test(phone) && (await get('account', phone))
+    const bySaiId = body.bySaiId === true
+    const account = !bySaiId && /^\d{10}$/.test(phone) && (await get('account', phone))
+    if (!body.saiReview && !account?.active) {
+      const member = await reviewAdminProfile(phone, bySaiId)
+      if (member) {
+        const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
+        return { challenge: token(subject, 'review-admin-challenge', 600), method: 'reviewAdminCode' }
+      }
+    }
     if (!passwordAccount(account) && (body.saiReview === true || /^\d{3}$/.test(phone))) {
       const member = reviewMember(phone)
       if (!member || !(account || await get('account', member.phone))?.active)
@@ -171,6 +199,11 @@ async function handle(req, res, body) {
     )
     return initialState ? { ok: true, workspace: initialState } : { ok: true }
   }
+  const adminSubject = verify(session, 'review-admin-session')
+  if (adminSubject) {
+    const member = await boundReviewAdmin(adminSubject)
+    return saiWorkspace({ ...member, assignments: [] }, body, { reviewAdmin: true })
+  }
   const reviewPhone=verify(session,'sai-review-session')
   if(reviewPhone) return saiWorkspace(reviewMember(reviewPhone),body,{review:true})
   const translator = verify(session, 'translator-session')
@@ -182,7 +215,16 @@ async function handle(req, res, body) {
     Boolean(translator) !== (profile.role === 'translator')
   )
     reject(401, 'Please sign in to continue.')
-  return workspace(profile, body)
+  const canIssueReviewCode = profile.phone === systemAdminPhone && profile.rights?.includes('users')
+  if (action === 'issueReviewAdminCode') {
+    if (!canIssueReviewCode) reject(403, 'The review system administrator must issue the sign-in code.')
+    const saiId = normaliseSaiId(body.saiId)
+    if (!saiId) reject(400, 'Enter a numeric Sai Connect ID.')
+    return issueReviewAdminCode(saiId, profile.phone)
+  }
+  const result = await workspace(profile, body)
+  if (result?.admins && result.roles) result.canIssueReviewCode = canIssueReviewCode
+  return result
 }
 export async function portal(req, res) {
   res.setHeader('Content-Type', 'application/json')
