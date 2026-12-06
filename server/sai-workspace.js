@@ -81,7 +81,7 @@ async function submissions(locations, review, id) {
     c.reference_start AS dateFrom,c.reference_end AS dateTo,sp.state AS originalState,sp.district AS originalDistrict,
     sp.samithi AS originalUnit,sp.category,fr.code AS framework,r.submitted_at AS submittedAt
     FROM JSON_TABLE(?, '$[*]' COLUMNS (source_key VARCHAR(160) PATH '$')) k
-    JOIN unit_crosswalk x ON x.source_key=k.source_key JOIN assessment a ON a.unit_id=x.unit_id
+    JOIN unit_crosswalk x ON x.source_key=BINARY k.source_key JOIN assessment a ON a.unit_id=x.unit_id
     JOIN organisation_capture h ON h.id=a.organisation_capture_id AND h.source_mode=?
     JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
     JOIN cycle_participant sp ON sp.cycle_code=c.source_code AND sp.unitId=a.unit_id
