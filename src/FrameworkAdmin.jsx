@@ -2056,6 +2056,7 @@ export function FrameworkAdmin({
   api,
   refresh,
   cycleSelector,
+  legacyCycleSelector,
   onCycleSaved,
   onQuestionSaved,
 }) {
@@ -2063,7 +2064,6 @@ export function FrameworkAdmin({
   const can = (right) => rights.includes(right)
   const frameworks = state.frameworks || []
   const tabs = [
-    {id:'tracker',label:'Submission tracker',icon:History,show:can('responses') && !can('configure') && !can('publish')},
     {
       id: 'framework',
       label: 'Frameworks',
@@ -2081,7 +2081,7 @@ export function FrameworkAdmin({
       id: 'submissions',
       label: 'Submissions',
       icon: ArchiveRestore,
-      show: can('reopen'),
+      show: state.canReadSubmissions || can('responses') || can('reopen'),
     },
     {
       id: 'translations',
@@ -2103,6 +2103,7 @@ export function FrameworkAdmin({
   const [snapshotCycle, setSnapshotCycle] = useState('')
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
+  const [legacySubmissions, setLegacySubmissions] = useState(false)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
   const editions = state.masterEditions || []
@@ -2667,7 +2668,13 @@ export function FrameworkAdmin({
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
-      {tab === 'tracker' && <SubmissionHistory state={state} lang="en"/>}
+      {tab === 'submissions' && (legacySubmissions ? (
+        <button className="st-link" onClick={() => setLegacySubmissions(false)}>Back to submission tracker</button>
+      ) : (
+        <SubmissionHistory state={state} lang="en" onChanged={refresh}
+          onLegacy={can('reopen') && state.cycles?.some(c => !c.captureId && c.status !== 'draft')
+            ? () => setLegacySubmissions(true) : undefined} />
+      ))}
       {tab === 'cycles' && (
         <CycleAdmin
           configure={can('configure')}
@@ -2681,6 +2688,8 @@ export function FrameworkAdmin({
             setSnapshotReview(reviewId || null)
           }}
           onSaved={onCycleSaved}
+          canRead={state.canReadSubmissions || can('responses')}
+          canReopen={can('reopen')}
           cards={state.cards}
           cycles={state.cycles}
           frameworks={frameworks}
@@ -2701,8 +2710,9 @@ export function FrameworkAdmin({
           />
         </>
       )}
-      {['audit', 'submissions'].includes(tab) && cycleSelector}
-      {['accounts', 'audit', 'submissions'].includes(tab) && (
+      {tab === 'audit' && cycleSelector}
+      {tab === 'submissions' && legacySubmissions && legacyCycleSelector}
+      {(['accounts', 'audit'].includes(tab) || (tab === 'submissions' && legacySubmissions && !state.cycle?.captureId)) && (
         <div className="fa-panel fa-stack">
           <div className="fa-heading-line">
             <h2>{tabs.find((t) => t.id === tab)?.label}</h2>

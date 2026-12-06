@@ -194,6 +194,9 @@ async function authorisedParticipants(p,cycleId) {
   }
   return [...allowed.values()]
 }
+function canReadSubmissions(p) {
+  return permits(p, 'responses') || (p.role === 'delegated' && Boolean(p.saiViewUnitIds?.size))
+}
 function trackerScope(p) {
   return p.role === 'admin' && !publicNumbers.has(p.phone)
     ? {}
@@ -205,6 +208,21 @@ async function accessibleForm(p,cycle,phone) {
   if(!cycle.snapshotGeneration) return scoped(p,form.unit) ? form : null
   const assigned=await get('account',phone)
   return assigned && scoped(p,assigned) ? form : null
+}
+function reopenSubmission(f, p, reason) {
+  f.history.push({
+    revision: f.revision,
+    submitted_at: f.submitted_at,
+    version: f.version,
+    answers: f.answers,
+    source: f.source,
+    confirmations: f.confirmations,
+    edits: f.edits,
+  })
+  f.audit.push(event(p, 'Reopened ' + f.unit.samithi, reason))
+  f.has_submitted = false
+  f.submitted_at = null
+  f.updated_at = now()
 }
 async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
   const result = { profile: publicAccount(p), rights: p.rights }
@@ -219,7 +237,9 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     }
     return result
   }
-  if (permits(p,'responses') && masterOnly) result.cards = cycleCards(await coverageRows(trackerScope(p)))
+  result.canReadSubmissions = canReadSubmissions(p)
+  if ((result.canReadSubmissions || permits(p, 'reopen')) && masterOnly)
+    result.cards = cycleCards(await coverageRows(trackerScope(p)))
   const configure = permits(p, 'configure') || permits(p, 'publish')
   const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
@@ -899,6 +919,34 @@ async function manage(p, b, cycle) {
     await write('account', a.phone, account, old?.revision)
     return { ok: true }
   }
+  if (action === 'reopenSubmissions') {
+    requireRight(p, 'reopen')
+    if (!cycle?.captureId || !cycle.writable) reject(409, 'Select an open cycle within its submission window.')
+    const { selections, reason } = b
+    if (!Array.isArray(selections) || !selections.length ||
+        selections.some(s => !Number.isSafeInteger(s?.assessmentId) || s.assessmentId < 1 ||
+          !Number.isSafeInteger(s.revision) || s.revision < 0) ||
+        new Set(selections.map(s => s.assessmentId)).size !== selections.length)
+      reject(400, 'Choose one or more distinct submitted units.')
+    if (typeof reason !== 'string' || !reason.trim() || reason.length > 2000)
+      reject(400, 'Enter a reason of up to 2,000 characters.')
+    const rows = await coverageRows(trackerScope(p), {cycleId: cycle.id})
+    const allowed = new Map(rows.map(row => [row.assessmentId, row]))
+    const ordered = [...selections].sort((a, b) => a.assessmentId - b.assessmentId)
+    await transaction(async q => {
+      for (const { assessmentId, revision } of ordered) {
+        const row = allowed.get(assessmentId)
+        if (!row) reject(404, 'A selected submission is outside this cycle or your jurisdiction.')
+        if (row.status !== 'Submitted' || row.revision !== revision) conflict()
+        const [form] = await readForms(q, { assessmentId })
+        if (!form?.has_submitted || form.revision !== revision || form.captureId !== cycle.captureId ||
+            form.cycleId !== cycle.id || form.unitId !== row.unitId) conflict()
+        reopenSubmission(form, p, reason.trim())
+        if (!await saveForm(q, form, revision, false, form.unitId)) conflict()
+      }
+    })
+    return { reopened: selections.length }
+  }
   if (action === 'reopenForm') {
     requireRight(p, 'reopen')
     let f
@@ -925,19 +973,7 @@ async function manage(p, b, cycle) {
       b.reason.length > 2000
     )
       reject(400, 'Choose a submitted form and enter the reason for reopening.')
-    f.history.push({
-      revision: f.revision,
-      submitted_at: f.submitted_at,
-      version: f.version,
-      answers: f.answers,
-      source: f.source,
-      confirmations: f.confirmations,
-      edits: f.edits,
-    })
-    f.audit.push(event(p, 'Reopened ' + f.unit.samithi, b.reason))
-    f.has_submitted = false
-    f.submitted_at = null
-    f.updated_at = now()
+    reopenSubmission(f, p, b.reason)
     if(cycle.captureId && f.unitId) {
       if(!(await transaction(q=>saveForm(q,f,f.revision,false,f.unitId)))) conflict()
     } else await write('form', f.id, f, f.revision)
@@ -1000,7 +1036,8 @@ export async function workspace(p, b) {
   if (
     ['trackerCycles', 'cycleTracker', 'submissionDetail'].includes(b.action)
   ) {
-    requireRight(p, 'responses')
+    if (!canReadSubmissions(p) && (b.action === 'submissionDetail' || !permits(p, 'reopen')))
+      reject(403, 'Submission viewing permission is required.')
     const scope = trackerScope(p)
     if (b.action === 'submissionDetail')
       return submittedDetail(scope, b, {
@@ -1118,6 +1155,7 @@ export async function workspace(p, b) {
     'answer',
     'submit',
     'reopenForm',
+    'reopenSubmissions',
     'viewResponse',
     'exportReport',
   ]

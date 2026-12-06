@@ -6,12 +6,13 @@ import {
   ChevronRight,
   FileText,
   Globe2,
-  Map,
+  Map as MapIcon,
   MapPin,
   Search,
   SlidersHorizontal,
 } from 'lucide-react'
 import { api } from './api.js'
+import { SidePanel } from './SidePanel.jsx'
 import { SubmissionReader } from './SubmissionReader.jsx'
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import './submission-tracker.css'
@@ -65,10 +66,10 @@ function Status({ value }) {
 }
 const levels = {
   national: { label: 'National', icon: Globe2 },
-  state: { label: 'State', icon: Map },
+  state: { label: 'State', icon: MapIcon },
   district: { label: 'District', icon: MapPin },
 }
-function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
+function Branch({ nodes, depth = 0, onView, expandMatches, treeRef, selection, onToggle }) {
   return (
     <div className={'st-tree st-depth-' + depth} ref={treeRef}>
       {nodes.map((node) => {
@@ -103,6 +104,8 @@ function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
             <Branch
               nodes={node.children}
               depth={depth + 1}
+              selection={selection}
+              onToggle={onToggle}
               onView={onView}
               expandMatches={expandMatches}
             />
@@ -110,11 +113,16 @@ function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
         ) : (
           <div key={node.id} className="st-unit">
             <div>
-              <strong>{node.name}</strong>
+              {selection && node.assessmentId && node.status === 'Submitted' ? (
+                <label className="st-unit-choice">
+                  <input type="checkbox" checked={selection.has(node.assessmentId)} onChange={() => onToggle(node)} />
+                  <strong>{node.name}</strong>
+                </label>
+              ) : <strong>{node.name}</strong>}
               <small>{categoryName(node.category)}</small>
             </div>
             <Status value={node.status} />
-            {node.assessmentId && (
+            {onView && node.assessmentId && (
               <button
                 className="st-link"
                 onClick={(event) =>
@@ -141,7 +149,12 @@ const emptyFilters = {
   search: '',
 }
 
-export function CycleTracker({ cycle, onBack, lang = 'en' }) {
+function submittedUnits(nodes) {
+  return nodes.flatMap(node => node.children ? submittedUnits(node.children)
+    : node.assessmentId && node.status === 'Submitted' ? [node] : [])
+}
+
+export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, canRead = true, onChanged }) {
   const filterId = useId()
   const treeRef = useRef(null)
   const [treeLevel, setTreeLevel] = useState('all')
@@ -161,11 +174,59 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
   }
   const returnFocus = useRef(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [filters, setFilters] = useState(emptyFilters),
+  const [filters, updateFilters] = useState(emptyFilters),
     [result, setResult] = useState(null),
     [error, setError] = useState(''),
     [assessment, setAssessment] = useState(null),
     [attempt, retry] = useState(0)
+  const [selection, setSelection] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [notice, setNotice] = useState('')
+  function setFilters(next) {
+    updateFilters(next)
+    setSelection(current => current && new Map())
+    setNotice('')
+  }
+  function toggleUnit(unit) {
+    setSelection(current => {
+      const next = new Map(current)
+      if (next.has(unit.assessmentId)) next.delete(unit.assessmentId)
+      else next.set(unit.assessmentId, unit)
+      return next
+    })
+  }
+  async function reopen(event) {
+    event.preventDefault()
+    if (saving || !selection?.size || !reason.trim()) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      const { reopened } = await api('reopenSubmissions', {
+        cycleId: cycle.id, reason,
+        selections: Array.from(selection.values(), ({ assessmentId, revision }) => ({ assessmentId, revision })),
+      })
+      setNotice(reopened + (reopened === 1 ? ' submission reopened.' : ' submissions reopened.'))
+      setConfirming(false)
+      setSelection(null)
+      setReason('')
+      setResult(null)
+      retry(n => n + 1)
+      await onChanged?.()
+    } catch (e) {
+      setSaveError(e.message)
+      if ([403, 404, 409].includes(e.status)) {
+        setConfirming(false)
+        setSelection(null)
+        setResult(null)
+        retry(n => n + 1)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
   useEffect(() => {
     let current = true
     setError('')
@@ -359,6 +420,8 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
             </button>
           </div>
         )}
+        {notice && <p role="status">{notice}</p>}
+        {saveError && !confirming && <p role="alert">{saveError}</p>}
         {error ? (
           <p role="alert">
             {error}{' '}
@@ -404,13 +467,45 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
                     Collapse all
                   </button>
                 </div>
+                {canReopen && cycle.writable && data.summary.submitted > 0 && (
+                  <div className="st-reopen-actions" role="group" aria-label="Reopen submissions">
+                    {selection ? (
+                      <>
+                        <button className="st-link" onClick={() => {
+                          const matches = submittedUnits(data.tree)
+                          setSelection(new Map(matches.map(unit => [unit.assessmentId, unit])))
+                        }}>
+                          Select all {data.summary.submitted} matching {data.summary.submitted === 1 ? 'submission' : 'submissions'}
+                        </button>
+                        <button className="st-action" disabled={!selection.size} onClick={() => {
+                          setSaveError('')
+                          setConfirming(true)
+                        }}>
+                          Reopen selected ({selection.size})
+                        </button>
+                        <button className="st-link" onClick={() => {
+                          setSelection(null)
+                          setReason('')
+                        }}>Cancel selection</button>
+                      </>
+                    ) : (
+                      <button className="st-action" onClick={() => {
+                        setNotice('')
+                        setSaveError('')
+                        setSelection(new Map())
+                      }}>Reopen submissions</button>
+                    )}
+                  </div>
+                )}
                 <Branch
                   treeRef={treeRef}
                   nodes={data.tree}
-                  onView={(id, button) => {
+                  selection={selection}
+                  onToggle={toggleUnit}
+                  onView={canRead && ((id, button) => {
                     returnFocus.current = button
                     setAssessment(id)
-                  }}
+                  })}
                   expandMatches={narrowed}
                 />
               </>
@@ -424,11 +519,31 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
           </>
         )}
       </section>
+      {confirming && (
+        <SidePanel title="Reopen selected submissions" onClose={() => !saving && setConfirming(false)}>
+          <form onSubmit={reopen} aria-busy={saving}>
+            <div className="fa-dialog-body fa-stack">
+              <p>{cycle.name} · {selection.size} selected</p>
+              <ul className="st-reopen-units">{Array.from(selection.values(), unit => <li key={unit.assessmentId}>{unit.name}</li>)}</ul>
+              <p>The convenors can edit and submit again. The previous submitted revisions remain available.</p>
+              <label className="fa-field">Reason for reopening
+                <textarea required maxLength={2000} disabled={saving} value={reason} onChange={e => setReason(e.target.value)} />
+              </label>
+              <small>The same reason is recorded for each selected submission.</small>
+              {saveError && <p className="fa-error" role="alert">{saveError}</p>}
+            </div>
+            <div className="fa-dialog-foot">
+              <button type="button" className="fa-action" disabled={saving} onClick={() => setConfirming(false)}>Cancel</button>
+              <button className="fa-action accent" disabled={saving || !reason.trim()}>{saving ? 'Reopening…' : 'Confirm reopen'}</button>
+            </div>
+          </form>
+        </SidePanel>
+      )}
     </>
   )
 }
 
-export function SubmissionHistory({ state, lang }) {
+export function SubmissionHistory({ state, lang, onChanged, onLegacy }) {
   const [cycle, setCycle] = useState(null),
     [cards, setCards] = useState(state.cards),
     [error, setError] = useState(''),
@@ -456,7 +571,10 @@ export function SubmissionHistory({ state, lang }) {
     return (
       <CycleTracker
         key={cycle.id}
-        cycle={cycle}
+        cycle={state.cycles?.find(c => c.id === cycle.id) || cycle}
+        canReopen={Boolean(state.rights?.includes('reopen'))}
+        canRead={Boolean(state.canReadSubmissions || state.rights?.includes('responses'))}
+        onChanged={onChanged}
         lang={lang}
         onBack={() => setCycle(null)}
       />
@@ -495,6 +613,7 @@ export function SubmissionHistory({ state, lang }) {
           ))}
         </div>
       )}
+      {onLegacy && <button className="st-link" onClick={onLegacy}>Submissions from cycles without a snapshot</button>}
     </section>
   )
 }

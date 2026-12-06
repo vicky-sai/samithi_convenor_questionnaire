@@ -800,3 +800,28 @@
     display: block;
   }
 }
+
+.st-unit-choice {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  cursor: pointer;
+}
+.st-unit-choice input {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.st-reopen-units {
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.st-reopen-actions {
+  display: flex;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}

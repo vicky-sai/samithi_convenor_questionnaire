@@ -51,6 +51,8 @@ export function CycleAdmin({
   publish,
   cycles,
   cards,
+  canRead,
+  canReopen,
   frameworks,
   api,
   refresh,
@@ -202,7 +204,7 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
-  if(tracking) return <CycleTracker cycle={tracking} onBack={()=>setTracking(null)}/>
+  if(tracking) return <CycleTracker cycle={tracking} canRead={canRead} canReopen={canReopen} onChanged={refresh} onBack={()=>setTracking(null)}/>
   return (
     <section className="fa-panel fa-stack">
       <div className="fa-heading-line">
@@ -451,7 +453,7 @@ export function CycleAdmin({
               )
             })}</details>
           </div>
-          <div className="st-cycle-actions">{cards && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
+          <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           <button className="fa-action" onClick={() => onSnapshot(c.id)}>
             Organisational snapshot
           </button>

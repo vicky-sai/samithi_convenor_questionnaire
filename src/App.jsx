@@ -298,12 +298,12 @@ export default function App() {
       }
     })
   }
-  const cycleSelector = profile && workspace?.cycle && (
+  const renderCycleSelector = (legacyOnly = false) => profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
       Assessment cycle
       <select
         disabled={dirty || busy}
-        value={workspace.cycle?.id}
+        value={legacyOnly && workspace.cycle.captureId ? '' : workspace.cycle.id}
         onChange={(e) => {
           const cycleId = e.target.value
           run(async () =>
@@ -317,21 +317,23 @@ export default function App() {
           )
         }}
       >
-        {workspace.cycles.map((c) => (
+        {legacyOnly && workspace.cycle.captureId && <option value="" disabled>Select an earlier cycle</option>}
+        {workspace.cycles.filter(c => !legacyOnly || (!c.captureId && c.status !== 'draft')).map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
           </option>
         ))}
       </select>
-      <small>
+      {(!legacyOnly || !workspace.cycle.captureId) && <small>
         {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
         {cycleStatusLabel(workspace.cycle.status)}
         {workspace.cycle.status === 'open' && !workspace.cycle.writable
           ? ' · Outside submission window'
           : ''}
-      </small>
+      </small>}
     </label>
   )
+  const cycleSelector = renderCycleSelector()
   const unitSelector = profile && workspace?.units?.length > 1 && (
     <label className="sdf-unit-switch">
       Authorised unit
@@ -652,6 +654,7 @@ export default function App() {
             state={workspace}
             api={cycleApi}
             cycleSelector={cycleSelector}
+            legacyCycleSelector={renderCycleSelector(true)}
             onCycleSaved={cycleSaved}
             onQuestionSaved={questionSaved}
             refresh={async (editionId = workspace.selectedEditionId) => setWorkspace(await cycleApi('state', { editionId }))}

@@ -20,7 +20,7 @@ export async function coverageRows(
     c.reference_start AS dateFrom,c.reference_end AS dateTo,cat.code AS category,
     n.unit_id AS nationalId,n.name AS nationalName,s.unit_id AS stateId,s.name AS stateName,
     d.unit_id AS districtId,d.name AS districtName,u.unit_id AS unitId,u.name AS unitName,
-    a.id AS assessmentId,a.status AS assessmentStatus,fr.code AS framework,
+    a.id AS assessmentId,a.status AS assessmentStatus,latest.lock_version AS revision,fr.code AS framework,
     frozen.submitted_at AS submittedAt,frozen.revision_no AS revisionNo,
     CASE WHEN latest.status='FROZEN' THEN 'Submitted'
       WHEN latest.id IS NOT NULL OR a.status IN ('IN_PROGRESS','REOPENED') THEN 'In Progress'
@@ -122,6 +122,7 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
           category,
           status,
           revisionNo,
+          revision,
           assessmentId,
         }) => ({
           id,
@@ -129,6 +130,7 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
           category,
           status,
           assessmentId: revisionNo ? assessmentId : null,
+          revision,
         }),
       )
     return Array.from(group(items, level + 'Id'), ([id, children]) => ({

@@ -27,7 +27,7 @@ export const permissions = {
     adminRole: true,
     group: 'Submissions and reporting',
     label: 'Review and reopen submissions',
-    action: 'Review submission status and reopen a submitted assessment with a recorded reason so the convenor can make corrections.',
+    action: 'Review submission status and reopen one or more submitted assessments together with a recorded reason so the convenor can make corrections.',
     scope: 'Units covered by the cycle and by the person’s current Sai Connect viewer assignments. A matching active viewer access rule is required.',
     localScope: 'Submitted assessments available to this portal account for the selected cycle.',
   },

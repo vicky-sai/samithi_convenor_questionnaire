@@ -421,3 +421,40 @@ test('a delegated admin feature cannot grant access to unit submissions', async 
     status: 403,
   })
 })
+
+test('reopening selected submissions is atomic, scoped to the cycle and preserves frozen revisions', async () => {
+  const { workspace } = await import('../server/workspace.js')
+  const { get } = await import('../server/store.js')
+  const admin = await get('account', '9000000109')
+  const cycleId = 'sai-access-review-2025'
+  const track = () => workspace(admin, { action:'cycleTracker', cycleId })
+  const before = await track()
+  const leaves = nodes => nodes.flatMap(n => n.children ? leaves(n.children) : [n])
+  const submitted = leaves(before.tree).filter(n => n.status === 'Submitted')
+  assert.ok(submitted.length >= 2)
+  const selections = submitted.slice(0,2).map(({ assessmentId, revision }) => ({ assessmentId, revision }))
+  const body = { action:'reopenSubmissions', cycleId, selections, reason:'Check the recorded unit totals' }
+  await assert.rejects(workspace({...admin, rights:['responses']}, body), {status:403})
+  const restricted = {...admin, role:'delegated', rights:['reopen'], saiViewUnitIds:new Set()}
+  await assert.rejects(workspace(restricted, body), {status:404})
+  const first = submitted.find(n => n.assessmentId === selections[0].assessmentId)
+  const scopedAdmin = {...restricted, saiViewUnitIds:new Set([first.id])}
+  const scopedTracker = await workspace(scopedAdmin, {action:'cycleTracker', cycleId})
+  assert.deepEqual(leaves(scopedTracker.tree).map(n => n.id), [first.id])
+  await workspace(scopedAdmin, {action:'submissionDetail', cycleId, assessmentId:first.assessmentId})
+  await assert.rejects(workspace(scopedAdmin, body), {status:404})
+  await assert.rejects(workspace(admin, {...body, reason:' '}), {status:400})
+  await assert.rejects(workspace(admin, {...body, selections:selections.map((s,i)=>({...s,revision:s.revision+i}))}), {status:409})
+  assert.deepEqual((await track()).summary, before.summary)
+  assert.deepEqual(await workspace(admin, body), {reopened:2})
+  const after = await track()
+  assert.equal(after.summary.submitted, before.summary.submitted - 2)
+  for (const item of selections) {
+    assert.equal(leaves(after.tree).find(n => n.assessmentId === item.assessmentId).status, 'In Progress')
+    const detail = await workspace(admin, {action:'submissionDetail', cycleId, assessmentId:item.assessmentId})
+    assert.equal(detail.record.has_submitted, true)
+    const [latest] = await query('SELECT reason FROM assessment_revision WHERE assessment_id=? ORDER BY revision_no DESC LIMIT 1', [item.assessmentId])
+    assert.equal(latest.reason, body.reason)
+  }
+  await assert.rejects(workspace(admin, body), {status:409})
+})
