@@ -84,41 +84,70 @@ test('independent grants follow each typed assignment and locale across forms, t
     entries.map((r) => r.sourceId),
     [101, 102, 103, 104, 105, 201, 202, 203],
   )
-  const districtRule = {
-    name: 'District respondents',
-    scopeKind: 'district',
-    assignments: entries,
+  const base = {
+    name: 'Unit access',
+    scopeKind: 'unit',
+    assignments: [],
     canFill: true,
     canView: false,
     active: true,
     reviewOnly: true,
   }
+  for (const scopeKind of ['national', 'state', 'district']) {
+    const { entries } = await manage('accessCatalogue', {
+      scopeKind,
+      reviewOnly: true,
+    })
+    await assert.rejects(
+      manage('saveAccessRule', {
+        item: { ...base, scopeKind, assignments: entries },
+      }),
+      { status: 400 },
+    )
+  }
+  const unitRule = {
+    ...base,
+    assignments: (
+      await manage('accessCatalogue', { scopeKind: 'unit', reviewOnly: true })
+    ).entries,
+  }
+  for (const value of [true, false])
+    await assert.rejects(
+      manage('saveAccessRule', {
+        item: { ...unitRule, canFill: value, canView: value },
+      }),
+      { status: 400 },
+    )
   await assert.rejects(
     manage('saveAccessRule', {
       item: {
-        ...districtRule,
-        assignments: [{ sourceType: 'designation', sourceId: 202 }],
+        ...unitRule,
+        assignments: [{ sourceType: 'customRole', sourceId: 202 }],
       },
     }),
     { status: 400 },
   )
-  let config = await manage('saveAccessRule', { item: districtRule })
-  let rule = config.rules.find((r) => r.name === districtRule.name)
-  const member = reviewMember('DEMO104')
-  // Fill in Bengaluru as a district coordinator and view West Bengal as a state officer.
-  member.assignments = [
-    { sourceType: 'customRole', sourceId: 202, key: 'sc:3:579' },
-    { sourceType: 'customRole', sourceId: 501, key: 'sc:2:19' },
-  ]
-  const request = (action, fields = {}) =>
-    saiWorkspace(member, { action, ...fields }, { review: true })
-  // Remove the sample coordinator's existing viewing permission so the two grants are disjoint.
-  const seed = config.rules.find(
-    (r) => r.name === 'Review district coordinator',
+  const seed = (await manage('accessConfiguration')).rules.find(
+    (r) => r.name === 'Review convenor',
+  )
+  await assert.rejects(
+    manage('saveAccessRule', {
+      item: { ...unitRule, canFill: false, canView: true },
+    }),
+    { status: 409 },
   )
   await manage('deactivateAccessRule', {
     item: { id: seed.id, revision: seed.revision, active: false },
   })
+  let config = await manage('saveAccessRule', { item: unitRule })
+  let rule = config.rules.find((r) => r.name === unitRule.name)
+  const member = reviewMember('DEMO104')
+  member.assignments = [
+    { sourceType: 'designation', sourceId: 101, key: 'sc:4:4912' },
+    { sourceType: 'customRole', sourceId: 501, key: 'sc:2:19' },
+  ]
+  const request = (action, fields = {}) =>
+    saiWorkspace(member, { action, ...fields }, { review: true })
   assert.deepEqual(
     (await request('state')).accessModes.map((m) => m.id),
     ['viewer', 'sc:4:4912'],
@@ -158,7 +187,7 @@ test('independent grants follow each typed assignment and locale across forms, t
     { status: 404 },
   )
   config = await manage('saveAccessRule', {
-    item: { ...rule, canView: true, active: true },
+    item: { ...rule, canFill: false, canView: true, active: true },
   })
   rule = config.rules.find((r) => r.id === rule.id)
   assert.equal((await request('submissionTracker', viewer)).tracker.length, 4)
@@ -184,6 +213,56 @@ test('independent grants follow each typed assignment and locale across forms, t
     }),
     { status: 403 },
   )
+})
+
+test('concurrent opposite unit grants cannot both become active', async () => {
+  const { manageSaiAccess } = await import('../server/sai-access.js')
+  const save = (canFill) =>
+    manageSaiAccess(
+      { phone: '9000000109', rights: ['users'] },
+      {
+        action: 'saveAccessRule',
+        item: {
+          name: 'Concurrent unit grant',
+          scopeKind: 'unit',
+          reviewOnly: true,
+          assignments: [{ sourceType: 'designation', sourceId: 101 }],
+          canFill,
+          canView: !canFill,
+          active: true,
+        },
+      },
+    )
+  const results = await Promise.allSettled([save(true), save(false)])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(results.find((r) => r.status === 'rejected').reason.status, 409)
+})
+
+test('older grants cannot authorize broad questionnaire entry or both permissions on one assignment', async () => {
+  const { matchedScopes } = await import('../server/sai-access.js')
+  const assignment = {
+    sourceType: 'designation',
+    sourceId: 41,
+    key: 'test-node',
+  }
+  for (const kind of ['national', 'state', 'district', 'unit']) {
+    const node = { kind, key: assignment.key }
+    const rule = {
+      active: true,
+      scopeKind: kind,
+      assignments: [assignment],
+      canFill: true,
+      canView: false,
+    }
+    const match = (rules) =>
+      matchedScopes({ assignments: [assignment] }, rules, [node])
+    assert.equal(match([rule]).respondent.length, kind === 'unit' ? 1 : 0)
+    for (const rules of [
+      [{ ...rule, canView: true }],
+      [rule, { ...rule, canFill: false, canView: true }],
+    ])
+      assert.deepEqual(match(rules), { respondent: [], viewer: [node] })
+  }
 })
 
 test('live catalogue uses provider level IDs and keeps designation and custom-role IDs distinct', async (t) => {
@@ -232,6 +311,14 @@ test('live catalogue uses provider level IDs and keeps designation and custom-ro
       scopeKind: 'district',
       reviewOnly: false,
     })
+  await assert.rejects(
+    manageSaiAccess(admin, {
+      action: 'accessCatalogue',
+      scopeKind: 'district',
+      reviewOnly: true,
+    }),
+    { status: 400 },
+  )
   const { entries } = await read()
   assert.equal(entries.length, 2)
   const body = {

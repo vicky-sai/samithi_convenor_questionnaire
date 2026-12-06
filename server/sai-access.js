@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { assignmentCatalogue } from './sai-assignment-catalogue.js'
+import {
+  assignmentCatalogue,
+  liveRoleCatalogue,
+} from './sai-assignment-catalogue.js'
 import { json, query, transaction } from './database.js'
 import { checkedId, problem } from './organisation-source.js'
 import {
   accessFeatures,
   scopeNames,
   validSaiId,
+  validRulePermission,
 } from '../src/data/sai-access.js'
 
 const positiveId = (v) => checkedId(v, 9007199254740991n)
@@ -22,9 +26,11 @@ const decodeRule = (row) => ({
 })
 
 async function configuration(q) {
-  const rules = (await q(ruleSelect + ' ORDER BY scope_kind,name,id')).map(
-    decodeRule,
-  )
+  const rules = (
+    await q(ruleSelect + ' WHERE review_only=? ORDER BY scope_kind,name,id', [
+      !liveRoleCatalogue(),
+    ])
+  ).map(decodeRule)
   const ruleHistory =
     await q(`SELECT e.object_id AS ruleId, e.action_code AS action, e.operation_detail AS name,
     u.external_subject AS actor, e.created_at AS changedAt FROM audit_event e JOIN app_user u ON u.id=e.actor_id
@@ -44,10 +50,7 @@ async function configuration(q) {
   return {
     rules,
     ruleHistory,
-    liveCatalogue: process.env.SAICONNECT_ROLES_LIVE === 'true',
-    defaultReview:
-      process.env.SAICONNECT_AUTH_MODE !== 'otp' ||
-      process.env.SAICONNECT_ROLES_LIVE !== 'true',
+    defaultReview: !liveRoleCatalogue(),
     roles: roles.map((r) => ({
       ...r,
       features: features
@@ -77,19 +80,23 @@ async function saveRule(profile, item, toggleOnly) {
     throw problem(400, 'Choose a valid rule and status.')
   let rule
   if (!toggleOnly) {
+    if (!validRulePermission(item))
+      throw problem(
+        400,
+        item.scopeKind === 'unit'
+          ? 'Choose exactly one permission for this assignment.'
+          : 'National, state and district assignments can only view submissions and the submission tracker.',
+      )
     if (
       !text(item.name, 160) ||
       !Object.hasOwn(scopeNames, item.scopeKind) ||
       ![0, 1, false, true].includes(item.reviewOnly) ||
-      typeof item.canFill !== 'boolean' ||
-      typeof item.canView !== 'boolean' ||
-      !(item.canFill || item.canView) ||
       !Array.isArray(item.assignments) ||
       !item.assignments.length
     )
       throw problem(
         400,
-        'Enter a name, select assignments and grant at least one permission.',
+        'Enter a name and choose assignments from the selected level.',
       )
     const catalogue = await assignmentCatalogue(
       item.scopeKind,
@@ -122,6 +129,11 @@ async function saveRule(profile, item, toggleOnly) {
   return transaction(async (q) => {
     let id = item.id,
       before = null
+    // Serialize active unit grants, including two concurrent inserts into an empty rule set.
+    if (rule?.active && rule.scopeKind === 'unit')
+      await q(
+        "SELECT service_code FROM organisation_service WHERE service_code='hierarchy' FOR UPDATE",
+      )
     if (editing) {
       const [old] = await q(ruleSelect + ' WHERE id=? FOR UPDATE', [id])
       if (!old || old.revision !== item.revision)
@@ -130,6 +142,30 @@ async function saveRule(profile, item, toggleOnly) {
       if (toggleOnly) rule = { ...before, active: false }
       if (rule.reviewOnly !== before.reviewOnly)
         throw problem(400, 'The rule belongs to a different catalogue.')
+    }
+    if (rule.active && rule.scopeKind === 'unit') {
+      const otherRules = await q(
+        ruleSelect +
+          " WHERE review_only=? AND scope_kind='unit' AND active=1 AND id<>?",
+        [rule.reviewOnly, id ?? 0],
+      )
+      const keys = new Set(
+        rule.assignments.map((a) => a.sourceType + ':' + a.sourceId),
+      )
+      for (const other of otherRules.map(decodeRule)) {
+        if (
+          (rule.canFill ? other.canView : other.canFill) &&
+          other.assignments.some((a) =>
+            keys.has(a.sourceType + ':' + a.sourceId),
+          )
+        )
+          throw problem(
+            409,
+            'An assignment has the other permission in “' +
+              other.name +
+              '”. Edit or deactivate that rule first.',
+          )
+      }
     }
     const values = [
       rule.name,
@@ -333,20 +369,20 @@ export function matchedScopes(member, rules, hierarchy) {
   for (const assignment of member.assignments) {
     const node = byKey.get(assignment.key)
     if (!node || node.active === false) continue
-    for (const rule of rules) {
-      if (
-        !rule.active ||
-        rule.scopeKind !== node.kind ||
-        !rule.assignments.some(
+    const matching = rules.filter(
+      (rule) =>
+        rule.active &&
+        rule.scopeKind === node.kind &&
+        rule.assignments.some(
           (a) =>
             a.sourceType === assignment.sourceType &&
             a.sourceId === assignment.sourceId,
-        )
-      )
-        continue
-      if (rule.canFill) respondent.set(node.key, node)
-      if (rule.canView) viewer.set(node.key, node)
-    }
+        ),
+    )
+    // Existing conflicting grants retain viewing access only, until corrected by an admin.
+    if (matching.some((rule) => rule.canView)) viewer.set(node.key, node)
+    else if (node.kind === 'unit' && matching.some((rule) => rule.canFill))
+      respondent.set(node.key, node)
   }
   return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
 }

@@ -47,13 +47,18 @@ export function catalogueEntries(data) {
   return entries
 }
 
+export const liveRoleCatalogue = () =>
+  process.env.SAICONNECT_ROLES_LIVE === 'true'
+
 export async function assignmentCatalogue(scopeKind, review) {
   if (!Object.hasOwn(scopeNames, scopeKind))
     throw problem(400, 'Choose an administrative level.')
+  if (review && liveRoleCatalogue())
+    throw problem(400, 'Use the Sai Connect assignment catalogue.')
   let tree
   if (review) tree = sampleOrganisation()
   else {
-    if (process.env.SAICONNECT_ROLES_LIVE !== 'true')
+    if (!liveRoleCatalogue())
       throw problem(
         503,
         'The live assignment catalogue is not enabled. Use the review sample to test rules.',

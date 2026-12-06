@@ -15,3 +15,10 @@ export const scopeNames = {
 }
 export const validSaiId = (value) =>
   typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]{1,79}$/.test(value)
+
+export function validRulePermission({ scopeKind, canFill, canView }) {
+  return (
+    (canView === true && canFill === false) ||
+    (scopeKind === 'unit' && canFill === true && canView === false)
+  )
+}

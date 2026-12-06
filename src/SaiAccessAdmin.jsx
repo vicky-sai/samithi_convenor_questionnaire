@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { AdminDialog } from './AdminDialog.jsx'
-import { accessFeatures, scopeNames } from './data/sai-access.js'
+import {
+  accessFeatures,
+  scopeNames,
+  validRulePermission,
+} from './data/sai-access.js'
 
 const lists = {
   rules: ['Sai Connect access rules', 'Add access rule', 'saveAccessRule'],
@@ -22,7 +26,7 @@ const defaults = {
 
 const assignmentKey = (a) => a.sourceType + ':' + a.sourceId
 
-function RuleFields({ item, edit, api, liveCatalogue }) {
+function RuleFields({ item, edit, api }) {
   const [catalogue, setCatalogue] = useState(null)
   const [attempt, retry] = useState(0)
   const key = item.scopeKind + ':' + Boolean(item.reviewOnly)
@@ -40,7 +44,14 @@ function RuleFields({ item, edit, api, liveCatalogue }) {
   }, [api, key, attempt])
   const result = catalogue?.key === key ? catalogue : null
   const selected = new Set(item.assignments.map(assignmentKey))
-  const changeLevel = (patch) => edit({ ...item, ...patch, assignments: [] })
+  const changeLevel = (scopeKind) =>
+    edit({
+      ...item,
+      scopeKind,
+      assignments: [],
+      canFill: false,
+      canView: scopeKind !== 'unit',
+    })
   const setAssignment = (entry, on) =>
     edit({
       ...item,
@@ -52,26 +63,15 @@ function RuleFields({ item, edit, api, liveCatalogue }) {
     })
   return (
     <>
-      <label className="fa-field">
-        Assignment catalogue
-        <select
-          disabled={item.id != null}
-          value={item.reviewOnly ? 'review' : 'live'}
-          onChange={(e) =>
-            changeLevel({ reviewOnly: e.target.value === 'review' })
-          }
-        >
-          <option value="live" disabled={!liveCatalogue}>
-            {liveCatalogue ? 'Sai Connect' : 'Sai Connect (pending)'}
-          </option>
-          <option value="review">Review sample</option>
-        </select>
-      </label>
+      <p className="fa-note">
+        Assignment catalogue ·{' '}
+        {item.reviewOnly ? 'Review sample' : 'Sai Connect'}
+      </p>
       <label className="fa-field">
         Administrative level
         <select
           value={item.scopeKind}
-          onChange={(e) => changeLevel({ scopeKind: e.target.value })}
+          onChange={(e) => changeLevel(e.target.value)}
         >
           {Object.entries(scopeNames).map(([k, v]) => (
             <option key={k} value={k}>
@@ -124,20 +124,24 @@ function RuleFields({ item, edit, api, liveCatalogue }) {
           )
         })}
       <fieldset className="fa-checks">
-        <legend>Permissions within the assigned jurisdiction</legend>
+        <legend>Permission within the assigned jurisdiction</legend>
+        {item.scopeKind === 'unit' && (
+          <label className="fa-tick">
+            <input
+              type="radio"
+              name="rule-permission"
+              checked={item.canFill}
+              onChange={() => edit({ ...item, canFill: true, canView: false })}
+            />
+            Fill and submit questionnaire
+          </label>
+        )}
         <label className="fa-tick">
           <input
-            type="checkbox"
-            checked={item.canFill}
-            onChange={(e) => edit({ ...item, canFill: e.target.checked })}
-          />
-          Fill and submit questionnaire
-        </label>
-        <label className="fa-tick">
-          <input
-            type="checkbox"
+            type="radio"
+            name="rule-permission"
             checked={item.canView}
-            onChange={(e) => edit({ ...item, canView: e.target.checked })}
+            onChange={() => edit({ ...item, canFill: false, canView: true })}
           />
           View submissions and submission tracker
         </label>
@@ -304,7 +308,14 @@ export function SaiAccessAdmin({ api }) {
                 className="fa-action"
                 onClick={() => {
                   setError('')
-                  edit({ ...row, active: Boolean(row.active) })
+                  edit({
+                    ...row,
+                    active: Boolean(row.active),
+                    ...(tab === 'rules' && {
+                      canFill:
+                        row.scopeKind === 'unit' && row.canFill && !row.canView,
+                    }),
+                  })
                 }}
               >
                 Edit
@@ -344,12 +355,7 @@ export function SaiAccessAdmin({ api }) {
                 />
               </label>
               {tab === 'rules' && (
-                <RuleFields
-                  item={item}
-                  edit={edit}
-                  api={api}
-                  liveCatalogue={data.liveCatalogue}
-                />
+                <RuleFields item={item} edit={edit} api={api} />
               )}
               {tab === 'roles' && (
                 <fieldset className="fa-checks">
@@ -424,8 +430,7 @@ export function SaiAccessAdmin({ api }) {
                   className="primary"
                   disabled={
                     tab === 'rules' &&
-                    (!item.assignments.length ||
-                      !(item.canFill || item.canView))
+                    (!item.assignments.length || !validRulePermission(item))
                   }
                 >
                   Save
