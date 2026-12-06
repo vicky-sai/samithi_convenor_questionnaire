@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
-import { label } from './framework.js'
+import { fields, label } from './framework.js'
+import { calculationError } from './data/record-calculation.js'
+import { useConfirmation } from './Confirmation.jsx'
 import {
   allowed,
   evidenceInputs,
@@ -33,10 +35,21 @@ function Select({ name, value, items, onChange }) {
 }
 const methodFor = (i) =>
   i?.type === 'choice' ? 'direct' : i?.type === 'multi' ? 'multi' : 'value'
-const methodNames = {
-  direct: 'Direct response mapping',
-  multi: 'Multiple-selection assessment',
-  value: 'Value-based assessment',
+const typeNames = {
+  choice: 'Single choice',
+  multi: 'Multiple choice',
+  text: 'Text',
+  number: 'Whole number',
+  decimal: 'Decimal number',
+  date: 'Date',
+}
+const ruleHelp = {
+  choice: 'Choose the outcome for each answer option.',
+  multi: 'Choose which options qualify and how many must be selected.',
+  date: 'Choose a date comparison or an inclusive date range.',
+  text: 'Enter the exact text to compare. Matching is case-sensitive.',
+  number: 'Set the number or inclusive range that fulfils the expectation.',
+  decimal: 'Set the value or inclusive range that fulfils the expectation.',
 }
 function condition(input) {
   return {
@@ -72,7 +85,7 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
   const inputChoices = inputs.map((i) => [i.key, i.name])
   const setRows = (rows) => update({ ...group, rows })
   return (
-    <fieldset className="fa-stack fa-checks">
+    <fieldset className="qa-group fa-stack">
       <legend>{sections[name]}</legend>
       {!group ? (
         <Action
@@ -80,7 +93,7 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
             update({ join: 'all', min: 1, rows: [condition(primary)] })
           }
         >
-          Add condition
+          {name === 'partial' ? 'Add a partial expectation' : 'Add condition'}
         </Action>
       ) : (
         <>
@@ -117,17 +130,19 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
             return (
               <div className="fa-stack qa-condition" key={index}>
                 <div className="qa-pair">
-                  <Select
-                    name="Evidence"
-                    value={row.input}
-                    items={inputChoices}
-                    onChange={(key) =>
-                      change({
-                        ...condition(inputs.find((i) => i.key === key)),
-                        key: row.key,
-                      })
-                    }
-                  />
+                  {(inputs.length > 1 || !input) && (
+                    <Select
+                      name="Evidence"
+                      value={row.input}
+                      items={inputChoices}
+                      onChange={(key) =>
+                        change({
+                          ...condition(inputs.find((i) => i.key === key)),
+                          key: row.key,
+                        })
+                      }
+                    />
+                  )}
                   <Select
                     name="Comparison"
                     value={row.op}
@@ -208,15 +223,17 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
                     />
                   </Field>
                 )}
-                <Action
-                  click={() =>
-                    group.rows.length === 1
-                      ? update(null)
-                      : setRows(group.rows.filter((_, i) => i !== index))
-                  }
-                >
-                  Remove condition
-                </Action>
+                {(name !== 'full' || group.rows.length > 1) && (
+                  <Action
+                    click={() =>
+                      group.rows.length === 1
+                        ? update(null)
+                        : setRows(group.rows.filter((_, i) => i !== index))
+                    }
+                  >
+                    Remove condition
+                  </Action>
+                )}
               </div>
             )
           })}
@@ -237,7 +254,7 @@ function Simulator({ rule, inputs }) {
   ])
   const result = evaluateQuestion(rule, inputs, values)
   return (
-    <details className="fa-disclosure">
+    <details className="fa-disclosure qa-test">
       <summary>Test this question</summary>
       <div className="fa-stack">
         <small>
@@ -245,57 +262,73 @@ function Simulator({ rule, inputs }) {
         </small>
         {inputs
           .filter((i) => keys.has(i.key))
-          .map((i) => (
-            <Field name={i.name} key={i.key}>
-              {i.options?.length && ['choice', 'multi'].includes(i.type) ? (
-                <select
-                  multiple={i.type === 'multi'}
-                  value={
-                    values[i.key]?.notApplicable
-                      ? i.type === 'multi'
-                        ? []
-                        : ''
-                      : (values[i.key] ?? (i.type === 'multi' ? [] : ''))
-                  }
-                  onChange={(e) =>
-                    setValues({
-                      ...values,
-                      [i.key]:
-                        i.type === 'multi'
-                          ? Array.from(e.target.selectedOptions, (o) => o.value)
-                          : e.target.value,
-                    })
-                  }
-                >
-                  {i.type === 'choice' && (
+          .map((i) =>
+            i.type === 'multi' ? (
+              <fieldset className="fa-checks" key={i.key}>
+                <legend>{i.name}</legend>
+                {i.options.map((o) => (
+                  <label className="fa-tick" key={o.id}>
+                    <input
+                      type="checkbox"
+                      checked={
+                        Array.isArray(values[i.key]) &&
+                        values[i.key].includes(o.id)
+                      }
+                      onChange={(e) => {
+                        const choices = Array.isArray(values[i.key])
+                          ? values[i.key]
+                          : []
+                        setValues({
+                          ...values,
+                          [i.key]: e.target.checked
+                            ? [...choices, o.id]
+                            : choices.filter((v) => v !== o.id),
+                        })
+                      }}
+                    />
+                    {label(o.label)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <Field name={i.name} key={i.key}>
+                {i.type === 'choice' ? (
+                  <select
+                    value={
+                      values[i.key]?.notApplicable ? '' : (values[i.key] ?? '')
+                    }
+                    onChange={(e) =>
+                      setValues({ ...values, [i.key]: e.target.value })
+                    }
+                  >
                     <option value="">Missing evidence</option>
-                  )}
-                  {i.options.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {label(o.label)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type={
-                    i.type === 'date'
-                      ? 'date'
-                      : ['number', 'decimal'].includes(i.type)
-                        ? 'number'
-                        : 'text'
-                  }
-                  step="any"
-                  value={
-                    values[i.key]?.notApplicable ? '' : (values[i.key] ?? '')
-                  }
-                  onChange={(e) =>
-                    setValues({ ...values, [i.key]: e.target.value })
-                  }
-                />
-              )}
-            </Field>
-          ))}
+                    {i.options.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {label(o.label)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={
+                      i.type === 'date'
+                        ? 'date'
+                        : ['number', 'decimal'].includes(i.type)
+                          ? 'number'
+                          : 'text'
+                    }
+                    step="any"
+                    value={
+                      values[i.key]?.notApplicable ? '' : (values[i.key] ?? '')
+                    }
+                    onChange={(e) =>
+                      setValues({ ...values, [i.key]: e.target.value })
+                    }
+                  />
+                )}
+              </Field>
+            ),
+          )}
         {inputs
           .filter((i) => keys.has(i.key) && i.field?.applicable)
           .map((i) => (
@@ -339,134 +372,271 @@ function Simulator({ rule, inputs }) {
     </details>
   )
 }
-export function QuestionAssessment({ owner, item, catalog, change }) {
-  const inputs = evidenceInputs(owner, item, catalog),
-    rule = item.assessmentRule
-  const update = (assessmentRule) => change({ ...item, assessmentRule })
+export function QuestionAssessment({
+  owner,
+  item,
+  catalog,
+  change,
+  editableEvidence = true,
+  children,
+}) {
+  const ask = useConfirmation()
+  const inputs = evidenceInputs(owner, item, catalog)
+  const saved = item.assessmentRule
+  // Show an empty editor without adding a rule just by opening the tab.
+  const rule = saved || (inputs.length ? newRule(inputs[0]) : null)
   const primary = inputs.find((i) => i.key === rule?.primary)
-  if (!item.evaluationEnabled)
-    return <p className="fa-note">Assessment is disabled for this question.</p>
-  if (!inputs.length)
-    return (
-      <div className="fa-stack">
-        <p className="fa-note">
-          Select a field, linked response or data point under Evidence settings
-          to configure fulfilment.
-        </p>
-        {rule && (
-          <Action click={() => update(undefined)}>
-            Clear fulfilment rules
-          </Action>
-        )}
-      </div>
-    )
-  if (!rule)
-    return (
-      <Action click={() => update(newRule(inputs[0]))}>
-        Configure fulfilment rules
-      </Action>
-    )
+  const update = (assessmentRule) => change({ ...item, assessmentRule })
+  const recordSource = owner.type === 'records' || owner.allowAddRecords
+  const ownFields =
+    owner.type === 'group' && !recordSource
+      ? fields(owner).filter((field) => Object.hasOwn(typeNames, field.type))
+      : []
+  const recordPoints =
+    recordSource && editableEvidence
+      ? (catalog.dataPoints || []).filter(
+          (p) =>
+            p.active !== false &&
+            p.calculation?.question === owner.id &&
+            !calculationError(p.calculation, catalog) &&
+            !inputs.some((i) => i.key === 'p/' + p.id),
+        )
+      : []
+  const compatible = primary && rule.method === methodFor(primary)
+
+  async function selectPrimary(key, settings = item) {
+    const available = evidenceInputs(owner, settings, catalog)
+    const nextInput = available.find((i) => i.key === key)
+    if (!nextInput) return
+    const next = newRule(nextInput)
+    if (saved) {
+      if (
+        !(await ask(
+          'Change assessment evidence?',
+          'Changing the evidence replaces the current mappings or expectations and removes findings tied to those conditions.',
+          'Change evidence',
+        ))
+      )
+        return
+      for (const name of ['applies', 'gate', 'conflict'])
+        if (saved.groups[name]) next.groups[name] = saved.groups[name]
+      next.gateFailure = saved.gateFailure
+      const retained = new Set(
+        Object.values(next.groups).flatMap((g) => g.rows.map((row) => row.key)),
+      )
+      next.findings = saved.findings.filter(
+        (f) => !f.condition || retained.has(f.condition),
+      )
+    }
+    change({ ...settings, assessmentRule: next })
+  }
+
   function group(name, next) {
     const groups = { ...rule.groups }
     if (next) groups[name] = next
     else delete groups[name]
     update({ ...rule, groups })
   }
-  const triggers = Object.entries(rule.groups).flatMap(([name, g]) =>
+  const triggers = Object.entries(rule?.groups || {}).flatMap(([name, g]) =>
     g.rows.flatMap((r, i) =>
       r.key ? [[r.key, sections[name] + ' · condition ' + (i + 1)]] : [],
     ),
   )
-  const error = ruleError(rule, inputs)
+  const error = rule && ruleError(rule, inputs)
+  const extraCount = ['applies', 'gate', 'conflict'].filter(
+    (k) => rule?.groups[k],
+  ).length
+  const ownField = item.responseInput?.field
+  const sourceNames = {
+    confirmed: 'Confirmed response',
+    original: 'Original source',
+    manual: 'Manual response',
+    derived: 'Calculated field',
+  }
+  const choices = [
+    ...inputs.map((i) => [
+      i.key,
+      i.key === 'self'
+        ? (sourceNames[i.source] || 'This question’s answer') +
+          (ownField ? ' · ' + label(i.field.label) : '')
+        : i.name,
+    ]),
+    ...recordPoints.map((p) => ['p/' + p.id, label(p.label)]),
+  ]
   return (
-    <section className="fa-stack qa-editor">
-      <h4>Question assessment</h4>
-      <Select
-        name="Primary evidence"
-        value={rule.primary}
-        items={[
-          ...(!primary ? [['', 'Choose evidence']] : []),
-          ...inputs.map((i) => [i.key, i.name]),
-        ]}
-        onChange={(key) => {
-          const input = inputs.find((i) => i.key === key)
-          if (!input) return
-          const next = newRule(input)
-          const groups = { ...next.groups }
-          for (const name of ['applies', 'gate', 'conflict'])
-            if (rule.groups[name]) groups[name] = rule.groups[name]
-          update({
-            ...next,
-            groups,
-            gateFailure: rule.gateFailure,
-            findings: rule.findings,
-          })
-        }}
-      />
-      {primary && (
-        <>
-          <strong>{methodNames[rule.method]}</strong>
-          <ConditionGroup
-            name="applies"
-            group={rule.groups.applies}
-            {...{ inputs, primary }}
-            update={(g) => group('applies', g)}
+    <section className="qa-editor fa-stack" aria-label="Question assessment">
+      <section className="qa-source fa-stack">
+        <h4>Evidence to assess</h4>
+        {label(owner.label) && (
+          <p className="qa-question">{label(owner.label)}</p>
+        )}
+        {editableEvidence && ownFields.length > 0 && (
+          <Select
+            name="Field from this response"
+            value={ownField || ''}
+            items={[
+              ['', 'Choose a field'],
+              ...ownFields.map((f) => [f.id, label(f.label)]),
+            ]}
+            onChange={(field) => {
+              if (field)
+                selectPrimary('self', {
+                  ...item,
+                  responseInput: { ...item.responseInput, active: true, field },
+                })
+            }}
           />
-          {rule.method === 'direct' &&
-            primary.options.map((o) => (
-              <Select
-                key={o.id}
-                name={label(o.label)}
-                value={
-                  rule.mapping.find((m) => m.option === o.id)?.outcome || ''
-                }
-                items={[
-                  ['', 'Select an outcome'],
-                  ...['F', 'PF', 'NF'].map((k) => [k, outcomes[k]]),
-                ]}
-                onChange={(outcome) =>
-                  update({
-                    ...rule,
-                    mapping: [
-                      ...rule.mapping.filter(
-                        (m) =>
-                          m.option !== o.id &&
-                          primary.options.some((c) => c.id === m.option),
-                      ),
-                      { option: o.id, outcome },
-                    ],
-                  })
-                }
-              />
-            ))}
-          {(rule.method === 'direct'
-            ? ['gate', 'conflict']
-            : ['full', 'partial', 'gate', 'conflict']
-          ).map((name) => (
-            <ConditionGroup
-              key={name}
-              name={name}
-              group={rule.groups[name]}
-              {...{ inputs, primary }}
-              update={(g) => group(name, g)}
-            />
-          ))}
-          {rule.groups.gate && (
+        )}
+        {choices.length > 0 &&
+          (choices.length > 1 || !primary ? (
             <Select
-              name="If additional conditions fail"
-              value={rule.gateFailure}
-              items={['NF', 'PF'].map((k) => [k, outcomes[k]])}
-              onChange={(gateFailure) => update({ ...rule, gateFailure })}
+              name="Primary evidence"
+              value={primary?.key || ''}
+              items={[
+                ...(!primary ? [['', 'Choose evidence']] : []),
+                ...choices,
+              ]}
+              onChange={(key) => {
+                if (!key) return
+                const add = recordPoints.find((p) => 'p/' + p.id === key)
+                selectPrimary(
+                  key,
+                  add
+                    ? {
+                        ...item,
+                        dataPoints: [
+                          ...new Set([...(item.dataPoints || []), add.id]),
+                        ],
+                      }
+                    : item,
+                )
+              }}
             />
-          )}
-          {rule.method !== 'direct' && (
-            <small>
-              Full fulfilment is checked first. Known evidence that meets
-              neither expectation is recorded as Not fulfilled.
-            </small>
+          ) : (
+            <p className="qa-current">
+              {choices[0][1]}{' '}
+              <span>· {typeNames[primary.type] || primary.type}</span>
+            </p>
+          ))}
+        {!choices.length && (
+          <small>
+            {recordSource
+              ? 'Select a calculated data point for these records, such as a count, sum or percentage. You can create one under Data points.'
+              : ownFields.length && editableEvidence
+                ? 'Choose the field whose answer determines fulfilment.'
+                : editableEvidence
+                  ? 'Choose a linked response or data point to use as evidence.'
+                  : 'Configure evidence for this question in the master framework.'}
+          </small>
+        )}
+        {children && (
+          <details className="qa-links">
+            <summary>Evidence sources and linked responses</summary>
+            {children}
+          </details>
+        )}
+      </section>
+      {compatible && (
+        <>
+          <section className="qa-expectations fa-stack">
+            <h4>Fulfilment rules</h4>
+            <p className="qa-help">
+              {ruleHelp[primary.type] || 'Set the expectation for this value.'}
+            </p>
+            {rule.method === 'direct' ? (
+              <div className="qa-mapping">
+                <div className="qa-mapping-head" aria-hidden="true">
+                  <span>Answer option</span>
+                  <span>Outcome</span>
+                </div>
+                {primary.options.map((o) => (
+                  <Select
+                    key={o.id}
+                    name={label(o.label)}
+                    value={
+                      rule.mapping.find((m) => m.option === o.id)?.outcome || ''
+                    }
+                    items={[
+                      ['', 'Choose outcome'],
+                      ...['F', 'PF', 'NF'].map((k) => [k, outcomes[k]]),
+                    ]}
+                    onChange={(outcome) =>
+                      update({
+                        ...rule,
+                        mapping: [
+                          ...rule.mapping.filter(
+                            (m) =>
+                              m.option !== o.id &&
+                              primary.options.some((c) => c.id === m.option),
+                          ),
+                          ...(outcome ? [{ option: o.id, outcome }] : []),
+                        ],
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <>
+                {['full', 'partial'].map((name) => (
+                  <ConditionGroup
+                    key={name}
+                    name={name}
+                    group={rule.groups[name]}
+                    {...{ inputs, primary }}
+                    update={(g) => group(name, g)}
+                  />
+                ))}
+                <small>
+                  When both expectations match, Fulfilled takes priority. If
+                  known evidence meets neither, the outcome is Not fulfilled.
+                </small>
+              </>
+            )}
+            <details className="qa-links">
+              <summary>
+                Applicability and additional conditions
+                {extraCount ? ' · ' + extraCount : ''}
+              </summary>
+              <div className="fa-stack">
+                <small>
+                  An applicability condition can give Not applicable. Missing or
+                  conflicting evidence that prevents a decision gives Unable to
+                  assess.
+                </small>
+                {['applies', 'conflict', 'gate'].map((name) => (
+                  <ConditionGroup
+                    key={name}
+                    name={name}
+                    group={rule.groups[name]}
+                    {...{ inputs, primary }}
+                    update={(g) => group(name, g)}
+                  />
+                ))}
+                {rule.groups.gate && (
+                  <Select
+                    name="If additional conditions fail"
+                    value={rule.gateFailure}
+                    items={['NF', 'PF'].map((k) => [k, outcomes[k]])}
+                    onChange={(gateFailure) => update({ ...rule, gateFailure })}
+                  />
+                )}
+              </div>
+            </details>
+          </section>
+          {error ? (
+            <div className="qa-test-pending">
+              <h4>Test this question</h4>
+              <small role="status">{error}</small>
+            </div>
+          ) : (
+            <Simulator key={rule.primary} {...{ rule, inputs }} />
           )}
           <details className="fa-disclosure">
-            <summary>Developmental findings</summary>
+            <summary>
+              Developmental findings
+              {rule.findings.length ? ' · ' + rule.findings.length : ''}
+            </summary>
             <div className="fa-stack">
               {rule.findings.map((f, index) => {
                 const set = (k, v) =>
@@ -554,16 +724,32 @@ export function QuestionAssessment({ owner, item, catalog, change }) {
               </Action>
             </div>
           </details>
-          {error ? (
-            <p role="status" className="fa-note">
-              {error}
-            </p>
-          ) : (
-            <Simulator key={rule.primary} rule={rule} inputs={inputs} />
-          )}
         </>
       )}
-      <Action click={() => update(undefined)}>Clear fulfilment rules</Action>
+      {rule && primary && !compatible && (
+        <div className="fa-note">
+          The response type has changed.{' '}
+          <Action click={() => selectPrimary(primary.key)}>
+            Set up rules for this type
+          </Action>
+        </div>
+      )}
+      {saved && (
+        <Action
+          click={async () => {
+            if (
+              await ask(
+                'Clear fulfilment rules?',
+                'Remove this rule and its findings from the draft?',
+                'Clear rules',
+              )
+            )
+              update(undefined)
+          }}
+        >
+          Clear fulfilment rules
+        </Action>
+      )}
     </section>
   )
 }

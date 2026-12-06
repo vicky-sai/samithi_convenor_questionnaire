@@ -12,7 +12,8 @@ import { gunzipSync } from 'node:zlib'
 
 export async function isolatedDatabase() {
   const name = 'sdf_test_' + randomUUID().replaceAll('-', '')
-  const host = process.env.MYSQL_TEST_HOST || '127.0.0.1'
+  const host = process.env.MYSQL_TEST_HOST
+  if (!host) throw new Error('Set MYSQL_TEST_HOST to a disposable MariaDB test server.')
   const port = process.env.MYSQL_TEST_PORT || '3306'
   const user = process.env.MYSQL_TEST_USER || 'root'
   const password = process.env.MYSQL_TEST_PASSWORD || ''

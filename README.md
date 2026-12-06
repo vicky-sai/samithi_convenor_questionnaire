@@ -106,7 +106,7 @@ Under **Questions / Indicators → Edit → Answers → How should people answer
 
 Install the additive tables on the intended MariaDB database with `npm run db:question-assessment` before deploying this feature. The installer is repeatable and uses the configured MariaDB connection.
 
-In a working framework draft, open **Edit indicator → Assessment → Configure fulfilment rules**. Choose the primary evidence, map the choices or configure the fulfilled expectation, and optionally add applicability, partial fulfilment, additional conditions and developmental findings. **Test this question** uses sample evidence. Publish the reviewed edition and select it for the cycle. Under **Cycle questions → Settings**, a draft cycle can customise the rules for its category. Opening the cycle freezes the effective settings.
+In a working framework draft, open **Edit indicator → Assessment**, enable **Assess this indicator** and use **Fulfilment rules**. Choose the primary evidence, map the choices or configure the fulfilled expectation, and optionally add applicability, partial fulfilment, additional conditions and developmental findings. **Test this question** uses sample evidence. Publish the reviewed edition and select it for the cycle. Under **Cycle questions → Settings**, a draft cycle can customise the rules for its category. Opening the cycle freezes the effective settings.
 
 Submitting a questionnaire freezes the answers. After the cycle closes or its submission deadline passes, an admin with publishing permission can select **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on subsequent runs.
 
@@ -116,11 +116,10 @@ Use Node.js 22.13 or later. The Vite development and preview servers mount the s
 
 ```sh
 npm ci
-npm run db:migrate
-npm run dev
+npm run dev:local
 ```
 
-Development, preview and the Vercel API use the same MySQL driver. Configure the server variables in the ignored root `.env` locally and in the deployment environment on Vercel.
+Local development and preview use the remote MariaDB connection configured in the ignored root `.env`. Vercel reads the same server variable names from its deployment environment. Local development requires only the application server and access to the configured database host.
 
 | Server variable | Purpose |
 | --- | --- |
@@ -130,9 +129,9 @@ Development, preview and the Vercel API use the same MySQL driver. Configure the
 | ADMIN_PASSWORD | Shared review password for active admin profiles, the system administrator and translators |
 | SESSION_SECRET | Signs HttpOnly sessions, sign-in challenges and operator codes |
 
-Run migrations before starting or deploying the API. The migration runner verifies the hashes of applied scripts and records each completed statement in `sdf_schema_migration`. The first three scripts are the handover migrations. Migration 004 adds portal metadata to existing entities. Requests use DML permissions. Account provisioning, catalogue imports and unit selection in the cycle snapshot are separate from schema migration. On an unprovisioned database, sign-in is unavailable.
+Apply the relevant schema changes when provisioning or upgrading the configured database. The migration runner verifies the hashes of applied scripts and records each completed statement in `sdf_schema_migration`. The first three scripts are the handover migrations. Migration 004 adds portal metadata to existing entities. Requests use DML permissions. Account provisioning, catalogue imports and unit selection in the cycle snapshot are separate from schema migration. On an unprovisioned database, sign-in is unavailable.
 
-To run the integration suite, provide a disposable MySQL or MariaDB server. The tests use `MYSQL_TEST_HOST` (default `127.0.0.1`), `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The test login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
+For the integration suite, explicitly set `MYSQL_TEST_HOST` to a disposable MariaDB test server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The test login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
 
 ```sh
 npm test

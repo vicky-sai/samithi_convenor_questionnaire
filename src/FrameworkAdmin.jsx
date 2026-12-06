@@ -956,125 +956,145 @@ function IndicatorSettings({
 }) {
   const update = (key, value) => change({ ...item, [key]: value })
   return (
-    <div className="fa-stack">
-      <Field label="Classification">
-        <Select
-          value={item.classification}
-          options={Object.fromEntries(
-            (catalog.indicatorClasses || []).map((c) => [
-              c.code,
-              c.code + ' · ' + c.name,
-            ]),
-          )}
-          onChange={(v) => update('classification', v)}
-        />
-      </Field>
-      <small>
-        {
-          catalog.indicatorClasses?.find((c) => c.code === item.classification)
-            ?.description
-        }
-      </small>
-      <Field label="Expected frequency">
-        <input
-          list="sdf-frequency-options"
-          maxLength={100}
-          value={item.requiredFrequency || ''}
-          onChange={(e) => update('requiredFrequency', e.target.value)}
-        />
-      </Field>
-      <datalist id="sdf-frequency-options">
-        {[
-          'Daily',
-          'Weekly',
-          'Monthly',
-          'Quarterly',
-          'Half-yearly',
-          'Annually',
-          'As required',
-        ].map((f) => (
-          <option key={f} value={f} />
-        ))}
-      </datalist>
+    <div className="fa-stack qa-settings">
       <Tick
         label="Assess this indicator"
         checked={item.evaluationEnabled}
         onChange={(v) => update('evaluationEnabled', v)}
       />
-      <Tick
-        label="Use in the pillar grade"
-        checked={item.pillarIncluded}
-        onChange={(v) =>
-          change({
-            ...item,
-            pillarIncluded: v,
-            ...(v ? { overallIncluded: true } : {}),
-          })
-        }
-      />
-      <Tick
-        label="Use directly in the overall grade"
-        checked={item.overallIncluded ?? item.pillarIncluded}
-        onChange={(v) => update('overallIncluded', v)}
-      />
-      <Tick
-        label="Use when identifying support needs"
-        checked={item.findingsIncluded}
-        onChange={(v) => update('findingsIncluded', v)}
-      />
-      <Tick
-        label="Include indicator in results"
-        checked={item.inclusionEnabled}
-        onChange={(v) => update('inclusionEnabled', v)}
-      />
-      <Tick
-        label="Critical indicator"
-        checked={item.critical}
-        onChange={(v) => update('critical', v)}
-      />
-      <p className="fa-note" aria-live="polite">
-        {[
-          catalog.indicatorClasses?.find((c) => c.code === item.classification)
-            ?.name,
-          item.requiredFrequency,
-          item.evaluationEnabled ? 'Assessment on' : 'Assessment off',
-          item.pillarIncluded ? 'Pillar included' : 'Pillar excluded',
-          (item.overallIncluded ?? item.pillarIncluded)
-            ? 'Direct overall included'
-            : 'Direct overall excluded',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
-      {[
-        ['applicability', 'When this applies'],
-        ['formula', 'Formula'],
-        ['outcomeRules', 'How to interpret the answer'],
-        ['findings', 'Findings'],
-        ['responsibility', 'Responsibility'],
-      ].map(([key, label]) => (
-        <Field key={key} label={label}>
-          <textarea
-            value={item[key] || ''}
-            onChange={(e) => update(key, e.target.value)}
-          />
-        </Field>
-      ))}
-      {owner && <QuestionAssessment {...{owner,item,change,catalog}} />}
-      {includeEvidence && (
-        <IndicatorEvidence {...{ item, change, catalog, owner }} />
+      {owner && item.evaluationEnabled && (
+        <QuestionAssessment
+          {...{ owner, item, change, catalog }}
+          editableEvidence={includeEvidence}
+        >
+          {includeEvidence && (
+            <IndicatorEvidence {...{ item, change, catalog, owner }} />
+          )}
+        </QuestionAssessment>
       )}
+      <details className="fa-disclosure">
+        <summary>Classification and reporting</summary>
+        <div className="fa-stack">
+          <Field label="Classification">
+            <Select
+              value={item.classification}
+              options={Object.fromEntries(
+                (catalog.indicatorClasses || []).map((c) => [
+                  c.code,
+                  c.code + ' · ' + c.name,
+                ]),
+              )}
+              onChange={(v) => update('classification', v)}
+            />
+          </Field>
+          <small>
+            {
+              catalog.indicatorClasses?.find(
+                (c) => c.code === item.classification,
+              )?.description
+            }
+          </small>
+          <Tick
+            label="Use in the pillar grade"
+            checked={item.pillarIncluded}
+            onChange={(v) =>
+              change({
+                ...item,
+                pillarIncluded: v,
+                ...(v ? { overallIncluded: true } : {}),
+              })
+            }
+          />
+          <Tick
+            label="Use directly in the overall grade"
+            checked={item.overallIncluded ?? item.pillarIncluded}
+            onChange={(v) => update('overallIncluded', v)}
+          />
+          <Tick
+            label="Use when identifying support needs"
+            checked={item.findingsIncluded}
+            onChange={(v) => update('findingsIncluded', v)}
+          />
+          <Tick
+            label="Include indicator in results"
+            checked={item.inclusionEnabled}
+            onChange={(v) => update('inclusionEnabled', v)}
+          />
+          <Tick
+            label="Critical indicator"
+            checked={item.critical}
+            onChange={(v) => update('critical', v)}
+          />
+        </div>
+      </details>
+      <details className="fa-disclosure">
+        <summary>Assessment notes</summary>
+        <div className="fa-stack">
+          <small>
+            Use these notes to document the intent behind the assessment.
+          </small>
+          <Field label="Expected frequency">
+            <input
+              list="sdf-frequency-options"
+              maxLength={100}
+              value={item.requiredFrequency || ''}
+              onChange={(e) => update('requiredFrequency', e.target.value)}
+            />
+          </Field>
+          <datalist id="sdf-frequency-options">
+            {[
+              'Daily',
+              'Weekly',
+              'Monthly',
+              'Quarterly',
+              'Half-yearly',
+              'Annually',
+              'As required',
+            ].map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
+          {[
+            ['applicability', 'When this applies'],
+            ['formula', 'Formula'],
+            ['outcomeRules', 'How to interpret the answer'],
+            ['findings', 'Findings'],
+            ['responsibility', 'Responsibility'],
+          ].map(([key, label]) => (
+            <Field key={key} label={label}>
+              <textarea
+                value={item[key] || ''}
+                onChange={(e) => update(key, e.target.value)}
+              />
+            </Field>
+          ))}
+        </div>
+      </details>
     </div>
   )
 }
 function IndicatorEvidence({ item, change, catalog, owner }) {
+  const [search, setSearch] = useState('')
+  const matchesSearch = (entry) =>
+    (entry.id + ' ' + title(entry.label))
+      .toLowerCase()
+      .includes(search.trim().toLowerCase())
   const update = (key, value) => change({ ...item, [key]: value })
   return (
     <div className="fa-stack">
+      {owner && (
+        <Field label="Find questions or data points">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </Field>
+      )}
       <fieldset className="fa-checks fa-scroll">
         <legend>Linked responses</legend>
         {catalog.questions
-          .filter((q) => q.id !== owner?.id)
+          .filter((q) => q.id !== owner?.id && matchesSearch(q))
           .map((q) => (
             <Tick
               key={q.id}
@@ -1091,7 +1111,10 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
             />
           ))}
       </fieldset>
-      {(owner ? [owner.id, ...item.questions] : item.questions).map((id) => {
+      {(owner
+        ? [owner.id, ...(item.questions || [])]
+        : item.questions || []
+      ).map((id) => {
         const own = owner && id === owner.id
         const rule = (own ? item.responseInput : item.inputLinks?.[id]) || {}
         const editLink = (next) =>
@@ -1125,7 +1148,7 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
                 onChange={(source) => editLink({ source })}
               />
             </Field>
-            {q?.fields?.length > 0 && (
+            {!own && q?.fields?.length > 0 && (
               <Field label="Linked field">
                 <select
                   value={rule.field || ''}
@@ -1143,24 +1166,45 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
           </details>
         )
       })}
-      <Field label="Sai Connect and calculated data points">
-        <select
-          multiple
-          value={item.dataPoints || []}
-          onChange={(e) =>
-            update(
-              'dataPoints',
-              Array.from(e.target.selectedOptions, (o) => o.value),
-            )
-          }
-        >
-          {(catalog.dataPoints || []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {title(p.label)}
-            </option>
+      {owner ? (
+        <fieldset className="fa-checks fa-scroll">
+          <legend>Sai Connect and calculated data points</legend>
+          {(catalog.dataPoints || []).filter(matchesSearch).map((point) => (
+            <Tick
+              key={point.id}
+              label={title(point.label)}
+              checked={(item.dataPoints || []).includes(point.id)}
+              onChange={(checked) =>
+                update(
+                  'dataPoints',
+                  checked
+                    ? [...(item.dataPoints || []), point.id]
+                    : item.dataPoints.filter((id) => id !== point.id),
+                )
+              }
+            />
           ))}
-        </select>
-      </Field>
+        </fieldset>
+      ) : (
+        <Field label="Sai Connect and calculated data points">
+          <select
+            multiple
+            value={item.dataPoints || []}
+            onChange={(e) =>
+              update(
+                'dataPoints',
+                Array.from(e.target.selectedOptions, (o) => o.value),
+              )
+            }
+          >
+            {(catalog.dataPoints || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {title(p.label)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
     </div>
   )
 }
@@ -1369,11 +1413,8 @@ function DefinitionEditor({ editor, setEditor }) {
           change={(v) => update('indicator', v)}
         />
       ) : (
-        <Action
-          onClick={() => update('indicator', { ...blank.question.indicator })}
-        >
-          Configure indicator settings
-        </Action>
+        <Tick label="Assess this indicator" checked={false}
+          onChange={() => update('indicator', { ...blank.question.indicator })} />
       )}
       <details className="fa-disclosure">
         <summary>More wording options</summary>
