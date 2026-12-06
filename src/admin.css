@@ -1362,3 +1362,15 @@ label.fa-permission-row { cursor: pointer; }
 .qa-exceptions dt { font-weight: 650; }
 .qa-exceptions dd { margin: 0; }
 @media (max-width: 500px) { .qa-exceptions > div { grid-template-columns: 1fr; gap: .15rem; } }
+
+.qa-evidence-pickers { display: grid; gap: 6px; }
+.qa-evidence-pickers .fa-disclosure { min-width: 0; padding: 9px 12px; }
+.qa-evidence-pickers summary small { font-weight: 400; color: var(--fa-muted); }
+.qa-group-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.qa-response-groups, .qa-point-list { max-height: min(45vh, 26rem); overflow: auto; }
+.qa-response-groups > details { border-block-start: 1px solid var(--fa-stroke); }
+.qa-response-groups > details > summary { cursor: pointer; padding: 8px 2px; font-weight: 600; }
+.qa-choice-list { display: grid; gap: 2px; }
+.qa-choice-list .fa-tick { padding: 5px 6px; align-items: baseline; overflow-wrap: anywhere; }
+.qa-choice-list .fa-tick:hover, .qa-choice-list .fa-tick:focus-within { background: #f7f4fa; }
+.qa-choice-list .fa-tick input { align-self: start; }

@@ -948,6 +948,66 @@ function ValueEditor({
     </>
   )
 }
+function ClassificationSettings({ item, change, catalog }) {
+  const update = (key, value) => change({ ...item, [key]: value })
+  return (
+    <details className="fa-disclosure">
+      <summary>Classification and reporting</summary>
+      <div className="fa-stack">
+        <Field label="Classification">
+          <Select
+            value={item.classification}
+            options={Object.fromEntries(
+              (catalog.indicatorClasses || []).map((c) => [
+                c.code,
+                c.code + ' · ' + c.name,
+              ]),
+            )}
+            onChange={(v) => update('classification', v)}
+          />
+        </Field>
+        <small>
+          {
+            catalog.indicatorClasses?.find(
+              (c) => c.code === item.classification,
+            )?.description
+          }
+        </small>
+        <Tick
+          label="Use in the pillar grade"
+          checked={item.pillarIncluded}
+          onChange={(v) =>
+            change({
+              ...item,
+              pillarIncluded: v,
+              ...(v ? { overallIncluded: true } : {}),
+            })
+          }
+        />
+        <Tick
+          label="Use directly in the overall grade"
+          checked={item.overallIncluded ?? item.pillarIncluded}
+          onChange={(v) => update('overallIncluded', v)}
+        />
+        <Tick
+          label="Use when identifying support needs"
+          checked={item.findingsIncluded}
+          onChange={(v) => update('findingsIncluded', v)}
+        />
+        <Tick
+          label="Include indicator in results"
+          checked={item.inclusionEnabled}
+          onChange={(v) => update('inclusionEnabled', v)}
+        />
+        <Tick
+          label="Critical indicator"
+          checked={item.critical}
+          onChange={(v) => update('critical', v)}
+        />
+      </div>
+    </details>
+  )
+}
 function IndicatorSettings({
   item,
   change,
@@ -964,102 +1024,27 @@ function IndicatorSettings({
         onChange={(v) => update('evaluationEnabled', v)}
       />
       {owner && item.evaluationEnabled && (
-        <React.Suspense fallback={<small role="status">Loading assessment settings…</small>}>
-        <QuestionAssessment
-          {...{ owner, item, change, catalog }}
-          editableEvidence={includeEvidence}
+        <React.Suspense
+          fallback={<small role="status">Loading assessment settings…</small>}
         >
-          {includeEvidence && (
-            <IndicatorEvidence {...{ item, change, catalog, owner }} />
-          )}
-        </QuestionAssessment>
+          <QuestionAssessment
+            {...{ owner, item, change, catalog }}
+            editableEvidence={includeEvidence}
+          >
+            {includeEvidence && (
+              <IndicatorEvidence {...{ item, change, catalog, owner }} />
+            )}
+          </QuestionAssessment>
         </React.Suspense>
       )}
-      <details className="fa-disclosure">
-        <summary>Classification and reporting</summary>
-        <div className="fa-stack">
-          <Field label="Classification">
-            <Select
-              value={item.classification}
-              options={Object.fromEntries(
-                (catalog.indicatorClasses || []).map((c) => [
-                  c.code,
-                  c.code + ' · ' + c.name,
-                ]),
-              )}
-              onChange={(v) => update('classification', v)}
-            />
-          </Field>
-          <small>
-            {
-              catalog.indicatorClasses?.find(
-                (c) => c.code === item.classification,
-              )?.description
-            }
-          </small>
-          <Tick
-            label="Use in the pillar grade"
-            checked={item.pillarIncluded}
-            onChange={(v) =>
-              change({
-                ...item,
-                pillarIncluded: v,
-                ...(v ? { overallIncluded: true } : {}),
-              })
-            }
-          />
-          <Tick
-            label="Use directly in the overall grade"
-            checked={item.overallIncluded ?? item.pillarIncluded}
-            onChange={(v) => update('overallIncluded', v)}
-          />
-          <Tick
-            label="Use when identifying support needs"
-            checked={item.findingsIncluded}
-            onChange={(v) => update('findingsIncluded', v)}
-          />
-          <Tick
-            label="Include indicator in results"
-            checked={item.inclusionEnabled}
-            onChange={(v) => update('inclusionEnabled', v)}
-          />
-          <Tick
-            label="Critical indicator"
-            checked={item.critical}
-            onChange={(v) => update('critical', v)}
-          />
-        </div>
-      </details>
       <details className="fa-disclosure">
         <summary>Assessment notes</summary>
         <div className="fa-stack">
           <small>
             Use these notes to document the intent behind the assessment.
           </small>
-          <Field label="Expected frequency">
-            <input
-              list="sdf-frequency-options"
-              maxLength={100}
-              value={item.requiredFrequency || ''}
-              onChange={(e) => update('requiredFrequency', e.target.value)}
-            />
-          </Field>
-          <datalist id="sdf-frequency-options">
-            {[
-              'Daily',
-              'Weekly',
-              'Monthly',
-              'Quarterly',
-              'Half-yearly',
-              'Annually',
-              'As required',
-            ].map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
           {[
             ['applicability', 'When this applies'],
-            ['formula', 'Formula'],
             ['outcomeRules', 'How to interpret the answer'],
             ['findings', 'Findings'],
             ['responsibility', 'Responsibility'],
@@ -1077,136 +1062,220 @@ function IndicatorSettings({
   )
 }
 function IndicatorEvidence({ item, change, catalog, owner }) {
-  const [search, setSearch] = useState('')
-  const matchesSearch = (entry) =>
-    (entry.id + ' ' + title(entry.label))
-      .toLowerCase()
-      .includes(search.trim().toLowerCase())
+  const [responseSearch, setResponseSearch] = useState('')
+  const [pointSearch, setPointSearch] = useState('')
+  const groupList = useRef(null)
+  const linked = item.questions || []
+  const selectedPoints = item.dataPoints || []
+  const responseTerm = responseSearch.trim().toLowerCase()
+  const pointTerm = pointSearch.trim().toLowerCase()
+  const groups = new Map(
+    catalog.sections.map((section) => [
+      section.id,
+      {
+        id: section.id,
+        name: sectionTitle(section) || section.id,
+        questions: [],
+        selected: 0,
+      },
+    ]),
+  )
+  for (const q of catalog.questions) {
+    if (q.id === owner?.id) continue
+    const group = groups.get(q.section) || {
+      id: q.section,
+      name: q.section || 'Other responses',
+      questions: [],
+      selected: 0,
+    }
+    groups.set(q.section, group)
+    if (linked.includes(q.id)) group.selected++
+    if (
+      [group.name, group.id, q.id, displayCode(q), title(q.label)].some(
+        (value) =>
+          String(value || '')
+            .toLowerCase()
+            .includes(responseTerm),
+      )
+    ) {
+      group.questions.push(q)
+    }
+  }
+  const visibleGroups = [...groups.values()].filter(
+    (group) => group.questions.length,
+  )
+  const points = (catalog.dataPoints || []).filter((p) =>
+    [title(p.label), p.id, p.path].some((value) =>
+      value?.toLowerCase().includes(pointTerm),
+    ),
+  )
   const update = (key, value) => change({ ...item, [key]: value })
+  function toggle(key, ids, id, checked) {
+    update(key, checked ? [...ids, id] : ids.filter((value) => value !== id))
+  }
+  function expandGroups(open) {
+    for (const group of groupList.current.querySelectorAll('details'))
+      group.open = open
+  }
   return (
-    <div className="fa-stack">
-      {owner && (
-        <Field label="Find questions or data points">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </Field>
-      )}
-      <fieldset className="fa-checks fa-scroll">
-        <legend>Linked responses</legend>
-        {catalog.questions
-          .filter((q) => q.id !== owner?.id && matchesSearch(q))
-          .map((q) => (
-            <Tick
-              key={q.id}
-              label={displayCode(q) + ' · ' + title(q.label)}
-              checked={(item.questions || []).includes(q.id)}
-              onChange={(v) =>
-                update(
-                  'questions',
-                  v
-                    ? [...(item.questions || []), q.id]
-                    : (item.questions || []).filter((id) => id !== q.id),
-                )
-              }
+    <div className="qa-evidence-pickers">
+      <details className="fa-disclosure">
+        <summary>
+          Linked responses
+          {linked.length > 0 && <small> · {linked.length} selected</small>}
+        </summary>
+        <div className="fa-stack">
+          <Field label="Search linked responses">
+            <input
+              type="search"
+              placeholder="Question, code, section or pillar"
+              value={responseSearch}
+              onChange={(e) => setResponseSearch(e.target.value)}
             />
-          ))}
-      </fieldset>
-      {(owner
-        ? [owner.id, ...(item.questions || [])]
-        : item.questions || []
-      ).map((id) => {
-        const own = owner && id === owner.id
-        const rule = (own ? item.responseInput : item.inputLinks?.[id]) || {}
-        const editLink = (next) =>
-          own
-            ? update('responseInput', { ...rule, ...next })
-            : update('inputLinks', {
-                ...item.inputLinks,
-                [id]: { ...rule, ...next },
-              })
-        const q = own ? owner : catalog.questions.find((v) => v.id === id)
-        return (
-          <details key={id} className="fa-disclosure">
-            <summary>
-              {own ? 'This response' : q ? displayCode(q) : id} · Evidence
-              settings
-            </summary>
-            <Tick
-              label="Use this evidence"
-              checked={rule.active !== false}
-              onChange={(active) => editLink({ active })}
+          </Field>
+          {visibleGroups.length > 0 ? (
+            <>
+              <div className="qa-group-actions">
+                <Action onClick={() => expandGroups(true)}>Expand all</Action>
+                <Action onClick={() => expandGroups(false)}>
+                  Collapse all
+                </Action>
+              </div>
+              <div className="qa-response-groups" ref={groupList}>
+                {visibleGroups.map((group) => {
+                  return (
+                    <details
+                      key={JSON.stringify([group.id, responseTerm])}
+                      open={Boolean(responseTerm)}
+                    >
+                      <summary>
+                        {group.name}
+                        {group.selected > 0 && (
+                          <small> · {group.selected} selected</small>
+                        )}
+                      </summary>
+                      <div className="qa-choice-list">
+                        {group.questions.map((q) => (
+                          <Tick
+                            key={q.id}
+                            label={
+                              <span>
+                                <small>{displayCode(q)}</small> {title(q.label)}
+                              </span>
+                            }
+                            checked={linked.includes(q.id)}
+                            onChange={(v) =>
+                              toggle('questions', linked, q.id, v)
+                            }
+                          />
+                        ))}
+                      </div>
+                    </details>
+                  )
+                })}
+              </div>
+            </>
+          ) : (
+            <p role="status">No matching responses.</p>
+          )}
+        </div>
+      </details>
+      <details className="fa-disclosure">
+        <summary>
+          Sai Connect and calculated data points
+          {selectedPoints.length > 0 && (
+            <small> · {selectedPoints.length} selected</small>
+          )}
+        </summary>
+        <div className="fa-stack">
+          <Field label="Search data points">
+            <input
+              type="search"
+              placeholder="Name, code or source path"
+              value={pointSearch}
+              onChange={(e) => setPointSearch(e.target.value)}
             />
-            <Field label="Source value">
-              <Select
-                value={rule.source || 'confirmed'}
-                options={{
-                  original: 'Original source',
-                  manual: 'Manual response',
-                  confirmed: 'Confirmed response',
-                  derived: 'Calculated field',
-                }}
-                onChange={(source) => editLink({ source })}
-              />
-            </Field>
-            {!own && q?.fields?.length > 0 && (
-              <Field label="Linked field">
-                <select
-                  value={rule.field || ''}
-                  onChange={(e) => editLink({ field: e.target.value })}
-                >
-                  <option value="">Entire response</option>
-                  {q.fields.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {title(f.label)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
-          </details>
-        )
-      })}
-      {owner ? (
-        <fieldset className="fa-checks fa-scroll">
-          <legend>Sai Connect and calculated data points</legend>
-          {(catalog.dataPoints || []).filter(matchesSearch).map((point) => (
-            <Tick
-              key={point.id}
-              label={title(point.label)}
-              checked={(item.dataPoints || []).includes(point.id)}
-              onChange={(checked) =>
-                update(
-                  'dataPoints',
-                  checked
-                    ? [...(item.dataPoints || []), point.id]
-                    : item.dataPoints.filter((id) => id !== point.id),
-                )
-              }
-            />
-          ))}
-        </fieldset>
-      ) : (
-        <Field label="Sai Connect and calculated data points">
-          <select
-            multiple
-            value={item.dataPoints || []}
-            onChange={(e) =>
-              update(
-                'dataPoints',
-                Array.from(e.target.selectedOptions, (o) => o.value),
+          </Field>
+          {points.length ? (
+            <div className="qa-choice-list qa-point-list">
+              {points.map((point) => (
+                <Tick
+                  key={point.id}
+                  label={title(point.label) || point.id}
+                  checked={selectedPoints.includes(point.id)}
+                  onChange={(v) =>
+                    toggle('dataPoints', selectedPoints, point.id, v)
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p role="status">No matching data points.</p>
+          )}
+        </div>
+      </details>
+      {(owner || linked.length > 0) && (
+        <details className="fa-disclosure">
+          <summary>Response evidence settings</summary>
+          <div className="fa-stack">
+            {(owner
+              ? [owner.id, ...(item.questions || [])]
+              : item.questions || []
+            ).map((id) => {
+              const own = owner && id === owner.id
+              const rule =
+                (own ? item.responseInput : item.inputLinks?.[id]) || {}
+              const editLink = (next) =>
+                own
+                  ? update('responseInput', { ...rule, ...next })
+                  : update('inputLinks', {
+                      ...item.inputLinks,
+                      [id]: { ...rule, ...next },
+                    })
+              const q = own ? owner : catalog.questions.find((v) => v.id === id)
+              return (
+                <details key={id} className="fa-disclosure">
+                  <summary>
+                    {own ? 'This response' : q ? displayCode(q) : id} · Evidence
+                    settings
+                  </summary>
+                  <Tick
+                    label="Use this evidence"
+                    checked={rule.active !== false}
+                    onChange={(active) => editLink({ active })}
+                  />
+                  <Field label="Source value">
+                    <Select
+                      value={rule.source || 'confirmed'}
+                      options={{
+                        original: 'Original source',
+                        manual: 'Manual response',
+                        confirmed: 'Confirmed response',
+                        derived: 'Calculated field',
+                      }}
+                      onChange={(source) => editLink({ source })}
+                    />
+                  </Field>
+                  {!own && q?.fields?.length > 0 && (
+                    <Field label="Linked field">
+                      <select
+                        value={rule.field || ''}
+                        onChange={(e) => editLink({ field: e.target.value })}
+                      >
+                        <option value="">Entire response</option>
+                        {q.fields.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {title(f.label)}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                </details>
               )
-            }
-          >
-            {(catalog.dataPoints || []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {title(p.label)}
-              </option>
-            ))}
-          </select>
-        </Field>
+            })}
+          </div>
+        </details>
       )}
     </div>
   )
@@ -1311,6 +1380,13 @@ function DefinitionEditor({ editor, setEditor }) {
           change={change}
         />
       )}
+      {kind === 'question' && (
+        <LocalText record={item} prop="subsection" label="Subheading" locale={locale} change={change} />
+      )}
+      {(kind === 'indicator' || (kind === 'question' && item.indicator)) && (
+        <ClassificationSettings item={kind === 'indicator' ? item : item.indicator}
+          change={kind === 'indicator' ? change : v => update('indicator', v)} catalog={catalog} />
+      )}
       <label className="fa-active-switch">
         <input
           type="checkbox"
@@ -1403,6 +1479,12 @@ function DefinitionEditor({ editor, setEditor }) {
         locale={locale}
         points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
+      {item.unknown && (
+        <LocalText record={item} prop="unknownLabel" label="Unknown answer label" locale={locale} change={change} />
+      )}
+      {item.type === 'group' && (
+        <LocalText record={item} prop="totalLabel" label="Total label" locale={locale} change={change} />
+      )}
       <details className="fa-disclosure">
         <summary>When to show this question</summary>
         <Condition
@@ -1426,36 +1508,6 @@ function DefinitionEditor({ editor, setEditor }) {
         <Tick label="Assess this indicator" checked={false}
           onChange={() => update('indicator', { ...blank.question.indicator })} />
       )}
-      <details className="fa-disclosure">
-        <summary>More wording options</summary>
-        <div className="fa-stack">
-          <LocalText
-            record={item}
-            prop="subsection"
-            label="Subheading"
-            locale="en"
-            change={change}
-          />
-          {item.unknown && (
-            <LocalText
-              record={item}
-              prop="unknownLabel"
-              label="Unknown answer label"
-              locale="en"
-              change={change}
-            />
-          )}
-          {item.type === 'group' && (
-            <LocalText
-              record={item}
-              prop="totalLabel"
-              label="Total label"
-              locale="en"
-              change={change}
-            />
-          )}
-        </div>
-      </details>
     </div>
   )
   return (
@@ -2735,7 +2787,10 @@ export function FrameworkAdmin({
           configure={can('configure')}
           publish={can('publish')}
           renderSettings={(props) => (
-            <IndicatorSettings {...props} includeEvidence={false} />
+            <>
+              <ClassificationSettings {...props} />
+              <IndicatorSettings {...props} includeEvidence={false} />
+            </>
           )}
           onSnapshot={(id, reviewId) => {
             changeTab('snapshots')

@@ -736,12 +736,7 @@ export function QuestionAssessment({
             unless the wording itself has a defined expectation.
           </small>
         )}
-        {children && (
-          <details className="qa-links">
-            <summary>Evidence sources and linked responses</summary>
-            {children}
-          </details>
-        )}
+        {children}
       </section>
       {compatible && (
         <>
