@@ -523,14 +523,44 @@ test('reuses an independent capture across drafts with separate coverage and fro
     library.captures.length,
   )
   body.data[1].Name = 'Later state name'
-  const { captureId } = await act('finalizeCapture', review)
+  await assert.rejects(
+    act('finalizeCapture', { ...review, name: 'x'.repeat(121) }),
+    { status: 400 },
+  )
+  const { captureId } = await act('finalizeCapture', {
+    ...review,
+    name: ' December review ',
+    description: ' Coverage trial ',
+  })
   assert.equal((await act('finalizeCapture', review)).captureId, captureId)
   await assert.rejects(act('discardCapture', review), { status: 409 })
   assert.deepEqual(
     (await act('viewCapture', { captureId })).rows.map((r) => r.name),
     preview.rows.map((r) => r.name),
   )
+  const details = await act('updateCaptureDetails', {
+    captureId,
+    detailsRevision: 0,
+    name: 'December final',
+    description: 'Coverage trial',
+  })
+  assert.equal(details.detailsRevision, 1)
+  await assert.rejects(
+    act('updateCaptureDetails', {
+      captureId,
+      detailsRevision: 0,
+      name: 'Stale edit',
+    }),
+    { status: 409 },
+  )
   const saved = await act('viewCapture', { captureId })
+  assert.equal(saved.capture.name, 'December final')
+  assert.equal(saved.capture.description, 'Coverage trial')
+  const disposable = await act('captureOrganisation')
+  const unlinked = await act('finalizeCapture', disposable)
+  await act('deleteCapture', unlinked)
+  await assert.rejects(act('viewCapture', unlinked), { status: 404 })
+  await assert.rejects(act('finalizeCapture', disposable), { status: 404 })
   assert.ok(
     (await act('captureLibrary')).captures.some((c) => c.id === captureId),
   )
@@ -559,7 +589,12 @@ test('reuses an independent capture across drafts with separate coverage and fro
   await assert.rejects(apply(a.id, target.revision, [mandali.unitId]), {
     status: 400,
   })
+  await assert.rejects(apply(a.id, target.revision, []), { status: 400 })
   let first = await apply(a.id, target.revision, [samithi.unitId])
+  await assert.rejects(act('deleteCapture', { captureId: target.captureId }), {
+    status: 409,
+  })
+  await assert.rejects(act('deleteCapture', { captureId }), { status: 409 })
   const second = await apply(
     b.id,
     b.cycles.find((c) => c.id === b.id).revision,
@@ -630,8 +665,38 @@ test('reuses an independent capture across drafts with separate coverage and fro
   )
   assert.deepEqual(await act('viewCapture', { captureId }), saved)
   assert.equal(calls, before)
+  const regeneration = await act('captureOrganisation', {
+    targetCycleId: b.id,
+    revision: second.cycle.revision,
+  })
+  const regenerated = await act('viewCaptureReview', regeneration)
+  const checked = regenerated.rows.filter((row) => row.selected)
+  assert.deepEqual(
+    checked.map((row) => row.category),
+    ['bhajan-mandali'],
+  )
+  await assert.rejects(
+    act('finalizeCapture', { ...regeneration, unitKeys: [] }),
+    { status: 400 },
+  )
+  await assert.rejects(
+    act('finalizeCapture', { ...regeneration, unitKeys: ['wrong'] }),
+    { status: 400 },
+  )
+  const replacement = await act('finalizeCapture', {
+    ...regeneration,
+    unitKeys: checked.map((row) => row.unitId),
+  })
+  assert.notEqual(replacement.captureId, captureId)
+  const updated = await act('organisationSnapshot', { cycleId: b.id })
+  assert.deepEqual(
+    updated.rows.filter((row) => row.selected).map((row) => row.unitId),
+    [mandali.unitId],
+  )
   for (const action of [
     'viewCapture',
+    'updateCaptureDetails',
+    'deleteCapture',
     'captureLibrary',
     'captureOrganisation',
     'applyCapture',

@@ -1270,3 +1270,13 @@
 @media (min-width:641px) and (max-width:950px) {
   .org-stat-grid { grid-template-columns: 1fr; }
 }
+.org-register-actions { display: flex; justify-content: flex-end; }
+.org-register-actions button, .org-tree-controls, .org-delete { display: inline-flex; align-items: center; gap: .45rem; }
+.org-register td:first-child, .org-page-header h2, .org-description { overflow-wrap: anywhere; }
+.org-register .org-delete { margin-top: .45rem; color: #943b43; }
+.org-tree-controls { flex-wrap: wrap; }
+.org-tree-controls select { width: auto; }
+.org-metadata { display: grid; gap: .75rem; max-width: 42rem; }
+.org-edit-details .org-metadata { margin-bottom: .75rem; }
+.org-capture select { max-width: 100%; }
+.org-capture label { max-width: 100%; }
