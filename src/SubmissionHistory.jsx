@@ -1,5 +1,16 @@
-import React, { useEffect, useState } from 'react'
-import { ArrowLeft, ChevronRight, FileText, Search } from 'lucide-react'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CalendarDays,
+  ChevronRight,
+  FileText,
+  Globe2,
+  Map,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { api } from './api.js'
 import { SubmissionReader } from './SubmissionReader.jsx'
 import { cycleStatusLabel } from './data/cycle-dates.js'
@@ -52,20 +63,48 @@ function Status({ value }) {
     </span>
   )
 }
-function Branch({ nodes, depth = 0, onView }) {
+const levels = [
+  { label: 'National', icon: Globe2 },
+  { label: 'State', icon: Map },
+  { label: 'District', icon: MapPin },
+]
+function Branch({ nodes, depth = 0, onView, expandMatches }) {
+  const level = levels[depth]
+  const Icon = level?.icon
   return (
     <div className={'st-tree st-depth-' + depth}>
       {nodes.map((node) =>
         node.children ? (
-          <details key={node.id} open={depth === 0 || undefined}>
+          <details
+            key={node.id}
+            open={
+              depth === 0 || nodes.length === 1 || expandMatches || undefined
+            }
+          >
             <summary>
-              <ChevronRight size={16} />
-              <strong>{node.name}</strong>
-              <small>
-                {node.submitted} / {node.required} submitted · {node.percent}%
-              </small>
+              <ChevronRight
+                className="st-chevron"
+                size={15}
+                aria-hidden="true"
+              />
+              <span className="st-level-icon">
+                <Icon size={17} aria-hidden="true" />
+              </span>
+              <span className="st-node-name">
+                <strong>{node.name}</strong>
+                <small>{level.label}</small>
+              </span>
+              <span className="st-node-count">
+                {node.submitted} / {node.required} submitted
+              </span>
+              <span className="st-node-percent">{node.percent}%</span>
             </summary>
-            <Branch nodes={node.children} depth={depth + 1} onView={onView} />
+            <Branch
+              nodes={node.children}
+              depth={depth + 1}
+              onView={onView}
+              expandMatches={expandMatches}
+            />
           </details>
         ) : (
           <div key={node.id} className="st-unit">
@@ -77,11 +116,14 @@ function Branch({ nodes, depth = 0, onView }) {
             {node.assessmentId && (
               <button
                 className="st-link"
-                onClick={() => onView(node.assessmentId)}
+                onClick={(event) =>
+                  onView(node.assessmentId, event.currentTarget)
+                }
               >
                 {node.status === 'Submitted'
                   ? 'View submission'
-                  : 'View previous submission'}
+                  : 'View previous submission'}{' '}
+                <ArrowUpRight size={14} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -99,6 +141,9 @@ const emptyFilters = {
 }
 
 export function CycleTracker({ cycle, onBack, lang = 'en' }) {
+  const filterId = useId()
+  const returnFocus = useRef(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [filters, setFilters] = useState(emptyFilters),
     [result, setResult] = useState(null),
     [error, setError] = useState(''),
@@ -125,17 +170,18 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
       clearTimeout(timer)
     }
   }, [cycle.id, filters, attempt])
-  if (assessment)
-    return (
-      <SubmissionReader
-        assessmentId={assessment}
-        cycleId={cycle.id}
-        lang={lang}
-        onBack={() => setAssessment(null)}
-      />
-    )
   const data = result?.data,
     loading = filters !== result?.filters
+  const filterCount = ['state', 'district', 'category', 'status'].filter(
+    (key) => filters[key],
+  ).length
+  const narrowed = Boolean(filterCount || filters.search.trim())
+  const dates = new Intl.DateTimeFormat(lang, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
   const select = (key, name, items) => (
     <label>
       {name}
@@ -171,76 +217,162 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
     </label>
   )
   return (
-    <section className="st-panel">
-      <button className="st-link st-back" onClick={onBack}>
-        <ArrowLeft size={16} />
-        Assessment cycles
-      </button>
-      <header>
-        <h2>{cycle.name}</h2>
-        <p>
-          {cycle.dateFrom} – {cycle.dateTo}
-        </p>
-      </header>
-      <div className="st-filters">
-        <label className="st-search">
-          <span>
-            <Search size={14} /> Unit name
-          </span>
-          <input
-            type="search"
-            value={filters.search}
-            placeholder="Search units"
-            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-          />
-        </label>
-        {select('state', 'State', data?.states || [])}
-        {select('district', 'District', data?.districts || [])}
-        {select(
-          'category',
-          'Category',
-          (data?.categories || []).map((id) => ({
-            id,
-            name: categoryName(id),
-          })),
-        )}
-        {select(
-          'status',
-          'Status',
-          ['Not Started', 'In Progress', 'Submitted'].map((id) => ({
-            id,
-            name: id,
-          })),
-        )}
-        {Object.values(filters).some(Boolean) && (
-          <button className="st-link" onClick={() => setFilters(emptyFilters)}>
-            Clear filters
-          </button>
-        )}
-      </div>
-      {error ? (
-        <p role="alert">
-          {error}{' '}
-          <button className="st-link" onClick={() => retry((n) => n + 1)}>
-            Retry
-          </button>
-        </p>
-      ) : loading ? (
-        <p role="status">Loading units…</p>
-      ) : (
-        <>
-          <p className="st-totals" aria-live="polite">
-            {data.summary.submitted} of {data.summary.required} submitted ·{' '}
-            {data.summary.pending} pending · {data.summary.percent}% complete
-          </p>
-          {data.tree.length ? (
-            <Branch nodes={data.tree} onView={setAssessment} />
-          ) : (
-            <p>No covered units match this selection in your jurisdiction.</p>
-          )}
-        </>
+    <>
+      {assessment && (
+        <SubmissionReader
+          assessmentId={assessment}
+          cycleId={cycle.id}
+          lang={lang}
+          onBack={() => {
+            setAssessment(null)
+            requestAnimationFrame(() => returnFocus.current?.focus())
+          }}
+        />
       )}
-    </section>
+      <section className="st-panel st-tracker" hidden={Boolean(assessment)}>
+        <button className="st-link st-back" onClick={onBack}>
+          <ArrowLeft size={16} />
+          Assessment cycles
+        </button>
+        <header className="st-cycle-heading">
+          <h2>{cycle.name}</h2>
+          <p>
+            <CalendarDays size={15} aria-hidden="true" />
+            {dates.formatRange(
+              new Date(cycle.dateFrom),
+              new Date(cycle.dateTo),
+            )}
+          </p>
+        </header>
+        {data && !error && (
+          <dl
+            className="st-metrics"
+            aria-label={
+              narrowed ? 'Filtered submission progress' : 'Submission progress'
+            }
+          >
+            {[
+              [narrowed ? 'Matching units' : 'Required', data.summary.required],
+              ['Submitted', data.summary.submitted],
+              ['Pending', data.summary.pending],
+            ].map(([label, count]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{loading ? '…' : count}</dd>
+              </div>
+            ))}
+            <div className="st-completion">
+              <dt>Completion</dt>
+              <dd>
+                {loading ? '…' : data.summary.percent + '%'}
+                <span className="st-meter" aria-hidden="true">
+                  <i
+                    style={{
+                      width: (loading ? 0 : data.summary.percent) + '%',
+                    }}
+                  />
+                </span>
+              </dd>
+            </div>
+          </dl>
+        )}
+        <div className="st-toolbar">
+          <h3>Organisational units</h3>
+          <label className="st-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Unit name"
+              value={filters.search}
+              placeholder="Search by unit name"
+              onChange={(e) =>
+                setFilters({ ...filters, search: e.target.value })
+              }
+            />
+          </label>
+          <button
+            className="st-action st-filter-button"
+            aria-expanded={filtersOpen}
+            aria-controls={filterId}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filters{filterCount > 0 && <span>{filterCount}</span>}
+          </button>
+        </div>
+        <div id={filterId} className="st-filters" hidden={!filtersOpen}>
+          {select('state', 'State', data?.states || [])}
+          {select('district', 'District', data?.districts || [])}
+          {select(
+            'category',
+            'Category',
+            (data?.categories || []).map((id) => ({
+              id,
+              name: categoryName(id),
+            })),
+          )}
+          {select(
+            'status',
+            'Status',
+            ['Not Started', 'In Progress', 'Submitted'].map((id) => ({
+              id,
+              name: id,
+            })),
+          )}
+        </div>
+        {narrowed && (
+          <div className="st-applied">
+            <span>
+              {[
+                filters.search.trim() && `“${filters.search.trim()}”`,
+                data?.states.find((s) => String(s.id) === filters.state)?.name,
+                data?.districts.find((d) => String(d.id) === filters.district)
+                  ?.name,
+                filters.category && categoryName(filters.category),
+                filters.status,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <button
+              className="st-link"
+              onClick={() => setFilters(emptyFilters)}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+        {error ? (
+          <p role="alert">
+            {error}{' '}
+            <button className="st-link" onClick={() => retry((n) => n + 1)}>
+              Retry
+            </button>
+          </p>
+        ) : loading ? (
+          <p role="status">Loading units…</p>
+        ) : (
+          <>
+            {data.tree.length ? (
+              <Branch
+                nodes={data.tree}
+                onView={(id, button) => {
+                  returnFocus.current = button
+                  setAssessment(id)
+                }}
+                expandMatches={narrowed}
+              />
+            ) : (
+              <p className="st-empty" role="status">
+                {narrowed
+                  ? 'No units match your search and filters.'
+                  : 'No covered units in your jurisdiction for this cycle.'}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </>
   )
 }
 
