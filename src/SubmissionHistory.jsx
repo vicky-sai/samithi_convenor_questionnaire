@@ -63,21 +63,21 @@ function Status({ value }) {
     </span>
   )
 }
-const levels = [
-  { label: 'National', icon: Globe2 },
-  { label: 'State', icon: Map },
-  { label: 'District', icon: MapPin },
-]
+const levels = {
+  national: { label: 'National', icon: Globe2 },
+  state: { label: 'State', icon: Map },
+  district: { label: 'District', icon: MapPin },
+}
 function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
-  const level = levels[depth]
-  const Icon = level?.icon
   return (
     <div className={'st-tree st-depth-' + depth} ref={treeRef}>
-      {nodes.map((node) =>
-        node.children ? (
+      {nodes.map((node) => {
+        const level = levels[node.level]
+        const Icon = level?.icon
+        return node.children ? (
           <details
-            key={node.id}
-            data-depth={depth}
+            key={node.level + ':' + node.id}
+            data-level={node.level}
             open={
               depth === 0 || nodes.length === 1 || expandMatches || undefined
             }
@@ -128,8 +128,8 @@ function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
               </button>
             )}
           </div>
-        ),
-      )}
+        )
+      })}
     </div>
   )
 }
@@ -146,17 +146,17 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
   const treeRef = useRef(null)
   const [treeLevel, setTreeLevel] = useState('all')
   function setBranchesOpen(open) {
-    for (const branch of treeRef.current.querySelectorAll(
-      'details[data-depth]',
-    )) {
-      const depth = Number(branch.dataset.depth)
-      // Expand ancestors as well so the selected level is visible.
-      if (
-        treeLevel === 'all' ||
-        depth === Number(treeLevel) ||
-        (open && depth < Number(treeLevel))
-      )
-        branch.open = open
+    const tree = treeRef.current
+    for (const branch of tree.querySelectorAll('details[data-level]')) {
+      if (treeLevel !== 'all' && branch.dataset.level !== treeLevel) continue
+      branch.open = open
+      if (open && treeLevel !== 'all') {
+        let parent = branch.parentElement.closest('details')
+        while (parent && tree.contains(parent)) {
+          parent.open = true
+          parent = parent.parentElement.closest('details')
+        }
+      }
     }
   }
   const returnFocus = useRef(null)
@@ -318,7 +318,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
           </button>
         </div>
         <div id={filterId} className="st-filters" hidden={!filtersOpen}>
-          {select('state', 'State', data?.states || [])}
+          {data?.levels.includes('state') && select('state', 'State', data.states)}
           {select('district', 'District', data?.districts || [])}
           {select(
             'category',
@@ -383,9 +383,9 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
                     onChange={(e) => setTreeLevel(e.target.value)}
                   >
                     <option value="all">All levels</option>
-                    {levels.map(({ label }, depth) => (
-                      <option key={label} value={depth}>
-                        {label}
+                    {data.levels.map((level) => (
+                      <option key={level} value={level}>
+                        {levels[level].label}
                       </option>
                     ))}
                   </select>

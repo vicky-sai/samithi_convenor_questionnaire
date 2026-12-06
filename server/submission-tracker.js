@@ -93,7 +93,8 @@ function options(rows, level) {
     name: items[0][level + 'Name'],
   }))
 }
-export function cycleTracker(rows, filter = {}) {
+const trackerLevels = ['national', 'state', 'district']
+export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
   if (!filter || typeof filter !== 'object' || Array.isArray(filter))
     throw problem(400, 'Choose valid tracker filters.')
   const states = options(rows, 'state'),
@@ -132,6 +133,7 @@ export function cycleTracker(rows, filter = {}) {
       )
     return Array.from(group(items, level + 'Id'), ([id, children]) => ({
       id,
+      level,
       name: children[0][level + 'Name'],
       ...counts(children),
       children: branches(children, rest),
@@ -148,12 +150,19 @@ export function cycleTracker(rows, filter = {}) {
         .map((r) => r.category),
     ),
   ]
+  // Overlapping assignments use the broadest grant for each unit, so it appears once.
+  const roots = Map.groupBy(filtered, rootFor)
+  const availableRoots = new Set(rows.map(rootFor))
+  const firstLevel = trackerLevels.findIndex((level) => availableRoots.has(level))
   return {
+    levels: firstLevel < 0 ? [] : trackerLevels.slice(firstLevel),
     states,
     districts,
     categories,
     summary: counts(filtered),
-    tree: branches(filtered, ['national', 'state', 'district']),
+    tree: trackerLevels.flatMap((level, index) =>
+      branches(roots.get(level) || [], trackerLevels.slice(index)),
+    ),
   }
 }
 

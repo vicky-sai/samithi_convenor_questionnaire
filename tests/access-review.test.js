@@ -52,6 +52,25 @@ test('sample cycles separate locales, retain progress across rounds and preserve
     { status: 404 },
   )
   const cycleId = 'sai-access-review-2025'
+  const trackerRequest = { action: 'cycleTracker', cycleId, accessMode: 'viewer' }
+  for (const [id, root, levels, required] of [
+    [104, 'Kolkata', ['district'], 2],
+    [105, 'West Bengal', ['state', 'district'], 3],
+    [106, 'India', ['national', 'state', 'district'], 4],
+  ]) {
+    const tracker = await review(id, trackerRequest)
+    assert.deepEqual(tracker.levels, levels)
+    assert.deepEqual(tracker.tree.map(node => node.name), [root])
+    assert.equal(tracker.tree[0].level, levels[0])
+    assert.equal(tracker.tree[0].required, required)
+  }
+  // One state, a district within it, and another district outside it.
+  const mixed = reviewMember('DEMO105')
+  mixed.assignments.push(...reviewMember('DEMO104').assignments, ...reviewMember('DEMO102').assignments)
+  const branches = (await saiWorkspace(mixed, trackerRequest, { review: true })).tree
+  assert.deepEqual(branches.map(node => [node.level, node.name, node.required]), [
+    ['state', 'West Bengal', 3], ['district', 'Bengaluru Urban', 1],
+  ])
   const draft = await review(103, { cycleId })
   assert.equal(draft.assessment.has_submitted, false)
   await review(103, {

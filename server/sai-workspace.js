@@ -35,12 +35,11 @@ export function unitLocations(rows, grants) {
     const district = parent(unit),
       state = parent(district),
       national = parent(state)
-    const branch = [unit, district, state, national]
-    if (
-      branch.every((r) => r.active !== false) &&
-      branch.some((r) => allowed.has(r.key))
-    )
-      units.set(unit.key, { unit, district, state })
+    const branch = [national, state, district, unit]
+    if (branch.every((r) => r.active !== false)) {
+      const grant = branch.find((r) => allowed.has(r.key))
+      if (grant) units.set(unit.key, { unit, district, state, rootLevel: grant.kind })
+    }
   }
   return units
 }
@@ -72,7 +71,10 @@ async function viewer(member, body, locations, review) {
     scope,
     body.action === 'trackerCycles' ? {} : { cycleId: body.cycleId },
   )
-  if (body.action === 'cycleTracker') return cycleTracker(rows, body.filters)
+  if (body.action === 'cycleTracker')
+    return cycleTracker(rows, body.filters, (row) =>
+      locations.get(row.sourceKey.replace(/^review:/, 'sc:')).rootLevel,
+    )
   const cards = cycleCards(rows)
   if (body.action === 'trackerCycles') return { cards }
   if (body.action === 'state' && body.masterWorkspace === true)

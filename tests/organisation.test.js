@@ -879,11 +879,11 @@ test('a transfer moves both cycles of submission history to the new district whi
       percent: 0,
     })
     assert.equal(
-      covered.tree[0].children[0].children[0].children[0].status,
+      covered.tree[0].children[0].status,
       'Not Started',
     )
     assert.equal(
-      covered.tree[0].children[0].children[0].children[0].assessmentId,
+      covered.tree[0].children[0].assessmentId,
       null,
     )
     v=await action('openCycle',{revision:v.cycle.revision})

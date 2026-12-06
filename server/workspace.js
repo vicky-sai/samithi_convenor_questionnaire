@@ -1014,6 +1014,7 @@ export async function workspace(p, b) {
     return cycleTracker(
       await coverageRows(scope, { cycleId: b.cycleId }),
       b.filters,
+      () => ({ dp: 'district', state: 'state' })[p.role] || 'national',
     )
   }
   if (['accessConfiguration','accessCatalogue','deactivateAccessRule','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
