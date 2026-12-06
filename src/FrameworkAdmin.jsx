@@ -2746,6 +2746,9 @@ export function FrameworkAdmin({
               </Action>
             )}
           </div>
+          {tab === 'accounts' && (
+            <p className="fa-note">These accounts use local portal sign-in. To grant Sai Connect admin access, create a role and assign it under User access → Admin profiles.</p>
+          )}
           <Field
             label={
               tab === 'audit'

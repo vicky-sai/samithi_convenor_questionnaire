@@ -390,6 +390,7 @@ test('a delegated admin feature cannot grant access to unit submissions', async 
     item: {
       saiId: member.saiId,
       name: member.name,
+      mobile: member.phone,
       roleIds: [role.id],
       active: true,
     },

@@ -42,7 +42,7 @@ async function configuration(q) {
     'SELECT p.role_id AS id,p.permission_code AS code FROM role_permission p JOIN app_role r ON r.id=p.role_id WHERE r.portal_name IS NOT NULL',
   )
   const admins = await q(
-    'SELECT sai_id AS saiId,name,active,revision FROM sai_admin_profile ORDER BY name,sai_id',
+    'SELECT sai_id AS saiId,name,mobile,active,revision FROM sai_admin_profile ORDER BY name,sai_id',
   )
   const assignments = await q(
     'SELECT sai_id AS saiId,role_id AS roleId FROM sai_admin_role',
@@ -253,19 +253,24 @@ export async function manageSaiAccess(profile, body) {
             400,
             'Enter a Sai Connect ID and assign at least one role.',
           )
+        const mobile = item.mobile
+        // An older profile can still be deactivated before its number is recorded.
+        const allowMissing = item.revision != null && !item.active && (mobile == null || mobile === '')
+        if (!allowMissing && (typeof mobile !== 'string' || !/^\d{10}$/.test(mobile)))
+          throw problem(400, 'Enter a 10-digit registered mobile number.')
         objectId = item.saiId.toUpperCase()
         if (item.revision != null) {
           updated(
             await q(
-              'UPDATE sai_admin_profile SET name=?,active=?,revision=revision+1 WHERE sai_id=? AND revision=?',
-              [name, item.active, objectId, item.revision],
+              'UPDATE sai_admin_profile SET name=?,mobile=COALESCE(?,mobile),active=?,revision=revision+1 WHERE sai_id=? AND revision=?',
+              [name, mobile || null, item.active, objectId, item.revision],
             ),
           )
           await q('DELETE FROM sai_admin_role WHERE sai_id=?', [objectId])
         } else
           await q(
-            'INSERT INTO sai_admin_profile(sai_id,name,active) VALUES (?,?,?)',
-            [objectId, name, item.active],
+            'INSERT INTO sai_admin_profile(sai_id,name,mobile,active) VALUES (?,?,?,?)',
+            [objectId, name, mobile, item.active],
           )
         for (const id of new Set(item.roleIds)) {
           const result = await q(

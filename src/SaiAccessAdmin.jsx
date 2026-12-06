@@ -21,7 +21,7 @@ const defaults = {
     active: true,
   },
   roles: { name: '', features: [] },
-  admins: { name: '', saiId: '', active: true, roleIds: [] },
+  admins: { name: '', saiId: '', mobile: '', active: true, roleIds: [] },
 }
 
 const assignmentKey = (a) => a.sourceType + ':' + a.sourceId
@@ -176,14 +176,14 @@ export function SaiAccessAdmin({ api }) {
   }
   function description(row) {
     if (tab === 'admins')
-      return (
-        row.saiId +
-        ' · ' +
+      return [
+        row.saiId,
+        row.mobile,
         data.roles
           .filter((r) => row.roleIds.includes(r.id))
           .map((r) => r.name)
-          .join(', ')
-      )
+          .join(', '),
+      ].filter(Boolean).join(' · ')
     if (tab === 'roles')
       return row.features.map((f) => accessFeatures[f]).join(' · ')
     return [
@@ -249,6 +249,9 @@ export function SaiAccessAdmin({ api }) {
               {lists[tab][1]}
             </button>
           </div>
+          {tab === 'admins' && (
+            <p className="fa-note">Assign roles to an existing Sai Connect member. An active profile grants the combined permissions of its assigned roles after Sai Connect OTP sign-in.</p>
+          )}
           {!data[tab].length && (
             <p className="fa-note">
               {tab === 'admins' && !data.roles.length
@@ -374,6 +377,18 @@ export function SaiAccessAdmin({ api }) {
                       onChange={(e) => field('saiId', e.target.value)}
                     />
                   </label>
+                  <label className="fa-field">
+                    Registered mobile number
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{10}"
+                      maxLength={10}
+                      required={item.revision == null || item.active}
+                      value={item.mobile || ''}
+                      onChange={(e) => field('mobile', e.target.value)}
+                    />
+                  </label>
                   <fieldset className="fa-checks">
                     <legend>Assigned admin roles</legend>
                     {data.roles.map((r) => (
@@ -385,7 +400,10 @@ export function SaiAccessAdmin({ api }) {
                             toggle('roleIds', r.id, e.target.checked)
                           }
                         />
-                        {r.name}
+                        <span>
+                          {r.name}<br />
+                          <small>{r.features.map((f) => accessFeatures[f]).join(' · ')}</small>
+                        </span>
                       </label>
                     ))}
                   </fieldset>

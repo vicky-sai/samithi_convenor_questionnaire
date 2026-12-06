@@ -2443,7 +2443,20 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   const role=await admin('saveAccessRole',{item:{name:'Audit only',features:['audit']}})
   assert.equal(role.statusCode,200,role.body.error)
   const roleId=role.body.roles.find(r=>r.name==='Audit only').id
-  assert.equal((await admin('saveAccessAdmin',{item:{saiId:'SC0009',name:'Officer',active:true,roleIds:[roleId]}})).statusCode,200)
+  const profile = {saiId:'SC0009', name:'Officer', active:true, roleIds:[roleId]}
+  for (const mobile of [undefined, '12345'])
+    assert.equal((await admin('saveAccessAdmin', {item:{...profile, mobile}})).statusCode, 400)
+  const created = await admin('saveAccessAdmin', {item:{...profile, mobile:'9876543210'}})
+  assert.equal(created.statusCode, 200)
+  const saved = created.body.admins.find(a => a.saiId === profile.saiId)
+  assert.equal(saved.mobile, '9876543210')
+  const extra = await admin('saveAccessRole', {item:{name:'Translate wording', features:['translate']}})
+  const extraId = extra.body.roles.find(r => r.name === 'Translate wording').id
+  const edited = await admin('saveAccessAdmin', {item:{
+    ...saved, active:true, roleIds:[roleId, extraId], mobile:'9876543211',
+  }})
+  assert.equal(edited.statusCode, 200)
+  assert.equal(edited.body.admins.find(a => a.saiId === profile.saiId).mobile, '9876543211')
   const member={MemberID:9,SaiConnectID:'SC0009',RegisteredMobile:'9876543210',MemberName:'Officer',Designations:[],CustomRoles:[]}
   let verified='ANOTHER'
   useSource(t,async(url,request)=>{
@@ -2473,7 +2486,7 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   assert.equal(result.statusCode,200,result.body.error)
   assert.equal((await call('verifyOtp',codes)).statusCode,401)
   const cookie=result.headers['Set-Cookie'].split(';')[0]
-  assert.deepEqual((await call('state',{},cookie)).body.rights,['audit'])
+  assert.deepEqual(new Set((await call('state',{},cookie)).body.rights), new Set(['audit','translate']))
   assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
   await query('UPDATE sai_admin_profile SET active=0 WHERE sai_id=?',[member.SaiConnectID])
   assert.equal((await call('state',{},cookie)).statusCode,403)
