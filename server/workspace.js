@@ -166,9 +166,12 @@ async function unitForm(unit, cycle, create, assigned = null) {
     form = await read()
     if (assigned && form) form.unit.phone = unit.phone
   }
+  const previous = create && !form.has_submitted && form.history.findLast(r => r.has_submitted)
+  const previousCatalog = previous && bindSources(catalog, previous.source)
   return {
     form,
     catalog: bindSources(catalog, form.source),
+    previousSubmission: previous ? {record: formView(previous, previousCatalog), catalog: formCatalog(previousCatalog)} : null,
   }
 }
 function publicAccount(a) {
@@ -1139,7 +1142,7 @@ export async function workspace(p, b) {
   )
 
   const cycle = choose(available)
-  const { form: f, catalog } = cycle
+  const { form: f, catalog, previousSubmission } = cycle
     ? await unitForm(
         { ...unit, ...frozenUnits.get(cycle.id) },
         cycle,
@@ -1169,6 +1172,7 @@ export async function workspace(p, b) {
       cycle,
       cycles: available,
       selectedUnit: unit.phone,
+      ...(previousSubmission && { previousSubmission }),
       assessment: f ? formView(f, catalog) : null,
       catalog: f ? formCatalog(catalog) : null,
       units,

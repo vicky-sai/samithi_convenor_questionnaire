@@ -134,13 +134,13 @@ test('independent grants follow each typed assignment and locale across forms, t
     manage('saveAccessRule', {
       item: { ...unitRule, canFill: false, canView: true },
     }),
-    { status: 409 },
+    { status: 400 },
   )
   await manage('deactivateAccessRule', {
     item: { id: seed.id, revision: seed.revision, active: false },
   })
   let config = await manage('saveAccessRule', { item: unitRule })
-  let rule = config.rules.find((r) => r.name === unitRule.name)
+  const rule = config.rules.find((r) => r.name === unitRule.name)
   const member = reviewMember('DEMO104')
   member.assignments = [
     { sourceType: 'designation', sourceId: 101, key: 'sc:4:4912' },
@@ -186,11 +186,24 @@ test('independent grants follow each typed assignment and locale across forms, t
     request('submissionDetail', { ...viewer, assessmentId: other.id }),
     { status: 404 },
   )
-  config = await manage('saveAccessRule', {
-    item: { ...rule, canFill: false, canView: true, active: true },
-  })
-  rule = config.rules.find((r) => r.id === rule.id)
-  assert.equal((await request('submissionTracker', viewer)).tracker.length, 4)
+  assert.equal(bengaluru.assessment.has_submitted, true)
+  assert.equal(bengaluru.assessment.answers['MP-01'], 53)
+  await assert.rejects(
+    request('answer', {
+      accessMode: 'sc:4:4912',
+      cycleId,
+      id: 'MP-01',
+      value: 10,
+      revision: bengaluru.assessment.revision,
+    }),
+    { status: 409 },
+  )
+  await assert.rejects(
+    manage('saveAccessRule', {
+      item: { ...rule, canFill: false, canView: true, active: true },
+    }),
+    { status: 400 },
+  )
   config = await manage('deactivateAccessRule', {
     item: { id: rule.id, revision: rule.revision, active: false },
   })
@@ -198,7 +211,7 @@ test('independent grants follow each typed assignment and locale across forms, t
     config.ruleHistory
       .filter((r) => Number(r.ruleId) === rule.id)
       .map((e) => e.action),
-    ['Deactivated', 'Modified', 'Created'],
+    ['Deactivated', 'Created'],
   )
   await assert.rejects(request('state', { accessMode: 'sc:4:4912', cycleId }), {
     status: 403,
@@ -213,29 +226,6 @@ test('independent grants follow each typed assignment and locale across forms, t
     }),
     { status: 403 },
   )
-})
-
-test('concurrent opposite unit grants cannot both become active', async () => {
-  const { manageSaiAccess } = await import('../server/sai-access.js')
-  const save = (canFill) =>
-    manageSaiAccess(
-      { phone: '9000000109', rights: ['users'] },
-      {
-        action: 'saveAccessRule',
-        item: {
-          name: 'Concurrent unit grant',
-          scopeKind: 'unit',
-          reviewOnly: true,
-          assignments: [{ sourceType: 'designation', sourceId: 101 }],
-          canFill,
-          canView: !canFill,
-          active: true,
-        },
-      },
-    )
-  const results = await Promise.allSettled([save(true), save(false)])
-  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
-  assert.equal(results.find((r) => r.status === 'rejected').reason.status, 409)
 })
 
 test('older grants cannot authorize broad questionnaire entry or both permissions on one assignment', async () => {
@@ -257,11 +247,19 @@ test('older grants cannot authorize broad questionnaire entry or both permission
     const match = (rules) =>
       matchedScopes({ assignments: [assignment] }, rules, [node])
     assert.equal(match([rule]).respondent.length, kind === 'unit' ? 1 : 0)
-    for (const rules of [
-      [{ ...rule, canView: true }],
-      [rule, { ...rule, canFill: false, canView: true }],
-    ])
-      assert.deepEqual(match(rules), { respondent: [], viewer: [node] })
+    const viewOnly = { ...rule, canFill: false, canView: true }
+    assert.deepEqual(match([viewOnly]), {
+      respondent: [],
+      viewer: kind === 'unit' ? [] : [node],
+    })
+    assert.deepEqual(match([{ ...rule, canView: true }]), {
+      respondent: [],
+      viewer: kind === 'unit' ? [] : [node],
+    })
+    assert.deepEqual(match([rule, viewOnly]), {
+      respondent: kind === 'unit' ? [node] : [],
+      viewer: kind === 'unit' ? [] : [node],
+    })
   }
 })
 

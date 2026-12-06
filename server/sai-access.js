@@ -84,7 +84,7 @@ async function saveRule(profile, item, toggleOnly) {
       throw problem(
         400,
         item.scopeKind === 'unit'
-          ? 'Choose exactly one permission for this assignment.'
+          ? 'Samithi / Bhajan Mandali assignments require fill and submit permission.'
           : 'National, state and district assignments can only view submissions and the submission tracker.',
       )
     if (
@@ -129,11 +129,6 @@ async function saveRule(profile, item, toggleOnly) {
   return transaction(async (q) => {
     let id = item.id,
       before = null
-    // Serialize active unit grants, including two concurrent inserts into an empty rule set.
-    if (rule?.active && rule.scopeKind === 'unit')
-      await q(
-        "SELECT service_code FROM organisation_service WHERE service_code='hierarchy' FOR UPDATE",
-      )
     if (editing) {
       const [old] = await q(ruleSelect + ' WHERE id=? FOR UPDATE', [id])
       if (!old || old.revision !== item.revision)
@@ -142,30 +137,6 @@ async function saveRule(profile, item, toggleOnly) {
       if (toggleOnly) rule = { ...before, active: false }
       if (rule.reviewOnly !== before.reviewOnly)
         throw problem(400, 'The rule belongs to a different catalogue.')
-    }
-    if (rule.active && rule.scopeKind === 'unit') {
-      const otherRules = await q(
-        ruleSelect +
-          " WHERE review_only=? AND scope_kind='unit' AND active=1 AND id<>?",
-        [rule.reviewOnly, id ?? 0],
-      )
-      const keys = new Set(
-        rule.assignments.map((a) => a.sourceType + ':' + a.sourceId),
-      )
-      for (const other of otherRules.map(decodeRule)) {
-        if (
-          (rule.canFill ? other.canView : other.canFill) &&
-          other.assignments.some((a) =>
-            keys.has(a.sourceType + ':' + a.sourceId),
-          )
-        )
-          throw problem(
-            409,
-            'An assignment has the other permission in “' +
-              other.name +
-              '”. Edit or deactivate that rule first.',
-          )
-      }
     }
     const values = [
       rule.name,
@@ -379,10 +350,10 @@ export function matchedScopes(member, rules, hierarchy) {
             a.sourceId === assignment.sourceId,
         ),
     )
-    // Existing conflicting grants retain viewing access only, until corrected by an admin.
-    if (matching.some((rule) => rule.canView)) viewer.set(node.key, node)
-    else if (node.kind === 'unit' && matching.some((rule) => rule.canFill))
-      respondent.set(node.key, node)
+    if (node.kind === 'unit') {
+      if (matching.some((rule) => rule.canFill && !rule.canView))
+        respondent.set(node.key, node)
+    } else if (matching.some((rule) => rule.canView)) viewer.set(node.key, node)
   }
   return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
 }

@@ -15,7 +15,7 @@ const defaults = {
   rules: {
     name: '',
     assignments: [],
-    canFill: false,
+    canFill: true,
     canView: false,
     scopeKind: 'unit',
     active: true,
@@ -49,7 +49,7 @@ function RuleFields({ item, edit, api }) {
       ...item,
       scopeKind,
       assignments: [],
-      canFill: false,
+      canFill: scopeKind === 'unit',
       canView: scopeKind !== 'unit',
     })
   const setAssignment = (entry, on) =>
@@ -123,29 +123,17 @@ function RuleFields({ item, edit, api }) {
             </fieldset>
           )
         })}
-      <fieldset className="fa-checks">
-        <legend>Permission within the assigned jurisdiction</legend>
+      <div className="fa-field">
+        <span>Permission within the assigned jurisdiction</span>
+        <strong>
+          {item.scopeKind === 'unit'
+            ? 'Fill and submit questionnaire'
+            : 'View submissions and submission tracker'}
+        </strong>
         {item.scopeKind === 'unit' && (
-          <label className="fa-tick">
-            <input
-              type="radio"
-              name="rule-permission"
-              checked={item.canFill}
-              onChange={() => edit({ ...item, canFill: true, canView: false })}
-            />
-            Fill and submit questionnaire
-          </label>
+          <small>Members can also view their unit’s submitted responses.</small>
         )}
-        <label className="fa-tick">
-          <input
-            type="radio"
-            name="rule-permission"
-            checked={item.canView}
-            onChange={() => edit({ ...item, canFill: false, canView: true })}
-          />
-          View submissions and submission tracker
-        </label>
-      </fieldset>
+      </div>
     </>
   )
 }
@@ -312,8 +300,8 @@ export function SaiAccessAdmin({ api }) {
                     ...row,
                     active: Boolean(row.active),
                     ...(tab === 'rules' && {
-                      canFill:
-                        row.scopeKind === 'unit' && row.canFill && !row.canView,
+                      canFill: row.scopeKind === 'unit',
+                      canView: row.scopeKind !== 'unit',
                     }),
                   })
                 }}

@@ -322,7 +322,7 @@ export function Verification({ profile, a, onSave, busy, t, onContinue }) {
     </div>
   )
 }
-export function Receipt({ a, t, returned }) {
+export function Receipt({ a, t, returned, onView }) {
   return (
     <div className="card form-card receipt">
       <span className="receipt-icon">
@@ -343,6 +343,7 @@ export function Receipt({ a, t, returned }) {
           year: 'numeric',
         })}
       </p>
+      <button className="secondary" onClick={onView}>View submitted responses</button>
     </div>
   )
 }

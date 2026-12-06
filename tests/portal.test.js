@@ -390,7 +390,10 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     versionRevision: 0,
   })
   assert.equal(history.body.record.submitted_at, result.record.submitted_at)
-  const open = (await submitter('state')).body.assessment
+  const reopenedState = (await submitter('state')).body
+  assert.deepEqual(reopenedState.previousSubmission.record.answers, history.body.record.answers)
+  assert.equal(reopenedState.previousSubmission.record.has_submitted, true)
+  const open = reopenedState.assessment
   assert.equal(open.has_submitted, false)
   assert.deepEqual(open.source, result.record.source)
   const skipped = await submitter('skip', { id: 'PR-ESTABLISHED', revision: open.revision })

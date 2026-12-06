@@ -79,6 +79,7 @@ export default function App() {
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
+  const submitted = a?.has_submitted ? {record:a, catalog:workspace.catalog} : workspace?.previousSubmission
   const dirty = savingAnswers || invalidEdit
   useEffect(() => {
     if (failure) setModal((current) => current === 'submit' ? '' : current)
@@ -591,7 +592,7 @@ export default function App() {
                 onContinue={() => go('form')}
               />
             )}
-            {page === 'receipt' && <Receipt {...{ a, t, returned }} />}
+            {page === 'receipt' && <Receipt {...{ a, t, returned }} onView={() => setModal('submittedResponses')} />}
           </div>
         )}
         {workspace?.accessModes?.length>1 && <label className="sdf-unit-switch">Workspace
@@ -642,11 +643,20 @@ export default function App() {
         )}
       </main>
       <Footer />
+      {modal === 'submittedResponses' && convenor && submitted && (
+        <Modal title="Submitted responses" onClose={() => setModal('')}>
+          <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
+          <ResponseList catalog={submitted.catalog} record={submitted.record} lang={lang}/>
+        </Modal>
+      )}
       {modal === 'formOptions' && convenor && (
         <Modal title="Form options" onClose={() => setModal('')}>
           <div className="convenor-options-list">
             {workspace.cycles.length > 1 ? cycleSelector : <p>{workspace.cycle?.name}</p>}
             {unitSelector}
+            {!a?.has_submitted && workspace.previousSubmission && (
+              <button className="secondary" onClick={() => setModal('submittedResponses')}>View last submitted responses</button>
+            )}
             {a?.source?.status === 'unlinked' && (
               <small>Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.</small>
             )}
@@ -704,7 +714,7 @@ export default function App() {
           <ReviewCounts summary={assessmentSummary(workspace.catalog, a)} />
           <p>
             Submitting will save this version of your responses for authorised
-            office bearers. You can sign in again to see your receipt.
+            office bearers. You can sign in again to view your submitted responses.
           </p>
           <div className="question-actions">
             <button
