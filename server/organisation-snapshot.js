@@ -195,6 +195,34 @@ async function organisationService(q, lock = false) {
   if (!r) throw problem(503, 'The organisation service is not configured.')
   return r
 }
+export async function organisationEndpointSettings(b, actor) {
+  if (b.action === 'getOrganisationEndpoint') {
+    const { path } = await organisationService(query)
+    return { path }
+  }
+  const path = servicePath(b.path)
+  return transaction(async (q) => {
+    const previous = await organisationService(q, true)
+    if (previous.path !== b.previousPath)
+      throw problem(
+        409,
+        'The endpoint has changed. Reload the settings before saving.',
+      )
+    if (previous.path !== path) {
+      await q(
+        "UPDATE organisation_service SET endpoint_path=? WHERE service_code='hierarchy'",
+        [path],
+      )
+      await q(
+        `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+        SELECT id,'ORGANISATION_SERVICE','hierarchy','Updated organisation service','Updated the Sai Connect hierarchy path.'
+        FROM app_user WHERE external_subject=?`,
+        [actor],
+      )
+    }
+    return { path }
+  })
+}
 async function fetchCapture(service, mode) {
   const payload = normaliseOrganisation(
     mode === 'sample'
@@ -580,7 +608,6 @@ async function review(q, c, compareCode) {
     readiness: await ready(q, c, rows),
     history,
     changes,
-    endpoint: service.path,
     sourceMode: c.capturedSource || service.mode,
     comparison:
       previous && c.generation
@@ -591,8 +618,10 @@ async function review(q, c, compareCode) {
         : null,
   }
 }
-const reviewSelect = `SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.source_code AS cycleId,
-  c.name AS cycleName,r.cycle_revision AS revision,r.source_path AS sourcePath,r.capture_id AS captureId
+const reviewSelect = (
+  includePath = false,
+) => `SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.source_code AS cycleId,
+  c.name AS cycleName,r.cycle_revision AS revision,r.capture_id AS captureId${includePath ? ',r.source_path AS sourcePath' : ''}
   FROM organisation_capture_review r JOIN app_user u ON u.id=r.created_by LEFT JOIN assessment_cycle c ON c.AssessmentCycleID=r.cycle_id WHERE u.external_subject=?`
 
 export async function prepareCapture(actor, code, revision) {
@@ -663,7 +692,6 @@ export const snapshotActions = [
   'organisationSnapshot',
   'generateSnapshot',
   'regenerateSnapshot',
-  'saveOrganisationEndpoint',
   'saveCoverage',
   'confirmCoverage',
   'validateSnapshot',
@@ -674,7 +702,14 @@ export async function snapshotAction(b, actor) {
   const { action, cycleId: code } = b
   if (action === 'captureLibrary')
     return transaction(async (q) => {
-      const captures = await q(captureSelect + ' ORDER BY id DESC')
+      const captures =
+        await q(`SELECT h.id,h.captured_at AS captured,h.source_mode AS sourceMode,h.unit_count AS units,
+        COUNT(CASE WHEN n.kind='state' THEN 1 END) AS states,
+        COUNT(CASE WHEN n.kind='district' THEN 1 END) AS districts,
+        COUNT(CASE WHEN cat.code='samithi' THEN 1 END) AS samithis,
+        COUNT(CASE WHEN cat.code='bhajan-mandali' THEN 1 END) AS mandalis
+        FROM organisation_capture h LEFT JOIN organisation_capture_unit n ON n.capture_id=h.id LEFT JOIN category cat ON cat.id=n.category_id
+        GROUP BY h.id,h.captured_at,h.source_mode,h.unit_count ORDER BY h.id DESC`)
       const links =
         await q(`SELECT i.capture_id AS captureId,c.source_code AS id,c.name,LOWER(c.status) AS status,
       MAX(i.id=c.snapshot_generation) AS currentLink FROM snapshot_import i JOIN assessment_cycle c ON c.AssessmentCycleID=i.cycle_id
@@ -683,7 +718,15 @@ export async function snapshotAction(b, actor) {
       for (const { captureId, ...cycle } of links)
         grouped.get(captureId).push(cycle)
       const drafts = await q(
-        reviewSelect + ' AND r.capture_id IS NULL ORDER BY r.id DESC',
+        `SELECT d.*,COUNT(CASE WHEN n.kind='state' THEN 1 END) AS states,
+        COUNT(CASE WHEN n.kind='district' THEN 1 END) AS districts,
+        COUNT(CASE WHEN n.category_code='samithi' THEN 1 END) AS samithis,
+        COUNT(CASE WHEN n.category_code='bhajan-mandali' THEN 1 END) AS mandalis
+        FROM (SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.name AS cycleName
+          FROM organisation_capture_review r JOIN app_user u ON u.id=r.created_by LEFT JOIN assessment_cycle c ON c.AssessmentCycleID=r.cycle_id
+          WHERE u.external_subject=? AND r.capture_id IS NULL) d
+        LEFT JOIN organisation_capture_review_unit n ON n.review_id=d.id
+        GROUP BY d.id,d.captured,d.sourceMode,d.units,d.cycleName ORDER BY d.id DESC`,
         [actor],
       )
       return {
@@ -704,7 +747,7 @@ export async function snapshotAction(b, actor) {
       if (!Number.isSafeInteger(b.reviewId))
         throw problem(400, 'Choose a capture to review.')
       const [r] = await q(
-        reviewSelect +
+        reviewSelect(action === 'finalizeCapture') +
           ' AND r.id=?' +
           (action === 'viewCaptureReview' ? '' : ' FOR UPDATE'),
         [actor, b.reviewId],
@@ -919,20 +962,6 @@ export async function snapshotAction(b, actor) {
         await q(
           'UPDATE assessment_cycle SET coverage_confirmed_at=NULL,lock_version=lock_version+1 WHERE AssessmentCycleID=?',
           [c.id],
-        )
-        return
-      }
-      if (action === 'saveOrganisationEndpoint') {
-        await q(
-          "INSERT INTO organisation_service(service_code,endpoint_path) VALUES ('hierarchy',?) ON DUPLICATE KEY UPDATE endpoint_path=VALUES(endpoint_path)",
-          [servicePath(b.path)],
-        )
-        await audit(
-          q,
-          c,
-          actor,
-          'Updated organisation service',
-          'Updated the Sai Connect hierarchy path.',
         )
         return
       }

@@ -2,7 +2,11 @@ import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
 import { saiConnectSnapshot } from './sai-connect.js'
-import { snapshotActions, snapshotAction } from './organisation-snapshot.js'
+import {
+  snapshotActions,
+  snapshotAction,
+  organisationEndpointSettings,
+} from './organisation-snapshot.js'
 import { formSummaries, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
@@ -1034,6 +1038,11 @@ export async function workspace(p, b) {
       (await versionCatalog(b.id, b.version))
     if (!catalog) reject(404, 'Published framework version was not found.')
     return { catalog }
+  }
+  if (['getOrganisationEndpoint', 'saveOrganisationEndpoint'].includes(b.action)) {
+    requireRight(p, 'configure')
+    if (p.role !== 'admin') reject(403, 'System administrator access is required for integration settings.')
+    return organisationEndpointSettings(b, p.phone)
   }
   if (snapshotActions.includes(b.action)) {
     if (b.action === 'reconcileSourceIdentifier') requireRight(p, 'publish')

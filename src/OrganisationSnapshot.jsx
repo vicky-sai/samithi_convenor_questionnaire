@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Camera } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Camera,
+  ArrowLeft,
+  Link2,
+} from 'lucide-react'
 
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import { eligible, coverageTree } from './data/organisation-coverage.js'
@@ -275,94 +281,107 @@ function captureLabel(c) {
 }
 
 function SnapshotList({ captures, drafts, open, resume, busy }) {
+  const entries = [...drafts.map((s) => ({ ...s, pending: true })), ...captures]
   return (
-    <>
-      {!!drafts.length && (
-        <section className="org-card">
-          <h3>Awaiting your review</h3>
-          {drafts.map((d) => (
-            <div key={d.id} className="org-review-row">
-              <div>
-                <strong>{captureTime(d)}</strong>
-                <small>
-                  {d.units} functional units ·{' '}
-                  {d.cycleName || 'Standalone capture'}
-                </small>
-              </div>
-              <button
-                className="fa-action"
-                disabled={busy}
-                onClick={() => resume(d.id)}
-              >
-                Review capture
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
-      <section className="org-card">
-        <h3>Saved snapshots</h3>
-        {captures.length ? (
-          <div className="org-register">
-            <table>
-              <thead>
-                <tr>
-                  <th>Snapshot</th>
-                  <th>Functional units</th>
-                  <th>Linked assessment cycles</th>
+    <section className="org-card" aria-label="Snapshot register">
+      {entries.length ? (
+        <div className="org-register">
+          <table>
+            <thead>
+              <tr>
+                <th>Snapshot</th>
+                <th>Status</th>
+                <th>Captured hierarchy</th>
+                <th>Linked assessment cycles</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((s) => (
+                <tr key={(s.pending ? 'review-' : 'saved-') + s.id}>
+                  <td>
+                    <button
+                      className="org-link"
+                      disabled={busy}
+                      onClick={() =>
+                        s.pending ? resume(s.id) : open(s.id, '')
+                      }
+                    >
+                      {s.pending ? 'Review capture' : 'Snapshot ' + s.id}
+                    </button>
+                    <small>
+                      {captureTime(s)} ·{' '}
+                      {s.sourceMode === 'sample'
+                        ? 'Sample hierarchy'
+                        : 'Sai Connect'}
+                    </small>
+                  </td>
+                  <td data-label="Status">
+                    <span
+                      className={
+                        'org-status ' +
+                        (s.pending ? 'org-pending' : 'org-final')
+                      }
+                    >
+                      {s.pending ? 'Awaiting review' : 'Finalized'}
+                    </span>
+                  </td>
+                  <td data-label="Captured hierarchy">
+                    <dl className="org-stat-grid">
+                      {[
+                        ['States', s.states],
+                        ['Districts', s.districts],
+                        ['Samithis', s.samithis],
+                        ['Bhajan Mandalis', s.mandalis],
+                      ].map(([name, n]) => (
+                        <div key={name}>
+                          <dt>{name}</dt>
+                          <dd>{n}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <small>{s.units} functional units</small>
+                  </td>
+                  <td data-label="Linked assessment cycles">
+                    {s.pending ? (
+                      s.cycleName ? (
+                        'Pending link to ' + s.cycleName
+                      ) : (
+                        'Unlinked'
+                      )
+                    ) : s.cycles.length ? (
+                      <ul className="org-cycle-links">
+                        {s.cycles.map((c) => (
+                          <li key={c.id}>
+                            {c.currentLink ? (
+                              <>
+                                <button
+                                  className="org-link"
+                                  disabled={busy}
+                                  onClick={() => open(s.id, c.id)}
+                                >
+                                  {c.name}
+                                </button>
+                                <small>{cycleStatusLabel(c.status)}</small>
+                              </>
+                            ) : (
+                              <small>{c.name} · Previous snapshot</small>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      'Unlinked'
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {captures.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <button
-                        className="org-link"
-                        disabled={busy}
-                        onClick={() => open(c.id, '')}
-                      >
-                        Snapshot {c.id}
-                      </button>
-                      <small>
-                        {captureTime(c)} ·{' '}
-                        {c.sourceMode === 'sample'
-                          ? 'Sample hierarchy'
-                          : 'Sai Connect'}
-                      </small>
-                    </td>
-                    <td data-label="Functional units">{c.units}</td>
-                    <td data-label="Linked assessment cycles">
-                      {c.cycles.length
-                        ? c.cycles.map((cycle) => (
-                            <div key={cycle.id}>
-                              {cycle.currentLink ? (
-                                <>
-                                  <button
-                                    className="org-link"
-                                    disabled={busy}
-                                    onClick={() => open(c.id, cycle.id)}
-                                  >
-                                    {cycle.name}
-                                  </button>{' '}
-                                  · {cycleStatusLabel(cycle.status)}
-                                </>
-                              ) : (
-                                <small>{cycle.name} · Previous snapshot</small>
-                              )}
-                            </div>
-                          ))
-                        : 'Unlinked'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p>No saved snapshots yet.</p>
-        )}
-      </section>
-    </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>No snapshots yet.</p>
+      )}
+    </section>
   )
 }
 function CaptureReview({ id, api, onDone, busy, setBusy }) {
@@ -719,32 +738,46 @@ export function OrganisationSnapshots({
       run(
         'applyCapture',
         { captureId, units: [...selected] },
-        'Snapshot and coverage saved to ' + cycle.name + '.',
+        'Snapshot ' + captureId + ' linked to ' + cycle.name + '.',
       )
   }
   const candidates = cycles.filter(
     (c) =>
-      c.status === 'draft' ||
+      (configure && c.status === 'draft') ||
       c.id === cycleId ||
       (captureId && c.captureId === captureId),
   )
   const selectedUnits = rows.filter((r) => selected.has(r.unitId))
   return (
     <section className="org-page" aria-label="Organisational snapshots">
+      {screen !== 'list' && (
+        <button
+          className="fa-action org-back"
+          onClick={backToList}
+          disabled={busy}
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Back to snapshots
+        </button>
+      )}
       <header className="org-page-header">
         <div>
-          <h2>Organisational snapshots</h2>
-          <p>
-            Browse a captured hierarchy and choose the units that participate in
-            an assessment cycle.
-          </p>
+          <h2>
+            {screen === 'list'
+              ? 'Organisational snapshots'
+              : screen === 'review'
+                ? 'Snapshot review'
+                : capture
+                  ? 'Snapshot ' + capture.id
+                  : 'Cycle snapshot'}
+          </h2>
+          {screen === 'list' && (
+            <p>
+              Open a snapshot to view its hierarchy or link it to an assessment
+              cycle.
+            </p>
+          )}
         </div>
-        {screen !== 'list' && (
-          <button className="org-link" onClick={backToList} disabled={busy}>
-            All snapshots
-          </button>
-        )}
-        {configure && screen !== 'review' && (
+        {configure && screen === 'list' && (
           <button
             className="fa-action"
             disabled={busy}
@@ -837,6 +870,66 @@ export function OrganisationSnapshots({
               </p>
             )}
           </div>
+          <section
+            className="org-cycle-link-panel"
+            aria-label="Assessment cycle linkage"
+          >
+            <div className="org-cycle-link-title">
+              <Link2 size={20} aria-hidden="true" />
+              <h3>
+                {configure
+                  ? 'Link this snapshot to an assessment cycle'
+                  : 'Linked assessment cycles'}
+              </h3>
+            </div>
+            <div className="org-cycle-link-controls">
+              <label className="fa-field">
+                Assessment cycle
+                <select
+                  disabled={busy}
+                  aria-label="Assessment cycle"
+                  value={cycleId}
+                  onChange={(e) => chooseCycle(e.target.value)}
+                >
+                  <option value="">Choose an assessment cycle</option>
+                  {candidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.status === 'draft' ? '' : ' · Frozen'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {configure && !linked && !frozen && (
+                <button
+                  className="primary"
+                  disabled={
+                    busy || !capture || !cycleId || !review || !compatible
+                  }
+                  onClick={apply}
+                >
+                  Link snapshot to selected cycle
+                </button>
+              )}
+            </div>
+            {linked && cycle && (
+              <p className="org-linked">
+                Snapshot {captureId} is linked to <strong>{cycle.name}</strong>.
+              </p>
+            )}
+            {configure && !linked && !frozen && capture && (
+              <p>
+                {cycle && review
+                  ? compatible
+                    ? selected.size +
+                      ' participating units selected for ' +
+                      cycle.name +
+                      '.'
+                    : 'Choose a cycle with the same organisation source.'
+                  : 'Choose a draft cycle and select the participating units in the hierarchy.'}
+              </p>
+            )}
+          </section>
           <div className="org-layout">
             {capture && rows.length ? (
               <Hierarchy
@@ -863,23 +956,6 @@ export function OrganisationSnapshots({
             )}
             <aside className="org-card org-coverage">
               <h3>Assessment coverage</h3>
-              <label className="fa-field">
-                Assessment cycle
-                <select
-                  disabled={busy}
-                  aria-label="Assessment cycle"
-                  value={cycleId}
-                  onChange={(e) => chooseCycle(e.target.value)}
-                >
-                  <option value="">Choose an assessment cycle</option>
-                  {candidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.status === 'draft' ? '' : ' · Frozen'}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <div className="org-summary">
                 <strong>
                   {selected.size}{' '}
@@ -923,7 +999,11 @@ export function OrganisationSnapshots({
                 </details>
               )}
               {!cycleId ? (
-                <p>Choose a draft cycle to save this selection.</p>
+                <p>
+                  {configure
+                    ? 'Select individual units or a branch to set coverage.'
+                    : 'Choose a linked cycle to see its coverage.'}
+                </p>
               ) : frozen ? (
                 <p>Coverage is frozen for this cycle.</p>
               ) : (
@@ -943,24 +1023,6 @@ export function OrganisationSnapshots({
                             ? 'Coverage confirmed'
                             : 'Coverage saved'}
                       </small>
-                    )}
-                    {!compatible && (
-                      <p>
-                        Choose a snapshot from the cycle’s{' '}
-                        {review.sourceMode === 'sample'
-                          ? 'sample hierarchy'
-                          : 'Sai Connect source'}
-                        .
-                      </p>
-                    )}
-                    {capture && !linked && compatible && configure && (
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={apply}
-                      >
-                        Use in assessment cycle
-                      </button>
                     )}
                     {linked && dirty && configure && (
                       <button
@@ -1062,7 +1124,6 @@ function SnapshotTools({
     newLocale: '',
     reason: '',
   })
-  const [path, setPath] = useState(data.endpoint)
   const [comparison, setComparison] = useState('')
   return (
     <details className="org-tools">
@@ -1090,24 +1151,6 @@ function SnapshotTools({
           >
             Validate readiness
           </button>
-        )}
-        {editable && (
-          <details>
-            <summary>Sai Connect endpoint</summary>
-            <label className="fa-field">
-              Hierarchy endpoint path
-              <input value={path} onChange={(e) => setPath(e.target.value)} />
-            </label>
-            <button
-              className="fa-action"
-              disabled={busy || dirty || path === data.endpoint}
-              onClick={() =>
-                run('saveOrganisationEndpoint', { path }, 'Endpoint saved.')
-              }
-            >
-              Save endpoint
-            </button>
-          </details>
         )}
         {data.cycle.generation && (
           <>

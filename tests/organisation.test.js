@@ -500,7 +500,17 @@ test('reuses an independent capture across drafts with separate coverage and fro
   const review = await act('captureOrganisation')
   const preview = await act('viewCaptureReview', review)
   const library = await act('captureLibrary')
-  assert.ok(library.drafts.some((d) => d.id === review.reviewId))
+  const draft = library.drafts.find((d) => d.id === review.reviewId)
+  const totals = (row) => [
+    row.states,
+    row.districts,
+    row.samithis,
+    row.mandalis,
+    row.units,
+  ]
+  assert.deepEqual(totals(draft), [1, 1, 1, 1, 2])
+  assert.equal(Object.hasOwn(draft, 'sourcePath'), false)
+  assert.equal(Object.hasOwn(preview.draft, 'sourcePath'), false)
   const discarded = await act('captureOrganisation')
   await assert.rejects(
     snapshotAction({ action: 'finalizeCapture', ...discarded }, '9000000107'),
@@ -578,6 +588,11 @@ test('reuses an independent capture across drafts with separate coverage and fro
   await assert.rejects(apply(a.id, first.cycle.revision, []), /frozen/)
   const links = (await act('captureLibrary')).captures
   assert.deepEqual(
+    totals(links.find((c) => c.id === captureId)),
+    [1, 1, 1, 1, 2],
+  )
+  assert.equal(Object.hasOwn(first, 'endpoint'), false)
+  assert.deepEqual(
     links
       .find((c) => c.id === captureId)
       .cycles.map((c) => [c.id, c.status, c.currentLink]),
@@ -625,4 +640,26 @@ test('reuses an independent capture across drafts with separate coverage and fro
       workspace(await get('account', '9000000101'), { action, captureId }),
       { status: 403 },
     )
+})
+
+test('only system administrators with configuration access can read and update the global hierarchy endpoint', async () => {
+  const admin = await get('account', actor)
+  const getPath = { action: 'getOrganisationEndpoint' }
+  const edit = {
+    action: 'saveOrganisationEndpoint',
+    previousPath: path,
+    path: '/api/v1/organisation/test-snapshot',
+  }
+  for (const profile of [
+    await get('account', '9000000107'),
+    await get('account', '9000000108'),
+    { ...admin, rights: [] },
+  ]) {
+    for (const request of [getPath, edit])
+      await assert.rejects(workspace(profile, request), { status: 403 })
+  }
+  assert.deepEqual(await workspace(admin, getPath), { path })
+  assert.deepEqual(await workspace(admin, edit), { path: edit.path })
+  await assert.rejects(workspace(admin, edit), { status: 409 })
+  await workspace(admin, { ...edit, previousPath: edit.path, path })
 })

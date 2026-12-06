@@ -46,6 +46,7 @@ import {
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
+import { IntegrationSettings } from './IntegrationSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
 import { FieldEditor, QuestionGuidance } from './Fields.jsx'
@@ -2104,6 +2105,12 @@ export function FrameworkAdmin({
       show: can('translate') && !can('configure') && !can('publish'),
     },
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
+    {
+      id: 'integrations',
+      label: 'Integration settings',
+      icon: ShieldCheck,
+      show: state.profile?.role === 'admin' && can('configure'),
+    },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
   const [snapshotReview, setSnapshotReview] = useState(null)
@@ -2660,6 +2667,7 @@ export function FrameworkAdmin({
       {tab === 'framework' && !catalog && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
+      {tab === 'integrations' && <IntegrationSettings api={api} />}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
