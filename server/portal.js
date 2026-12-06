@@ -1,5 +1,5 @@
 import { saiWorkspace, reviewMember } from './sai-workspace.js'
-import { issueReviewAdminCode, redeemReviewAdminCode, reviewAdminProfile } from './review-admin-login.js'
+import { reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
@@ -62,8 +62,13 @@ async function bodyOf(req) {
 function passwordAccount(account) {
   return (
     account &&
-    (account.phone === systemAdminPhone || account.role === 'translator')
+    (account.phone === systemAdminPhone || account.role === 'admin' || account.role === 'translator')
   )
+}
+function passwordChallenge(subject, purpose) {
+  if (!process.env.ADMIN_PASSWORD)
+    reject(503, 'Set ADMIN_PASSWORD on the server and restart it to enable password sign-in.')
+  return { challenge: token(subject, purpose, 300), method: 'password' }
 }
 // Never disclose the other profile identifier in a public sign-in challenge.
 function profileBinding(member) {
@@ -100,11 +105,11 @@ async function handle(req, res, body) {
     if(member.memberId!==subject.memberId) reject(401,'Please sign in again.')
     return saiWorkspace(member,body)
   }
-  if (action === 'verifyOtp') {
-    const subject = verify(body.challenge, 'review-admin-challenge')
+  if (action === 'verifyPassword') {
+    const subject = verify(body.challenge, 'review-admin-password')
     if (subject) {
-      const member = await boundReviewAdmin(subject)
-      if (!await redeemReviewAdminCode(member, body.otp)) reject(401, 'Incorrect or expired admin sign-in code.')
+      if (!validAdminPassword(body.password)) reject(401, 'Incorrect admin password.')
+      await boundReviewAdmin(subject)
       res.setHeader('Set-Cookie', cookie(token(subject, 'review-admin-session', 28800), 28800))
       return { ok: true }
     }
@@ -124,7 +129,7 @@ async function handle(req, res, body) {
       const member = await reviewAdminProfile(phone, bySaiId)
       if (member) {
         const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
-        return { challenge: token(subject, 'review-admin-challenge', 600), method: 'reviewAdminCode' }
+        return passwordChallenge(subject, 'review-admin-password')
       }
     }
     if (!passwordAccount(account) && (body.saiReview === true || /^\d{3}$/.test(phone))) {
@@ -138,17 +143,7 @@ async function handle(req, res, body) {
         403,
         'Use the mobile number registered for your portal account. If you need access, contact your District President or portal administrator.',
       )
-    if (passwordAccount(account)) {
-      if (!process.env.ADMIN_PASSWORD)
-        reject(
-          503,
-          'Set ADMIN_PASSWORD on the server and restart it to enable password sign-in.',
-        )
-      return {
-        challenge: token(phone, 'admin-password', 300),
-        method: 'password',
-      }
-    }
+    if (passwordAccount(account)) return passwordChallenge(phone, 'admin-password')
     return {
       challenge: token(phone, 'otp', 300),
       operator: !publicNumbers.has(phone),
@@ -215,16 +210,7 @@ async function handle(req, res, body) {
     Boolean(translator) !== (profile.role === 'translator')
   )
     reject(401, 'Please sign in to continue.')
-  const canIssueReviewCode = profile.phone === systemAdminPhone && profile.rights?.includes('users')
-  if (action === 'issueReviewAdminCode') {
-    if (!canIssueReviewCode) reject(403, 'The review system administrator must issue the sign-in code.')
-    const saiId = normaliseSaiId(body.saiId)
-    if (!saiId) reject(400, 'Enter a numeric Sai Connect ID.')
-    return issueReviewAdminCode(saiId, profile.phone)
-  }
-  const result = await workspace(profile, body)
-  if (result?.admins && result.roles) result.canIssueReviewCode = canIssueReviewCode
-  return result
+  return workspace(profile, body)
 }
 export async function portal(req, res) {
   res.setHeader('Content-Type', 'application/json')

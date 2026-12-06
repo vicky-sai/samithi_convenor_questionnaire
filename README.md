@@ -42,7 +42,7 @@ The review catalogue uses the supplied district response with five designations 
 
 Create an admin role with the required features, then assign one or more roles to a profile identified by a digits-only Sai Connect ID. The role editor shows the actions and scope of each permission. The profile editor combines the permissions of all selected roles and lists each permission once. Access changes apply to the next request. A person with several assignments can switch workspaces or questionnaire units.
 
-For review sign-in, the system administrator opens **User access → Admin profiles → Issue sign-in code** beside the active profile and shares the code privately. The user enters their registered mobile or Sai Connect ID, leaves the demo-account option unchecked, and enters the code. Each code works once within ten minutes. If the same number also opens a local Accounts login, use the Sai Connect ID for the admin profile. For a ten-digit ID, select **Use these 10 digits as my Sai Connect ID**. Live mode uses Sai Connect OTP.
+In review mode, each active admin profile uses the password configured in `ADMIN_PASSWORD`. Enter the profile’s registered mobile or Sai Connect ID, leave the demo-account option unchecked, and enter the shared password. The selected profile determines the session’s permissions. Anyone with the shared password can also sign in as another admin, including the system administrator. If the same number also opens a local Accounts login, use the Sai Connect ID for the admin profile. For a ten-digit ID, select **Use these 10 digits as my Sai Connect ID**. Live mode uses Sai Connect OTP.
 
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue. Local account choices follow the role restrictions in `src/data/roles.js`.
 
@@ -119,7 +119,7 @@ Development, preview and the Vercel API use the same MySQL driver. Configure the
 | MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER | Database host, schema and login |
 | MYSQL_PORT, MYSQL_PASSWORD | TCP port (default 3306) and password |
 | MYSQL_SSL_CA | Optional PEM certificate authority for a verified TLS connection |
-| ADMIN_PASSWORD | Password for the provisioned system administrator account |
+| ADMIN_PASSWORD | Shared review password for active admin profiles, the system administrator and translators |
 | SESSION_SECRET | Signs HttpOnly sessions, sign-in challenges and operator codes |
 
 Run migrations before starting or deploying the API. The migration runner verifies the hashes of applied scripts and records each completed statement in `sdf_schema_migration`. The first three scripts are the handover migrations. Migration 004 adds portal metadata to existing entities. Requests use DML permissions. Account provisioning, catalogue imports and unit selection in the cycle snapshot are separate from schema migration. On an unprovisioned database, sign-in is unavailable.

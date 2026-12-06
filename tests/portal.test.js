@@ -2544,33 +2544,24 @@ test('numeric Sai Connect identities retain their type of lookup at OTP sign-in 
   }
 })
 
-test('review admin profiles sign in by mobile or ID with an issued single-use code and current role grants', async () => {
+test('review admin profiles sign in by mobile or ID with the shared review password and current role grants', async () => {
   const admin = await login('9000000109')
   const role = await admin('saveAccessRole', {item:{name:'Review sign-in editor', features:['configure']}})
   const roleId = role.body.roles.find(r => r.name === 'Review sign-in editor').id
   const profile = {saiId:'00772697', mobile:'9876000001', name:'Profile reviewer', active:true, roleIds:[roleId]}
   const saved = await admin('saveAccessAdmin', {item:profile})
-  assert.equal(saved.body.canIssueReviewCode, true)
-  const issue = async () => {
-    const result = await admin('issueReviewAdminCode', {saiId:profile.saiId})
-    assert.equal(result.statusCode, 200, result.body.error)
-    return result.body.code
-  }
-  const operator = await login('9000000107', true)
-  assert.equal((await operator('issueReviewAdminCode', {saiId:profile.saiId})).statusCode, 403)
+  assert.equal(saved.statusCode, 200)
+  const password = process.env.ADMIN_PASSWORD
   let cookie
   for (const phone of [profile.mobile, profile.saiId]) {
     const { body } = await call('requestOtp', {phone})
-    assert.equal(body.method, 'reviewAdminCode')
-    const attempt = otp => call('verifyOtp', {challenge:body.challenge, otp})
-    assert.equal((await attempt('123456')).statusCode, 401)
-    const replaced = await issue()
-    const code = await issue()
-    assert.equal((await attempt(replaced)).statusCode, 401)
-    const signed = await attempt(code)
+    assert.equal(body.method, 'password')
+    assert.equal((await call('verifyOtp', {challenge:body.challenge, otp:'123456'})).statusCode, 401)
+    const attempt = value => call('verifyPassword', {challenge:body.challenge, password:value})
+    assert.equal((await attempt('wrong-password')).statusCode, 401)
+    const signed = await attempt(password)
     assert.equal(signed.statusCode, 200, signed.body.error)
     cookie = signed.headers['Set-Cookie'].split(';')[0]
-    assert.equal((await attempt(code)).statusCode, 401)
     const state = await call('state', {masterWorkspace:true}, cookie)
     assert.equal(state.body.profile.role, 'delegated')
     assert.deepEqual(state.body.rights, ['configure'])
@@ -2578,11 +2569,9 @@ test('review admin profiles sign in by mobile or ID with an issued single-use co
   }
   const current = saved.body.admins.find(a => a.saiId === profile.saiId)
   const { body } = await call('requestOtp', {phone:profile.mobile})
-  const code = await issue()
-  await query('UPDATE sai_review_admin_code SET expires_at=UTC_TIMESTAMP() WHERE sai_id=?', [profile.saiId])
-  assert.equal((await call('verifyOtp', {challenge:body.challenge, otp:code})).statusCode, 401)
   const deactivated = await admin('saveAccessAdmin', {item:{...current, active:false}})
   assert.equal(deactivated.statusCode, 200)
+  assert.equal((await call('verifyPassword', {challenge:body.challenge, password})).statusCode, 401)
   assert.equal((await call('state', {}, cookie)).statusCode, 401)
   assert.equal((await call('requestOtp', {phone:profile.mobile})).statusCode, 403)
 })

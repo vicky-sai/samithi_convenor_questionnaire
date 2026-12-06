@@ -207,8 +207,7 @@ export default function App() {
       setPage('otp')
     })
   const passwordLogin = method === 'password'
-  const reviewAdminLogin = method === 'reviewAdminCode'
-  const operator = method === 'operator' || reviewAdminLogin
+  const operator = method === 'operator'
   const verifyCredential = () =>
     run(async () => {
       const verified = passwordLogin
@@ -467,7 +466,7 @@ export default function App() {
                   title={
                     page === 'phone'
                       ? t('login')
-                      : passwordLogin || reviewAdminLogin
+                      : passwordLogin
                         ? 'Admin sign-in'
                         : t('otp')
                   }
@@ -476,11 +475,9 @@ export default function App() {
                       ? 'Enter your numeric Sai Connect ID or registered mobile number.'
                       : passwordLogin
                         ? 'Enter your admin password.'
-                        : reviewAdminLogin
-                          ? 'Enter the one-time review code issued by the system administrator.'
-                          : operator
-                            ? 'Enter the access code supplied by your portal operator.'
-                            : t('enter')
+                        : operator
+                          ? 'Enter the access code supplied by your portal operator.'
+                          : t('enter')
                   }
                 />
                 {page === 'phone' ? (
@@ -545,7 +542,7 @@ export default function App() {
                       required
                       pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
                       maxLength={operator ? 16 : 6}
-                      placeholder={reviewAdminLogin ? 'Admin review code' : operator ? 'Operator code' : '000000'}
+                      placeholder={operator ? 'Operator code' : '000000'}
                       value={credential}
                       onChange={(e) =>
                         setCredential(
@@ -556,7 +553,7 @@ export default function App() {
                       }
                     />
                     <p className="fine">
-                      {reviewAdminLogin ? 'The code expires 10 minutes after issue and can be used once.' : operator ? (
+                      {operator ? (
                         'Use the current operator access code.'
                       ) : (
                         <>
