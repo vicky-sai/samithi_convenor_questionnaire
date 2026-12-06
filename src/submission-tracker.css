@@ -273,6 +273,21 @@
 .st-applied .st-link {
   font-size: 0.8rem;
 }
+.st-level-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.st-level-actions select {
+  appearance: auto;
+  width: auto;
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+}
+.st-level-actions .st-link {
+  font-size: 0.82rem;
+}
 .st-tree {
   min-width: 0;
 }

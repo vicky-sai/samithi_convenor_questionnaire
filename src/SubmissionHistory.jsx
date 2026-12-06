@@ -68,15 +68,16 @@ const levels = [
   { label: 'State', icon: Map },
   { label: 'District', icon: MapPin },
 ]
-function Branch({ nodes, depth = 0, onView, expandMatches }) {
+function Branch({ nodes, depth = 0, onView, expandMatches, treeRef }) {
   const level = levels[depth]
   const Icon = level?.icon
   return (
-    <div className={'st-tree st-depth-' + depth}>
+    <div className={'st-tree st-depth-' + depth} ref={treeRef}>
       {nodes.map((node) =>
         node.children ? (
           <details
             key={node.id}
+            data-depth={depth}
             open={
               depth === 0 || nodes.length === 1 || expandMatches || undefined
             }
@@ -142,6 +143,22 @@ const emptyFilters = {
 
 export function CycleTracker({ cycle, onBack, lang = 'en' }) {
   const filterId = useId()
+  const treeRef = useRef(null)
+  const [treeLevel, setTreeLevel] = useState('all')
+  function setBranchesOpen(open) {
+    for (const branch of treeRef.current.querySelectorAll(
+      'details[data-depth]',
+    )) {
+      const depth = Number(branch.dataset.depth)
+      // Expand ancestors as well so the selected level is visible.
+      if (
+        treeLevel === 'all' ||
+        depth === Number(treeLevel) ||
+        (open && depth < Number(treeLevel))
+      )
+        branch.open = open
+    }
+  }
   const returnFocus = useRef(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filters, setFilters] = useState(emptyFilters),
@@ -354,14 +371,49 @@ export function CycleTracker({ cycle, onBack, lang = 'en' }) {
         ) : (
           <>
             {data.tree.length ? (
-              <Branch
-                nodes={data.tree}
-                onView={(id, button) => {
-                  returnFocus.current = button
-                  setAssessment(id)
-                }}
-                expandMatches={narrowed}
-              />
+              <>
+                <div
+                  className="st-level-actions"
+                  role="group"
+                  aria-label="Hierarchy controls"
+                >
+                  <select
+                    aria-label="Hierarchy level"
+                    value={treeLevel}
+                    onChange={(e) => setTreeLevel(e.target.value)}
+                  >
+                    <option value="all">All levels</option>
+                    {levels.map(({ label }, depth) => (
+                      <option key={label} value={depth}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="st-link"
+                    onClick={() => setBranchesOpen(true)}
+                  >
+                    Expand all
+                  </button>
+                  <button
+                    type="button"
+                    className="st-link"
+                    onClick={() => setBranchesOpen(false)}
+                  >
+                    Collapse all
+                  </button>
+                </div>
+                <Branch
+                  treeRef={treeRef}
+                  nodes={data.tree}
+                  onView={(id, button) => {
+                    returnFocus.current = button
+                    setAssessment(id)
+                  }}
+                  expandMatches={narrowed}
+                />
+              </>
             ) : (
               <p className="st-empty" role="status">
                 {narrowed
