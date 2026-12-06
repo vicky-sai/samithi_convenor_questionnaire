@@ -13,6 +13,37 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 
+function unitCount(count, singular, plural) {
+  return count + ' ' + (count === 1 ? singular : plural)
+}
+
+function CycleOrganisationSummary({ cycle }) {
+  const { captureName, samithis, mandalis, states, districts } =
+    cycle.organisationCoverage
+  const total = samithis + mandalis
+  const counts = [
+    unitCount(total, 'unit', 'units'),
+    unitCount(samithis, 'Samithi', 'Samithis'),
+    unitCount(mandalis, 'Bhajan Mandali', 'Bhajan Mandalis'),
+  ]
+  if (states || districts) {
+    counts.push(unitCount(states, 'state', 'states'), unitCount(districts, 'district', 'districts'))
+  }
+  return (
+    <dl className="fa-cycle-organisation">
+      <div>
+        <dt>Linked snapshot</dt>
+        <dd>
+          {captureName || (cycle.captureId ? 'Snapshot ' + cycle.captureId : 'No linked snapshot')}
+        </dd>
+      </div>
+      <div>
+        <dt>Organisational coverage</dt>
+        <dd>{total ? counts.join(' · ') : 'No units selected'}</dd>
+      </div>
+    </dl>
+  )
+}
 
 export function CycleAdmin({
   configure,
@@ -383,12 +414,13 @@ export function CycleAdmin({
         </AdminDialog>
       )}
       {cycles.map((c) => (
-        <article className="fa-record" key={c.id}>
+        <article className="fa-record fa-cycle-card" key={c.id}>
           <div className="fa-record-info">
-            <b>{c.name}</b>
+            <h3>{c.name}</h3>
             <small>
               {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}
             </small>
+            <CycleOrganisationSummary cycle={c} />
             {frameworks.map((f) => {
               const version = c.bindings[f.id]
               if (!version)

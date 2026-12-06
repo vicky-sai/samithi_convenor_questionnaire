@@ -31,6 +31,29 @@ async function readCycles(q, withQuestions = false) {
   const bindings =
     await q(`SELECT b.cycle_id,c.code,f.code AS source,v.version_no,b.version_id FROM cycle_framework b JOIN category c ON c.id=b.category_id
       JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id`)
+  const organisationByCycle = new Map()
+  if (withQuestions) {
+    const rows = await q(`SELECT c.AssessmentCycleID, h.name AS captureName,
+      COUNT(CASE WHEN cat.code='samithi' THEN 1 END) AS samithis,
+      COUNT(CASE WHEN cat.code='bhajan-mandali' THEN 1 END) AS mandalis,
+      COUNT(DISTINCT d.unit_id) AS districts, COUNT(DISTINCT st.unit_id) AS states
+      FROM assessment_cycle c
+      LEFT JOIN snapshot_import i ON i.id=c.snapshot_generation
+      LEFT JOIN organisation_capture h ON h.id=i.capture_id
+      LEFT JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.selected=1
+        AND u.category_id IS NOT NULL AND (u.level_kind='unit' OR u.level_kind IS NULL)
+        AND (c.status<>'DRAFT' OR c.snapshot_generation IS NULL OR
+          (COALESCE(u.operational,1)=1 AND EXISTS (SELECT 1 FROM cycle_framework b
+            WHERE b.cycle_id=c.AssessmentCycleID AND b.category_id=u.category_id)))
+      LEFT JOIN category cat ON cat.id=u.category_id
+      LEFT JOIN organisation_snapshot d ON d.AssessmentCycleID=u.AssessmentCycleID
+        AND d.AdminLevelID=u.ParentAdminLevelID AND d.LocaleID=u.ParentLocaleID
+      LEFT JOIN organisation_snapshot st ON st.AssessmentCycleID=d.AssessmentCycleID
+        AND st.AdminLevelID=d.ParentAdminLevelID AND st.LocaleID=d.ParentLocaleID
+      GROUP BY c.AssessmentCycleID,h.name`)
+    for (const { AssessmentCycleID, ...summary } of rows)
+      organisationByCycle.set(AssessmentCycleID, summary)
+  }
   const byVersion = new Map()
   if (withQuestions && bindings.length) {
     // Fetch only the index of active questions once per bound edition.
@@ -69,6 +92,7 @@ async function readCycles(q, withQuestions = false) {
         ),
         ...(withQuestions && {
           questionnaire,
+          organisationCoverage: organisationByCycle.get(AssessmentCycleID),
           coverage: Object.fromEntries(
             categories.map((b) => {
               const sections = new Map()

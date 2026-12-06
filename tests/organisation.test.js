@@ -11,7 +11,7 @@ import {
   generateOrganisationSnapshot,
   snapshotAction,
 } from '../server/organisation-snapshot.js'
-import { saveCycle } from '../server/cycles.js'
+import { listCycles, saveCycle } from '../server/cycles.js'
 import { workspace } from '../server/workspace.js'
 import { query, connect } from '../server/database.js'
 import { get, put } from '../server/store.js'
@@ -623,6 +623,29 @@ test('reuses an independent capture across drafts with separate coverage and fro
   )
   assert.equal(first.cycle.captureId, captureId)
   assert.equal(second.cycle.captureId, captureId)
+  const cards = await listCycles(true)
+  assert.deepEqual(cards.find((c) => c.id === a.id).organisationCoverage, {
+    captureName: 'December final',
+    samithis: 1,
+    mandalis: 0,
+    states: 1,
+    districts: 1,
+  })
+  assert.deepEqual(cards.find((c) => c.id === b.id).organisationCoverage, {
+    captureName: 'December final',
+    samithis: 0,
+    mandalis: 1,
+    states: 1,
+    districts: 1,
+  })
+  assert.deepEqual(target.organisationCoverage, {
+    captureName: null,
+    samithis: 0,
+    mandalis: 0,
+    states: 0,
+    districts: 0,
+  })
+
   assert.deepEqual(
     first.rows.filter((r) => r.selected).map((r) => r.name),
     [samithi.name],

@@ -956,6 +956,8 @@ export function OrganisationSnapshots({
         list.map((c) => (c.id === captureId ? { ...c, ...update } : c)),
       )
       setNotice('Snapshot details saved.')
+      if (name.trim() !== (capture.name || '') && cycles.some(c => c.captureId === captureId))
+        await refresh()
     } catch (e) {
       setError(e.message)
     } finally {
