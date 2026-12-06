@@ -5,7 +5,6 @@ export const accessFeatures = {
   translate: 'Edit translations',
   audit: 'View change history',
   users: 'Manage accounts and access',
-  responses: 'Read submissions across all units',
   integrations: 'Manage Sai Connect integration settings',
 }
 export const scopeNames = {

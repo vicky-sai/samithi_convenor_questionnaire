@@ -172,7 +172,7 @@ async function unitForm(unit, cycle, create, assigned = null) {
   }
 }
 function publicAccount(a) {
-  const { audit, saiParticipation, ...rest } = a
+  const { audit, saiParticipation, saiViewUnitIds, ...rest } = a
   return rest
 }
 // Classify by the frozen tree. Authorise against current account assignments.
@@ -183,7 +183,7 @@ async function authorisedParticipants(p,cycleId) {
     LEFT JOIN app_user a ON a.external_subject=o.phone WHERE s.cycle_code=? ORDER BY s.unitId,a.active DESC,o.phone`,[cycleId])
   const allowed = new Map()
   for (const {portal_profile,active,...row} of rows) {
-    if (allowed.has(row.unitId)) continue
+    if (allowed.has(row.unitId) || (p.role==='delegated' && !p.saiViewUnitIds?.has(row.unitId))) continue
     const account = json(portal_profile)
     if (!unrestricted && (!active || !account || !scoped(p,{...account,phone:row.phone}))) continue
     allowed.set(row.unitId,{...row,name:account?.name || '',phone:row.phone || null})
@@ -192,7 +192,7 @@ async function authorisedParticipants(p,cycleId) {
 }
 async function accessibleForm(p,cycle,phone) {
   const form=await get('form',formKey(phone,cycle.id))
-  if(!form) return null
+  if(!form || (p.role==='delegated' && (!cycle.captureId || form.captureId!==cycle.captureId || !p.saiViewUnitIds?.has(form.unitId)))) return null
   if(!cycle.snapshotGeneration) return scoped(p,form.unit) ? form : null
   const assigned=await get('account',phone)
   return assigned && scoped(p,assigned) ? form : null
@@ -262,7 +262,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   const forms =
     cycle && (permits(p, 'reopen') || dashboard || audit)
       ? (await formSummaries(query, cycle.id)).flatMap((f) => {
-          if (!cycle.snapshotGeneration) return scoped(p, f.unit) ? [f] : []
+          if (!cycle.snapshotGeneration) return p.role!=='delegated' && scoped(p, f.unit) ? [f] : []
           const unit = byId.get(f.unitId)
           return unit ? [{ ...f, unit: { ...f.unit, ...unit,phone:unit.phone || f.unit.phone } }] : []
         })
@@ -271,7 +271,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   if (dashboard) {
     const units = !cycle ? [] : cycle.snapshotGeneration
       ? participants
-      : accounts.filter(
+      : p.role==='delegated' ? [] : accounts.filter(
           (a) => a.role === 'convenor' && covers(cycle, a.category),
         )
     const byPhone = new Map(forms.map((f) => [f.unit.phone, f]))
@@ -893,6 +893,13 @@ async function manage(p, b, cycle) {
     requireRight(p, 'reopen')
     let f
     if (cycle.captureId && Number.isSafeInteger(b.assessmentId) && ['admin','delegated','approver'].includes(p.role)) {
+      if (p.role === 'delegated') {
+        const [target] = await query(
+          'SELECT unit_id AS unitId FROM assessment WHERE id=? AND organisation_capture_id=?',
+          [b.assessmentId, cycle.captureId],
+        )
+        if (!p.saiViewUnitIds?.has(target?.unitId)) reject(404, 'Submission was not found.')
+      }
       const [record] = await readForms(query,{assessmentId:b.assessmentId})
       if(record?.cycleId===cycle.id && record.captureId===cycle.captureId) f=record
     } else {
@@ -936,7 +943,7 @@ async function manage(p, b, cycle) {
     return {
       records: (await list('form', cycle.id))
         .filter((f) =>
-          authorised ? authorised.has(f.unitId) : scoped(p, f.unit),
+          authorised ? authorised.has(f.unitId) : p.role!=='delegated' && scoped(p, f.unit),
         )
         .map((f) => ({
           ...summary(f),
@@ -980,7 +987,7 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
-  if (['accessConfiguration','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
+  if (['accessConfiguration','accessCatalogue','deactivateAccessRule','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
     return manageSaiAccess(p,b)
   if (b.action === 'questionLanguage') {
     if (!questionLanguages.some((l) => l.id === b.locale))

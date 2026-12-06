@@ -265,8 +265,9 @@ try {
       .map((q) => [q.id, { excluded: true }]),
   )
   validateCycleQuestions(catalog, rules, true)
-  await query(`INSERT INTO sai_access_rule(access_type,source_type,source_id,name,scope_kind,active,review_only)
-    VALUES ('viewer','customRole',502,'Review district coordinator','district',1,1) ON DUPLICATE KEY UPDATE id=id`)
+  await query(`INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only,review_seed_key)
+    VALUES ('Review district coordinator','district',JSON_ARRAY(JSON_OBJECT('sourceType','customRole','sourceId',202,'name','District Reporting Coordinator')),0,1,1,1,'district-review-coordinator')
+    ON DUPLICATE KEY UPDATE id=id`)
   for (const [round, year] of [2024, 2025].entries())
     await seedRound(year, round, rules)
   console.log(

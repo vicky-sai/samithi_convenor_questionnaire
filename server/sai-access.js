@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { query, transaction } from './database.js'
+import { assignmentCatalogue } from './sai-assignment-catalogue.js'
+import { json, query, transaction } from './database.js'
 import { checkedId, problem } from './organisation-source.js'
 import {
   accessFeatures,
@@ -11,10 +12,23 @@ const positiveId = (v) => checkedId(v, 9007199254740991n)
 const text = (v, max) =>
   typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max
 const ruleSelect =
-  'SELECT id,access_type AS accessType,source_type AS sourceType,source_id AS sourceId,name,scope_kind AS scopeKind,review_only AS reviewOnly,active,revision FROM sai_access_rule'
+  'SELECT id,name,scope_kind AS scopeKind,assignments,can_fill AS canFill,can_view AS canView,active,review_only AS reviewOnly,revision FROM sai_permission_rule'
+
+const decodeRule = (row) => ({
+  ...row,
+  assignments: json(row.assignments),
+  canFill: Boolean(row.canFill),
+  canView: Boolean(row.canView),
+})
 
 async function configuration(q) {
-  const rules = await q(ruleSelect + ' ORDER BY access_type,name,source_id')
+  const rules = (await q(ruleSelect + ' ORDER BY scope_kind,name,id')).map(
+    decodeRule,
+  )
+  const ruleHistory =
+    await q(`SELECT e.object_id AS ruleId, e.action_code AS action, e.operation_detail AS name,
+    u.external_subject AS actor, e.created_at AS changedAt FROM audit_event e JOIN app_user u ON u.id=e.actor_id
+    WHERE e.object_type='SAI_RULE' ORDER BY e.id DESC LIMIT 100`)
   const roles = await q(
     'SELECT id,portal_name AS name,portal_revision AS revision FROM app_role WHERE portal_name IS NOT NULL ORDER BY portal_name,id',
   )
@@ -29,9 +43,16 @@ async function configuration(q) {
   )
   return {
     rules,
+    ruleHistory,
+    liveCatalogue: process.env.SAICONNECT_ROLES_LIVE === 'true',
+    defaultReview:
+      process.env.SAICONNECT_AUTH_MODE !== 'otp' ||
+      process.env.SAICONNECT_ROLES_LIVE !== 'true',
     roles: roles.map((r) => ({
       ...r,
-      features: features.filter((f) => f.id === r.id).map((f) => f.code),
+      features: features
+        .filter((f) => f.id === r.id && Object.hasOwn(accessFeatures, f.code))
+        .map((f) => f.code),
     })),
     admins: admins.map((a) => ({
       ...a,
@@ -47,57 +68,145 @@ function updated(result) {
     throw problem(409, 'This entry changed. Reload its latest settings.')
 }
 
+async function saveRule(profile, item, toggleOnly) {
+  const editing = item.id != null
+  if (
+    typeof item.active !== 'boolean' ||
+    (editing && (!positiveId(item.id) || !Number.isSafeInteger(item.revision)))
+  )
+    throw problem(400, 'Choose a valid rule and status.')
+  let rule
+  if (!toggleOnly) {
+    if (
+      !text(item.name, 160) ||
+      !Object.hasOwn(scopeNames, item.scopeKind) ||
+      ![0, 1, false, true].includes(item.reviewOnly) ||
+      typeof item.canFill !== 'boolean' ||
+      typeof item.canView !== 'boolean' ||
+      !(item.canFill || item.canView) ||
+      !Array.isArray(item.assignments) ||
+      !item.assignments.length
+    )
+      throw problem(
+        400,
+        'Enter a name, select assignments and grant at least one permission.',
+      )
+    const catalogue = await assignmentCatalogue(
+      item.scopeKind,
+      Boolean(item.reviewOnly),
+    )
+    const selected = new Map()
+    for (const entry of item.assignments) {
+      const match = catalogue.find(
+        (r) =>
+          r.sourceType === entry?.sourceType && r.sourceId === entry?.sourceId,
+      )
+      if (!match)
+        throw problem(
+          400,
+          'Choose assignments available at the selected level.',
+        )
+      selected.set(match.sourceType + ':' + match.sourceId, match)
+    }
+    rule = {
+      name: item.name.trim(),
+      scopeKind: item.scopeKind,
+      assignments: [...selected.values()],
+      canFill: item.canFill,
+      canView: item.canView,
+      reviewOnly: Number(item.reviewOnly),
+      active: item.active,
+    }
+  } else if (!editing || item.active)
+    throw problem(400, 'Choose an existing rule to deactivate.')
+  return transaction(async (q) => {
+    let id = item.id,
+      before = null
+    if (editing) {
+      const [old] = await q(ruleSelect + ' WHERE id=? FOR UPDATE', [id])
+      if (!old || old.revision !== item.revision)
+        throw problem(409, 'This rule changed. Reload its latest settings.')
+      before = decodeRule(old)
+      if (toggleOnly) rule = { ...before, active: false }
+      if (rule.reviewOnly !== before.reviewOnly)
+        throw problem(400, 'The rule belongs to a different catalogue.')
+    }
+    const values = [
+      rule.name,
+      rule.scopeKind,
+      JSON.stringify(rule.assignments),
+      rule.canFill,
+      rule.canView,
+      rule.active,
+      rule.reviewOnly,
+    ]
+    if (editing)
+      await q(
+        'UPDATE sai_permission_rule SET name=?,scope_kind=?,assignments=?,can_fill=?,can_view=?,active=?,review_only=?,revision=revision+1 WHERE id=?',
+        [...values, id],
+      )
+    else
+      id = (
+        await q(
+          'INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES (?,?,?,?,?,?,?)',
+          values,
+        )
+      ).insertId
+    const action = !editing
+      ? 'Created'
+      : Boolean(before.active) === rule.active
+        ? 'Modified'
+        : rule.active
+          ? 'Activated'
+          : 'Deactivated'
+    const receipt = await q(
+      `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail,details)
+      SELECT id,'SAI_RULE',?,?,?,? FROM app_user WHERE external_subject=?`,
+      [
+        String(id),
+        action,
+        rule.name,
+        JSON.stringify({
+          before,
+          after: { ...rule, id, revision: editing ? item.revision + 1 : 0 },
+        }),
+        profile.phone,
+      ],
+    )
+    if (!receipt.affectedRows)
+      throw problem(
+        409,
+        'The access rule change could not be attributed to an administrator.',
+      )
+    return configuration(q)
+  })
+}
+
 export async function manageSaiAccess(profile, body) {
   if (!profile.rights.includes('users'))
     throw problem(403, 'Account management permission is required.')
   if (body.action === 'accessConfiguration')
     return transaction(configuration, true)
   const item = body.item || {}
+  if (body.action === 'accessCatalogue') {
+    if (typeof body.reviewOnly !== 'boolean')
+      throw problem(400, 'Choose the assignment catalogue.')
+    return {
+      entries: await assignmentCatalogue(body.scopeKind, body.reviewOnly),
+    }
+  }
+  if (
+    body.action === 'saveAccessRule' ||
+    body.action === 'deactivateAccessRule'
+  )
+    return saveRule(profile, item, body.action === 'deactivateAccessRule')
   if (!text(item.name, body.action === 'saveAccessRole' ? 120 : 160))
     throw problem(400, 'Enter a valid name.')
   const name = item.name.trim()
   try {
     return await transaction(async (q) => {
       let objectId
-      if (body.action === 'saveAccessRule') {
-        if (
-          !['respondent', 'viewer'].includes(item.accessType) ||
-          !['designation', 'customRole'].includes(item.sourceType) ||
-          !positiveId(item.sourceId) ||
-          !Object.hasOwn(scopeNames, item.scopeKind) ||
-          typeof item.active !== 'boolean' ||
-          (item.accessType === 'respondent'
-            ? item.sourceType !== 'designation' || item.scopeKind !== 'unit'
-            : item.scopeKind === 'unit')
-        )
-          throw problem(
-            400,
-            'Choose a valid source ID and scope for this user type.',
-          )
-        const values = [
-          item.accessType,
-          item.sourceType,
-          item.sourceId,
-          name,
-          item.scopeKind,
-          item.active,
-        ]
-        if (item.id) {
-          updated(
-            await q(
-              'UPDATE sai_access_rule SET access_type=?,source_type=?,source_id=?,name=?,scope_kind=?,active=?,revision=revision+1 WHERE id=? AND revision=?',
-              [...values, item.id, item.revision],
-            ),
-          )
-          objectId = item.id
-        } else
-          objectId = (
-            await q(
-              'INSERT INTO sai_access_rule(access_type,source_type,source_id,name,scope_kind,active) VALUES (?,?,?,?,?,?)',
-              values,
-            )
-          ).insertId
-      } else if (body.action === 'saveAccessRole') {
+      if (body.action === 'saveAccessRole') {
         if (
           !Array.isArray(item.features) ||
           !item.features.length ||
@@ -227,19 +336,16 @@ export function matchedScopes(member, rules, hierarchy) {
     for (const rule of rules) {
       if (
         !rule.active ||
-        rule.sourceType !== assignment.sourceType ||
-        rule.sourceId !== assignment.sourceId ||
-        rule.scopeKind !== node.kind
+        rule.scopeKind !== node.kind ||
+        !rule.assignments.some(
+          (a) =>
+            a.sourceType === assignment.sourceType &&
+            a.sourceId === assignment.sourceId,
+        )
       )
         continue
-      if (
-        rule.accessType === 'respondent' &&
-        node.kind === 'unit' &&
-        assignment.sourceType === 'designation'
-      )
-        respondent.set(node.key, node)
-      if (rule.accessType === 'viewer' && node.kind !== 'unit')
-        viewer.set(node.key, node)
+      if (rule.canFill) respondent.set(node.key, node)
+      if (rule.canView) viewer.set(node.key, node)
     }
   }
   return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
@@ -256,5 +362,7 @@ export async function memberRights(member) {
     .filter((f) => Object.hasOwn(accessFeatures, f))
 }
 
-export const accessRules = (review) =>
-  query(ruleSelect + ' WHERE active=1 AND (review_only=0 OR ?=1)', [review])
+export const accessRules = async (review) =>
+  (await query(ruleSelect + ' WHERE active=1 AND review_only=?', [review])).map(
+    decodeRule,
+  )

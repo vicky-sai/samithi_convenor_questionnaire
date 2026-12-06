@@ -66,3 +66,253 @@ test('sample cycles separate locales, retain progress across rounds and preserve
   assert.equal(retained.assessment.answers['MP-02'], 17)
   assert.equal((await review(106)).submissions.length, 7)
 })
+
+test('independent grants follow each typed assignment and locale across forms, tracker, detail and exports', async () => {
+  const { manageSaiAccess } = await import('../server/sai-access.js')
+  const admin = { phone: '9000000109', rights: ['users'] }
+  const manage = (action, fields = {}) =>
+    manageSaiAccess(admin, { action, ...fields })
+  const { entries } = await manage('accessCatalogue', {
+    scopeKind: 'district',
+    reviewOnly: true,
+  })
+  assert.deepEqual(
+    new Set(entries.map((a) => a.sourceType)),
+    new Set(['designation', 'customRole']),
+  )
+  assert.deepEqual(
+    entries.map((r) => r.sourceId),
+    [101, 102, 103, 104, 105, 201, 202, 203],
+  )
+  const districtRule = {
+    name: 'District respondents',
+    scopeKind: 'district',
+    assignments: entries,
+    canFill: true,
+    canView: false,
+    active: true,
+    reviewOnly: true,
+  }
+  await assert.rejects(
+    manage('saveAccessRule', {
+      item: {
+        ...districtRule,
+        assignments: [{ sourceType: 'designation', sourceId: 202 }],
+      },
+    }),
+    { status: 400 },
+  )
+  let config = await manage('saveAccessRule', { item: districtRule })
+  let rule = config.rules.find((r) => r.name === districtRule.name)
+  const member = reviewMember('DEMO104')
+  // Fill in Bengaluru as a district coordinator and view West Bengal as a state officer.
+  member.assignments = [
+    { sourceType: 'customRole', sourceId: 202, key: 'sc:3:579' },
+    { sourceType: 'customRole', sourceId: 501, key: 'sc:2:19' },
+  ]
+  const request = (action, fields = {}) =>
+    saiWorkspace(member, { action, ...fields }, { review: true })
+  // Remove the sample coordinator's existing viewing permission so the two grants are disjoint.
+  const seed = config.rules.find(
+    (r) => r.name === 'Review district coordinator',
+  )
+  await manage('deactivateAccessRule', {
+    item: { id: seed.id, revision: seed.revision, active: false },
+  })
+  assert.deepEqual(
+    (await request('state')).accessModes.map((m) => m.id),
+    ['viewer', 'sc:4:4912'],
+  )
+  const cycleId = 'sai-access-review-2025'
+  const viewer = { accessMode: 'viewer', cycleId }
+  const { tracker } = await request('submissionTracker', viewer)
+  assert.equal(tracker.length, 3)
+  assert.ok(tracker.every((r) => r.state.name === 'West Bengal'))
+  assert.equal((await request('dashboard', viewer)).submitted, 2)
+  assert.deepEqual((await request('exportReport', viewer)).records, tracker)
+  const draft = tracker.find((r) => !r.submittedAt)
+  assert.ok(draft && !Object.hasOwn(draft, 'answers'))
+  await assert.rejects(
+    request('submissionDetail', {
+      ...viewer,
+      assessmentId: draft.assessmentId,
+    }),
+    { status: 404 },
+  )
+  await assert.rejects(
+    request('answer', { ...viewer, id: 'MP-02', value: 5 }),
+    { status: 403 },
+  )
+  await assert.rejects(request('state', { accessMode: draft.unit.id }), {
+    status: 403,
+  })
+  const bengaluru = await request('state', { accessMode: 'sc:4:4912', cycleId })
+  assert.equal(bengaluru.assessment.unit.samithi, 'Malleswaram Samithi')
+  const other = (
+    await query(
+      "SELECT a.id FROM assessment a JOIN unit_crosswalk x ON x.unit_id=a.unit_id WHERE x.source_key='review:4:4912' LIMIT 1",
+    )
+  )[0]
+  await assert.rejects(
+    request('submissionDetail', { ...viewer, assessmentId: other.id }),
+    { status: 404 },
+  )
+  config = await manage('saveAccessRule', {
+    item: { ...rule, canView: true, active: true },
+  })
+  rule = config.rules.find((r) => r.id === rule.id)
+  assert.equal((await request('submissionTracker', viewer)).tracker.length, 4)
+  config = await manage('deactivateAccessRule', {
+    item: { id: rule.id, revision: rule.revision, active: false },
+  })
+  assert.deepEqual(
+    config.ruleHistory
+      .filter((r) => Number(r.ruleId) === rule.id)
+      .map((e) => e.action),
+    ['Deactivated', 'Modified', 'Created'],
+  )
+  await assert.rejects(request('state', { accessMode: 'sc:4:4912', cycleId }), {
+    status: 403,
+  })
+  assert.equal((await request('state')).tracker.length, 6)
+  member.assignments = []
+  await assert.rejects(
+    request('state', {
+      assignments: [
+        { sourceType: 'customRole', sourceId: 501, key: 'sc:2:19' },
+      ],
+    }),
+    { status: 403 },
+  )
+})
+
+test('live catalogue uses provider level IDs and keeps designation and custom-role IDs distinct', async (t) => {
+  const { manageSaiAccess, matchedScopes, accessRules } =
+    await import('../server/sai-access.js')
+  const { sourceFixture, useSource } = await import('./organisation-fixture.js')
+  const { normaliseOrganisation } =
+    await import('../server/organisation-source.js')
+  const previousMode = process.env.SAICONNECT_ROLES_LIVE
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.SAICONNECT_ROLES_LIVE
+    else process.env.SAICONNECT_ROLES_LIVE = previousMode
+  })
+  process.env.SAICONNECT_ROLES_LIVE = 'true'
+  const tree = sourceFixture()
+  for (const row of tree.data) {
+    if (row.AdminLevelName === 'District') row.AdminLevelID = 37
+    if (row.ParentAdminLevelName === 'District') row.ParentAdminLevelID = 37
+  }
+  let level = 37
+  useSource(t, async (url, options) => {
+    if (url.pathname === '/api/v1/organisation/snapshot')
+      return Response.json(tree)
+    assert.equal(url.pathname, '/api/v1/access/roles')
+    assert.equal(url.search, '?AdminLevelID=37')
+    assert.equal(options.method ?? 'GET', 'GET')
+    assert.equal(options.headers.Authorization, 'Bearer fixture-only')
+    return Response.json({
+      success: true,
+      data: {
+        AdminLevelID: level,
+        AdminLevelName: 'District',
+        Designations: [
+          { DesignationID: 101, DesignationName: 'District President' },
+        ],
+        CustomRoles: [
+          { CustomRoleID: 101, CustomRoleName: 'District coordinator' },
+        ],
+      },
+    })
+  })
+  const admin = { phone: '9000000109', rights: ['users'] }
+  const read = () =>
+    manageSaiAccess(admin, {
+      action: 'accessCatalogue',
+      scopeKind: 'district',
+      reviewOnly: false,
+    })
+  const { entries } = await read()
+  assert.equal(entries.length, 2)
+  const body = {
+    name: 'District viewer',
+    scopeKind: 'district',
+    reviewOnly: false,
+    canView: true,
+    canFill: false,
+    active: true,
+    assignments: [{ ...entries[0], name: 'User-supplied name' }],
+  }
+  const result = await manageSaiAccess(admin, {
+    action: 'saveAccessRule',
+    item: body,
+  })
+  const rule = result.rules.find((r) => r.name === body.name)
+  assert.equal(rule.assignments[0].name, 'District President')
+  const rows = normaliseOrganisation(tree).rows
+  const district = rows.find((r) => r.kind === 'district')
+  const rules = await accessRules(false)
+  assert.ok(rules.every((r) => !r.reviewOnly))
+  const match = (a) =>
+    matchedScopes({ assignments: [{ ...a, key: district.key }] }, rules, rows)
+  assert.equal(match(entries[1]).viewer.length, 0)
+  assert.equal(match(entries[0]).viewer[0].key, district.key)
+  assert.equal(match(entries[0]).respondent.length, 0)
+  level = 38
+  await assert.rejects(read(), { status: 502 })
+  await manageSaiAccess(admin, {
+    action: 'deactivateAccessRule',
+    item: { id: rule.id, revision: rule.revision, active: false },
+  })
+})
+
+test('a delegated admin feature cannot grant access to unit submissions', async () => {
+  const { manageSaiAccess } = await import('../server/sai-access.js')
+  const admin = { phone: '9000000109', rights: ['users'] }
+  const { roles } = await manageSaiAccess(admin, {
+    action: 'saveAccessRole',
+    item: { name: 'Reopen assessments', features: ['reopen', 'audit'] },
+  })
+  const role = roles.find((r) => r.name === 'Reopen assessments')
+  const member = {
+    saiId: 'SCTESTADMIN',
+    phone: '9876543210',
+    name: 'Review officer',
+    memberId: '55',
+    assignments: [],
+  }
+  await manageSaiAccess(admin, {
+    action: 'saveAccessAdmin',
+    item: {
+      saiId: member.saiId,
+      name: member.name,
+      roleIds: [role.id],
+      active: true,
+    },
+  })
+  const cycleId = 'sai-access-review-2025'
+  const request = (action, extra = {}) =>
+    saiWorkspace(member, { action, accessMode: 'admin', cycleId, ...extra })
+  const state = await request('state')
+  assert.deepEqual(state.submissions, [])
+  assert.ok(!('saiViewUnitIds' in state.profile))
+  const [target] = await query(
+    'SELECT a.id FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id WHERE c.source_code=? LIMIT 1',
+    [cycleId],
+  )
+  await assert.rejects(
+    request('reopenForm', {
+      assessmentId: target.id,
+      revision: 0,
+      reason: 'Review',
+    }),
+    { status: 404 },
+  )
+  await assert.rejects(request('viewResponse', { phone: '9000000102' }), {
+    status: 403,
+  })
+  await assert.rejects(request('exportReport'), { status: 403 })
+  await assert.rejects(request('state', { accessMode: 'viewer' }), {
+    status: 403,
+  })
+})

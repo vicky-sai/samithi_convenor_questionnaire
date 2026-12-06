@@ -801,7 +801,7 @@ test('a transfer moves both cycles of submission history to the new district whi
   body.totalRecords++
   body.summary.districts++
   useSource(t,async()=>Response.json(body))
-  await query("INSERT INTO sai_access_rule(access_type,source_type,source_id,name,scope_kind,active) VALUES ('viewer','designation',6701,'District officer','district',1)")
+  await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('District officer','district',JSON_ARRAY(JSON_OBJECT('sourceType','designation','sourceId',6701)),0,1,1,0)")
   const member=locale=>({saiId:'SCTEST'+locale,memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,key:'sc:3:'+locale}]})
   const state=locale=>saiWorkspace(member(locale),{action:'state'})
   const cycles=[]

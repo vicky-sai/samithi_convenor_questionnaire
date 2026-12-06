@@ -10,14 +10,140 @@ const lists = {
 const defaults = {
   rules: {
     name: '',
-    accessType: 'respondent',
-    sourceType: 'designation',
-    sourceId: '',
+    assignments: [],
+    canFill: false,
+    canView: false,
     scopeKind: 'unit',
     active: true,
   },
   roles: { name: '', features: [] },
   admins: { name: '', saiId: '', active: true, roleIds: [] },
+}
+
+const assignmentKey = (a) => a.sourceType + ':' + a.sourceId
+
+function RuleFields({ item, edit, api, liveCatalogue }) {
+  const [catalogue, setCatalogue] = useState(null)
+  const [attempt, retry] = useState(0)
+  const key = item.scopeKind + ':' + Boolean(item.reviewOnly)
+  useEffect(() => {
+    let current = true
+    api('accessCatalogue', {
+      scopeKind: item.scopeKind,
+      reviewOnly: Boolean(item.reviewOnly),
+    })
+      .then(({ entries }) => current && setCatalogue({ key, entries }))
+      .catch((e) => current && setCatalogue({ key, error: e.message }))
+    return () => {
+      current = false
+    }
+  }, [api, key, attempt])
+  const result = catalogue?.key === key ? catalogue : null
+  const selected = new Set(item.assignments.map(assignmentKey))
+  const changeLevel = (patch) => edit({ ...item, ...patch, assignments: [] })
+  const setAssignment = (entry, on) =>
+    edit({
+      ...item,
+      assignments: on
+        ? [...item.assignments, entry]
+        : item.assignments.filter(
+            (a) => assignmentKey(a) !== assignmentKey(entry),
+          ),
+    })
+  return (
+    <>
+      <label className="fa-field">
+        Assignment catalogue
+        <select
+          disabled={item.id != null}
+          value={item.reviewOnly ? 'review' : 'live'}
+          onChange={(e) =>
+            changeLevel({ reviewOnly: e.target.value === 'review' })
+          }
+        >
+          <option value="live" disabled={!liveCatalogue}>
+            {liveCatalogue ? 'Sai Connect' : 'Sai Connect (pending)'}
+          </option>
+          <option value="review">Review sample</option>
+        </select>
+      </label>
+      <label className="fa-field">
+        Administrative level
+        <select
+          value={item.scopeKind}
+          onChange={(e) => changeLevel({ scopeKind: e.target.value })}
+        >
+          {Object.entries(scopeNames).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!result && <p role="status">Loading assignments…</p>}
+      {result?.error && (
+        <p role="alert">
+          {result.error}{' '}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => retry((n) => n + 1)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {result?.entries &&
+        ['designation', 'customRole'].map((type) => {
+          const available = result.entries.filter((a) => a.sourceType === type)
+          const missing = item.assignments.filter(
+            (a) =>
+              a.sourceType === type &&
+              !available.some((entry) => entry.sourceId === a.sourceId),
+          )
+          return (
+            <fieldset key={type} className="fa-checks">
+              <legend>
+                {type === 'designation' ? 'Designations' : 'Custom roles'}
+              </legend>
+              {available.concat(missing).map((a) => (
+                <label className="fa-tick" key={assignmentKey(a)}>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(assignmentKey(a))}
+                    onChange={(e) => setAssignment(a, e.target.checked)}
+                  />
+                  {a.name} · ID {a.sourceId}
+                  {missing.includes(a) ? ' · Unavailable' : ''}
+                </label>
+              ))}
+              {!available.length && (
+                <small>No assignments available at this level.</small>
+              )}
+            </fieldset>
+          )
+        })}
+      <fieldset className="fa-checks">
+        <legend>Permissions within the assigned jurisdiction</legend>
+        <label className="fa-tick">
+          <input
+            type="checkbox"
+            checked={item.canFill}
+            onChange={(e) => edit({ ...item, canFill: e.target.checked })}
+          />
+          Fill and submit questionnaire
+        </label>
+        <label className="fa-tick">
+          <input
+            type="checkbox"
+            checked={item.canView}
+            onChange={(e) => edit({ ...item, canView: e.target.checked })}
+          />
+          View submissions and submission tracker
+        </label>
+      </fieldset>
+    </>
+  )
 }
 
 export function SaiAccessAdmin({ api }) {
@@ -69,10 +195,19 @@ export function SaiAccessAdmin({ api }) {
     if (tab === 'roles')
       return row.features.map((f) => accessFeatures[f]).join(' · ')
     return [
-      row.accessType === 'viewer' ? 'View submissions' : 'Fill questionnaire',
-      row.sourceType === 'designation'
-        ? 'Designation ' + row.sourceId
-        : 'Custom role ' + row.sourceId,
+      row.canFill && 'Fill and submit',
+      row.canView && 'View submissions and tracker',
+      row.assignments
+        .map(
+          (a) =>
+            a.name +
+            ' (' +
+            (a.sourceType === 'designation' ? 'designation' : 'custom role') +
+            ' ' +
+            a.sourceId +
+            ')',
+        )
+        .join(', '),
       scopeNames[row.scopeKind],
       row.reviewOnly ? 'Review only' : null,
     ]
@@ -112,7 +247,11 @@ export function SaiAccessAdmin({ api }) {
               disabled={tab === 'admins' && !data.roles.length}
               onClick={() => {
                 setError('')
-                edit(defaults[tab])
+                edit(
+                  tab === 'rules'
+                    ? { ...defaults.rules, reviewOnly: data.defaultReview }
+                    : defaults[tab],
+                )
               }}
             >
               {lists[tab][1]}
@@ -134,6 +273,33 @@ export function SaiAccessAdmin({ api }) {
                 </b>
                 <small>{description(row)}</small>
               </div>
+              {tab === 'rules' && Boolean(row.active) && (
+                <button
+                  className="fa-action"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true)
+                    setError('')
+                    try {
+                      setData(
+                        await api('deactivateAccessRule', {
+                          item: {
+                            id: row.id,
+                            revision: row.revision,
+                            active: false,
+                          },
+                        }),
+                      )
+                    } catch (e) {
+                      setError(e.message)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                >
+                  Deactivate
+                </button>
+              )}
               <button
                 className="fa-action"
                 onClick={() => {
@@ -145,6 +311,20 @@ export function SaiAccessAdmin({ api }) {
               </button>
             </article>
           ))}
+          {tab === 'rules' && data.ruleHistory?.length > 0 && (
+            <details>
+              <summary>Access rule history</summary>
+              {data.ruleHistory.map((event, i) => (
+                <p key={i}>
+                  {event.action} · {event.name}
+                  <br />
+                  <small>
+                    {event.actor} · {event.changedAt}
+                  </small>
+                </p>
+              ))}
+            </details>
+          )}
         </>
       )}
       {item && (
@@ -164,71 +344,12 @@ export function SaiAccessAdmin({ api }) {
                 />
               </label>
               {tab === 'rules' && (
-                <>
-                  <label className="fa-field">
-                    User type
-                    <select
-                      value={item.accessType}
-                      onChange={(e) =>
-                        edit({
-                          ...item,
-                          accessType: e.target.value,
-                          sourceType: 'designation',
-                          scopeKind:
-                            e.target.value === 'respondent'
-                              ? 'unit'
-                              : 'district',
-                        })
-                      }
-                    >
-                      <option value="respondent">Fill questionnaire</option>
-                      <option value="viewer">View submissions</option>
-                    </select>
-                  </label>
-                  <label className="fa-field">
-                    Sai Connect assignment
-                    <select
-                      value={item.sourceType}
-                      onChange={(e) => field('sourceType', e.target.value)}
-                    >
-                      <option value="designation">Designation</option>
-                      {item.accessType === 'viewer' && (
-                        <option value="customRole">Custom role</option>
-                      )}
-                    </select>
-                  </label>
-                  <label className="fa-field">
-                    {item.sourceType === 'designation'
-                      ? 'Designation ID'
-                      : 'Custom role ID'}
-                    <input
-                      required
-                      inputMode="numeric"
-                      pattern="[1-9][0-9]*"
-                      value={item.sourceId}
-                      onChange={(e) => field('sourceId', e.target.value)}
-                    />
-                  </label>
-                  <label className="fa-field">
-                    Assignment scope
-                    <select
-                      value={item.scopeKind}
-                      onChange={(e) => field('scopeKind', e.target.value)}
-                    >
-                      {Object.entries(scopeNames)
-                        .filter(
-                          ([k]) =>
-                            (k === 'unit') ===
-                            (item.accessType === 'respondent'),
-                        )
-                        .map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                </>
+                <RuleFields
+                  item={item}
+                  edit={edit}
+                  api={api}
+                  liveCatalogue={data.liveCatalogue}
+                />
               )}
               {tab === 'roles' && (
                 <fieldset className="fa-checks">
@@ -299,7 +420,16 @@ export function SaiAccessAdmin({ api }) {
                 >
                   Cancel
                 </button>
-                <button className="primary">Save</button>
+                <button
+                  className="primary"
+                  disabled={
+                    tab === 'rules' &&
+                    (!item.assignments.length ||
+                      !(item.canFill || item.canView))
+                  }
+                >
+                  Save
+                </button>
               </div>
             </fieldset>
           </form>

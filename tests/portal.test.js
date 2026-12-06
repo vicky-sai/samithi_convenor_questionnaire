@@ -2391,7 +2391,7 @@ test('discard removes only the selected working draft and rejects stale requests
 test('Sai Connect review sign-in applies editable rules and keeps admin grants private', async () => {
   const admin=await login('9000000109')
   const {body:config}=await admin('accessConfiguration')
-  const rule=config.rules.find(r=>r.sourceId===201)
+  const rule=config.rules.find(r=>r.scopeKind==='district' && r.assignments.some(a=>a.sourceType==='designation' && a.sourceId===101))
   assert.equal(rule.reviewOnly,1)
   const start=await call('requestOtp',{phone:'DEMO104'})
   const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'123456'})

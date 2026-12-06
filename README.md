@@ -36,7 +36,9 @@ Some document items share a card. For example, YS-07a contains six youth counts,
 
 ## Sai Connect user access
 
-Under **Administration → User access**, add a questionnaire rule using the convenor designation ID and functional-unit scope. For submission viewers, select a designation or custom role ID and its National, State or District scope. The provider supplies each member’s actual level and locale. Names are display labels. Viewers follow the current organisation tree and see submitted questionnaires by cycle, with their original locations. Reopened drafts are visible to the convenor while viewers continue to see the last submitted revision.
+Under **Administration → User access → Add access rule**, choose a catalogue and administrative level. Select one or more designations or custom roles and grant **Fill and submit questionnaire**, **View submissions and submission tracker**, or both. Each matching assignment grants access within its own current locale. A district fill grant and a state view grant let the same person fill questionnaires in that district and track submissions throughout that state. Review rules apply only to sample identities. Administrators can edit or deactivate rules and inspect the rule history.
+
+The review catalogue uses the supplied district response with five designations and three custom roles. When Sai Connect releases its endpoint, set `SAICONNECT_ROLES_LIVE=true` to enable the live catalogue. The live selector retrieves the administrative level ID from the current hierarchy and requests `GET /api/v1/access/roles?AdminLevelID=…`. SDF matches the typed assignment ID and level against the validated member, then follows the current hierarchy to eligible units. The tracker includes unfinished assessments. History shows frozen submissions by cycle with their original locations. When a unit moves, its history follows its current jurisdiction.
 
 Create an admin role with the required features, then assign one or more roles to a profile identified by Sai Connect ID. Access changes apply to the next request. A person with several assignments can switch workspaces or questionnaire units.
 

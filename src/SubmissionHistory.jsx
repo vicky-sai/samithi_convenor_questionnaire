@@ -15,6 +15,7 @@ export function SubmissionHistory({ state, lang }) {
   const [opened, setOpened] = useState(null),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(false)
+  const [tracking, setTracking] = useState(false)
   async function view(row) {
     setError('')
     setLoading(true)
@@ -38,18 +39,27 @@ export function SubmissionHistory({ state, lang }) {
             <small>
               {row.dateFrom} – {row.dateTo}
             </small>
-            <small>
-              At submission · {row.originalState} · {row.originalDistrict} ·{' '}
-              {row.originalUnit}
-            </small>
+            {tracking && (
+              <small>
+                {row.trackerStatus.toLowerCase().replaceAll('_', ' ')}
+              </small>
+            )}
+            {row.submittedAt && (
+              <small>
+                At submission · {row.originalState} · {row.originalDistrict} ·{' '}
+                {row.originalUnit}
+              </small>
+            )}
           </div>
-          <button
-            className="fa-action"
-            disabled={loading}
-            onClick={() => view(row)}
-          >
-            View responses
-          </button>
+          {row.submittedAt && (
+            <button
+              className="fa-action"
+              disabled={loading}
+              onClick={() => view(row)}
+            >
+              View responses
+            </button>
+          )}
         </article>
       ))
     const [key, ...rest] = levels
@@ -58,7 +68,14 @@ export function SubmissionHistory({ state, lang }) {
         <summary>
           {g.name}{' '}
           <small>
-            {g.rows.length} {g.rows.length === 1 ? 'submission' : 'submissions'}
+            {g.rows.length}{' '}
+            {tracking
+              ? g.rows.length === 1
+                ? 'assessment'
+                : 'assessments'
+              : g.rows.length === 1
+                ? 'submission'
+                : 'submissions'}
           </small>
         </summary>
         {branch(g.rows, rest)}
@@ -88,12 +105,27 @@ export function SubmissionHistory({ state, lang }) {
         </>
       ) : (
         <>
-          <h2>Submission history</h2>
+          <nav className="fa-tabs" aria-label="Submissions">
+            <button aria-pressed={!tracking} onClick={() => setTracking(false)}>
+              Submission history
+            </button>
+            <button aria-pressed={tracking} onClick={() => setTracking(true)}>
+              Submission tracker
+            </button>
+          </nav>
+          <h2>{tracking ? 'Submission tracker' : 'Submission history'}</h2>
           <p>{state.scopeLabel}</p>
-          {!state.submissions.length ? (
-            <p>No submitted questionnaires in your current scope.</p>
+          {!(tracking ? state.tracker : state.submissions).length ? (
+            <p>
+              {tracking
+                ? 'No participating units in your current scope.'
+                : 'No submitted questionnaires in your current scope.'}
+            </p>
           ) : (
-            branch(state.submissions, state.groupLevels)
+            branch(
+              tracking ? state.tracker : state.submissions,
+              state.groupLevels,
+            )
           )}
         </>
       )}
