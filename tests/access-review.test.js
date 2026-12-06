@@ -15,7 +15,7 @@ test('sample cycles separate locales, retain progress across rounds and preserve
     })
   const review = (id, body = {}) =>
     saiWorkspace(
-      reviewMember('DEMO' + id),
+      reviewMember(String(id)),
       { action: 'state', ...body },
       { review: true },
     )
@@ -65,8 +65,8 @@ test('sample cycles separate locales, retain progress across rounds and preserve
     assert.equal(tracker.tree[0].required, required)
   }
   // One state, a district within it, and another district outside it.
-  const mixed = reviewMember('DEMO105')
-  mixed.assignments.push(...reviewMember('DEMO104').assignments, ...reviewMember('DEMO102').assignments)
+  const mixed = reviewMember('105')
+  mixed.assignments.push(...reviewMember('104').assignments, ...reviewMember('102').assignments)
   const branches = (await saiWorkspace(mixed, trackerRequest, { review: true })).tree
   assert.deepEqual(branches.map(node => [node.level, node.name, node.required]), [
     ['state', 'West Bengal', 3], ['district', 'Bengaluru Urban', 1],
@@ -160,7 +160,7 @@ test('independent grants follow each typed assignment and locale across forms, t
   })
   let config = await manage('saveAccessRule', { item: unitRule })
   const rule = config.rules.find((r) => r.name === unitRule.name)
-  const member = reviewMember('DEMO104')
+  const member = reviewMember('104')
   member.assignments = [
     { sourceType: 'designation', sourceId: 101, key: 'sc:4:4912' },
     { sourceType: 'customRole', sourceId: 501, key: 'sc:2:19' },
@@ -379,7 +379,7 @@ test('a delegated admin feature cannot grant access to unit submissions', async 
   })
   const role = roles.find((r) => r.name === 'Reopen assessments')
   const member = {
-    saiId: 'SCTESTADMIN',
+    saiId: '55001',
     phone: '9876543210',
     name: 'Review officer',
     memberId: '55',

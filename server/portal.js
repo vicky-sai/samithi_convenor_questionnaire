@@ -3,6 +3,7 @@ import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
 import { PortalConfigurationError } from './config.js'
+import { normaliseSaiId } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
 import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
@@ -76,7 +77,7 @@ async function handle(req, res, body) {
     ?.slice(16)
   if (action === 'loginOptions') return { live:liveSignIn() }
   if (liveSignIn()) {
-    if(action==='requestOtp') return sendCode(String(body.phone || '').trim(), body.bySaiId === true)
+    if(action==='requestOtp') return sendCode(body.phone, body.bySaiId === true)
     if(action==='verifyOtp') {
       const subject=await verifyCode(body.challenge,body.otp)
       res.setHeader('Set-Cookie',cookie(token(subject,'sai-session',28800),28800))
@@ -95,9 +96,10 @@ async function handle(req, res, body) {
     return {ok:true}
   }
   if (action === 'requestOtp') {
-    const phone = String(body.phone || '')
+    const phone = normaliseSaiId(body.phone)
+    if (!phone) reject(400, 'Enter your numeric Sai Connect ID or registered mobile number.')
     const account = /^\d{10}$/.test(phone) && (await get('account', phone))
-    if (!passwordAccount(account) && (body.saiReview === true || /^DEMO\d{3}$/i.test(phone))) {
+    if (!passwordAccount(account) && (body.saiReview === true || /^\d{3}$/.test(phone))) {
       const member = reviewMember(phone)
       if (!member || !(account || await get('account', member.phone))?.active)
         reject(403, 'Choose a supported demo account.')

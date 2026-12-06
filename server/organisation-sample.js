@@ -64,9 +64,7 @@ const reviewViewers = {
 }
 
 export function sampleMember(identifier) {
-  const phone = String(identifier)
-    .toUpperCase()
-    .replace(/^DEMO(\d{3})$/, '9000000$1')
+  const phone = String(identifier).replace(/^(\d{3})$/, '9000000$1')
   if (!publicNumbers.has(phone)) return null
   const unit = [...reviewConvenors].find(([, number]) => number === phone)
   const assignment = unit
@@ -79,7 +77,7 @@ export function sampleMember(identifier) {
     Success: true,
     Data: {
       MemberID: Number(phone.slice(-3)),
-      SaiConnectID: 'DEMO' + phone.slice(-3),
+      SaiConnectID: phone.slice(-3),
       MemberName: roster.find((r) => r.phone === phone).name,
       RegisteredMobile: phone,
       Designations:

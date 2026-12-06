@@ -46,19 +46,19 @@ async function post(path, body) {
 }
 
 export async function validateMember(identifier, bySaiId = false) {
-  const mobile = !bySaiId && /^\d{10}$/.test(identifier)
   const saiId = normaliseSaiId(identifier)
   if (!saiId)
-    throw problem(400, 'Enter a Sai Connect ID or registered mobile number.')
+    throw problem(400, 'Enter your numeric Sai Connect ID or registered mobile number.')
+  const mobile = !bySaiId && /^\d{10}$/.test(saiId)
   const member = saiMember(
     await post(
       '/api/v1/validate-user',
-      mobile ? { RegisteredMobile: identifier } : { SaiConnectID: saiId },
+      mobile ? { RegisteredMobile: saiId } : { SaiConnectID: saiId },
     ),
   )
   if (
     mobile
-      ? member.phone !== identifier
+      ? member.phone !== saiId
       : member.saiId !== saiId
   )
     throw denied()

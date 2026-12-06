@@ -366,6 +366,9 @@ export function SaiAccessAdmin({ api }) {
                     <input
                       required
                       readOnly={item.revision != null}
+                      inputMode="numeric"
+                      pattern="[0-9]+"
+                      title="Enter the Sai Connect ID using digits only."
                       maxLength={80}
                       value={item.saiId}
                       onChange={(e) => field('saiId', e.target.value)}

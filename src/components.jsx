@@ -234,11 +234,11 @@ export function Guide({ onPick, canPick }) {
       <h3>Review Sai Connect access</h3>
       <div className="demo-list">
         {[
-          ['DEMO106', 'National officer', 'Compare submissions across states and cycles'],
-          ['DEMO105', 'State IT incharge', 'West Bengal districts and units'],
-          ['DEMO104', 'District president', 'Kolkata Samithi and Bhajan Mandali'],
-          ['DEMO102', 'District coordinator and convenor', 'Bengaluru Urban submissions or the Malleswaram questionnaire'],
-          ['DEMO103', 'Shibpur convenor', 'Resume the second review questionnaire'],
+          ['106', 'National officer', 'Compare submissions across states and cycles'],
+          ['105', 'State IT incharge', 'West Bengal districts and units'],
+          ['104', 'District president', 'Kolkata Samithi and Bhajan Mandali'],
+          ['102', 'District coordinator and convenor', 'Bengaluru Urban submissions or the Malleswaram questionnaire'],
+          ['103', 'Shibpur convenor', 'Resume the second review questionnaire'],
         ].map(([id, title, scope]) => <div key={id}>
           <div><strong>{title}</strong><small>{scope}</small></div>
           {canPick ? <button onClick={() => onPick(id)}>{id}</button> : <code>{id}</code>}

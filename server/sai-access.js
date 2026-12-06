@@ -244,7 +244,7 @@ export async function manageSaiAccess(profile, body) {
       } else if (body.action === 'saveAccessAdmin') {
         objectId = normaliseSaiId(item.saiId)
         if (!objectId)
-          throw problem(400, 'Enter a numeric Sai Connect ID or an ID beginning with a letter.')
+          throw problem(400, 'Enter the Sai Connect ID using digits only.')
         if (typeof item.active !== 'boolean')
           throw problem(400, 'Choose an active or inactive profile status.')
         if (

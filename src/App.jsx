@@ -471,7 +471,7 @@ export default function App() {
                   }
                   description={
                     page === 'phone'
-                      ? 'Enter your Sai Connect ID or registered mobile number.'
+                      ? 'Enter your numeric Sai Connect ID or registered mobile number.'
                       : passwordLogin
                         ? 'Enter your admin password.'
                         : operator
@@ -490,6 +490,8 @@ export default function App() {
                         id="phone"
                         autoComplete="username"
                         type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]+"
                         required
                         maxLength={80}
                         value={phone}

@@ -440,11 +440,11 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     await act('openCycle', { revision: view.cycle.revision })
     const {saiWorkspace,reviewMember}=await import('../server/sai-workspace.js')
     const review=(alias,action,params={})=>saiWorkspace(reviewMember(alias),{action,...params},{review:true})
-    const started=await review('DEMO101','state',{cycleId:code})
+    const started=await review('101','state',{cycleId:code})
     assert.equal(started.assessment.unit.samithi,'Ballygunge Samithi')
-    await review('DEMO101','confirm',{cycleId:code,revision:started.assessment.revision,field:'state',value:true})
-    assert.equal((await review('DEMO104','state')).submissions.length,0)
-    await assert.rejects(review('DEMO103','state',{cycleId:code}),{status:404})
+    await review('101','confirm',{cycleId:code,revision:started.assessment.revision,field:'state',value:true})
+    assert.equal((await review('104','state')).submissions.length,0)
+    await assert.rejects(review('103','state',{cycleId:code}),{status:404})
     const convenor = await get('account', '9000000101')
     const state = await workspace(convenor, { action: 'state', cycleId: code })
     assert.equal(state.assessment.unit.samithi, 'Ballygunge Samithi')
@@ -484,7 +484,7 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       revision: submitted.assessment.revision,
       reason: 'Check the snapshot on a reopened form',
     })
-    for(const [alias,groups] of [['DEMO104',['unit']],['DEMO105',['district','unit']],['DEMO106',['state','district','unit']]]) {
+    for(const [alias,groups] of [['104',['unit']],['105',['district','unit']],['106',['state','district','unit']]]) {
       const history=await review(alias,'state')
       assert.deepEqual(history.groupLevels,groups)
       assert.equal(history.submissions.length,1)
@@ -497,7 +497,7 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     const reader = {
       action: 'submissionDetail',
       cycleId: code,
-      assessmentId: (await review('DEMO104', 'state')).submissions[0]
+      assessmentId: (await review('104', 'state')).submissions[0]
         .assessmentId,
     }
     const prior = await workspace(admin, {
@@ -856,7 +856,7 @@ test('a transfer moves both cycles of submission history to the new district whi
   body.summary.districts++
   useSource(t,async()=>Response.json(body))
   await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('District officer','district',JSON_ARRAY(JSON_OBJECT('sourceType','designation','sourceId',6701)),0,1,1,0)")
-  const member=locale=>({saiId:'SCTEST'+locale,memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,key:'sc:3:'+locale}]})
+  const member=locale=>({saiId:String(locale),memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,key:'sc:3:'+locale}]})
   const state=locale=>saiWorkspace(member(locale),{action:'state'})
   const cycles=[]
   for(const [idx,scope] of [origin,destination].entries()) {

@@ -8,9 +8,7 @@ export function normaliseSaiId(value) {
   const id = Number.isSafeInteger(value) && value >= 0 ? String(value) : value
   if (typeof id !== 'string') return null
   const trimmed = id.trim()
-  return /^(?:[0-9]{1,80}|[A-Za-z][A-Za-z0-9_-]{1,79})$/.test(trimmed)
-    ? trimmed.toUpperCase()
-    : null
+  return /^[0-9]{1,80}$/.test(trimmed) ? trimmed : null
 }
 
 export function validRulePermission({ scopeKind, canFill, canView }) {

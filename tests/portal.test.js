@@ -130,7 +130,7 @@ test('a denied Sai Connect review session can switch to the password administrat
   const active = await query('SELECT id FROM sai_permission_rule WHERE review_only=1 AND active=1')
   try {
     await query('UPDATE sai_permission_rule SET active=0 WHERE review_only=1')
-    const review = await call('requestOtp', { phone: 'DEMO102' })
+    const review = await call('requestOtp', { phone: '102' })
     const verified = await call('verifyOtp', { challenge: review.body.challenge, otp: '123456' })
     assert.equal(verified.statusCode, 200)
     const deniedCookie = verified.headers['Set-Cookie'].split(';')[0]
@@ -2425,7 +2425,7 @@ test('Sai Connect review sign-in applies editable rules and keeps admin grants p
   const {body:config}=await admin('accessConfiguration')
   const rule=config.rules.find(r=>r.scopeKind==='district' && r.assignments.some(a=>a.sourceType==='designation' && a.sourceId===101))
   assert.equal(rule.reviewOnly,1)
-  const start=await call('requestOtp',{phone:'DEMO104'})
+  const start=await call('requestOtp',{phone:'104'})
   const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'123456'})
   const cookie=signed.headers['Set-Cookie'].split(';')[0]
   assert.equal((await call('state',{},cookie)).body.profile.role,'viewer')
@@ -2443,13 +2443,20 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   const role=await admin('saveAccessRole',{item:{name:'Audit only',features:['audit']}})
   assert.equal(role.statusCode,200,role.body.error)
   const roleId=role.body.roles.find(r=>r.name==='Audit only').id
-  const profile = {saiId:'SC0009', name:'Officer', active:true, roleIds:[roleId]}
+  const profile = {saiId:'0009', name:'Officer', active:true, roleIds:[roleId]}
   const numeric = { ...profile, saiId:'007269', mobile:'9876543210' }
   const numericSave = await admin('saveAccessAdmin', {item:numeric})
   assert.equal(numericSave.statusCode, 200)
   assert.deepEqual(numericSave.body.admins.find(a => a.saiId === numeric.saiId).roleIds, [roleId])
-  const invalidId = await admin('saveAccessAdmin', {item:{...numeric, saiId:'@123'}})
-  assert.match(invalidId.body.error, /Sai Connect ID/)
+  for (const saiId of ['SC0009', '12-34', '1.23', '@123']) {
+    const invalid = await admin('saveAccessAdmin', {item:{...numeric, saiId}})
+    assert.equal(invalid.statusCode, 400)
+    assert.match(invalid.body.error, /digits only/)
+  }
+  await assert.rejects(
+    query("INSERT INTO sai_admin_profile(sai_id,name,active) VALUES ('SC0009','Example',1)"),
+    (error) => [3819, 4025].includes(error.errno),
+  )
   const missingRole = await admin('saveAccessAdmin', {item:{...numeric, roleIds:[]}})
   assert.match(missingRole.body.error, /role/)
   for (const mobile of [undefined, '12345'])
@@ -2465,8 +2472,8 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   }})
   assert.equal(edited.statusCode, 200)
   assert.equal(edited.body.admins.find(a => a.saiId === profile.saiId).mobile, '9876543211')
-  const member={MemberID:9,SaiConnectID:'SC0009',RegisteredMobile:'9876543210',MemberName:'Officer',Designations:[],CustomRoles:[]}
-  let verified='ANOTHER'
+  const member={MemberID:9,SaiConnectID:'0009',RegisteredMobile:'9876543210',MemberName:'Officer',Designations:[],CustomRoles:[]}
+  let verified='0010'
   useSource(t,async(url,request)=>{
     assert.equal(request.method,'POST')
     const b=JSON.parse(request.body)
@@ -2484,6 +2491,7 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   t.after(()=>keys.forEach((k,i)=>{if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i]}))
   Object.assign(process.env,{SAICONNECT_AUTH_MODE:'otp',SAICONNECT_OTP_SEND_PATH:'/send',SAICONNECT_OTP_VERIFY_PATH:'/verify'})
   assert.equal((await admin('state')).statusCode,401)
+  assert.equal((await call('requestOtp',{phone:'SC0009'})).statusCode,400)
   const request=await call('requestOtp',{phone:member.RegisteredMobile})
   assert.equal(request.statusCode,200,request.body.error)
   assert.equal((await call('requestOtp',{phone:member.SaiConnectID})).statusCode,429)
