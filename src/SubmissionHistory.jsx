@@ -69,7 +69,7 @@ const levels = {
   state: { label: 'State', icon: MapIcon },
   district: { label: 'District', icon: MapPin },
 }
-function Branch({ nodes, depth = 0, onView, expandMatches, treeRef, selection, onToggle }) {
+function Branch({ nodes, depth = 0, onView, onReopen, expandMatches, treeRef, selection, onToggle }) {
   return (
     <div className={'st-tree st-depth-' + depth} ref={treeRef}>
       {nodes.map((node) => {
@@ -107,33 +107,37 @@ function Branch({ nodes, depth = 0, onView, expandMatches, treeRef, selection, o
               selection={selection}
               onToggle={onToggle}
               onView={onView}
+              onReopen={onReopen}
               expandMatches={expandMatches}
             />
           </details>
         ) : (
           <div key={node.id} className="st-unit">
-            <div>
+            <div className="st-unit-info">
               {selection && node.assessmentId && node.status === 'Submitted' ? (
                 <label className="st-unit-choice">
-                  <input type="checkbox" checked={selection.has(node.assessmentId)} onChange={() => onToggle(node)} />
-                  <strong>{node.name}</strong>
+                  <input type="checkbox" aria-label={node.name} checked={selection.has(node.assessmentId)} onChange={() => onToggle(node)} />
+                  <span className="st-unit-text"><strong>{node.name}</strong><small>{categoryName(node.category)}</small></span>
                 </label>
-              ) : <strong>{node.name}</strong>}
-              <small>{categoryName(node.category)}</small>
+              ) : (
+                <span className="st-unit-text"><strong>{node.name}</strong><small>{categoryName(node.category)}</small></span>
+              )}
             </div>
             <Status value={node.status} />
-            {onView && node.assessmentId && (
-              <button
-                className="st-link"
-                onClick={(event) =>
-                  onView(node.assessmentId, event.currentTarget)
-                }
-              >
-                {node.status === 'Submitted'
-                  ? 'View submission'
-                  : 'View previous submission'}{' '}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
+            {node.assessmentId && (
+              <div className="st-unit-actions">
+                {onView && (
+                  <button className="st-link" onClick={event => onView(node.assessmentId, event.currentTarget)}>
+                    {node.status === 'Submitted' ? 'View submission' : 'View previous submission'}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+                {onReopen && node.status === 'Submitted' && (
+                  <button className="st-link" aria-label={'Reopen submission for ' + node.name} onClick={() => onReopen(node)}>
+                    Reopen
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )
@@ -180,7 +184,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
     [assessment, setAssessment] = useState(null),
     [attempt, retry] = useState(0)
   const [selection, setSelection] = useState(null)
-  const [confirming, setConfirming] = useState(false)
+  const [reopenTargets, setReopenTargets] = useState(null)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -198,19 +202,29 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
       return next
     })
   }
+  function confirmReopen(units) {
+    setSaveError('')
+    setReason('')
+    setReopenTargets(units)
+  }
   async function reopen(event) {
     event.preventDefault()
-    if (saving || !selection?.size || !reason.trim()) return
+    if (saving || !reopenTargets?.length || !reason.trim()) return
     setSaving(true)
     setSaveError('')
     try {
       const { reopened } = await api('reopenSubmissions', {
         cycleId: cycle.id, reason,
-        selections: Array.from(selection.values(), ({ assessmentId, revision }) => ({ assessmentId, revision })),
+        selections: reopenTargets.map(({ assessmentId, revision }) => ({ assessmentId, revision })),
       })
       setNotice(reopened + (reopened === 1 ? ' submission reopened.' : ' submissions reopened.'))
-      setConfirming(false)
-      setSelection(null)
+      setReopenTargets(null)
+      setSelection(current => {
+        if (!current) return null
+        const remaining = new Map(current)
+        for (const unit of reopenTargets) remaining.delete(unit.assessmentId)
+        return remaining.size ? remaining : null
+      })
       setReason('')
       setResult(null)
       retry(n => n + 1)
@@ -218,7 +232,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
     } catch (e) {
       setSaveError(e.message)
       if ([403, 404, 409].includes(e.status)) {
-        setConfirming(false)
+        setReopenTargets(null)
         setSelection(null)
         setResult(null)
         retry(n => n + 1)
@@ -421,7 +435,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
           </div>
         )}
         {notice && <p role="status">{notice}</p>}
-        {saveError && !confirming && <p role="alert">{saveError}</p>}
+        {saveError && !reopenTargets && <p role="alert">{saveError}</p>}
         {error ? (
           <p role="alert">
             {error}{' '}
@@ -477,10 +491,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
                         }}>
                           Select all {data.summary.submitted} matching {data.summary.submitted === 1 ? 'submission' : 'submissions'}
                         </button>
-                        <button className="st-action" disabled={!selection.size} onClick={() => {
-                          setSaveError('')
-                          setConfirming(true)
-                        }}>
+                        <button className="st-action" disabled={!selection.size} onClick={() => confirmReopen([...selection.values()])}>
                           Reopen selected ({selection.size})
                         </button>
                         <button className="st-link" onClick={() => {
@@ -502,6 +513,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
                   nodes={data.tree}
                   selection={selection}
                   onToggle={toggleUnit}
+                  onReopen={canReopen && cycle.writable && (unit => confirmReopen([unit]))}
                   onView={canRead && ((id, button) => {
                     returnFocus.current = button
                     setAssessment(id)
@@ -519,21 +531,23 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
           </>
         )}
       </section>
-      {confirming && (
-        <SidePanel title="Reopen selected submissions" onClose={() => !saving && setConfirming(false)}>
+      {reopenTargets && (
+        <SidePanel title={reopenTargets.length === 1 ? 'Reopen submission' : 'Reopen selected submissions'} onClose={() => !saving && setReopenTargets(null)}>
           <form onSubmit={reopen} aria-busy={saving}>
             <div className="fa-dialog-body fa-stack">
-              <p>{cycle.name} · {selection.size} selected</p>
-              <ul className="st-reopen-units">{Array.from(selection.values(), unit => <li key={unit.assessmentId}>{unit.name}</li>)}</ul>
-              <p>The convenors can edit and submit again. The previous submitted revisions remain available.</p>
+              <p>{cycle.name} · {reopenTargets.length} selected</p>
+              <ul className="st-reopen-units">{reopenTargets.map(unit => <li key={unit.assessmentId}>{unit.name}</li>)}</ul>
+              <p>{reopenTargets.length === 1
+                ? 'The convenor can edit and submit again. The previous submitted revision remains available.'
+                : 'The convenors can edit and submit again. The previous submitted revisions remain available.'}</p>
               <label className="fa-field">Reason for reopening
                 <textarea required maxLength={2000} disabled={saving} value={reason} onChange={e => setReason(e.target.value)} />
               </label>
-              <small>The same reason is recorded for each selected submission.</small>
+              {reopenTargets.length > 1 && <small>The same reason is recorded for each selected submission.</small>}
               {saveError && <p className="fa-error" role="alert">{saveError}</p>}
             </div>
             <div className="fa-dialog-foot">
-              <button type="button" className="fa-action" disabled={saving} onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className="fa-action" disabled={saving} onClick={() => setReopenTargets(null)}>Cancel</button>
               <button className="fa-action accent" disabled={saving || !reason.trim()}>{saving ? 'Reopening…' : 'Confirm reopen'}</button>
             </div>
           </form>
