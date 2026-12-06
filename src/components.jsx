@@ -174,7 +174,7 @@ export function Footer() {
     </footer>
   )
 }
-export function Modal({ title, onClose, children, role, describedBy, initialFocus }) {
+export function AlertDialog({ title, onClose, children, describedBy, initialFocus }) {
   const dialog = useRef()
   const titleId = useId()
   useLayoutEffect(() => {
@@ -186,7 +186,7 @@ export function Modal({ title, onClose, children, role, describedBy, initialFocu
   return (
     <dialog
       ref={dialog}
-      role={role}
+      role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       onCancel={event => {

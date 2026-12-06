@@ -47,7 +47,7 @@ import {
   materialize,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
-import { AdminDialog } from './AdminDialog.jsx'
+import { SidePanel } from './SidePanel.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
@@ -2826,10 +2826,9 @@ export function FrameworkAdmin({
         </div>
       )}
       {editor && (
-        <AdminDialog
+        <SidePanel
           title={modalTitles[editor.mode]}
           onClose={close}
-          drawer={['definition', 'account', 'inspect'].includes(editor.mode)}
         >
           {editor.mode === 'versions' ? (
             <VersionSummary
@@ -3017,7 +3016,7 @@ export function FrameworkAdmin({
               </div>
             </form>
           )}
-        </AdminDialog>
+        </SidePanel>
       )}
     </section>
   )

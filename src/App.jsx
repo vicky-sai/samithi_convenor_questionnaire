@@ -20,6 +20,7 @@ import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
 import { assessmentSummary } from './framework.js'
 import { Assessment, ResponseList, ReviewCounts } from './Assessment.jsx'
+import { SidePanel } from './SidePanel.jsx'
 import { FrameworkAdmin } from './FrameworkAdmin.jsx'
 import './framework.css'
 import {
@@ -30,7 +31,6 @@ import {
   Header,
   Journey,
   LanguageChooser,
-  Modal,
   Receipt,
   Verification,
 } from './components.jsx'
@@ -651,14 +651,16 @@ export default function App() {
       </main>
       <Footer />
       {modal === 'submittedResponses' && convenor && submitted && (
-        <Modal title="Submitted responses" onClose={() => setModal('')}>
-          <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
-          <ResponseList catalog={submitted.catalog} record={submitted.record} lang={lang}/>
-        </Modal>
+        <SidePanel dismissOnBackdrop title="Submitted responses" onClose={() => setModal('')}>
+          <div className="fa-dialog-body">
+            <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
+            <ResponseList catalog={submitted.catalog} record={submitted.record} lang={lang}/>
+          </div>
+        </SidePanel>
       )}
       {modal === 'formOptions' && convenor && (
-        <Modal title="Form options" onClose={() => setModal('')}>
-          <div className="convenor-options-list">
+        <SidePanel dismissOnBackdrop title="Form options" onClose={() => setModal('')}>
+          <div className="fa-dialog-body convenor-options-list">
             {workspace.cycles.length > 1 ? cycleSelector : <p>{workspace.cycle?.name}</p>}
             {unitSelector}
             {!a?.has_submitted && workspace.previousSubmission && (
@@ -675,11 +677,11 @@ export default function App() {
               if (await logout()) setModal('')
             }}>{t('logout')}</button>
           </div>
-        </Modal>
+        </SidePanel>
       )}
       {modal === 'languages' && (
-        <Modal title={t('choose')} onClose={() => setModal('')}>
-          <div className="all-languages">
+        <SidePanel dismissOnBackdrop title={t('choose')} onClose={() => setModal('')}>
+          <div className="fa-dialog-body all-languages">
             {languages.map((l) => (
               <button
                 key={l.id}
@@ -697,34 +699,39 @@ export default function App() {
               </button>
             ))}
           </div>
-        </Modal>
+        </SidePanel>
       )}
       {modal === 'guide' && (
-        <Modal title="Demo guide" onClose={() => setModal('')}>
-          <Guide
-            canPick={!profile}
-            onPick={(n) => {
-              setModal('')
-              setPhone(n)
-              setSaiReview(false)
-              go('phone')
-            }}
-          />
-        </Modal>
+        <SidePanel dismissOnBackdrop title="Demo guide" onClose={() => setModal('')}>
+          <div className="fa-dialog-body">
+            <Guide
+              canPick={!profile}
+              onPick={(n) => {
+                setModal('')
+                setPhone(n)
+                setSaiReview(false)
+                go('phone')
+              }}
+            />
+          </div>
+        </SidePanel>
       )}
       {modal === 'submit' && (
-        <Modal
+        <SidePanel
+          dismissOnBackdrop
           title={t('submit')}
           onClose={() => {
             if (!busy) setModal('')
           }}
         >
-          <ReviewCounts summary={assessmentSummary(workspace.catalog, a)} />
-          <p>
-            Submitting will save this version of your responses for authorised
-            office bearers. You can sign in again to view your submitted responses.
-          </p>
-          <div className="question-actions">
+          <div className="fa-dialog-body">
+            <ReviewCounts summary={assessmentSummary(workspace.catalog, a)} />
+            <p>
+              Submitting will save this version of your responses for authorised
+              office bearers. You can sign in again to view your submitted responses.
+            </p>
+          </div>
+          <div className="fa-dialog-foot">
             <button
               className="secondary"
               disabled={busy}
@@ -747,7 +754,7 @@ export default function App() {
               {t('submit')}
             </button>
           </div>
-        </Modal>
+        </SidePanel>
       )}
     </>
   )

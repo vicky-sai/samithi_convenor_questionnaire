@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { Modal } from './components.jsx'
+import { AlertDialog } from './components.jsx'
 
 const ConfirmationContext = createContext(null)
 
@@ -64,9 +64,8 @@ export function ConfirmationProvider({ children }) {
     <ConfirmationContext.Provider value={ask}>
       {children}
       {question && (
-        <Modal
+        <AlertDialog
           title={question.title}
-          role="alertdialog"
           describedBy={descriptionId}
           initialFocus={initialButton}
           onClose={() => answer(false)}
@@ -102,7 +101,7 @@ export function ConfirmationProvider({ children }) {
               </button>
             )}
           </div>
-        </Modal>
+        </AlertDialog>
       )}
     </ConfirmationContext.Provider>
   )

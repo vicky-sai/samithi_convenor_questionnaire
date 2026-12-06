@@ -307,11 +307,6 @@
   border: 0;
   padding: 0;
 }
-.fa-dialog {
-  width: min(720px, 94vw);
-  max-height: 90dvh;
-  overscroll-behavior: contain;
-}
 .fa-dialog-head,
 .fa-dialog-foot,
 .fa-dialog-body {
@@ -615,7 +610,12 @@
   }
 }
 
+html:has(.fa-drawer[open]) {
+  overflow: hidden;
+}
 .fa-dialog.fa-drawer {
+  overflow: hidden;
+  overscroll-behavior: contain;
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0;
@@ -650,7 +650,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   align-content: start;
+}
+.fa-drawer .fa-dialog-foot {
+  padding-bottom: max(15px, env(safe-area-inset-bottom));
 }
 .fa-drawer :is(.fa-dialog-head, .fa-dialog-foot) {
   flex-shrink: 0;

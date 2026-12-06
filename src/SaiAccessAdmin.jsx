@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AdminDialog } from './AdminDialog.jsx'
+import { SidePanel } from './SidePanel.jsx'
 import {
   scopeNames,
   validRulePermission,
@@ -334,12 +334,12 @@ export function SaiAccessAdmin({ api }) {
         </>
       )}
       {item && (
-        <AdminDialog
+        <SidePanel
           title={item.revision != null ? 'Edit ' + item.name : lists[tab][1]}
           onClose={() => !busy && edit(null)}
         >
-          <form onSubmit={save} className="fa-dialog-body fa-stack">
-            <fieldset className="fa-unset fa-stack" disabled={busy}>
+          <form onSubmit={save} aria-busy={busy}>
+            <fieldset className="fa-dialog-body fa-unset fa-stack" disabled={busy}>
               <label className="fa-field">
                 Name
                 <input
@@ -427,27 +427,28 @@ export function SaiAccessAdmin({ api }) {
                   {error}
                 </p>
               )}
-              <div className="fa-actions">
-                <button
-                  type="button"
-                  className="fa-action"
-                  onClick={() => edit(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  className="primary"
-                  disabled={
-                    tab === 'rules' &&
-                    (!item.assignments.length || !validRulePermission(item))
-                  }
-                >
-                  Save
-                </button>
-              </div>
             </fieldset>
+            <div className="fa-dialog-foot">
+              <button
+                type="button"
+                disabled={busy}
+                className="fa-action"
+                onClick={() => edit(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  (tab === 'rules' && (!item.assignments.length || !validRulePermission(item)))
+                }
+              >
+                Save
+              </button>
+            </div>
           </form>
-        </AdminDialog>
+        </SidePanel>
       )}
     </section>
   )

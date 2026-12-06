@@ -12,7 +12,7 @@ import {
 } from './data/cycle-questionnaire.js'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
-import { AdminDialog } from './AdminDialog.jsx'
+import { SidePanel } from './SidePanel.jsx'
 
 function unitCount(count, singular, plural) {
   return count + ' ' + (count === 1 ? singular : plural)
@@ -223,8 +223,7 @@ export function CycleAdmin({
         </p>
       )}
       {draft && (
-        <AdminDialog
-          drawer
+        <SidePanel
           title={draft.id ? 'Edit cycle' : 'Add cycle'}
           onClose={close}
           action={
@@ -415,7 +414,7 @@ export function CycleAdmin({
               </p>
             )}
           </form>
-        </AdminDialog>
+        </SidePanel>
       )}
       {cycles.map((c) => (
         <article className="fa-record fa-cycle-card st-cycle" key={c.id}>

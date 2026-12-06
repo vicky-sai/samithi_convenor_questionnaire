@@ -1,9 +1,9 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
-export function AdminDialog({ title, drawer, onClose, action, children }) {
+export function SidePanel({ title, onClose, action, children, dismissOnBackdrop = false }) {
   const ref = useRef(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog.showModal()
     return () => dialog.close()
@@ -11,8 +11,14 @@ export function AdminDialog({ title, drawer, onClose, action, children }) {
   return (
     <dialog
       ref={ref}
-      className={'fa-dialog' + (drawer ? ' fa-drawer' : '')}
+      className="fa-dialog fa-drawer"
       aria-label={title}
+      onClick={(event) => {
+        if (!dismissOnBackdrop || event.target !== event.currentTarget) return
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
+          onClose()
+      }}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
@@ -24,7 +30,7 @@ export function AdminDialog({ title, drawer, onClose, action, children }) {
         <button
           type="button"
           className="fa-action"
-          aria-label="Close editor"
+          aria-label="Close panel"
           onClick={onClose}
         >
           <X size={17} />
