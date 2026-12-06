@@ -79,15 +79,6 @@ export default function App() {
   useEffect(() => {
     if (failure) setModal((current) => current === 'submit' ? '' : current)
   }, [failure])
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
   const t = (key) => copy(lang, key)
   function setLang(id) {
     setLocale(id)

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useId, useLayoutEffect, useRef } from 'react'
 import {
   BookOpen,
   Check,
@@ -174,24 +174,32 @@ export function Footer() {
     </footer>
   )
 }
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children, role, describedBy, initialFocus }) {
   const dialog = useRef()
-  useEffect(() => {
+  const titleId = useId()
+  useLayoutEffect(() => {
     const d = dialog.current
     d.showModal()
+    initialFocus?.current?.focus()
     return () => d.close()
-  }, [])
+  }, [initialFocus])
   return (
     <dialog
       ref={dialog}
-      onCancel={onClose}
+      role={role}
+      aria-labelledby={titleId}
+      aria-describedby={describedBy}
+      onCancel={event => {
+        event.preventDefault()
+        onClose()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
       <div className="modal-inner">
         <div className="modal-top">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button
             autoFocus
             className="icon-button"

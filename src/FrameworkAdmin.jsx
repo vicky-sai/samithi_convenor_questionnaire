@@ -1,3 +1,4 @@
+import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import {
   sectionAbbreviation,
@@ -2116,6 +2117,7 @@ export function FrameworkAdmin({
   const [snapshotReview, setSnapshotReview] = useState(null)
   const [snapshotCycle, setSnapshotCycle] = useState('')
   const [snapshotGuard, setSnapshotGuard] = useState(false)
+  const ask = useConfirmation()
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
   const editions = state.masterEditions || []
@@ -2204,8 +2206,15 @@ export function FrameworkAdmin({
     }
   }
   const base = () => ({ catalog, revision: frame.draftRevision, id: frame.id })
-  const changeTab = (id) => {
-    if (tab === 'snapshots' && id !== tab && snapshotGuard && !window.confirm('Leave this page and discard unsaved unit selections?')) return
+  const changeTab = async (id) => {
+    if (tab === 'snapshots' && id !== tab && snapshotGuard) {
+      const discard = await ask(
+        'Discard unit selections?',
+        'Leaving this page will discard your unsaved coverage changes.',
+        'Discard and leave',
+      )
+      if (!discard) return
+    }
     if (tab !== id) setSnapshotGuard(false)
     if (id === 'snapshots' && tab !== id) {
       setSnapshotCycle('')

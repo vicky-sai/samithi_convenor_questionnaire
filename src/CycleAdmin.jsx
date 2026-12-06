@@ -1,3 +1,4 @@
+import { useConfirmation } from './Confirmation.jsx'
 import {
   cycleDateIssue,
   cycleStatusLabel,
@@ -24,6 +25,7 @@ export function CycleAdmin({
   onSnapshot,
   renderSettings,
 }) {
+  const ask = useConfirmation()
   const formId = useId()
   const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
@@ -83,7 +85,11 @@ export function CycleAdmin({
     if (!version) {
       if (
         rules &&
-        !window.confirm('Remove this category and its cycle settings?')
+        !(await ask(
+          'Remove category?',
+          'Removing this category also removes its settings from this cycle.',
+          'Remove category',
+        ))
       )
         return
       delete bindingSources[frame.id]
@@ -107,9 +113,11 @@ export function CycleAdmin({
           const next = compatibleCycleRules(rules, catalogue)
           if (
             JSON.stringify(next) !== JSON.stringify(rules) &&
-            !window.confirm(
-              'Some saved choices are unavailable in this version. Keep the settings that still apply and switch versions?',
-            )
+            !(await ask(
+              'Switch framework version?',
+              'Some saved choices are unavailable in this version. Switching will keep the settings that still apply.',
+              'Switch version',
+            ))
           )
             return
           if (Object.keys(next).length) questionnaire[frame.id] = next

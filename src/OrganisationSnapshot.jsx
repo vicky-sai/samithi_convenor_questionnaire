@@ -1,3 +1,4 @@
+import { useConfirmation } from './Confirmation.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
@@ -644,6 +645,7 @@ export function OrganisationSnapshots({
   refresh,
   guard,
 }) {
+  const ask = useConfirmation()
   const [screen, setScreen] = useState(
     initialReview ? 'review' : initialCycle ? 'detail' : 'list',
   )
@@ -785,11 +787,15 @@ export function OrganisationSnapshots({
   function mayLeave() {
     return (
       !pending ||
-      window.confirm('Discard the unsaved selection for this snapshot?')
+      ask(
+        'Discard coverage changes?',
+        'Your unsaved unit selections for this snapshot will be discarded.',
+        'Discard changes',
+      )
     )
   }
-  function chooseCapture(id) {
-    if (!mayLeave()) return
+  async function chooseCapture(id) {
+    if (!(await mayLeave())) return
     carry.current = null
     selectionEdited.current = false
     setNotice('')
@@ -798,9 +804,9 @@ export function OrganisationSnapshots({
     setCaptureId(id)
     if (frozen) setCycleId('')
   }
-  function chooseCycle(id) {
+  async function chooseCycle(id) {
     const target = cycles.find((c) => c.id === id)
-    if (target && target.status !== 'draft' && !mayLeave()) return
+    if (target && target.status !== 'draft' && !(await mayLeave())) return
     carry.current =
       !frozen && (selectionEdited.current || target?.captureId !== captureId)
         ? selected
@@ -837,7 +843,7 @@ export function OrganisationSnapshots({
     setScreen('detail')
   }
   async function create(forCycle = false) {
-    if (!mayLeave()) return
+    if (!(await mayLeave())) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -856,8 +862,8 @@ export function OrganisationSnapshots({
       setBusy(false)
     }
   }
-  function backToList() {
-    if (!mayLeave()) return
+  async function backToList() {
+    if (!(await mayLeave())) return
     setError('')
     setNotice('')
     setScreen('list')
@@ -914,9 +920,11 @@ export function OrganisationSnapshots({
   }
   async function removeCapture(item) {
     if (
-      !window.confirm(
-        'Permanently delete ' + (item.name || 'Snapshot ' + item.id) + '?',
-      )
+      !(await ask(
+        'Delete snapshot?',
+        (item.name || 'Snapshot ' + item.id) + ' will be permanently deleted.',
+        'Delete snapshot',
+      ))
     )
       return
     setBusy(true)
@@ -954,16 +962,20 @@ export function OrganisationSnapshots({
       setBusy(false)
     }
   }
-  function apply() {
+  async function apply() {
     if (
       !review.cycle.generation ||
-      window.confirm(
+      (await ask(
+        'Replace linked snapshot?',
         'Replace the current snapshot and coverage for ' +
           cycle.name +
-          ' with these ' +
+          ' with ' +
+          (capture.name || 'Snapshot ' + captureId) +
+          ' and ' +
           selected.size +
-          ' selected units?',
-      )
+          (selected.size === 1 ? ' selected unit?' : ' selected units?'),
+        'Replace snapshot',
+      ))
     )
       run(
         'applyCapture',
@@ -1014,8 +1026,8 @@ export function OrganisationSnapshots({
           <button
             className="org-link"
             disabled={busy}
-            onClick={() => {
-              if (!mayLeave()) return
+            onClick={async () => {
+              if (!(await mayLeave())) return
               setNotice('')
               setReload((x) => x + 1)
             }}
@@ -1238,12 +1250,16 @@ export function OrganisationSnapshots({
                           <button
                             className="primary"
                             disabled={busy || !!review.readiness.errors.length}
-                            onClick={() => {
+                            onClick={async () => {
                               if (
-                                window.confirm(
+                                await ask(
+                                  'Open assessment cycle?',
                                   'Open this cycle and freeze coverage for ' +
                                     selected.size +
-                                    ' units?',
+                                    (selected.size === 1
+                                      ? ' unit?'
+                                      : ' units?'),
+                                  'Open cycle',
                                 )
                               )
                                 run(
