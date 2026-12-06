@@ -1209,7 +1209,7 @@
 .org-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1.25rem; align-items: start; }
 .org-card, .org-tools { min-width: 0; background: #fff; border: 1px solid var(--fa-stroke); border-radius: .85rem; padding: clamp(1rem, 2vw, 1.5rem); }
 .org-card, .org-tools > div { display: grid; gap: 1rem; }
-.org-coverage { position: sticky; top: 1rem; }
+.org-cycle-sidebar { position: sticky; top: 1rem; display: grid; gap: 1rem; min-width: 0; max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .org-coverage select { max-width: 100%; }
 .org-totals { font-size: .86rem; color: var(--fa-muted); }
 .org-summary { padding-block: .75rem; border-block: 1px solid var(--fa-stroke); display: grid; gap: .45rem; }
@@ -1226,6 +1226,7 @@
 .org-state { background: #f8f6fa; }
 .org-node-label { display: grid; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .org-node-label small { font-size: .76rem; text-transform: capitalize; color: var(--fa-muted); }
+.org-node-label .org-branch-counts { margin-top: .12rem; font-weight: 400; text-transform: none; line-height: 1.45; }
 .org-unit strong { font-weight: 500; }
 .org-count { margin-inline-start: auto; white-space: nowrap; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--fa-muted); }
 .org-expand { display: grid; place-items: center; background: transparent; color: var(--fa-accent); border: 0; width: 1.65rem; height: 2rem; padding: 0; cursor: pointer; }
@@ -1235,7 +1236,8 @@
 .org-tools > div { margin-top: 1rem; }
 @media (max-width: 800px) {
   .org-layout { grid-template-columns: minmax(0, 1fr); }
-  .org-coverage { position: static; }
+  .org-cycle-sidebar { position: static; max-height: none; overflow: visible; }
+  .org-layout .org-tree { max-height: 55dvh; overflow-y: auto; }
   .org-capture label { width: 100%; }
   .org-tree ul { margin-inline-start: .4rem; padding-inline-start: .35rem; }
   .org-leaf-mark { width: .75rem; }
@@ -1250,6 +1252,7 @@
   .org-register thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .org-register tr { padding-block: .7rem; border-bottom: 1px solid var(--fa-stroke); }
   .org-register td { padding: .25rem 0; border: 0; }
+  .org-register td.org-register-action:empty { display: none; }
   .org-register td[data-label]::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--fa-muted); }
 }
 .org-back { justify-self: start; }
@@ -1273,7 +1276,8 @@
 .org-register-actions { display: flex; justify-content: flex-end; }
 .org-register-actions button, .org-tree-controls, .org-delete { display: inline-flex; align-items: center; gap: .45rem; }
 .org-register td:first-child, .org-page-header h2, .org-description { overflow-wrap: anywhere; }
-.org-register .org-delete { margin-top: .45rem; color: #943b43; }
+.org-register .org-register-action { text-align: end; }
+.org-register .org-delete { white-space: nowrap; color: #943b43; }
 .org-tree-controls { flex-wrap: wrap; }
 .org-tree-controls select { width: auto; }
 .org-metadata { display: grid; gap: .75rem; max-width: 42rem; }

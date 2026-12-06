@@ -4,6 +4,7 @@ export const eligible = (r) =>
 export function coverageTree(rows, filter, selected) {
   const children = new Map(),
     leaves = new Map(),
+    branchCounts = new Map(),
     visible = new Set(),
     byId = new Map(rows.map((r) => [r.unitId, r]))
   const term = filter.name?.trim().toLowerCase()
@@ -26,6 +27,19 @@ export function coverageTree(rows, filter, selected) {
         (row.kind === 'unit' &&
           selected.has(row.unitId) === (filter.included === 'yes')))
     for (let r = row; r; r = byId.get(r.parentId)) {
+      if (r.kind !== 'unit') {
+        if (!branchCounts.has(r.unitId))
+          branchCounts.set(r.unitId, {
+            state: 0,
+            district: 0,
+            samithi: 0,
+            'bhajan-mandali': 0,
+          })
+        if (r !== row) {
+          const counts = branchCounts.get(r.unitId)
+          counts[row.kind === 'unit' ? row.category : row.kind]++
+        }
+      }
       if (match) visible.add(r.unitId)
       if (eligible(row)) {
         if (!leaves.has(r.unitId)) leaves.set(r.unitId, [])
@@ -33,5 +47,5 @@ export function coverageTree(rows, filter, selected) {
       }
     }
   }
-  return { children, leaves, visible }
+  return { children, leaves, visible, branchCounts }
 }

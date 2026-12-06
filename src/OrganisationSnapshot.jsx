@@ -50,6 +50,18 @@ const emptyFilter = {
   category: '',
   included: '',
 }
+function branchSummary(kind, counts) {
+  const parts = []
+  function add(n, singular, plural) {
+    parts.push(n + ' ' + (n === 1 ? singular : plural))
+  }
+  if (kind === 'national') add(counts.state, 'state', 'states')
+  if (kind !== 'district') add(counts.district, 'district', 'districts')
+  add(counts.samithi, 'Samithi', 'Samithis')
+  add(counts['bhajan-mandali'], 'Bhajan Mandali', 'Bhajan Mandalis')
+  add(counts.samithi + counts['bhajan-mandali'], 'total unit', 'total units')
+  return parts.join(' · ')
+}
 function Hierarchy({
   rows,
   selected,
@@ -172,6 +184,11 @@ function Hierarchy({
                   ? ' · No framework'
                   : ''}
             </small>
+            {tree.branchCounts.has(row.unitId) && (
+              <small className="org-branch-counts">
+                {branchSummary(row.kind, tree.branchCounts.get(row.unitId))}
+              </small>
+            )}
           </span>
           {!preview && children.length > 0 && (
             <span
@@ -320,6 +337,7 @@ function SnapshotList({
   remove,
 }) {
   const entries = [...drafts.map((s) => ({ ...s, pending: true })), ...captures]
+  const showActions = remove && captures.some((s) => !s.cycles.length)
   return (
     <section className="org-card" aria-label="Snapshot register">
       {create && (
@@ -339,6 +357,9 @@ function SnapshotList({
                 <th>Status</th>
                 <th>Captured hierarchy</th>
                 <th>Linked assessment cycles</th>
+                {showActions && (
+                  <th className="org-register-action">Actions</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -364,18 +385,6 @@ function SnapshotList({
                         : 'Sai Connect'}
                     </small>
                     {s.description && <small>{s.description}</small>}
-                    {remove && !s.pending && !s.cycles.length && (
-                      <button
-                        type="button"
-                        className="org-link org-delete"
-                        disabled={busy}
-                        onClick={() => remove(s)}
-                        aria-label={'Delete ' + (s.name || 'Snapshot ' + s.id)}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                        Delete
-                      </button>
-                    )}
                   </td>
                   <td data-label="Status">
                     <span
@@ -435,6 +444,24 @@ function SnapshotList({
                       'Unlinked'
                     )}
                   </td>
+                  {showActions && (
+                    <td className="org-register-action">
+                      {!s.pending && !s.cycles.length && (
+                        <button
+                          type="button"
+                          className="org-link org-delete"
+                          disabled={busy}
+                          onClick={() => remove(s)}
+                          aria-label={
+                            'Delete ' + (s.name || 'Snapshot ' + s.id)
+                          }
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -1100,215 +1127,224 @@ export function OrganisationSnapshots({
                 </p>
               </section>
             )}
-            <aside className="org-card org-coverage">
-              <h3>Assessment coverage</h3>
-              <div className="org-summary">
-                <strong>
-                  {selected.size}{' '}
-                  <span>
-                    {selected.size === 1 ? 'unit selected' : 'units selected'}
-                  </span>
-                </strong>
-                {Object.entries(categories).map(([id, name]) => (
-                  <div key={id}>
-                    <span>{name}</span>
-                    <b>
-                      {selectedUnits.filter((r) => r.category === id).length} /{' '}
-                      {
-                        rows.filter((r) => r.category === id && eligible(r))
-                          .length
-                      }
-                    </b>
-                  </div>
-                ))}
-              </div>
-              {editable && !!rows.length && (
-                <details>
-                  <summary>Select by category</summary>
-                  {Object.entries(categories).map(([id, name]) => {
-                    const ids = rows
-                      .filter((r) => r.category === id && eligible(r))
-                      .map((r) => r.unitId)
-                    return (
-                      <label className="org-category" key={id}>
-                        <Check
-                          label={'Include all ' + name}
-                          total={ids.length}
-                          selected={ids.filter((i) => selected.has(i)).length}
-                          disabled={busy}
-                          change={(on) => toggle(ids, on)}
-                        />
-                        {name}
-                      </label>
-                    )
-                  })}
-                </details>
-              )}
-              {!cycleId ? (
-                <p>
-                  {configure
-                    ? 'Select individual units or a branch to set coverage.'
-                    : 'Choose a linked cycle to see its coverage.'}
-                </p>
-              ) : frozen ? (
-                <p>Coverage is frozen for this cycle.</p>
-              ) : (
-                review && (
-                  <>
-                    {!capture &&
-                      review.readiness.errors.map((m) => (
-                        <p key={m} className="fa-error">
-                          {m}
-                        </p>
-                      ))}
-                    {linked && (
-                      <small>
-                        {dirty
-                          ? 'Unsaved changes'
-                          : review.cycle.confirmed
-                            ? 'Coverage confirmed'
-                            : 'Coverage saved'}
-                      </small>
-                    )}
-                    {linked && dirty && configure && (
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() =>
-                          run(
-                            'saveCoverage',
-                            { units: [...selected] },
-                            'Coverage saved.',
-                          )
+            <aside
+              className="org-cycle-sidebar"
+              aria-label="Assessment cycle coverage and linkage"
+            >
+              <section className="org-card org-coverage">
+                <h3>Assessment coverage</h3>
+                <div className="org-summary">
+                  <strong>
+                    {selected.size}{' '}
+                    <span>
+                      {selected.size === 1 ? 'unit selected' : 'units selected'}
+                    </span>
+                  </strong>
+                  {Object.entries(categories).map(([id, name]) => (
+                    <div key={id}>
+                      <span>{name}</span>
+                      <b>
+                        {selectedUnits.filter((r) => r.category === id).length}{' '}
+                        /{' '}
+                        {
+                          rows.filter((r) => r.category === id && eligible(r))
+                            .length
                         }
-                      >
-                        Save coverage
-                      </button>
-                    )}
-                    {linked &&
-                      !dirty &&
-                      !review.cycle.confirmed &&
-                      configure && (
+                      </b>
+                    </div>
+                  ))}
+                </div>
+                {editable && !!rows.length && (
+                  <details>
+                    <summary>Select by category</summary>
+                    {Object.entries(categories).map(([id, name]) => {
+                      const ids = rows
+                        .filter((r) => r.category === id && eligible(r))
+                        .map((r) => r.unitId)
+                      return (
+                        <label className="org-category" key={id}>
+                          <Check
+                            label={'Include all ' + name}
+                            total={ids.length}
+                            selected={ids.filter((i) => selected.has(i)).length}
+                            disabled={busy}
+                            change={(on) => toggle(ids, on)}
+                          />
+                          {name}
+                        </label>
+                      )
+                    })}
+                  </details>
+                )}
+                {!cycleId ? (
+                  <p>
+                    {configure
+                      ? 'Select individual units or a branch to set coverage.'
+                      : 'Choose a linked cycle to see its coverage.'}
+                  </p>
+                ) : frozen ? (
+                  <p>Coverage is frozen for this cycle.</p>
+                ) : (
+                  review && (
+                    <>
+                      {!capture &&
+                        review.readiness.errors.map((m) => (
+                          <p key={m} className="fa-error">
+                            {m}
+                          </p>
+                        ))}
+                      {linked && (
+                        <small>
+                          {dirty
+                            ? 'Unsaved changes'
+                            : review.cycle.confirmed
+                              ? 'Coverage confirmed'
+                              : 'Coverage saved'}
+                        </small>
+                      )}
+                      {linked && dirty && configure && (
                         <button
                           className="primary"
-                          disabled={busy || !!review.readiness.errors.length}
+                          disabled={busy}
                           onClick={() =>
-                            run('confirmCoverage', {}, 'Coverage confirmed.')
+                            run(
+                              'saveCoverage',
+                              { units: [...selected] },
+                              'Coverage saved.',
+                            )
                           }
                         >
-                          Confirm coverage
+                          Save coverage
                         </button>
                       )}
-                    {linked && !dirty && review.cycle.confirmed && publish && (
-                      <button
-                        className="primary"
-                        disabled={busy || !!review.readiness.errors.length}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              'Open this cycle and freeze coverage for ' +
-                                selected.size +
-                                ' units?',
-                            )
-                          )
-                            run(
-                              'openCycle',
-                              {},
-                              'Cycle opened. Assessments are ready.',
-                            )
-                        }}
-                      >
-                        Open cycle
-                      </button>
-                    )}
-                    {linked &&
-                      !dirty &&
-                      review.readiness.errors.map((m) => (
-                        <p className="fa-error" key={m}>
-                          {m}
-                        </p>
+                      {linked &&
+                        !dirty &&
+                        !review.cycle.confirmed &&
+                        configure && (
+                          <button
+                            className="primary"
+                            disabled={busy || !!review.readiness.errors.length}
+                            onClick={() =>
+                              run('confirmCoverage', {}, 'Coverage confirmed.')
+                            }
+                          >
+                            Confirm coverage
+                          </button>
+                        )}
+                      {linked &&
+                        !dirty &&
+                        review.cycle.confirmed &&
+                        publish && (
+                          <button
+                            className="primary"
+                            disabled={busy || !!review.readiness.errors.length}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  'Open this cycle and freeze coverage for ' +
+                                    selected.size +
+                                    ' units?',
+                                )
+                              )
+                                run(
+                                  'openCycle',
+                                  {},
+                                  'Cycle opened. Assessments are ready.',
+                                )
+                            }}
+                          >
+                            Open cycle
+                          </button>
+                        )}
+                      {linked &&
+                        !dirty &&
+                        review.readiness.errors.map((m) => (
+                          <p className="fa-error" key={m}>
+                            {m}
+                          </p>
+                        ))}
+                    </>
+                  )
+                )}
+              </section>
+              <section
+                className="org-cycle-link-panel"
+                aria-label="Assessment cycle linkage"
+              >
+                <div className="org-cycle-link-title">
+                  <Link2 size={20} aria-hidden="true" />
+                  <h3>
+                    {configure
+                      ? 'Link this snapshot to an assessment cycle'
+                      : 'Linked assessment cycles'}
+                  </h3>
+                </div>
+                <div className="org-cycle-link-controls">
+                  <label className="fa-field">
+                    Assessment cycle
+                    <select
+                      disabled={busy}
+                      aria-label="Assessment cycle"
+                      value={cycleId}
+                      onChange={(e) => chooseCycle(e.target.value)}
+                    >
+                      <option value="">Choose an assessment cycle</option>
+                      {candidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.status === 'draft' ? '' : ' · Frozen'}
+                        </option>
                       ))}
-                  </>
-                )
-              )}
+                    </select>
+                  </label>
+                  {configure && !linked && !frozen && (
+                    <button
+                      className="primary"
+                      disabled={
+                        busy ||
+                        !capture ||
+                        !cycleId ||
+                        !review ||
+                        !compatible ||
+                        !selected.size
+                      }
+                      onClick={apply}
+                    >
+                      {review?.cycle.captureId
+                        ? 'Replace linked snapshot'
+                        : 'Link snapshot to selected cycle'}
+                    </button>
+                  )}
+                </div>
+                {!linked && draft && review.cycle.captureId && (
+                  <p>
+                    Currently linked to{' '}
+                    {captures.find((c) => c.id === review.cycle.captureId)
+                      ?.name || 'Snapshot ' + review.cycle.captureId}
+                    . Replacing it will use the coverage selected above.
+                  </p>
+                )}
+                {linked && cycle && (
+                  <p className="org-linked">
+                    {capture?.name || 'Snapshot ' + captureId} is linked to{' '}
+                    <strong>{cycle.name}</strong>.
+                  </p>
+                )}
+                {configure && !linked && !frozen && capture && (
+                  <p>
+                    {cycle && review
+                      ? compatible
+                        ? selected.size +
+                          ' participating units selected for ' +
+                          cycle.name +
+                          '.'
+                        : 'Choose a cycle with the same organisation source.'
+                      : 'Select coverage above, then choose a draft cycle.'}
+                  </p>
+                )}
+              </section>
             </aside>
           </div>
-          <section
-            className="org-cycle-link-panel"
-            aria-label="Assessment cycle linkage"
-          >
-            <div className="org-cycle-link-title">
-              <Link2 size={20} aria-hidden="true" />
-              <h3>
-                {configure
-                  ? 'Link this snapshot to an assessment cycle'
-                  : 'Linked assessment cycles'}
-              </h3>
-            </div>
-            <div className="org-cycle-link-controls">
-              <label className="fa-field">
-                Assessment cycle
-                <select
-                  disabled={busy}
-                  aria-label="Assessment cycle"
-                  value={cycleId}
-                  onChange={(e) => chooseCycle(e.target.value)}
-                >
-                  <option value="">Choose an assessment cycle</option>
-                  {candidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.status === 'draft' ? '' : ' · Frozen'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {configure && !linked && !frozen && (
-                <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    !capture ||
-                    !cycleId ||
-                    !review ||
-                    !compatible ||
-                    !selected.size
-                  }
-                  onClick={apply}
-                >
-                  {review?.cycle.captureId
-                    ? 'Replace linked snapshot'
-                    : 'Link snapshot to selected cycle'}
-                </button>
-              )}
-            </div>
-            {!linked && draft && review.cycle.captureId && (
-              <p>
-                Currently linked to{' '}
-                {captures.find((c) => c.id === review.cycle.captureId)?.name ||
-                  'Snapshot ' + review.cycle.captureId}
-                . Replacing it will use the coverage selected above.
-              </p>
-            )}
-            {linked && cycle && (
-              <p className="org-linked">
-                {capture?.name || 'Snapshot ' + captureId} is linked to{' '}
-                <strong>{cycle.name}</strong>.
-              </p>
-            )}
-            {configure && !linked && !frozen && capture && (
-              <p>
-                {cycle && review
-                  ? compatible
-                    ? selected.size +
-                      ' participating units selected for ' +
-                      cycle.name +
-                      '.'
-                    : 'Choose a cycle with the same organisation source.'
-                  : 'Select coverage above, then choose a draft cycle.'}
-              </p>
-            )}
-          </section>
           {cycle && review && (linked || !capture) && (
             <SnapshotTools
               key={cycleId}

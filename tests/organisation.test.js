@@ -263,6 +263,27 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
   )
   assert.ok(included.visible.has(unit.unitId))
   assert.ok(!included.visible.has(mandali.unitId))
+  const national = b.rows.find((row) => row.kind === 'national')
+  assert.deepEqual(tree.branchCounts.get(national.unitId), {
+    state: 2,
+    district: 2,
+    samithi: 2,
+    'bhajan-mandali': 1,
+  })
+  assert.deepEqual(tree.branchCounts.get(transferred.stateId), {
+    state: 0,
+    district: 1,
+    samithi: 0,
+    'bhajan-mandali': 1,
+  })
+  assert.deepEqual(tree.branchCounts.get(mandali.parentId), {
+    state: 0,
+    district: 0,
+    samithi: 2,
+    'bhajan-mandali': 0,
+  })
+  assert.deepEqual(included.branchCounts, tree.branchCounts)
+  assert.equal(tree.branchCounts.has(unit.unitId), false)
   const inactive = b.rows.find((r) => r.locale === '4000')
   assert.ok(
     changed.some(
