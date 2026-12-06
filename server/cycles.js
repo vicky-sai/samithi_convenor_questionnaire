@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object } from './cycle-questionnaire.js'
 import { readCatalog } from './catalog-store.js'
 import { query, transaction, json } from './database.js'
+import { generateOrganisationSnapshot } from './organisation-snapshot.js'
 import { cycleOpenSql } from './cycle-window.js'
 
 export const formKey = (phone, cycleId) =>
@@ -18,7 +19,7 @@ const cycleSelect = (
 ) => `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
-  LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
+  snapshot_generation AS snapshotGeneration,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
 async function readCycles(q, withQuestions = false) {
   const cycles = await q(
     (withQuestions ? cycleSelect(questionnaireColumn) : cycleSelect()) +
@@ -113,7 +114,7 @@ export async function saveCycle(value, actor) {
   )
     fail(400, 'Choose at least one category and a published version.')
   const id = value.id || randomUUID()
-  return transaction(async (q) => {
+  const result = await transaction(async (q) => {
     // Serialize calendar changes, including the first booking of an empty period.
     const [master] = await q(
       'SELECT id FROM framework WHERE code=? FOR UPDATE',
@@ -136,6 +137,17 @@ export async function saveCycle(value, actor) {
         409,
         'The cycle was edited in another session. Refresh and try again.',
       )
+    if ((!old || old.status === 'draft') && status !== 'draft')
+      fail(
+        400,
+        'Save the draft and open it from Organisational snapshot after confirming coverage.',
+      )
+    if (
+      old &&
+      ['closed', 'archived'].includes(old.status) &&
+      status !== old.status
+    )
+      fail(400, 'A completed assessment cycle cannot be reopened.')
     const occupied = await q(
       "SELECT source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,LOWER(status) AS status FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')",
     )
@@ -237,23 +249,25 @@ export async function saveCycle(value, actor) {
         )
       }
     }
+    if (old?.status === 'draft')
+      await q(
+        'UPDATE assessment_cycle SET coverage_confirmed_at=NULL WHERE AssessmentCycleID=?',
+        [cycle],
+      )
     const action = old ? 'Updated assessment cycle' : 'Created assessment cycle'
     await q(
-      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
       SELECT id,?,'CYCLE',?,? FROM app_user WHERE external_subject=?`,
       [
         action,
         id,
-        JSON.stringify({
-          detail:
-            value.name.trim() +
-            ' · ' +
-            cycleStatusLabel(status) +
-            ' · ' +
-            dateFrom +
-            ' – ' +
-            dateTo,
-        }),
+        value.name.trim() +
+          ' · ' +
+          cycleStatusLabel(status) +
+          ' · ' +
+          dateFrom +
+          ' – ' +
+          dateTo,
         actor,
       ],
     )
@@ -264,10 +278,21 @@ export async function saveCycle(value, actor) {
     )
     return { id, cycles, auditEvent }
   })
+  if (!value.id) {
+    try {
+      await generateOrganisationSnapshot(id, actor)
+      result.cycles = await listCycles(true)
+    } catch (error) {
+      result.snapshotIssue = error.status
+        ? error.message
+        : 'Snapshot generation failed. Retry in Organisational snapshot.'
+    }
+  }
+  return result
 }
 
 const cycleAuditSelect = `SELECT u.external_subject AS actor,e.action_code AS action,
-    JSON_UNQUOTE(JSON_EXTRACT(details,'$.detail')) AS detail,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at
+    COALESCE(e.operation_detail, JSON_UNQUOTE(JSON_EXTRACT(details,'$.detail'))) AS detail,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at
     FROM audit_event e JOIN app_user u ON u.id=e.actor_id WHERE object_type='CYCLE' AND object_id=?`
 export async function cycleAudit(id) {
   return query(cycleAuditSelect + ' ORDER BY e.id DESC', [id])

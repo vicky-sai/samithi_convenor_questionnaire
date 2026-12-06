@@ -1196,3 +1196,12 @@
   .translation-queue { position: static; }
   .translation-groups { max-height: 32vh; }
 }
+
+.org-tree, .org-tree ul { list-style: none; margin: 0; padding-inline-start: 1rem; }
+.org-tree { padding: .5rem; max-height: 52vh; overflow: auto; border: 1px solid #ddd5e4; border-radius: .5rem; }
+.org-node { display: flex; align-items: center; gap: .5rem; padding: .4rem 0; }
+.org-node button { background: transparent; color: inherit; border: 0; text-align: start; font: inherit; cursor: pointer; }
+.org-node small { color: #645c6e; }
+.org-snapshot h3, .org-snapshot p { margin-block: .25rem; }
+
+.org-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

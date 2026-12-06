@@ -136,10 +136,47 @@ Choose a Sai Connect data point as the **Answer source** on a question or a nest
 
 ## Assessment cycles
 
-In **Administration → Assessment cycles**, choose **Add cycle**, enter a name and the reference dates, and select the published questionnaire version for each participating category. A cycle can cover Samithi, Bhajana Mandali or both. The cycle list shows each category’s version and included questions by section. Enter new dates from tomorrow onwards in India time. Reporting periods include both boundary dates and must be clear of every in-progress or completed cycle. Save the cycle as a draft while preparing it, then set it to **In progress**. Optional opening and closing dates limit data entry to those calendar days, inclusive, in India time.
+In **Administration → Assessment cycles**, choose **Add cycle**, enter a name and the reference dates, and select the published questionnaire version for each participating category. A cycle can cover Samithi, Bhajana Mandali or both. The cycle list shows each category’s version and included questions by section. Enter new dates from tomorrow onwards in India time. Reporting periods include both boundary dates and must be clear of every in-progress or completed cycle. Save the cycle as a draft. Review the organisational snapshot, save and confirm unit coverage, then choose **Open cycle**. Optional opening and closing dates limit data entry to those calendar days, inclusive, in India time.
 
 In **Questions and responses**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Each question shows **Default** while it inherits the master settings. **Custom** lists what changed for that category. Restoring the master settings clears the indicator override. Section counts highlight exclusions. Open **Settings** to adjust response options and indicator settings. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. Add new questions in the master, publish the framework, then select its new version in the draft cycle. Once the cycle opens, its questionnaire is fixed for entry and review.
 
 Each unit has a separate form in each cycle. A new cycle starts with its own source snapshot. Convenor answers, progress and submission status stay with the cycle in which they were recorded. After opening a cycle, its reference dates and questionnaire versions are fixed. Closing it preserves the responses for review. The cycle selector also scopes submissions and audit history.
 
 Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishing a new master edition archives the previous one. Existing cycles keep their selected versions.
+
+### Organisational snapshot and coverage
+
+Run migration 010 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
+
+1. Save an assessment cycle as a draft. The backend requests `GET /api/v1/organisation/snapshot` from the configured Sai Connect origin with the existing server-side bearer credential. The endpoint path is stored under **Assessment cycles → Organisational snapshot → Sai Connect endpoint**. The service returns the hierarchy at capture time. The separate unit profile request continues to use the cycle’s reporting dates.
+2. Review the capture time, counts, hierarchy, comparison and import history. An unsuccessful initial request leaves the draft available for retry. **Regenerate draft snapshot** fetches a fresh hierarchy, retains eligible selections by permanent unit ID and clears confirmation. Failed imports preserve the last valid tree and record the error. Resolve a failed import and regenerate before opening.
+3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. Inactive units and categories without a cycle binding remain visible. Save coverage and confirm the displayed totals.
+4. An administrator with publishing permission chooses **Open cycle**. This freezes coverage, checks the reporting period for overlaps and creates one **NOT_STARTED** assessment per selected unit using its category’s pinned framework version. The submission window still controls when a convenor can enter answers.
+5. In **Accounts**, assign each convenor their verified functional-unit Locale ID. Monitoring uses the selected cycle’s names, category and parent districts and states. Current account assignments determine access. National administrators can count selected units that are still awaiting a convenor assignment.
+
+| Sai Connect field | Relational mapping |
+| --- | --- |
+| AdminLevelID and LocaleID | Cycle-specific composite key; the namespaced pair resolves through unit_crosswalk to stable_unit.id. Numeric level values come from the response. |
+| AdminLevelName | National, state, district or functional unit in organisation_snapshot.level_kind |
+| ParentAdminLevelID and ParentLocaleID | Composite parent reference within the same cycle; both null for national records |
+| Name | organisation_snapshot.name |
+| CategoryName | Samithi or Bhajan/Bhajana Mandali mapped to category.code and stored as category_id. Sai Connect CategoryID is external to the SDF category master. |
+| IsActive and EstablishmentDate | Nullable operational and established_on columns |
+| snapshotAt | captured_at in UTC |
+| success, totalRecords and summary | Validated against all retrieved records before import |
+| SDF coverage | selected defaults to false. Administrative parents never receive assessments. |
+
+When Sai Connect verifies an identifier change, a system administrator with both configuration and publishing rights can use **Reconcile a changed source identifier** in a draft. Supply the previous and new pairs and the evidence. Regenerate to validate the mapping. A collision between established identities requires investigation. The portal does not merge existing assessments. Corrections to a frozen cycle require a separate authorised change with a recorded reason and preserved historical evidence.
+
+The authenticated portal API accepts the actions below with the cycle’s external ID in `cycleId`. Draft mutations also require the revision returned by the snapshot review.
+
+| Operation | Portal action |
+| --- | --- |
+| Create/edit a draft, read cycle details | saveCycle, state |
+| Review hierarchy, validation, comparison and generation history | organisationSnapshot, optionally with compareCycleId |
+| Generate or refresh from the source | generateSnapshot, regenerateSnapshot |
+| Set the same-origin service path or reconcile a verified identity | saveOrganisationEndpoint, reconcileSourceIdentifier |
+| Set absolute coverage by permanent unit IDs, confirm, record a readiness check | saveCoverage, confirmCoverage, validateSnapshot |
+| Freeze and create assessments atomically | openCycle |
+
+Sai Connect has confirmed the path and full-response format. Live verification depends on release of the upstream endpoint. The development fixture is in `tests/fixtures/organisation-snapshot.json`. For paged responses the adapter follows same-origin HTTP Link headers with rel=next, checking the capture timestamp and total across pages. Future upstream pagination conventions require confirmation. Missing records are reported as absent, while explicit changes in IsActive are reported separately.

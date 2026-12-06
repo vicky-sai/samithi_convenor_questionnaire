@@ -1,4 +1,8 @@
 import test from 'node:test'
+import {
+  mockParticipatingUnits,
+  confirmedCoverage,
+} from './organisation-fixture.js'
 import { json, query } from '../server/database.js'
 import { isolatedDatabase, seedPortal, selectUnit } from './mysql.js'
 import assert from 'node:assert/strict'
@@ -779,7 +783,8 @@ test('category drafts, independent indicator inputs and published question histo
   })
 })
 
-test('named assessment cycles isolate forms, dates, pinned versions, history and office reports', async () => {
+test('named assessment cycles isolate forms, dates, pinned versions, history and office reports', async (t) => {
+  await mockParticipatingUnits(t)
   const admin = await login('9000000109', true),
     unit = await login('9000000103'),
     dp = await login('9000000104'),
@@ -812,14 +817,18 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
   const savedCycle = created.body.cycles.find((cycle) => cycle.id === cycleId)
   assert.deepEqual(savedCycle, (await admin('state', { cycleId })).body.cycle)
   assert.equal(created.body.auditEvent.action, 'Created assessment cycle')
-  await selectUnit(query, '9000000103', cycleId)
+
   assert.equal((await unit('state', { cycleId })).statusCode, 404)
   const edit = async (patch) => {
     const state = (await admin('state', { cycleId })).body
     return admin('saveCycle', { cycle: { ...state.cycle, ...patch } })
   }
+  assert.equal((await edit({ status: 'open' })).statusCode, 400)
+  assert.equal((await edit({ opensOn: '2999-01-01' })).statusCode, 200)
+  const ready = await confirmedCoverage(admin, cycleId, [3912])
   assert.equal(
-    (await edit({ status: 'open', opensOn: '2999-01-01' })).statusCode,
+    (await admin('openCycle', { cycleId, revision: ready.cycle.revision }))
+      .statusCode,
     200,
   )
   const pending = (await unit('state', { cycleId })).body
@@ -1454,7 +1463,8 @@ test('section abbreviations and indicator numbers use a stable namespace across 
   assert.equal((await request('question', question)).statusCode, 409)
 })
 
-test('cycle questionnaires link published questions and enforce category-specific options', async () => {
+test('cycle questionnaires link published questions and enforce category-specific options', async (t) => {
+  await mockParticipatingUnits(t)
   const admin = await login('9000000109', true),
     samithi = await login('9000000101'),
     mandali = await login('9000000110')
@@ -1506,8 +1516,7 @@ test('cycle questionnaires link published questions and enforce category-specifi
   assert.ok(
     saved.coverage.samithi.every((s) => s.section && s.total >= s.included),
   )
-  await selectUnit(query, '9000000101', cycleId)
-  await selectUnit(query, '9000000110', cycleId)
+
   const impossible = {
     'PA-04': {
       choices: [{ path: [], disabled: question.options.map((o) => o.id) }],
@@ -1525,11 +1534,13 @@ test('cycle questionnaires link published questions and enforce category-specifi
     ).statusCode,
     400,
   )
-  const opened = await admin('saveCycle', {
-    cycle: { ...saved, status: 'open' },
+  const confirmed = await confirmedCoverage(admin, cycleId, [3913, 3914])
+  const opened = await admin('openCycle', {
+    cycleId,
+    revision: confirmed.cycle.revision,
   })
   assert.equal(opened.statusCode, 200, opened.body.error)
-  const locked = opened.body.cycles.find((c) => c.id === cycleId)
+  const locked = (await admin('state', { cycleId })).body.cycle
   assert.equal(
     (await admin('saveCycle', { cycle: { ...locked, questionnaire: {} } }))
       .statusCode,
@@ -1836,7 +1847,8 @@ test('optional groups can be skipped and inactive options cannot return through 
   )
 })
 
-test('both categories can use different versions of the master and keep their own settings', async () => {
+test('both categories can use different versions of the master and keep their own settings', async (t) => {
+  await mockParticipatingUnits(t)
   const admin = await login('9000000109')
   const state = async () => {
     const result = await admin('state', { masterWorkspace: true })
@@ -1884,7 +1896,7 @@ test('both categories can use different versions of the master and keep their ow
       name: 'Split master versions',
       dateFrom: `${nextYear + 1}-01-01`,
       dateTo: `${nextYear + 1}-06-30`,
-      status: 'open',
+      status: 'draft',
       bindings: { samithi: 1, 'bhajan-mandali': version },
       questionnaire: { 'bhajan-mandali': { 'PA-01': { excluded: true } } },
     },
@@ -1896,11 +1908,20 @@ test('both categories can use different versions of the master and keep their ow
     samithi: 'samithi',
     'bhajan-mandali': 'samithi',
   })
+  const confirmed = await confirmedCoverage(admin, id, [3913, 3914])
+  assert.equal(
+    (
+      await admin('openCycle', {
+        cycleId: id,
+        revision: confirmed.cycle.revision,
+      })
+    ).statusCode,
+    200,
+  )
   for (const [phone, pinned, required] of [
     ['9000000101', 1, question.required],
     ['9000000110', version, !question.required],
   ]) {
-    await selectUnit(query, phone, id)
     const user = await login(phone)
     const view = await user('state', { cycleId: id })
     assert.equal(view.statusCode, 200, view.body.error)
@@ -1920,7 +1941,8 @@ test('both categories can use different versions of the master and keep their ow
   }
 })
 
-test('calendar validations use India dates and protect concurrent cycle bookings', async () => {
+test('calendar validations use India dates and protect concurrent cycle bookings', async (t) => {
+  await mockParticipatingUnits(t)
   assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
   const admin = await login('9000000109')
   const year = nextYear + 3
@@ -1960,13 +1982,19 @@ test('calendar validations use India dates and protect concurrent cycle bookings
     assert.equal(result.statusCode, 200, result.body.error)
     drafts.push(result.body.cycles.find((c) => c.id === result.body.id))
   }
-  const results = await Promise.all(
-    drafts.map((c) => save({ ...c, status: 'open' })),
+  const prepared = await Promise.all(
+    drafts.map((c) => confirmedCoverage(admin, c.id, [3912])),
   )
-  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 400])
-  assert.match(results.find((r) => r.statusCode === 400).body.error, /overlaps/)
+  const results = await Promise.all(
+    prepared.map((s) =>
+      admin('openCycle', { cycleId: s.cycle.code, revision: s.cycle.revision }),
+    ),
+  )
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409])
+  assert.match(results.find((r) => r.statusCode === 409).body.error, /overlaps/)
   const ongoing = results.find((r) => r.statusCode === 200).body
-  const cycle = ongoing.cycles.find((c) => c.id === ongoing.id)
+  const cycle = (await admin('state', { cycleId: ongoing.cycle.code })).body
+    .cycle
   assert.equal((await save({ ...cycle, status: 'closed' })).statusCode, 200)
   const touching = await save({
     ...draft,

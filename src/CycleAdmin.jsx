@@ -12,7 +12,11 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
 import { AdminDialog } from './AdminDialog.jsx'
 
+import { OrganisationSnapshot } from './OrganisationSnapshot.jsx'
+
 export function CycleAdmin({
+  configure,
+  publish,
   cycles,
   frameworks,
   api,
@@ -20,6 +24,7 @@ export function CycleAdmin({
   onSaved,
   renderSettings,
 }) {
+  const [snapshot, setSnapshot] = useState(null)
   const formId = useId()
   const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
@@ -135,7 +140,12 @@ export function CycleAdmin({
       const result = await api('saveCycle', { cycle: draft })
       onSaved(result)
       setDraft(null)
-      setMessage('Assessment cycle saved.')
+      setMessage(
+        result.snapshotIssue
+          ? 'Draft saved. ' + result.snapshotIssue
+          : 'Assessment cycle saved.',
+      )
+      if (!draft.id) setSnapshot(result.cycles.find((c) => c.id === result.id))
     } catch (e) {
       setError(e.message)
       if (e.status === 409) {
@@ -157,6 +167,7 @@ export function CycleAdmin({
         <h2>Assessment cycles</h2>
         <button
           className="fa-action"
+          hidden={!configure}
           disabled={busy || !!draft}
           onClick={() => edit()}
         >
@@ -324,8 +335,17 @@ export function CycleAdmin({
                             onChange={(e) => set('status', e.target.value)}
                           >
                             {!frozen && <option value="draft">Draft</option>}
-                            <option value="open">In progress</option>
-                            <option value="closed">Completed</option>
+                            {frozen && (
+                              <option
+                                disabled={previous.status === 'closed'}
+                                value="open"
+                              >
+                                In progress
+                              </option>
+                            )}
+                            {frozen && (
+                              <option value="closed">Completed</option>
+                            )}
                           </select>
                         </label>
                       </div>
@@ -354,6 +374,19 @@ export function CycleAdmin({
             )}
           </form>
         </AdminDialog>
+      )}
+      {snapshot && (
+        <OrganisationSnapshot
+          cycle={snapshot}
+          cycles={cycles}
+          configure={configure}
+          publish={publish}
+          api={api}
+          close={() => {
+            setSnapshot(null)
+            refresh().catch((e) => setError(e.message))
+          }}
+        />
       )}
       {cycles.map((c) => (
         <article className="fa-record" key={c.id}>
@@ -387,7 +420,11 @@ export function CycleAdmin({
               )
             })}
           </div>
+          <button className="fa-action" onClick={() => setSnapshot(c)}>
+            Organisational snapshot
+          </button>
           <button
+            hidden={!configure}
             className="fa-action"
             aria-label={'Edit ' + c.name}
             onClick={() => edit(c)}

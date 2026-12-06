@@ -2087,7 +2087,7 @@ export function FrameworkAdmin({
       id: 'cycles',
       label: 'Assessment cycles',
       icon: History,
-      show: can('configure'),
+      show: can('configure') || can('publish'),
     },
     {
       id: 'submissions',
@@ -2651,6 +2651,8 @@ export function FrameworkAdmin({
       )}
       {tab === 'cycles' && (
         <CycleAdmin
+          configure={can('configure')}
+          publish={can('publish')}
           renderSettings={(props) => (
             <IndicatorSettings {...props} includeEvidence={false} />
           )}

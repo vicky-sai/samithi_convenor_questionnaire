@@ -1,0 +1,374 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { isolatedDatabase, seedPortal } from './mysql.js'
+import { sourceFixture, useSource } from './organisation-fixture.js'
+import { coverageTree } from '../src/data/organisation-coverage.js'
+import {
+  normaliseOrganisation,
+  retrieveOrganisation,
+} from '../server/organisation-source.js'
+import {
+  generateOrganisationSnapshot,
+  snapshotAction,
+} from '../server/organisation-snapshot.js'
+import { saveCycle } from '../server/cycles.js'
+import { workspace } from '../server/workspace.js'
+import { query, connect } from '../server/database.js'
+import { get } from '../server/store.js'
+
+await isolatedDatabase()
+await seedPortal()
+const actor = '9000000109',
+  path = '/api/v1/organisation/snapshot'
+const fixture = sourceFixture()
+for (const [description, change] of [
+  ['duplicate level/locale', (b) => (b.data[4].LocaleID = b.data[3].LocaleID)],
+  ['missing parent', (b) => (b.data[3].ParentLocaleID = 999)],
+  [
+    'incorrect parent level',
+    (b) => (b.data[3].ParentAdminLevelID = b.data[1].AdminLevelID),
+  ],
+  [
+    'circular parent',
+    (b) => {
+      const r = b.data[2]
+      r.ParentAdminLevelID = r.AdminLevelID
+      r.ParentLocaleID = r.LocaleID
+    },
+  ],
+  ['national parent', (b) => (b.data[0].ParentLocaleID = 1)],
+  ['unmapped category', (b) => (b.data[3].CategoryName = 'Unknown')],
+  ['truncated data', (b) => b.totalRecords++],
+  ['false summary', (b) => b.summary.states++],
+  ['malformed source timestamp', (b) => (b.snapshotAt = 'yesterday')],
+  [
+    'unsafe numeric locale',
+    (b) => (b.data[1].LocaleID = Number.MAX_SAFE_INTEGER + 1),
+  ],
+])
+  test('rejects ' + description, () => {
+    const b = sourceFixture()
+    change(b)
+    assert.throws(() => normaliseOrganisation(b), { status: 422 })
+  })
+
+test('retrieves complete same-origin pages and bounds retries without exposing credentials', async (t) => {
+  let attempted = 0,
+    mode = 'pages'
+  useSource(t, async (url, options) => {
+    attempted++
+    assert.equal(url.origin, 'https://sai.example.test')
+    assert.equal(options.headers.Authorization, 'Bearer fixture-only')
+    if (mode === 'timeout') throw Error('Timeout')
+    if (mode === 'denied') return new Response('', { status: 401 })
+    if (url.pathname === '/next')
+      return Response.json({ ...fixture, data: fixture.data.slice(2) })
+    return Response.json(
+      { ...fixture, data: fixture.data.slice(0, 2) },
+      {
+        headers: {
+          Link:
+            '<' +
+            (mode === 'external' ? 'https://elsewhere.test/next' : '/next') +
+            '>; rel="next"',
+        },
+      },
+    )
+  })
+  assert.equal(
+    normaliseOrganisation(await retrieveOrganisation(path)).rows.length,
+    5,
+  )
+  mode = 'external'
+  await assert.rejects(retrieveOrganisation(path), { status: 422 })
+  mode = 'denied'
+  attempted = 0
+  await assert.rejects(retrieveOrganisation(path), { status: 503 })
+  assert.equal(attempted, 1)
+  mode = 'timeout'
+  attempted = 0
+  await assert.rejects(retrieveOrganisation(path), { status: 503 })
+  assert.equal(attempted, 2)
+})
+
+test('imports, reconciles, preserves history and freezes confirmed assessments transactionally', async (t) => {
+  let body = sourceFixture(),
+    calls = 0,
+    wait
+  useSource(t, async (url) => {
+    assert.equal(url.pathname, path)
+    calls++
+    if (wait) await wait
+    return Response.json(body)
+  })
+  const yr = new Date().getFullYear() + 2
+  const values = {
+    name: 'First snapshot',
+    status: 'draft',
+    dateFrom: yr + '-01-01',
+    dateTo: yr + '-03-01',
+    bindings: { samithi: 1, 'bhajan-mandali': 1 },
+  }
+  const first = await saveCycle(values, actor)
+  assert.equal(first.snapshotIssue, undefined)
+  const act = (action, cycleId, rest = {}) =>
+    snapshotAction({ action, cycleId, ...rest }, actor)
+  let a = await act('organisationSnapshot', first.id)
+  assert.equal(a.rows.length, 5)
+  const unit = a.rows.find((r) => r.locale === '3912'),
+    mandali = a.rows.find((r) => r.locale === '3913')
+  assert.equal(unit.stateName, 'West Bengal')
+  assert.equal(unit.parentName, 'District A')
+  assert.equal(a.rows.filter((r) => r.selected).length, 0)
+  await generateOrganisationSnapshot(first.id, actor)
+  assert.equal(calls, 1)
+  await assert.rejects(
+    act('saveCoverage', first.id, {
+      revision: a.cycle.revision,
+      units: [unit.parentId],
+    }),
+    { status: 400 },
+  )
+  a = await act('saveCoverage', first.id, {
+    revision: a.cycle.revision,
+    units: [unit.unitId],
+  })
+  await assert.rejects(
+    act('openCycle', first.id, { revision: a.cycle.revision }),
+    { status: 409 },
+  )
+  a = await act('confirmCoverage', first.id, { revision: a.cycle.revision })
+  const regen = () =>
+    act('regenerateSnapshot', first.id, { revision: a.cycle.revision })
+  let release
+  wait = new Promise((resolve) => {
+    release = resolve
+  })
+  const running = regen()
+  while (calls === 1) await new Promise((r) => setTimeout(r, 5))
+  await assert.rejects(regen(), /already in progress/)
+  release()
+  wait = null
+  a = await running
+  assert.equal(a.cycle.confirmed, null)
+  assert.equal(a.rows.find((r) => r.unitId === unit.unitId).selected, 1)
+  const generation = a.cycle.generation
+  body.totalRecords++
+  await assert.rejects(regen(), { status: 422 })
+  body = sourceFixture()
+  const ddl = await connect()
+  t.after(() => ddl.end())
+  await ddl.query(
+    "CREATE TRIGGER fixture_reject BEFORE INSERT ON organisation_snapshot FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture insertion failure'",
+  )
+  await assert.rejects(regen(), /rolled back/)
+  await ddl.query('DROP TRIGGER fixture_reject')
+  a = await act('organisationSnapshot', first.id)
+  assert.equal(a.cycle.generation, generation)
+  assert.equal(a.rows.length, 5)
+  assert.equal(a.rows.find((r) => r.unitId === unit.unitId).selected, 1)
+  assert.equal(a.history.filter((h) => h.outcome === 'Failed').length, 2)
+  a = await regen()
+  await act('validateSnapshot', first.id)
+  a = await act('confirmCoverage', first.id, { revision: a.cycle.revision })
+  a = await act('openCycle', first.id, { revision: a.cycle.revision })
+  await act('openCycle', first.id, { revision: a.cycle.revision })
+  assert.deepEqual(
+    await query('SELECT unit_id,status FROM assessment WHERE cycle_id=?', [
+      a.cycle.id,
+    ]),
+    [{ unit_id: unit.unitId, status: 'NOT_STARTED' }],
+  )
+  for (const action of [
+    'regenerateSnapshot',
+    'saveCoverage',
+    'confirmCoverage',
+  ])
+    await assert.rejects(
+      act(action, first.id, { revision: a.cycle.revision, units: [] }),
+      /frozen/,
+    )
+  await assert.rejects(
+    query('UPDATE organisation_snapshot SET name=? WHERE AssessmentCycleID=?', [
+      'changed',
+      a.cycle.id,
+    ]),
+    /frozen/,
+  )
+  await assert.rejects(
+    query(
+      'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND unit_id=?',
+      [a.cycle.id, unit.unitId],
+    ),
+    /frozen/,
+  )
+
+  body.data[3].Name = 'Renamed unit'
+  body.data[3].CategoryName = 'Bhajan Mandali'
+  body.data[4].CategoryName = 'Samithi'
+  body.data.push(
+    { ...body.data[1], LocaleID: 20, Name: 'Other state' },
+    {
+      ...body.data[2],
+      LocaleID: 380,
+      Name: 'Other district',
+      ParentLocaleID: 20,
+    },
+    { ...body.data[4], LocaleID: 4000, Name: 'New unit', IsActive: false },
+  )
+  body.data[3].ParentLocaleID = 380
+  body.totalRecords += 3
+  body.summary.states++
+  body.summary.districts++
+  body.summary.samithis++
+  const next = await saveCycle(
+    {
+      ...values,
+      name: 'Next snapshot',
+      dateFrom: yr + '-04-01',
+      dateTo: yr + '-04-30',
+    },
+    actor,
+  )
+  let b = await act('organisationSnapshot', next.id)
+  assert.equal(b.comparison.name, values.name)
+  assert.equal(b.rows.filter((r) => r.selected).length, 0)
+  const changed = b.comparison.changes
+  for (const attribute of ['Name', 'Parent', 'State', 'Category', 'Coverage'])
+    assert.ok(
+      changed.some(
+        (r) => r.unitId === unit.unitId && r.attribute === attribute,
+      ),
+      attribute,
+    )
+  assert.ok(
+    changed.some((r) => r.unitId === mandali.unitId && r.after === 'samithi'),
+  )
+  const filters = {
+    name: '',
+    state: '',
+    district: '',
+    category: '',
+    included: '',
+  }
+  const tree = coverageTree(b.rows, filters, new Set())
+  const transferred = b.rows.find((r) => r.unitId === unit.unitId)
+  assert.deepEqual(tree.leaves.get(transferred.stateId), [unit.unitId])
+  assert.deepEqual(tree.leaves.get(transferred.districtId), [unit.unitId])
+  const included = coverageTree(
+    b.rows,
+    { ...filters, category: 'bhajan-mandali', included: 'yes' },
+    new Set([unit.unitId]),
+  )
+  assert.ok(included.visible.has(unit.unitId))
+  assert.ok(!included.visible.has(mandali.unitId))
+  const inactive = b.rows.find((r) => r.locale === '4000')
+  assert.ok(
+    changed.some(
+      (r) => r.unitId === inactive.unitId && r.attribute === 'Added',
+    ),
+  )
+  await assert.rejects(
+    act('saveCoverage', next.id, {
+      revision: b.cycle.revision,
+      units: [inactive.unitId],
+    }),
+    /ineligible/,
+  )
+  body.data = body.data.filter((r) => r.LocaleID !== 4000)
+  body.totalRecords--
+  body.summary.samithis--
+  body.data[4].IsActive = false
+  b = await act('regenerateSnapshot', next.id, { revision: b.cycle.revision })
+  assert.ok(
+    b.changes.some(
+      (r) =>
+        r.unitId === inactive.unitId && r.attribute === 'Absent from source',
+    ),
+  )
+  assert.ok(
+    b.changes.some(
+      (r) =>
+        r.unitId === mandali.unitId && r.attribute === 'Operational status',
+    ),
+  )
+  assert.equal(
+    (await act('organisationSnapshot', first.id)).rows.find(
+      (r) => r.unitId === unit.unitId,
+    ).category,
+    'samithi',
+  )
+  const alias = {
+    oldLevel: body.data[3].AdminLevelID,
+    oldLocale: 3912,
+    newLevel: body.data[3].AdminLevelID,
+    newLocale: 5512,
+    reason: 'Confirmed source identifier correction in fixture.',
+  }
+  b = await act('reconcileSourceIdentifier', next.id, {
+    revision: b.cycle.revision,
+    ...alias,
+  })
+  body.data[3].LocaleID = 5512
+  b = await act('regenerateSnapshot', next.id, { revision: b.cycle.revision })
+  assert.equal(b.rows.find((r) => r.locale === '5512').unitId, unit.unitId)
+  body.data.push({ ...body.data[3], LocaleID: 3912 })
+  body.totalRecords++
+  body.summary.bhajanMandalis++
+  await assert.rejects(
+    act('regenerateSnapshot', next.id, { revision: b.cycle.revision }),
+    /same permanent identity/,
+  )
+  const events = await query(
+    'SELECT action_code,actor_id FROM audit_event WHERE object_id=?',
+    [first.id],
+  )
+  for (const action of [
+    'Created assessment cycle',
+    'Generate snapshot',
+    'Regenerate snapshot',
+    'Reconcile organisation identities',
+    'Update coverage',
+    'Validate organisational snapshot',
+    'Confirm assessment coverage',
+    'Open assessment cycle',
+    'Generate assessments',
+  ])
+    assert.ok(
+      events.some((r) => r.actor_id && r.action_code === action),
+      action,
+    )
+  for (const role of ['9000000104', '9000000101', '9000000106'])
+    await assert.rejects(
+      workspace(await get('account', role), {
+        action: 'organisationSnapshot',
+        cycleId: first.id,
+      }),
+      { status: 403 },
+    )
+  await assert.rejects(
+    workspace(await get('account', '9000000107'), {
+      action: 'openCycle',
+      cycleId: next.id,
+    }),
+    { status: 403 },
+  )
+  const report = (
+    await workspace(await get('account', actor), {
+      action: 'state',
+      cycleId: first.id,
+    })
+  ).report
+  assert.equal(report.length, 1)
+  assert.equal(report[0].samithi, unit.name)
+  assert.equal(report[0].state, 'West Bengal')
+  assert.equal(
+    (
+      await workspace(await get('account', '9000000104'), {
+        action: 'state',
+        cycleId: first.id,
+      })
+    ).report.length,
+    0,
+  )
+})

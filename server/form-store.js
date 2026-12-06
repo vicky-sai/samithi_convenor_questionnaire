@@ -3,14 +3,14 @@ import { cycleOpenSql } from './cycle-window.js'
 import { formKey } from './cycles.js'
 import { insertRows } from './catalog-store.js'
 
-const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key
+const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key,c.snapshot_generation,a.unit_id AS unitId
   FROM assessment a JOIN framework_version v ON v.id=a.version_id
   JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN stable_unit u ON u.id=a.unit_id`
 
 // Monitoring and audit screens only need the latest revision metadata.
 export async function formSummaries(q, cycleId) {
   const rows = await q(
-    `SELECT v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
+    `SELECT a.unit_id AS unitId,v.version_no,r.lock_version,r.status,r.portal_details,r.submitted_at
      FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
      JOIN stable_unit u ON u.id=a.unit_id JOIN framework_version v ON v.id=a.version_id
      JOIN assessment_revision r ON r.id=(SELECT latest.id FROM assessment_revision latest
@@ -20,6 +20,7 @@ export async function formSummaries(q, cycleId) {
   )
   return rows.map((row) => ({
     ...json(row.portal_details),
+    unitId: row.unitId,
     revision: row.lock_version,
     version: row.version_no,
     has_submitted: row.status === 'FROZEN',
@@ -32,13 +33,13 @@ export async function formSummaries(q, cycleId) {
 export async function readForms(q, { id, cycleId }) {
   const [phone, cycle = 'initial'] = id?.split(':') || []
   const where = id
-    ? ' WHERE u.source_key=? AND c.source_code=?'
+    ? ' WHERE c.source_code=? AND ((c.snapshot_generation IS NULL AND u.source_key=?) OR (c.snapshot_generation IS NOT NULL AND EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=? AND o.unit_id=a.unit_id)))'
     : cycleId
       ? ' WHERE c.source_code=?'
       : ''
   const forms = await q(
     formSql + where + ' ORDER BY u.source_key',
-    id ? [phone, cycle] : cycleId ? [cycleId] : [],
+    id ? [cycle, phone, phone] : cycleId ? [cycleId] : [],
   )
   const result = []
   for (const f of forms) {
@@ -63,9 +64,12 @@ export async function readForms(q, { id, cycleId }) {
         answers[key] = json(v.value_json)
         if (v.provenance) edits[key] = json(v.provenance)
       }
+      const details = json(r.portal_details)
       const record = {
-        ...json(r.portal_details),
-        id: formKey(f.source_key, f.source_code),
+        ...details,
+        unitId: f.unitId,
+        unit: { ...details.unit, ...(phone && { phone }) },
+        id: formKey(phone || details.unit.phone, f.source_code),
         cycleId: f.source_code,
         version: f.version_no,
         revision: r.lock_version,
@@ -96,11 +100,12 @@ export async function saveForm(q, data, revision, replaceSource = false) {
     submitted_at,
     id,
     revision: ignored,
+    unitId: ignoredUnitId,
     history,
     ...details
   } = data
   const [cycle] = await q(
-    'SELECT AssessmentCycleID AS id FROM assessment_cycle WHERE source_code=? AND ' +
+    'SELECT AssessmentCycleID AS id,snapshot_generation FROM assessment_cycle WHERE source_code=? AND ' +
       cycleOpenSql +
       ' LOCK IN SHARE MODE',
     [cycleId],
@@ -112,11 +117,11 @@ export async function saveForm(q, data, revision, replaceSource = false) {
     )
   const [identity] = await q(
     `SELECT u.id AS unitId, a.id AS userId,b.category_id AS categoryId,b.version_id AS versionId
-    FROM stable_unit u JOIN app_user a ON a.external_subject=u.source_key
+    FROM stable_unit u JOIN app_user a ON a.external_subject=?
     JOIN category c ON c.code=? JOIN cycle_framework b ON b.category_id=c.id AND b.cycle_id=?
     JOIN framework_version v ON v.id=b.version_id AND v.version_no=?
-    WHERE u.source_key=?`,
-    [unit.category, cycle.id, version, unit.phone],
+    WHERE ${cycle.snapshot_generation ? 'EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=a.external_subject AND o.unit_id=u.id)' : 'u.source_key=a.external_subject'}`,
+    [unit.phone, unit.category, cycle.id, version],
   )
   if (!identity)
     throw Object.assign(
@@ -137,12 +142,20 @@ export async function saveForm(q, data, revision, replaceSource = false) {
         ),
         { status: 409 },
       )
-    assessment = (
-      await q(
-        `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status) VALUES (?,?,?,?,'IN_PROGRESS')`,
-        [cycle.id, unitId, versionId, categoryId],
+    if (cycle.snapshot_generation) {
+      const [reserved] = await q(
+        'SELECT id,status FROM assessment WHERE cycle_id=? AND unit_id=? FOR UPDATE',
+        [cycle.id, unitId],
       )
-    ).insertId
+      if (reserved?.status !== 'NOT_STARTED') return false
+      assessment = reserved.id
+    } else
+      assessment = (
+        await q(
+          `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status) VALUES (?,?,?,?,'IN_PROGRESS')`,
+          [cycle.id, unitId, versionId, categoryId],
+        )
+      ).insertId
   } else {
     const [row] = await q(
       'SELECT id FROM assessment WHERE cycle_id=? AND unit_id=? FOR UPDATE',
@@ -154,7 +167,7 @@ export async function saveForm(q, data, revision, replaceSource = false) {
       'SELECT * FROM assessment_revision WHERE assessment_id=? ORDER BY revision_no DESC LIMIT 1 FOR UPDATE',
       [assessment],
     )
-    if (current.lock_version !== revision) return false
+    if (current?.lock_version !== revision) return false
   }
   const reopened = current?.status === 'FROZEN' && !has_submitted
   if (current?.status === 'FROZEN' && !reopened) return false

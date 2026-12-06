@@ -2,12 +2,13 @@ import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
 import { saiConnectSnapshot } from './sai-connect.js'
+import { snapshotActions, snapshotAction } from './organisation-snapshot.js'
 import { formSummaries, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
-import { query, transaction } from './database.js'
+import { query, transaction, json } from './database.js'
 import { languagePacks } from './catalog-store.js'
 import {
   checkEnglishEdits,
@@ -165,6 +166,28 @@ function publicAccount(a) {
   const { audit, ...rest } = a
   return rest
 }
+// Classify by the frozen tree. Authorise against current account assignments.
+async function authorisedParticipants(p,cycleId) {
+  const unrestricted = !publicNumbers.has(p.phone) && ['admin','national','approver','config'].includes(p.role)
+  const rows = await query(`SELECT s.*,o.phone,a.portal_profile,a.active FROM cycle_participant s
+    LEFT JOIN convenor_organisation o ON o.unit_id=s.unitId
+    LEFT JOIN app_user a ON a.external_subject=o.phone WHERE s.cycle_code=? ORDER BY s.unitId,a.active DESC,o.phone`,[cycleId])
+  const allowed = new Map()
+  for (const {portal_profile,active,...row} of rows) {
+    if (allowed.has(row.unitId)) continue
+    const account = json(portal_profile)
+    if (!unrestricted && (!active || !account || !scoped(p,{...account,phone:row.phone}))) continue
+    allowed.set(row.unitId,{...row,name:account?.name || '',phone:row.phone || null})
+  }
+  return [...allowed.values()]
+}
+async function accessibleForm(p,cycle,phone) {
+  const form=await get('form',formKey(phone,cycle.id))
+  if(!form) return null
+  if(!cycle.snapshotGeneration) return scoped(p,form.unit) ? form : null
+  const assigned=await get('account',phone)
+  return assigned && scoped(p,assigned) ? form : null
+}
 async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
   const result = { profile: publicAccount(p), rights: p.rights }
   if (p.role === 'translator') {
@@ -220,33 +243,45 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
       ? (await list('account')).filter((a) => scoped(p, a))
       : []
   if (permits(p, 'users')) result.accounts = accounts.map(publicAccount)
+  const participants =
+    cycle.snapshotGeneration && (dashboard || audit || permits(p, 'reopen'))
+      ? await authorisedParticipants(p, cycle.id)
+      : []
+  const byId = new Map(participants.map((r) => [r.unitId, r]))
   const forms =
     permits(p, 'reopen') || dashboard || audit
-      ? (await formSummaries(query, cycle.id)).filter((f) => scoped(p, f.unit))
+      ? (await formSummaries(query, cycle.id)).flatMap((f) => {
+          if (!cycle.snapshotGeneration) return scoped(p, f.unit) ? [f] : []
+          const unit = byId.get(f.unitId)
+          return unit ? [{ ...f, unit: { ...f.unit, ...unit } }] : []
+        })
       : []
   if (permits(p, 'reopen')) result.submissions = forms.map(summary)
-  if (dashboard)
-    result.report = accounts
-      .filter((a) => a.role === 'convenor' && covers(cycle, a.category))
-      .map((a) => {
-        const f = forms.find((f) => f.unit.phone === a.phone)
-        return f
-          ? summary(f)
-          : {
-              ...Object.fromEntries(
-                [
-                  'phone',
-                  'state',
-                  'district',
-                  'samithi',
-                  'name',
-                  'category',
-                ].map((k) => [k, a[k]]),
+  if (dashboard) {
+    const units = cycle.snapshotGeneration
+      ? participants
+      : accounts.filter(
+          (a) => a.role === 'convenor' && covers(cycle, a.category),
+        )
+    const byPhone = new Map(forms.map((f) => [f.unit.phone, f]))
+    const byStableId = new Map(forms.map((f) => [f.unitId, f]))
+    result.report = units.map((a) => {
+      const f = cycle.snapshotGeneration
+        ? byStableId.get(a.unitId)
+        : byPhone.get(a.phone)
+      return f
+        ? summary(f)
+        : {
+            ...Object.fromEntries(
+              ['phone', 'state', 'district', 'samithi', 'name', 'category'].map(
+                (k) => [k, a[k]],
               ),
-              revision: null,
-              has_submitted: false,
-            }
-      })
+            ),
+            revision: null,
+            has_submitted: false,
+          }
+    })
+  }
   if (audit)
     result.audit = [...frames, ...forms, ...accounts]
       .flatMap((r) => r.audit || [])
@@ -846,8 +881,8 @@ async function manage(p, b, cycle) {
   if (action === 'reopenForm') {
     requireRight(p, 'reopen')
     if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
-    const f = await get('form', formKey(b.phone, cycle.id))
-    if (!f || !scoped(p, f.unit)) reject(404, 'Submission was not found.')
+    const f = await accessibleForm(p, cycle, b.phone)
+    if (!f) reject(404, 'Submission was not found.')
     if (f.revision !== b.revision) conflict()
     if (
       !f.has_submitted ||
@@ -874,11 +909,19 @@ async function manage(p, b, cycle) {
   }
   if (action === 'exportReport') {
     requireRight(p, 'export')
+    const authorised =
+      cycle.snapshotGeneration &&
+      new Map(
+        (await authorisedParticipants(p, cycle.id)).map((r) => [r.unitId, r]),
+      )
     return {
       records: (await list('form', cycle.id))
-        .filter((f) => scoped(p, f.unit))
+        .filter((f) =>
+          authorised ? authorised.has(f.unitId) : scoped(p, f.unit),
+        )
         .map((f) => ({
           ...summary(f),
+          ...(authorised && authorised.get(f.unitId)),
           cycleId: cycle.id,
           cycleName: cycle.name,
           dateFrom: cycle.dateFrom,
@@ -889,8 +932,8 @@ async function manage(p, b, cycle) {
   if (action === 'viewResponse') {
     requireRight(p, 'responses')
     if (!/^\d{10}$/.test(b.phone)) reject(400, 'Choose a registered unit.')
-    const f = await get('form', formKey(b.phone, cycle.id))
-    if (!f || !scoped(p, f.unit)) reject(404, 'Response was not found.')
+    const f = await accessibleForm(p, cycle, b.phone)
+    if (!f) reject(404, 'Response was not found.')
     const historical =
       b.versionRevision != null
         ? f.history.find((h) => h.revision === b.versionRevision)
@@ -991,6 +1034,17 @@ export async function workspace(p, b) {
     if (!catalog) reject(404, 'Published framework version was not found.')
     return { catalog }
   }
+  if (snapshotActions.includes(b.action)) {
+    if (b.action === 'reconcileSourceIdentifier') requireRight(p, 'publish')
+    const read = ['organisationSnapshot', 'validateSnapshot'].includes(b.action)
+    requireRight(
+      p,
+      b.action === 'openCycle' || (read && permits(p, 'publish'))
+        ? 'publish'
+        : 'configure',
+    )
+    return snapshotAction(b, p.phone)
+  }
   if (b.action === 'saveCycle') {
     requireRight(p, 'configure')
     return saveCycle(b.cycle, p.phone)
@@ -1007,7 +1061,7 @@ export async function workspace(p, b) {
   if (p.role !== 'convenor' && !cycleActions.includes(b.action))
     return manage(p, b)
   const cycles = await listCycles(
-    p.role !== 'convenor' && permits(p, 'configure'),
+    p.role !== 'convenor' && (permits(p, 'configure') || permits(p, 'publish')),
   )
   function choose(available) {
     if (b.cycleId != null) {
@@ -1038,12 +1092,26 @@ export async function workspace(p, b) {
   const unit = b.unit && b.unit !== p.phone ? await get('account', b.unit) : p
   if (!unit || !scoped(p, unit) || unit.role !== 'convenor' || !unit.active)
     reject(403, 'This unit is outside your access.')
+  const participation = cycles.some((c) => c.snapshotGeneration)
+    ? await query(
+        'SELECT s.* FROM cycle_participant s JOIN convenor_organisation o ON o.unit_id=s.unitId WHERE o.phone=?',
+        [unit.phone],
+      )
+    : []
+  const frozenUnits = new Map(participation.map((s) => [s.cycle_code, s]))
   const available = cycles.filter(
-    (c) => c.status !== 'draft' && covers(c, unit.category),
+    (c) =>
+      c.status !== 'draft' &&
+      (c.snapshotGeneration ? frozenUnits.has(c.id) : covers(c, unit.category)),
   )
+
   const cycle = choose(available)
   const { form: f, catalog } = cycle
-    ? await unitForm(unit, cycle, b.action === 'state')
+    ? await unitForm(
+        { ...unit, ...frozenUnits.get(cycle.id) },
+        cycle,
+        b.action === 'state',
+      )
     : {}
   if (b.action === 'state') {
     const units = [{ phone: p.phone, samithi: p.samithi }]

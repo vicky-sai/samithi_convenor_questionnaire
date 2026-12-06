@@ -1,0 +1,80 @@
+{
+  "success": true,
+  "message": "Organisational snapshot retrieved successfully",
+  "snapshotAt": "2026-12-06T10:00:00+05:30",
+  "totalRecords": 5,
+  "summary": {
+    "national": 1,
+    "states": 1,
+    "districts": 1,
+    "samithis": 1,
+    "bhajanMandalis": 1
+  },
+  "data": [
+    {
+      "AdminLevelID": 1,
+      "AdminLevelName": "National",
+      "LocaleID": 1,
+      "Name": "India",
+      "ParentAdminLevelID": null,
+      "ParentAdminLevelName": null,
+      "ParentLocaleID": null,
+      "CategoryID": null,
+      "CategoryName": null,
+      "EstablishmentDate": null,
+      "IsActive": true
+    },
+    {
+      "AdminLevelID": 2,
+      "AdminLevelName": "State",
+      "LocaleID": 19,
+      "Name": "West Bengal",
+      "ParentAdminLevelID": 1,
+      "ParentAdminLevelName": "National",
+      "ParentLocaleID": 1,
+      "CategoryID": null,
+      "CategoryName": null,
+      "EstablishmentDate": null,
+      "IsActive": true
+    },
+    {
+      "AdminLevelID": 3,
+      "AdminLevelName": "District",
+      "LocaleID": 379,
+      "Name": "District A",
+      "ParentAdminLevelID": 2,
+      "ParentAdminLevelName": "State",
+      "ParentLocaleID": 19,
+      "CategoryID": null,
+      "CategoryName": null,
+      "EstablishmentDate": null,
+      "IsActive": true
+    },
+    {
+      "AdminLevelID": 4,
+      "AdminLevelName": "Functional Unit",
+      "LocaleID": 3912,
+      "Name": "Samithi A",
+      "ParentAdminLevelID": 3,
+      "ParentAdminLevelName": "District",
+      "ParentLocaleID": 379,
+      "CategoryID": 1,
+      "CategoryName": "Samithi",
+      "EstablishmentDate": "1985-11-23",
+      "IsActive": true
+    },
+    {
+      "AdminLevelID": 4,
+      "AdminLevelName": "Functional Unit",
+      "LocaleID": 3913,
+      "Name": "Bhajan Mandali B",
+      "ParentAdminLevelID": 3,
+      "ParentAdminLevelName": "District",
+      "ParentLocaleID": 379,
+      "CategoryID": 2,
+      "CategoryName": "Bhajan Mandali",
+      "EstablishmentDate": "2015-07-31",
+      "IsActive": true
+    }
+  ]
+}
