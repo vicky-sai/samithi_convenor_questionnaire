@@ -1,9 +1,13 @@
 import React, { useState } from 'react'
+import { selectionInstruction } from './data/selection-instruction.js'
 import { fields, label } from './framework.js'
 import { calculationError } from './data/record-calculation.js'
 import { useConfirmation } from './Confirmation.jsx'
 import {
   allowed,
+  conditionInputs,
+  measureNames,
+  measureKinds,
   evidenceInputs,
   evaluateQuestion,
   operators,
@@ -35,6 +39,11 @@ function Select({ name, value, items, onChange }) {
 }
 const methodFor = (i) =>
   i?.type === 'choice' ? 'direct' : i?.type === 'multi' ? 'multi' : 'value'
+const methodNames = {
+  direct: 'Direct response mapping',
+  multi: 'Multiple-selection assessment',
+  value: 'Value-based assessment',
+}
 const typeNames = {
   choice: 'Single choice',
   multi: 'Multiple choice',
@@ -60,10 +69,15 @@ function condition(input) {
     count: 1,
   }
 }
-function newRule(input) {
-  const method = methodFor(input)
+function newRule(input, measure) {
+  const method = measure ? 'value' : methodFor(input)
+  const assessed = measure
+    ? conditionInputs({ measure }, [input]).at(-1)
+    : input
   return {
     primary: input.key,
+    ...(measure && { measure }),
+    ...(method !== 'direct' && { resolution: 'unique' }),
     method,
     gateFailure: 'NF',
     mapping: [],
@@ -71,7 +85,10 @@ function newRule(input) {
     groups:
       method === 'direct'
         ? {}
-        : { full: { join: 'all', min: 1, rows: [condition(input)] } },
+        : {
+            full: { join: 'all', min: 1, rows: [condition(assessed)] },
+            fail: { join: 'all', min: 1, rows: [condition(assessed)] },
+          },
   }
 }
 function Action({ children, click }) {
@@ -81,20 +98,24 @@ function Action({ children, click }) {
     </button>
   )
 }
-function ConditionGroup({ name, group, inputs, primary, update }) {
+function ConditionGroup({ name, group, inputs, primary, update, children }) {
   const inputChoices = inputs.map((i) => [i.key, i.name])
-  const setRows = (rows) => update({ ...group, rows })
+  const setRows = (rows) =>
+    update({ ...group, rows, min: Math.min(group.min ?? 1, rows.length) })
   return (
     <fieldset className="qa-group fa-stack">
       <legend>{sections[name]}</legend>
+      {children}
       {!group ? (
-        <Action
-          click={() =>
-            update({ join: 'all', min: 1, rows: [condition(primary)] })
-          }
-        >
-          {name === 'partial' ? 'Add a partial expectation' : 'Add condition'}
-        </Action>
+        name === 'fail' ? null : (
+          <Action
+            click={() =>
+              update({ join: 'all', min: 1, rows: [condition(primary)] })
+            }
+          >
+            {name === 'partial' ? 'Add a partial expectation' : 'Add condition'}
+          </Action>
+        )
       ) : (
         <>
           {group.rows.length > 1 && (
@@ -148,12 +169,31 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
                     value={row.op}
                     items={(input ? allowed(input.type) : []).map((k) => [
                       k,
-                      operators[k],
+                      input.type === 'date'
+                        ? {
+                            ge: 'On or after',
+                            le: 'On or before',
+                            gt: 'After',
+                            lt: 'Before',
+                          }[k] || operators[k]
+                        : operators[k],
                     ])}
-                    onChange={(op) => change({ ...row, op, values: [] })}
+                    onChange={(op) =>
+                      change({
+                        ...condition(input),
+                        key: row.key,
+                        op,
+                        values:
+                          ['choice', 'multi'].includes(input.type) &&
+                          !['na', 'applicable'].includes(op)
+                            ? row.values
+                            : [],
+                        ...(op === 'countRange' && { upper: 1 }),
+                      })
+                    }
                   />
                 </div>
-                {row.op !== 'na' &&
+                {!['na', 'applicable'].includes(row.op) &&
                   (['choice', 'multi'].includes(input?.type) ? (
                     <fieldset className="fa-checks">
                       <legend>Qualifying options</legend>
@@ -211,19 +251,50 @@ function ConditionGroup({ name, group, inputs, primary, update }) {
                       )}
                     </div>
                   ))}
-                {['count', 'exact'].includes(row.op) && (
-                  <Field name="Qualifying selection count">
+                {['count', 'exact', 'countRange', 'atMost'].includes(
+                  row.op,
+                ) && (
+                  <Field
+                    name={
+                      row.op === 'countRange'
+                        ? 'Lower count (inclusive)'
+                        : 'Qualifying selection count'
+                    }
+                  >
                     <input
                       type="number"
-                      min="0"
+                      min={row.op === 'count' ? 1 : 0}
+                      max={Math.min(row.values.length, input?.max ?? Infinity)}
                       value={row.count}
                       onChange={(e) =>
-                        change({ ...row, count: Number(e.target.value) })
+                        change({
+                          ...row,
+                          count:
+                            e.target.value === '' ? '' : Number(e.target.value),
+                        })
                       }
                     />
                   </Field>
                 )}
-                {(name !== 'full' || group.rows.length > 1) && (
+                {row.op === 'countRange' && (
+                  <Field name="Upper count (inclusive)">
+                    <input
+                      type="number"
+                      min={row.count}
+                      max={Math.min(row.values.length, input?.max ?? Infinity)}
+                      value={row.upper ?? ''}
+                      onChange={(e) =>
+                        change({
+                          ...row,
+                          upper:
+                            e.target.value === '' ? '' : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </Field>
+                )}
+                {(!['full', 'fail'].includes(name) ||
+                  group.rows.length > 1) && (
                   <Action
                     click={() =>
                       group.rows.length === 1
@@ -250,6 +321,7 @@ function Simulator({ rule, inputs }) {
   const [values, setValues] = useState({})
   const keys = new Set([
     rule.primary,
+    rule.measure?.denominator,
     ...Object.values(rule.groups).flatMap((g) => g.rows.map((r) => r.input)),
   ])
   const result = evaluateQuestion(rule, inputs, values)
@@ -266,6 +338,7 @@ function Simulator({ rule, inputs }) {
             i.type === 'multi' ? (
               <fieldset className="fa-checks" key={i.key}>
                 <legend>{i.name}</legend>
+                <small>{selectionInstruction(i)}</small>
                 {i.options.map((o) => (
                   <label className="fa-tick" key={o.id}>
                     <input
@@ -348,18 +421,43 @@ function Simulator({ rule, inputs }) {
               Record {i.name} as not applicable
             </label>
           ))}
+        {rule.measure?.kind === 'elapsed' && (
+          <Field name="Reference period end">
+            <input
+              type="date"
+              value={values.referenceEnd || ''}
+              onChange={(e) =>
+                setValues({ ...values, referenceEnd: e.target.value })
+              }
+            />
+          </Field>
+        )}
         <div aria-live="polite" className="fa-note">
           <strong>{outcomes[result.outcome] || 'Check configuration'}</strong>
           <p>{result.reason}</p>
           {result.trace.map((t) => (
             <div key={t.group + t.index}>
-              {sections[t.group] || 'Option mapping'} ·{' '}
-              {inputs.find((i) => i.key === t.input)?.name} ·{' '}
-              {t.truth === null
-                ? 'Unknown'
-                : t.truth
-                  ? 'Matched'
-                  : 'Did not match'}
+              {sections[t.group] ||
+                (t.group === 'calculation'
+                  ? 'Calculation input'
+                  : 'Option mapping')}{' '}
+              ·{' '}
+              {conditionInputs(rule, inputs).find((i) => i.key === t.input)
+                ?.name || t.input}{' '}
+              ·{' '}
+              {t.input === 'measure' &&
+                t.value != null &&
+                typeof t.value !== 'object' && <strong>{t.value} · </strong>}
+              {t.group === 'calculation'
+                ? t.value == null ||
+                  (typeof t.value === 'object' && !Array.isArray(t.value))
+                  ? 'Unavailable'
+                  : String(t.value)
+                : t.truth === null
+                  ? 'Unknown'
+                  : t.truth
+                    ? 'Matched'
+                    : 'Did not match'}
             </div>
           ))}
           {result.findings.map((f, i) => (
@@ -402,24 +500,44 @@ export function QuestionAssessment({
             !inputs.some((i) => i.key === 'p/' + p.id),
         )
       : []
-  const compatible = primary && rule.method === methodFor(primary)
+  const availableConditions = conditionInputs(rule, inputs)
+  const assessedInput = rule?.measure ? availableConditions.at(-1) : primary
+  const compatible =
+    primary && rule.method === (rule.measure ? 'value' : methodFor(primary))
 
-  async function selectPrimary(key, settings = item) {
+  async function selectPrimary(key, settings = item, measure) {
     const available = evidenceInputs(owner, settings, catalog)
     const nextInput = available.find((i) => i.key === key)
     if (!nextInput) return
-    const next = newRule(nextInput)
+    const next = newRule(nextInput, measure)
     if (saved) {
       if (
         !(await ask(
           'Change assessment evidence?',
-          'Changing the evidence replaces the current mappings or expectations and removes findings tied to those conditions.',
+          'Changing the assessment input replaces the outcome rules. Conditions and findings that depend on the previous input will also be removed.',
           'Change evidence',
         ))
       )
         return
-      for (const name of ['applies', 'gate', 'conflict'])
-        if (saved.groups[name]) next.groups[name] = saved.groups[name]
+      for (const name of ['applies', 'gate', 'conflict']) {
+        const previous = saved.groups[name]
+        if (
+          previous?.rows.every((row) => {
+            if (row.input === 'measure') return false
+            const before = inputs.find((i) => i.key === row.input)
+            const after = available.find((i) => i.key === row.input)
+            return (
+              before &&
+              after &&
+              before.type === after.type &&
+              before.source === after.source &&
+              before.field?.id === after.field?.id &&
+              allowed(after.type).includes(row.op)
+            )
+          })
+        )
+          next.groups[name] = previous
+      }
       next.gateFailure = saved.gateFailure
       const retained = new Set(
         Object.values(next.groups).flatMap((g) => g.rows.map((row) => row.key)),
@@ -435,7 +553,11 @@ export function QuestionAssessment({
     const groups = { ...rule.groups }
     if (next) groups[name] = next
     else delete groups[name]
-    update({ ...rule, groups })
+    update({
+      ...rule,
+      ...(name === 'fail' && !rule.resolution ? { resolution: 'first' } : {}),
+      groups,
+    })
   }
   const triggers = Object.entries(rule?.groups || {}).flatMap(([name, g]) =>
     g.rows.flatMap((r, i) =>
@@ -529,6 +651,91 @@ export function QuestionAssessment({
                   : 'Configure evidence for this question in the master framework.'}
           </small>
         )}
+        {compatible && measureKinds(primary.type).length > 0 && (
+          <Select
+            name="Assess using"
+            value={rule.measure?.kind || ''}
+            items={[
+              ['', methodNames[methodFor(primary)]],
+              ...measureKinds(primary.type).map((k) => [k, measureNames[k]]),
+            ]}
+            onChange={(kind) =>
+              selectPrimary(
+                primary.key,
+                item,
+                kind
+                  ? {
+                      kind,
+                      ...(kind === 'optionValue' && { values: [] }),
+                      ...(kind === 'percentage' && { denominator: '' }),
+                    }
+                  : undefined,
+              )
+            }
+          />
+        )}
+        {rule?.measure?.kind === 'percentage' && (
+          <>
+            <Select
+              name="Total (denominator)"
+              value={rule.measure.denominator}
+              items={[
+                ['', 'Choose a linked total'],
+                ...inputs
+                  .filter(
+                    (i) =>
+                      i.key !== primary?.key &&
+                      ['number', 'decimal'].includes(i.type),
+                  )
+                  .map((i) => [i.key, i.name]),
+              ]}
+              onChange={(denominator) =>
+                update({ ...rule, measure: { ...rule.measure, denominator } })
+              }
+            />
+            <small>
+              The primary value is the part. Link the total under evidence
+              sources. A missing total, zero total or part outside the total
+              gives Unable to assess.
+            </small>
+          </>
+        )}
+        {rule?.measure?.kind === 'optionValue' &&
+          primary?.options.map((o) => (
+            <Field key={o.id} name={label(o.label) + ' · numeric value'}>
+              <input
+                type="number"
+                step="any"
+                value={
+                  rule.measure.values.find((v) => v.option === o.id)?.value ??
+                  ''
+                }
+                onChange={(e) =>
+                  update({
+                    ...rule,
+                    measure: {
+                      ...rule.measure,
+                      values: [
+                        ...rule.measure.values.filter((v) => v.option !== o.id),
+                        { option: o.id, value: e.target.value },
+                      ],
+                    },
+                  })
+                }
+              />
+            </Field>
+          ))}
+        {rule?.measure?.kind === 'elapsed' && (
+          <small>
+            Uses the assessment cycle’s fixed reference period end. Later dates give Unable to assess.
+          </small>
+        )}
+        {primary?.type === 'text' && (
+          <small>
+            Free text is usually diagnostic. Use linked evidence for assessment
+            unless the wording itself has a defined expectation.
+          </small>
+        )}
         {children && (
           <details className="qa-links">
             <summary>Evidence sources and linked responses</summary>
@@ -540,8 +747,10 @@ export function QuestionAssessment({
         <>
           <section className="qa-expectations fa-stack">
             <h4>Fulfilment rules</h4>
+            <p className="qa-method">{methodNames[rule.method]}</p>
             <p className="qa-help">
-              {ruleHelp[primary.type] || 'Set the expectation for this value.'}
+              {ruleHelp[assessedInput.type] ||
+                'Set the expectation for this value.'}
             </p>
             {rule.method === 'direct' ? (
               <div className="qa-mapping">
@@ -583,33 +792,89 @@ export function QuestionAssessment({
                     key={name}
                     name={name}
                     group={rule.groups[name]}
-                    {...{ inputs, primary }}
+                    inputs={availableConditions}
+                    primary={assessedInput}
                     update={(g) => group(name, g)}
                   />
                 ))}
-                <small>
-                  When both expectations match, Fulfilled takes priority. If
-                  known evidence meets neither, the outcome is Not fulfilled.
-                </small>
+                <ConditionGroup
+                  name="fail"
+                  group={rule.groups.fail}
+                  inputs={availableConditions}
+                  primary={assessedInput}
+                  update={(g) => group('fail', g)}
+                >
+                  <Select
+                    name="How to determine Not fulfilled"
+                    value={rule.groups.fail ? 'condition' : 'otherwise'}
+                    items={[
+                      ['condition', 'Use a condition'],
+                      [
+                        'otherwise',
+                        'When no higher outcome matches known evidence',
+                      ],
+                    ]}
+                    onChange={(mode) =>
+                      group(
+                        'fail',
+                        mode === 'condition'
+                          ? {
+                              join: 'all',
+                              min: 1,
+                              rows: [condition(assessedInput)],
+                            }
+                          : null,
+                      )
+                    }
+                  />
+                </ConditionGroup>
+                <Select
+                  name="If outcome conditions overlap"
+                  value={rule.resolution || 'first'}
+                  items={[
+                    ['unique', 'Flag a configuration error'],
+                    [
+                      'first',
+                      'Use the first match · Fulfilled, then Partially fulfilled, then Not fulfilled',
+                    ],
+                  ]}
+                  onChange={(resolution) => update({ ...rule, resolution })}
+                />
+                {rule.groups.fail && (
+                  <small>
+                    Known evidence matching no outcome flags a configuration
+                    error.
+                  </small>
+                )}
               </>
             )}
+            <dl className="qa-exceptions">
+              <div>
+                <dt>Not applicable</dt>
+                <dd>
+                  A configured applicability condition excludes the question.
+                </dd>
+              </div>
+              <div>
+                <dt>Unable to assess</dt>
+                <dd>
+                  Evidence needed to decide is missing, invalid or conflicting.
+                </dd>
+              </div>
+            </dl>
             <details className="qa-links">
               <summary>
                 Applicability and additional conditions
                 {extraCount ? ' · ' + extraCount : ''}
               </summary>
               <div className="fa-stack">
-                <small>
-                  An applicability condition can give Not applicable. Missing or
-                  conflicting evidence that prevents a decision gives Unable to
-                  assess.
-                </small>
                 {['applies', 'conflict', 'gate'].map((name) => (
                   <ConditionGroup
                     key={name}
                     name={name}
                     group={rule.groups[name]}
-                    {...{ inputs, primary }}
+                    inputs={availableConditions}
+                    primary={assessedInput}
                     update={(g) => group(name, g)}
                   />
                 ))}

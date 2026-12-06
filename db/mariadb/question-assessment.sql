@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS question_assessment_mapping (
 );
 CREATE TABLE IF NOT EXISTS question_assessment_group (
   id BIGINT PRIMARY KEY AUTO_INCREMENT, rule_id BIGINT NOT NULL,
-  purpose ENUM('applies','full','partial','gate','conflict') NOT NULL, join_mode ENUM('all','any','minimum') NOT NULL, minimum_count INT NOT NULL,
+  purpose ENUM('applies','full','partial','gate','conflict','fail') NOT NULL, join_mode ENUM('all','any','minimum') NOT NULL, minimum_count INT NOT NULL,
   UNIQUE(rule_id,purpose), FOREIGN KEY(rule_id) REFERENCES question_assessment_rule(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS question_assessment_condition (
@@ -58,8 +58,19 @@ CREATE TABLE IF NOT EXISTS question_assessment_trace_value (
 );
 CREATE TABLE IF NOT EXISTS question_assessment_calculation (
   version_id BIGINT NOT NULL, point_id BIGINT NOT NULL, source_question_id BIGINT NOT NULL,
-  operation ENUM('count','sum','average','percentage') NOT NULL,
+  operation ENUM('count','sum','average','percentage','rosterPercentage') NOT NULL,
   value_field VARCHAR(250) NOT NULL, filter_field VARCHAR(250) NOT NULL, filter_option VARCHAR(250) NOT NULL,
   PRIMARY KEY(version_id,point_id), FOREIGN KEY(version_id,point_id) REFERENCES version_definition(version_id,entity_id) ON DELETE CASCADE,
   FOREIGN KEY(source_question_id) REFERENCES master_entity(id)
+);
+
+ALTER TABLE question_assessment_rule
+  ADD COLUMN IF NOT EXISTS match_resolution ENUM('unique','first') NULL,
+  ADD COLUMN IF NOT EXISTS measure_kind ENUM('percentage','elapsed','optionValue','selections') NULL,
+  ADD COLUMN IF NOT EXISTS denominator_input VARCHAR(255) NULL;
+ALTER TABLE question_assessment_condition ADD COLUMN IF NOT EXISTS upper_count INT NULL;
+CREATE TABLE IF NOT EXISTS question_assessment_option_value (
+  rule_id BIGINT NOT NULL, option_code VARCHAR(250) NOT NULL, numeric_value VARCHAR(100) NOT NULL,
+  PRIMARY KEY(rule_id,option_code),
+  FOREIGN KEY(rule_id) REFERENCES question_assessment_rule(id) ON DELETE CASCADE
 );

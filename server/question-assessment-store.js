@@ -19,6 +19,14 @@ export async function readQuestionRules(
         method: r.method,
         primary: r.primary_input,
         gateFailure: r.gate_failure,
+        ...(r.match_resolution && { resolution: r.match_resolution }),
+        ...(r.measure_kind && {
+          measure: {
+            kind: r.measure_kind,
+            ...(r.denominator_input && { denominator: r.denominator_input }),
+            ...(r.measure_kind === 'optionValue' && { values: [] }),
+          },
+        }),
         mapping: [],
         groups: {},
         findings: [],
@@ -37,8 +45,22 @@ export async function readQuestionRules(
       byId
         .get(row.rule_id)
         .mapping.push({ option: row.option_code, outcome: row.outcome })
+    if (rules.some((r) => r.measure_kind === 'optionValue')) {
+      for (const row of await q(
+        'SELECT * FROM question_assessment_option_value WHERE rule_id IN (' +
+          bind +
+          ') ORDER BY option_code',
+        ids,
+      ))
+        byId
+          .get(row.rule_id)
+          .measure.values.push({
+            option: row.option_code,
+            value: row.numeric_value,
+          })
+    }
     const rows = await q(
-      `SELECT g.*,c.id AS condition_id,c.condition_key,c.input_key,c.operator_code,c.selection_count,o.operand
+      `SELECT g.rule_id,g.purpose,g.join_mode,g.minimum_count,c.*,c.id AS condition_id,o.operand
       FROM question_assessment_group g JOIN question_assessment_condition c ON c.group_id=g.id
       LEFT JOIN question_assessment_operand o ON o.condition_id=c.id WHERE g.rule_id IN (${bind})
       ORDER BY g.id,c.position_no,o.position_no`,
@@ -58,6 +80,7 @@ export async function readQuestionRules(
           input: row.input_key,
           op: row.operator_code,
           count: row.selection_count,
+          ...(row.upper_count != null && { upper: row.upper_count }),
           values: [],
         }
         conditions.set(row.condition_id, condition)
@@ -72,16 +95,14 @@ export async function readQuestionRules(
         ') ORDER BY position_no',
       ids,
     ))
-      byId
-        .get(f.rule_id)
-        .findings.push({
-          ...(f.condition_key
-            ? { condition: f.condition_key, matched: Boolean(f.expected_truth) }
-            : { outcome: f.outcome }),
-          text: f.finding_text,
-          action: f.recommendation,
-          owner: f.responsibility,
-        })
+      byId.get(f.rule_id).findings.push({
+        ...(f.condition_key
+          ? { condition: f.condition_key, matched: Boolean(f.expected_truth) }
+          : { outcome: f.outcome }),
+        text: f.finding_text,
+        action: f.recommendation,
+        owner: f.responsibility,
+      })
   }
   return rules.map((r) => ({
     entity: r.question_id,
@@ -100,8 +121,8 @@ export async function writeQuestionRule(
   category = null,
 ) {
   const { insertId: id } = await q(
-    `INSERT INTO question_assessment_rule(version_id,question_id,cycle_id,category_id,method,primary_input,gate_failure)
-    VALUES (?,?,?,?,?,?,?)`,
+    `INSERT INTO question_assessment_rule(version_id,question_id,cycle_id,category_id,method,primary_input,gate_failure,match_resolution,measure_kind,denominator_input)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [
       version,
       entity,
@@ -110,8 +131,16 @@ export async function writeQuestionRule(
       rule.method,
       rule.primary,
       rule.gateFailure || 'NF',
+      rule.resolution ?? null,
+      rule.measure?.kind ?? null,
+      rule.measure?.denominator ?? null,
     ],
   )
+  for (const v of rule.measure?.values || [])
+    await q(
+      'INSERT INTO question_assessment_option_value(rule_id,option_code,numeric_value) VALUES(?,?,?)',
+      [id, v.option, v.value],
+    )
   for (const m of rule.mapping)
     await q('INSERT INTO question_assessment_mapping VALUES(?,?,?)', [
       id,
@@ -125,8 +154,16 @@ export async function writeQuestionRule(
     )
     for (const [index, row] of g.rows.entries()) {
       const { insertId: condition } = await q(
-        'INSERT INTO question_assessment_condition(group_id,position_no,condition_key,input_key,operator_code,selection_count) VALUES(?,?,?,?,?,?)',
-        [group, index, row.key ?? null, row.input, row.op, row.count ?? 1],
+        'INSERT INTO question_assessment_condition(group_id,position_no,condition_key,input_key,operator_code,selection_count,upper_count) VALUES(?,?,?,?,?,?,?)',
+        [
+          group,
+          index,
+          row.key ?? null,
+          row.input,
+          row.op,
+          row.count ?? 1,
+          row.op === 'countRange' ? row.upper : null,
+        ],
       )
       for (const [i, v] of row.values.entries())
         await q('INSERT INTO question_assessment_operand VALUES(?,?,?)', [

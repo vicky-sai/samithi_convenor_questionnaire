@@ -125,6 +125,219 @@ test('selection and date methods enforce mappings, reachable counts, inclusive r
     'UA',
   )
 })
+test('multi-selection rules distinguish qualifying counts, exact sets, explicit absence and missing or invalid selections', () => {
+  const options = ['a', 'b', 'c', 'd', 'none'].map((id) => ({
+    id,
+    exclusive: id === 'none',
+  }))
+  const inputs = [{ key: 'self', type: 'multi', options, min: 2, max: 3 }]
+  const make = (op, values, extra = {}) => ({
+    input: 'self',
+    op,
+    values,
+    ...extra,
+  })
+  const rules = {
+    ...rule,
+    method: 'multi',
+    resolution: 'unique',
+    groups: {
+      full: group(make('all', ['a', 'b'])),
+      partial: group(make('exact', ['a', 'b'], { count: 1 })),
+      fail: group(make('none', ['a', 'b'])),
+    },
+  }
+  const check = (r, response) =>
+    evaluateQuestion(r, inputs, { self: response }).outcome
+  assert.equal(ruleError(rules, inputs), '')
+  for (const [response, outcome] of [
+    [['a', 'b', 'c'], 'F'],
+    [['b', 'd'], 'PF'],
+    [['c', 'd'], 'NF'],
+    [['none'], 'NF'],
+    [[], 'UA'],
+    [['a'], 'UA'],
+    [['none', 'a'], 'UA'],
+    [['a', 'a'], 'UA'],
+    [['retired', 'd'], 'UA'],
+  ])
+    assert.equal(check(rules, response), outcome)
+  for (const [op, extra, response, expected] of [
+    ['sameSet', {}, ['a', 'b'], 'F'],
+    ['sameSet', {}, ['a', 'b', 'c'], 'NF'],
+    ['atMost', { count: 1 }, ['b', 'd'], 'F'],
+    ['countRange', { count: 1, upper: 2 }, ['a', 'b', 'c'], 'F'],
+    ['countRange', { count: 1, upper: 2 }, ['c', 'd'], 'NF'],
+  ]) {
+    const r = { ...rules, groups: { full: group(make(op, ['a', 'b'], extra)) } }
+    assert.equal(ruleError(r, inputs), '')
+    assert.equal(check(r, response), expected)
+  }
+  const clash = {
+    ...rules,
+    groups: { ...rules.groups, fail: group(make('any', ['a'])) },
+  }
+  assert.match(ruleError(clash, inputs), /overlap|covers/)
+  assert.equal(check(clash, ['a', 'b']), 'CONFIGURATION_ERROR')
+  assert.equal(check({ ...clash, resolution: 'first' }, ['a', 'b']), 'F')
+  assert.equal(check(clash, ['c', 'd']), 'CONFIGURATION_ERROR')
+})
+test('calculated inputs use configured denominators, numeric mappings and frozen reference dates', () => {
+  const numericInputs = [
+    { key: 'self', type: 'number' },
+    { key: 'total', type: 'number' },
+  ]
+  const make = (measure, threshold) => ({
+    ...rule,
+    resolution: 'unique',
+    measure,
+    groups: {
+      full: group(row('ge', threshold, 'measure')),
+      fail: group(row('lt', threshold, 'measure')),
+    },
+  })
+  const ratio = make({ kind: 'percentage', denominator: 'total' }, '50')
+  assert.equal(ruleError(ratio, numericInputs), '')
+  const result = (r, inputs, values) =>
+    evaluateQuestion(r, inputs, values).outcome
+  for (const [self, total, expected] of [
+    [3, 6, 'F'],
+    [0, 6, 'NF'],
+    [1, 0, 'UA'],
+    [4, 3, 'UA'],
+    [null, 2, 'UA'],
+    [-1, 2, 'UA'],
+  ])
+    assert.equal(result(ratio, numericInputs, { self, total }), expected)
+  const date = make({ kind: 'elapsed' }, '46')
+  const dates = [{ key: 'self', type: 'date' }]
+  assert.equal(
+    result(date, dates, { self: '2026-10-15', referenceEnd: '2026-11-30' }),
+    'F',
+  )
+  assert.equal(
+    result(date, dates, { self: '2026-10-16', referenceEnd: '2026-11-30' }),
+    'NF',
+  )
+  assert.equal(result(date, dates, { self: '2026-10-15' }), 'UA')
+  const mapped = make(
+    {
+      kind: 'optionValue',
+      values: [
+        { option: 'w', value: '4' },
+        { option: 'm', value: '1' },
+      ],
+    },
+    '2',
+  )
+  const choices = [
+    { key: 'self', type: 'choice', options: [{ id: 'w' }, { id: 'm' }] },
+  ]
+  assert.equal(ruleError(mapped, choices), '')
+  assert.equal(result(mapped, choices, { self: 'w' }), 'F')
+  assert.equal(result(mapped, choices, { self: 'm' }), 'NF')
+  const num = [{ key: 'self', type: 'number', min: 0 }]
+  const gap = {
+    ...rule,
+    resolution: 'unique',
+    groups: { full: group(row('ge', '4')), fail: group(row('le', '2')) },
+  }
+  assert.match(ruleError(gap, num), /No outcome covers.*3/)
+  assert.equal(result(gap, num, { self: 3 }), 'CONFIGURATION_ERROR')
+})
+test('typed source options use stable IDs and frozen availability; explicit exclusion takes precedence', () => {
+  const points = [
+    {
+      id: 'kind',
+      dataType: 'multi',
+      path: 'kind',
+      options: [{ id: 'a' }, { id: 'b' }],
+    },
+    { id: 'enabled', dataType: 'boolean', path: 'enabled' },
+  ]
+  const inputs = evidenceInputs(
+    null,
+    { dataPoints: ['kind', 'enabled'] },
+    { dataPoints: points, questions: [] },
+  )
+  assert.deepEqual(
+    inputs.map((i) => i.type),
+    ['multi', 'choice'],
+  )
+  const source = {
+    data: { kind: ['b'], enabled: false },
+    period: { to: '2026-11-30' },
+  }
+  assert.deepEqual(frozenEvidence(inputs, { source }), {
+    'p/kind': ['b'],
+    'p/enabled': 'false',
+    referenceEnd: '2026-11-30',
+  })
+  assert.equal(
+    frozenEvidence(inputs, { source: { ...source, status: 'failed' } })[
+      'p/kind'
+    ],
+    undefined,
+  )
+  const r = {
+    ...numeric,
+    groups: {
+      ...numeric.groups,
+      applies: group({ input: 'active', op: 'applicable', values: [] }),
+    },
+  }
+  assert.equal(
+    evaluateQuestion(
+      r,
+      [
+        { key: 'self', type: 'number' },
+        { key: 'active', type: 'text' },
+      ],
+      { active: { notApplicable: true } },
+    ).outcome,
+    'NA',
+  )
+})
+
+test('a grouped numeric response can use its sibling as the denominator and respect the fixed cycle end', () => {
+  const owner = {
+    id: 'profile',
+    type: 'group',
+    fields: [
+      { id: 'active', type: 'number' },
+      { id: 'total', type: 'number' },
+    ],
+  }
+  const definitions = evidenceInputs(
+    owner,
+    { responseInput: { field: 'active' } },
+    { questions: [owner] },
+  )
+  const values = frozenEvidence(
+    definitions,
+    {
+      answers: { profile: { active: 3, total: 12 } },
+      source: { period: { to: '2025-12-31' } },
+    },
+    '2026-03-31',
+  )
+  assert.deepEqual(values, {
+    self: 3,
+    'f/profile/total': 12,
+    referenceEnd: '2026-03-31',
+  })
+  const calculated = {
+    ...rule,
+    resolution: 'unique',
+    measure: { kind: 'percentage', denominator: 'f/profile/total' },
+    groups: {
+      full: group(row('ge', '25', 'measure')),
+      fail: group(row('lt', '25', 'measure')),
+    },
+  }
+  assert.equal(evaluateQuestion(calculated, definitions, values).outcome, 'F')
+})
+
 test('category-specific rules use the options available in that cycle editor and worker', () => {
   const owner = {
     id: 'q',
@@ -178,6 +391,70 @@ test('original, confirmed and skipped evidence are resolved from the submitted r
     )
   }
 })
+test('required roster percentages use the pinned position list and require one known status per applicable position', () => {
+  const q = {
+    id: 'positions',
+    fixedRowsBy: 'position',
+    initialRows: ['a', 'b', 'c'].map((position) => ({ position })),
+    fields: [
+      {
+        id: 'position',
+        type: 'choice',
+        options: [{ id: 'a' }, { id: 'b' }, { id: 'c', active: false }],
+      },
+      {
+        id: 'status',
+        type: 'choice',
+        options: [{ id: 'active' }, { id: 'vacant' }],
+      },
+    ],
+  }
+  const run = (entries) =>
+    calculateRecords(
+      { operation: 'rosterPercentage', filter: 'status', option: 'active' },
+      q,
+      {
+        answers: {
+          positions: entries.map(([position, status]) => ({
+            position,
+            status,
+          })),
+        },
+      },
+    )
+  assert.equal(
+    run([
+      ['a', 'active'],
+      ['b', 'vacant'],
+      ['c', 'active'],
+    ]),
+    50,
+  )
+  assert.equal(run([['a', 'active']]), undefined)
+  assert.equal(
+    run([
+      ['a', 'active'],
+      ['b', null],
+    ]),
+    undefined,
+  )
+  assert.equal(
+    run([
+      ['a', 'active'],
+      ['a', 'active'],
+      ['b', 'vacant'],
+    ]),
+    undefined,
+  )
+  assert.equal(
+    run([
+      ['a', 'vacant'],
+      ['b', 'vacant'],
+    ]),
+    0,
+  )
+})
+
 test('repeatable-record evidence distinguishes empty, filtered and incomplete records', () => {
   const q = { id: 'activities' }
   const spec = { filter: 'kind', option: 'meeting', field: 'members' }
@@ -246,6 +523,73 @@ test('MariaDB job is post-close, revision-specific, idempotent and uses stored r
       await import('../server/question-assessment-store.js')
     const [entry] = await readQuestionRules(q, draft.insertId)
     await writeQuestionRule(q, v.id, entry.entity, loaded)
+    const explicit = {
+      ...rule,
+      resolution: 'unique',
+      measure: {
+        kind: 'optionValue',
+        values: [
+          { option: 'a', value: '1' },
+          { option: 'b', value: '3' },
+        ],
+      },
+      groups: {
+        full: group(row('ge', '2', 'measure')),
+        fail: group(row('lt', '2', 'measure')),
+      },
+    }
+    const testCycle = await q(
+      'SELECT cycle_id,category_id FROM assessment WHERE id=(SELECT assessment_id FROM assessment_revision WHERE id=?)',
+      [rev.id],
+    )
+    await writeQuestionRule(
+      q,
+      draft.insertId,
+      entry.entity,
+      explicit,
+      testCycle[0].cycle_id,
+      testCycle[0].category_id,
+    )
+    const [restored] = await readQuestionRules(
+      q,
+      draft.insertId,
+      testCycle[0].cycle_id,
+      testCycle[0].category_id,
+    )
+    assert.deepEqual(restored.rule, explicit)
+    await q('DELETE FROM question_assessment_rule WHERE id=?', [restored.id])
+    const bounded = {
+      ...rule,
+      method: 'multi',
+      resolution: 'first',
+      groups: {
+        full: group({
+          input: 'self',
+          op: 'countRange',
+          count: 1,
+          upper: 2,
+          values: ['a', 'b'],
+        }),
+      },
+    }
+    await writeQuestionRule(
+      q,
+      draft.insertId,
+      entry.entity,
+      bounded,
+      testCycle[0].cycle_id,
+      testCycle[0].category_id,
+    )
+    const [restoredBounds] = await readQuestionRules(
+      q,
+      draft.insertId,
+      testCycle[0].cycle_id,
+      testCycle[0].category_id,
+    )
+    assert.deepEqual(restoredBounds.rule, bounded)
+    await q('DELETE FROM question_assessment_rule WHERE id=?', [
+      restoredBounds.id,
+    ])
     const [context] = await q(
       'SELECT a.cycle_id,a.category_id FROM assessment_revision r JOIN assessment a ON a.id=r.assessment_id WHERE r.id=?',
       [rev.id],
@@ -286,7 +630,8 @@ test('MariaDB job is post-close, revision-specific, idempotent and uses stored r
   })
   assert.deepEqual(await query('SELECT id FROM evaluation_run'), [])
   const admin = { role: 'admin', rights: ['publish'], phone: '9000000109' }
-  const run = () => workspace(admin, { action: 'runQuestionAssessment', cycleId: 'initial' })
+  const run = () =>
+    workspace(admin, { action: 'runQuestionAssessment', cycleId: 'initial' })
   await assert.rejects(run(), { status: 409 })
   await assert.rejects(
     workspace(
@@ -309,7 +654,10 @@ test('MariaDB job is post-close, revision-specific, idempotent and uses stored r
     `SELECT u.external_subject FROM audit_event e JOIN app_user u ON u.id=e.actor_id
      WHERE e.action_code='Queued question assessment' AND e.object_id='initial'`,
   )
-  assert.deepEqual(events.map(e => e.external_subject), [admin.phone])
+  assert.deepEqual(
+    events.map((e) => e.external_subject),
+    [admin.phone],
+  )
   const results = await questionOutcomes(query, rev.id)
   assert.equal(
     results.outcomes.find((r) => r.target === 'PR-GEOGRAPHY').outcome,

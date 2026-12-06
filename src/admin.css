@@ -1355,3 +1355,10 @@ label.fa-permission-row { cursor: pointer; }
   .qa-mapping > label { grid-template-columns: 1fr; gap: 4px; }
   .qa-mapping > label:first-of-type { border-top: 0; }
 }
+
+.qa-method { color: var(--fa-accent); font-weight: 600; font-size: .9rem; }
+.qa-exceptions { margin: 0; padding: .75rem; display: grid; gap: .5rem; background: #f8f5fa; border-radius: 8px; }
+.qa-exceptions > div { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .5rem; font-size: .87rem; }
+.qa-exceptions dt { font-weight: 650; }
+.qa-exceptions dd { margin: 0; }
+@media (max-width: 500px) { .qa-exceptions > div { grid-template-columns: 1fr; gap: .15rem; } }

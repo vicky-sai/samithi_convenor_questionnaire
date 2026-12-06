@@ -1,5 +1,4 @@
 import {AssessmentDataPoint} from './AssessmentDataPoint.jsx'
-import {QuestionAssessment} from './QuestionAssessment.jsx'
 import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
@@ -75,6 +74,8 @@ const actionNames = {
   reopenForm: 'Reopened a submission',
   saveCycle: 'Updated an assessment cycle',
 }
+const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
+
 const types = {
   radio: 'Single select',
   dropdown: 'Dropdown',
@@ -506,7 +507,7 @@ function Condition({ value, choices, change }) {
     </div>
   )
 }
-function OptionsEditor({ item, change, locale }) {
+function OptionsEditor({ item, change, locale, sourceOptions = false }) {
   const dictionary = useQuestionDictionary()
   const options = item.options || []
   const patch = (i, option) =>
@@ -523,7 +524,7 @@ function OptionsEditor({ item, change, locale }) {
               record={o}
               locale={locale}
               label={
-                'Answer choice ' + (i + 1) + (active(o) ? '' : ' · Inactive')
+                (sourceOptions ? 'Source option ' : 'Answer choice ') + (i + 1) + (active(o) ? '' : ' · Inactive')
               }
               change={(n) => patch(i, n)}
               required={locale === 'en'}
@@ -543,14 +544,14 @@ function OptionsEditor({ item, change, locale }) {
             <div className="fa-stack fa-choice-settings">
               <div className="fa-choice-behavior">
                 <Tick label="Active" checked={active(o)} onChange={(v) => patch(i, { ...o, active: v })} />
-                {item.type === 'multi' && (
+                {(sourceOptions ? item.dataType : item.type) === 'multi' && (
                   <div>
                     <Tick label="Must be chosen on its own" checked={o.exclusive}
                       onChange={(v) => patch(i, { ...o, exclusive: v })} />
                     <small>Use for “None of the above”. Selecting it clears other choices and satisfies the minimum on its own.</small>
                   </div>
                 )}
-                <div>
+                {!sourceOptions && <div>
                   <Tick label="Ask for more details" checked={o.detail}
                     onChange={(v) => patch(i, { ...o, detail: v })} />
                   <small>Selecting this choice requires a written response. For “Other”, try “Which activity?” {item.type === 'multi' && 'Selected choices share one response box.'}</small>
@@ -558,7 +559,7 @@ function OptionsEditor({ item, change, locale }) {
                     <LocalText record={o} prop="detailLabel" label="Prompt for the written response"
                       locale={locale} change={(n) => patch(i, n)} />
                   )}
-                </div>
+                </div>}
               </div>
               <Field label="Choice code">
                 <input
@@ -597,7 +598,7 @@ function OptionsEditor({ item, change, locale }) {
           })
         }
       >
-        Add answer choice
+        {sourceOptions ? 'Add source option' : 'Add answer choice'}
       </Action>
     </div>
   )
@@ -963,6 +964,7 @@ function IndicatorSettings({
         onChange={(v) => update('evaluationEnabled', v)}
       />
       {owner && item.evaluationEnabled && (
+        <React.Suspense fallback={<small role="status">Loading assessment settings…</small>}>
         <QuestionAssessment
           {...{ owner, item, change, catalog }}
           editableEvidence={includeEvidence}
@@ -971,6 +973,7 @@ function IndicatorSettings({
             <IndicatorEvidence {...{ item, change, catalog, owner }} />
           )}
         </QuestionAssessment>
+        </React.Suspense>
       )}
       <details className="fa-disclosure">
         <summary>Classification and reporting</summary>
@@ -1333,6 +1336,13 @@ function DefinitionEditor({ editor, setEditor }) {
       ) : kind === 'point' ? (
         <div className="fa-stack">
           <AssessmentDataPoint {...{item,change,catalog}} />
+          {!item.calculation && ['choice','multi'].includes(item.dataType) && (
+            <details className="fa-disclosure">
+              <summary>Permitted source options</summary>
+              <small>Use the stable option codes returned by the source.</small>
+              <OptionsEditor {...{item,change,locale}} sourceOptions />
+            </details>
+          )}
           {!item.calculation && [
             ['path', 'Location in Sai Connect'],
             ['dataType', 'Value type'],

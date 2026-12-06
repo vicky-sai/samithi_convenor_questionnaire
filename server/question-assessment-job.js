@@ -66,7 +66,7 @@ async function processNext(cycleId) {
   return transaction(async (q) => {
     const [job] = await q(
       `SELECT j.id,j.run_id,e.revision_id,a.id AS assessment_id,a.version_id,a.category_id,a.cycle_id,
-      r.revision_no,cat.code AS category,c.policy FROM evaluation_job j
+      r.revision_no,cat.code AS category,c.policy,c.reference_end AS referenceEnd FROM evaluation_job j
       JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
       JOIN category cat ON cat.id=a.category_id JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
       WHERE e.engine_version=? AND a.cycle_id=? AND j.status='QUEUED' AND ${closed} AND r.status='FROZEN'
@@ -121,7 +121,7 @@ async function processNext(cycleId) {
         result = evaluateQuestion(
           config.assessmentRule,
           inputs,
-          frozenEvidence(inputs, record),
+          frozenEvidence(inputs, record, job.referenceEnd),
         )
       }
       const assessed = Object.hasOwn(outcomes, result.outcome)

@@ -91,6 +91,10 @@ export function validateCatalog(c, old, publish = false) {
   for (const p of points)
     if (!validSourcePath(p.path))
       fail('Enter a valid response path for ' + p.id + '.')
+  for (const p of points) {
+    const priorOptions = old?.dataPoints?.find(point => point.id === p.id)?.options
+    if (p.options || priorOptions) definitions(p.options || [],priorOptions)
+  }
   for (const p of points) if (p.calculation) {
     const error=calculationError(p.calculation,c)
     if (error) fail(p.id + ' · ' + error)

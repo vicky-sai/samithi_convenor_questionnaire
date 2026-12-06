@@ -1,6 +1,10 @@
 import React from 'react'
 import { label, fields, options } from './framework.js'
-import { aggregateLabels, recordsQuestions } from './data/record-calculation.js'
+import {
+  aggregateLabels,
+  hasRequiredRoster,
+  recordsQuestions,
+} from './data/record-calculation.js'
 
 export function AssessmentDataPoint({ item, catalog, change }) {
   const spec = item.calculation
@@ -59,13 +63,31 @@ export function AssessmentDataPoint({ item, catalog, change }) {
             'Repeatable question',
             spec.question,
             questions.map((q) => [q.id, label(q.label)]),
-            (question) => set({ question, field: '', filter: '', option: '' }),
+            (question) =>
+              set({
+                question,
+                field: '',
+                filter: '',
+                option: '',
+                ...(spec.operation === 'rosterPercentage' &&
+                  !hasRequiredRoster(
+                    questions.find((q) => q.id === question),
+                  ) && { operation: 'count' }),
+              }),
           )}
           {select(
             'Calculation',
             spec.operation,
-            Object.entries(aggregateLabels),
+            Object.entries(aggregateLabels).filter(
+              ([op]) => op !== 'rosterPercentage' || hasRequiredRoster(q),
+            ),
             (operation) => set({ operation }),
+          )}
+          {spec.operation === 'rosterPercentage' && (
+            <small>
+              Each configured entry counts once. A missing entry or unanswered
+              status makes the result unavailable.
+            </small>
           )}
           {['sum', 'average'].includes(spec.operation) &&
             select(
@@ -77,7 +99,7 @@ export function AssessmentDataPoint({ item, catalog, change }) {
               (field) => set({ field }),
             )}
           {select(
-            spec.operation === 'percentage'
+            ['percentage', 'rosterPercentage'].includes(spec.operation)
               ? 'Count records matching'
               : 'Filter records (optional)',
             spec.filter,
