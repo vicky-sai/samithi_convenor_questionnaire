@@ -120,7 +120,7 @@ export async function saveForm(q, data, revision, replaceSource = false) {
     FROM stable_unit u JOIN app_user a ON a.external_subject=?
     JOIN category c ON c.code=? JOIN cycle_framework b ON b.category_id=c.id AND b.cycle_id=?
     JOIN framework_version v ON v.id=b.version_id AND v.version_no=?
-    WHERE ${cycle.snapshot_generation ? 'EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=a.external_subject AND o.unit_id=u.id)' : 'u.source_key=a.external_subject'}`,
+    WHERE ${cycle.snapshot_generation ? 'EXISTS(SELECT 1 FROM convenor_organisation o JOIN organisation_snapshot s ON s.unit_id=o.unit_id AND s.AssessmentCycleID=b.cycle_id AND s.selected=1 WHERE o.phone=a.external_subject AND o.unit_id=u.id)' : 'u.source_key=a.external_subject'}`,
     [unit.phone, unit.category, cycle.id, version],
   )
   if (!identity)

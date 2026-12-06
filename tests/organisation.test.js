@@ -372,3 +372,65 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
     0,
   )
 })
+
+test('review seed creates a usable draft without Sai Connect and isolates demo and live units', async (t) => {
+  const { execFileSync } = await import('node:child_process')
+  const code = 'organisation-snapshot-review'
+  const seed = () =>
+    execFileSync(process.execPath, ['scripts/seed-review-cycle.js'], {
+      stdio: 'pipe',
+    })
+  useSource(t, () => {
+    throw Error('Live service should not be called in sample mode')
+  })
+  try {
+    seed()
+    const act = (action, params = {}) =>
+      snapshotAction({ action, cycleId: code, ...params }, actor)
+    let view = await act('organisationSnapshot')
+    assert.equal(view.sourceMode, 'sample')
+    assert.equal(view.rows.length, 7)
+    const units = view.rows.filter((r) => r.kind === 'unit')
+    assert.deepEqual(units.map((r) => r.name).sort(), [
+      'Bhajan Mandali B',
+      'Samithi A',
+      'Samithi C',
+    ])
+    const unit = units.find((r) => r.name === 'Samithi A')
+    let rev = view.cycle.revision
+    view = await act('saveCoverage', { revision: rev, units: [unit.unitId] })
+    seed()
+    assert.equal(
+      (await act('organisationSnapshot')).cycle.revision,
+      view.cycle.revision,
+    )
+    await query(
+      "UPDATE organisation_service SET source_mode='live' WHERE service_code='hierarchy'",
+    )
+    view = await act('regenerateSnapshot', { revision: view.cycle.revision })
+    assert.deepEqual(
+      view.rows.filter((r) => r.selected).map((r) => r.unitId),
+      [unit.unitId],
+    )
+    assert.equal(view.sourceMode, 'sample')
+    view = await act('confirmCoverage', { revision: view.cycle.revision })
+    await act('openCycle', { revision: view.cycle.revision })
+    const convenor = await get('account', '9000000101')
+    const state = await workspace(convenor, { action: 'state', cycleId: code })
+    assert.equal(state.assessment.unit.samithi, 'Samithi A')
+    const excluded = await get('account', '9000000110')
+    await assert.rejects(
+      workspace(excluded, { action: 'state', cycleId: code }),
+      { status: 404 },
+    )
+    const [crossed] = await query(
+      "SELECT COUNT(*) AS n FROM unit_crosswalk WHERE unit_id=? AND source_key LIKE 'sc%'",
+      [unit.unitId],
+    )
+    assert.equal(crossed.n, 0)
+  } finally {
+    await query(
+      "UPDATE organisation_service SET source_mode='live' WHERE service_code='hierarchy'",
+    )
+  }
+})

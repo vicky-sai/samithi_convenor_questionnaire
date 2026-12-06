@@ -213,6 +213,13 @@ export function OrganisationSnapshot({
         {busy && <p role="status">Processing…</p>}
         {data && (
           <>
+            {data.sourceMode === 'sample' &&
+              (draft || data.cycle.generation) && (
+                <p className="fa-note">
+                  <strong>Sample hierarchy</strong> · Example organisations for
+                  testing assessment coverage.
+                </p>
+              )}
             {editable && (
               <details>
                 <summary>Sai Connect endpoint</summary>

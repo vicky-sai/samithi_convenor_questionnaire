@@ -180,3 +180,11 @@ The authenticated portal API accepts the actions below with the cycle’s extern
 | Freeze and create assessments atomically | openCycle |
 
 Sai Connect has confirmed the path and full-response format. Live verification depends on release of the upstream endpoint. The development fixture is in `tests/fixtures/organisation-snapshot.json`. For paged responses the adapter follows same-origin HTTP Link headers with rel=next, checking the capture timestamp and total across pages. Future upstream pagination conventions require confirmation. Missing records are reported as absent, while explicit changes in IsActive are reported separately.
+
+### Shared review environment
+
+Run `npm run db:migrate`, then `node --env-file-if-exists=.env scripts/seed-review-cycle.js` in the review database. The seed enables sample generation and prepares **Assessment cycles → Organisation snapshot review → Organisational snapshot**. Rerunning it preserves the reviewer’s coverage choices and cycle status. New drafts in this environment also receive the seven example organisations. Live imports remain the default for a fresh installation.
+
+For an end-to-end test, include a unit, save and confirm coverage, then open the cycle. The demo convenor accounts for **Samithi A**, **Bhajan Mandali B** and **Samithi C** are respectively **9000000101**, **9000000110** and **9000000103**. In the convenor portal, select the review cycle. Its reference dates describe the reporting period. It has no submission window restriction.
+
+At live cutover, set `organisation_service.source_mode` to `live` for `service_code='hierarchy'` before creating the first live cycle. Each existing snapshot retains its source. Sample identities and account aliases are stored separately from live Sai Connect identities.

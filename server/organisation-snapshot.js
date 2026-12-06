@@ -1,3 +1,4 @@
+import { sampleOrganisation, reviewConvenors } from './organisation-sample.js'
 import { connect, query, transaction, json } from './database.js'
 import { insertRows, readCatalog } from './catalog-store.js'
 import { validateCycleQuestions } from './cycle-questionnaire.js'
@@ -12,8 +13,8 @@ import {
 } from './organisation-source.js'
 
 const cycleSql = `SELECT AssessmentCycleID AS id,source_code AS code,name,status,reference_start,reference_end,
-  snapshot_generation AS generation,coverage_confirmed_at AS confirmed,lock_version AS revision
-  FROM assessment_cycle WHERE source_code=?`
+  snapshot_generation AS generation,coverage_confirmed_at AS confirmed,lock_version AS revision,
+  IF(snapshot_generation IS NULL,NULL,COALESCE((SELECT source_mode FROM snapshot_import WHERE id=snapshot_generation),'live')) AS capturedSource FROM assessment_cycle WHERE source_code=?`
 async function cycleRow(q, code, lock = false) {
   if (typeof code !== 'string' || !code)
     throw problem(400, 'Choose an assessment cycle.')
@@ -36,30 +37,43 @@ async function audit(q, c, actor, operation, detail) {
     [c.code, operation, detail, actor],
   )
 }
-async function receipt(q, c, actor, operation, count, outcome, explanation) {
+async function receipt(
+  q,
+  c,
+  actor,
+  operation,
+  count,
+  outcome,
+  explanation,
+  sourceMode = null,
+) {
   const res = await q(
-    `INSERT INTO snapshot_import(cycle_id,created_by,source_count,operation,outcome,explanation,applied_at)
-    SELECT ?,id,?,?,?,?,IF(?='Applied',UTC_TIMESTAMP(6),NULL) FROM app_user WHERE external_subject=?`,
-    [c.id, count, operation, outcome, explanation, outcome, actor],
+    `INSERT INTO snapshot_import(cycle_id,created_by,source_count,operation,outcome,explanation,source_mode,applied_at)
+    SELECT ?,id,?,?,?,?,?,IF(?='Applied',UTC_TIMESTAMP(6),NULL) FROM app_user WHERE external_subject=?`,
+    [c.id, count, operation, outcome, explanation, sourceMode, outcome, actor],
   )
   if (!res.insertId)
     throw problem(403, 'An authorised administrator is required.')
   await audit(q, c, actor, operation, outcome + ' · ' + explanation)
   return res.insertId
 }
-async function identityMap(q, rows) {
+async function identityMap(q, rows, sample) {
+  const prefix = sample ? 'review' : 'sc'
   // Serialize alias assignment across cycles on the same service configuration row.
 
   const aliases = new Map(
     (
       await q(
-        "SELECT source_key,unit_id FROM unit_crosswalk WHERE source_key LIKE 'sc:%' OR source_key LIKE 'sc-functional:%'",
+        'SELECT source_key,unit_id FROM unit_crosswalk WHERE source_key LIKE ? OR source_key LIKE ?',
+        [prefix + ':%', sample ? 'review-account:%' : 'sc-functional:%'],
       )
     ).map((r) => [r.source_key, r.unit_id]),
   )
   const legacyIds = new Map()
   // Positive source IDs in older imports can already have historical assessments.
-  for (const legacy of await q(`SELECT DISTINCT AdminLevelID AS level,CAST(LocaleID AS CHAR) AS locale,unit_id AS id FROM organisation_snapshot
+  for (const legacy of sample
+    ? []
+    : await q(`SELECT DISTINCT AdminLevelID AS level,CAST(LocaleID AS CHAR) AS locale,unit_id AS id FROM organisation_snapshot
     WHERE level_kind IS NULL AND AdminLevelID>0`)) {
     const key = 'sc:' + legacy.level + ':' + legacy.locale
     if (
@@ -74,7 +88,12 @@ async function identityMap(q, rows) {
     accountKeys = new Set()
   for (const row of rows) {
     const id = aliases.get(row.key) || legacyIds.get(row.key)
-    row.accountKey = row.kind === 'unit' ? 'sc-functional:' + row.locale : null
+    row.accountKey = null
+    if (row.kind === 'unit') {
+      if (!sample) row.accountKey = 'sc-functional:' + row.locale
+      else if (reviewConvenors.has(row.locale))
+        row.accountKey = 'review-account:' + reviewConvenors.get(row.locale)
+    }
     if (row.accountKey && accountKeys.has(row.accountKey))
       throw problem(422, 'Ambiguous functional unit identifier for ' + row.key)
     if (row.accountKey) accountKeys.add(row.accountKey)
@@ -95,7 +114,8 @@ async function identityMap(q, rows) {
     ? new Map(
         (
           await q(
-            "SELECT id,source_key FROM stable_unit WHERE source_key LIKE 'sc:%' OR source_key LIKE 'sc-functional:%'",
+            'SELECT id,source_key FROM stable_unit WHERE source_key LIKE ? OR source_key LIKE ?',
+            [prefix + ':%', sample ? 'review-account:%' : 'sc-functional:%'],
           )
         ).map((r) => [r.source_key, r.id]),
       )
@@ -167,11 +187,13 @@ export function differences(before, after) {
     })
   return changes
 }
-async function configuredPath(q) {
+async function organisationService(q, lock = false) {
   const [r] = await q(
-    "SELECT endpoint_path FROM organisation_service WHERE service_code='hierarchy'",
+    "SELECT endpoint_path AS path,source_mode AS mode FROM organisation_service WHERE service_code='hierarchy'" +
+      (lock ? ' FOR UPDATE' : ''),
   )
-  return r?.endpoint_path || ''
+  if (!r) throw problem(503, 'The organisation service is not configured.')
+  return r
 }
 export async function generateOrganisationSnapshot(
   code,
@@ -191,19 +213,28 @@ export async function generateOrganisationSnapshot(
     if (c.generation && !regenerate) return
     if (regenerate) current(c, revision)
     const operation = regenerate ? 'Regenerate snapshot' : 'Generate snapshot'
+    let mode
     try {
-      const path = await configuredPath(query)
+      const service = await organisationService(query)
+      mode = c.capturedSource || service.mode
+      const sample = mode === 'sample'
       const { rows, captured } = normaliseOrganisation(
-        await retrieveOrganisation(path),
+        sample
+          ? sampleOrganisation()
+          : await retrieveOrganisation(service.path),
       )
+      if (sample)
+        for (const row of rows)
+          row.key = 'review:' + row.level + ':' + row.locale
       await transaction(async (q) => {
         const lockedCycle = await cycleRow(q, code, true)
         draft(lockedCycle)
         current(lockedCycle, c.revision)
-        await q(
-          "SELECT endpoint_path FROM organisation_service WHERE service_code='hierarchy' FOR UPDATE",
+        const latestService = await organisationService(q, true)
+        if (
+          (lockedCycle.capturedSource || latestService.mode) !== mode ||
+          (!sample && latestService.path !== service.path)
         )
-        if ((await configuredPath(q)) !== path)
           throw problem(
             409,
             'Endpoint changed during retrieval. Generate again.',
@@ -219,7 +250,7 @@ export async function generateOrganisationSnapshot(
             422,
             'Sai Connect has not supplied a reconciled source identifier. Verify the new identifier and retry.',
           )
-        const reconciled = await identityMap(q, rows)
+        const reconciled = await identityMap(q, rows, sample)
         const before = await q(rowsSql, [c.id])
         const selected = new Set(
           before.filter((r) => r.selected).map((r) => r.unitId),
@@ -299,7 +330,12 @@ export async function generateOrganisationSnapshot(
           operation,
           rows.length,
           'Applied',
-          rows.length + ' records, ' + changes.length + ' changes.',
+          (sample ? 'Sample hierarchy · ' : '') +
+            rows.length +
+            ' records, ' +
+            changes.length +
+            ' changes.',
+          mode,
         )
         await insertRows(
           q,
@@ -341,6 +377,7 @@ export async function generateOrganisationSnapshot(
             ? 'Failed'
             : 'Superseded',
           message,
+          mode,
         )
       })
       throw problem(error.status || 500, message)
@@ -433,13 +470,15 @@ async function review(q, c, compareCode) {
           [c.id, c.generation],
         )
       : []
+  const service = await organisationService(q)
   return {
     cycle: c,
     rows,
     readiness: await ready(q, c, rows),
     history,
     changes,
-    endpoint: await configuredPath(q),
+    endpoint: service.path,
+    sourceMode: c.capturedSource || service.mode,
     comparison:
       previous && c.generation
         ? {
@@ -510,8 +549,10 @@ export async function snapshotAction(b, actor) {
         await q(
           "SELECT service_code FROM organisation_service WHERE service_code='hierarchy' FOR UPDATE",
         )
-        const oldKey = 'sc:' + oldLevel + ':' + oldLocale,
-          newKey = 'sc:' + newLevel + ':' + newLocale
+        const source = c.capturedSource || (await organisationService(q)).mode
+        const prefix = source === 'sample' ? 'review:' : 'sc:'
+        const oldKey = prefix + oldLevel + ':' + oldLocale,
+          newKey = prefix + newLevel + ':' + newLocale
         const [old] = await q(
           'SELECT unit_id FROM unit_crosswalk WHERE source_key=?',
           [oldKey],
@@ -552,7 +593,7 @@ export async function snapshotAction(b, actor) {
       }
       if (action === 'saveOrganisationEndpoint') {
         await q(
-          "INSERT INTO organisation_service VALUES ('hierarchy',?) ON DUPLICATE KEY UPDATE endpoint_path=VALUES(endpoint_path)",
+          "INSERT INTO organisation_service(service_code,endpoint_path) VALUES ('hierarchy',?) ON DUPLICATE KEY UPDATE endpoint_path=VALUES(endpoint_path)",
           [servicePath(b.path)],
         )
         await audit(

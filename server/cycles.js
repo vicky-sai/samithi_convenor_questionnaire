@@ -92,7 +92,7 @@ export const listCycles = (withQuestions = false) =>
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
 }
-export async function saveCycle(value, actor) {
+export async function saveCycle(value, actor, creationId = randomUUID()) {
   if (
     !value ||
     typeof value.name !== 'string' ||
@@ -113,7 +113,7 @@ export async function saveCycle(value, actor) {
       Object.values(bindings).some((v) => !Number.isSafeInteger(v) || v < 1))
   )
     fail(400, 'Choose at least one category and a published version.')
-  const id = value.id || randomUUID()
+  const id = value.id || creationId
   const result = await transaction(async (q) => {
     // Serialize calendar changes, including the first booking of an empty period.
     const [master] = await q(
