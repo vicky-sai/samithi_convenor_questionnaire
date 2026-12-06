@@ -42,6 +42,10 @@ Create an admin role with the required features, then assign one or more roles t
 
 In review mode, tick **Test Sai Connect access with a demo account** and use the existing demo code. Use **9000000101** for the convenor, **9000000104** for the district, **9000000105** for the state and **9000000106** for national access. Their ID aliases are **DEMO101**, **DEMO104**, **DEMO105** and **DEMO106**. These accounts use sample snapshots. Open a sample cycle covering the unit and submit its questionnaire to see history. Use the existing super-admin login to manage rules and create the first real admin profile.
 
+The shared review portal includes **Access review · 2024** and **Access review · 2025**, two synthetic reporting rounds with five published questions each. Use **DEMO106** to compare both states, **DEMO105** for West Bengal and **DEMO104** for Kolkata. **DEMO102** can switch between the Malleswaram questionnaire and the Bengaluru Urban submission list. **DEMO103** can complete the open Shibpur draft. The **Demo guide** offers these IDs at sign-in.
+
+To populate these examples on a database already provisioned for sample organisational captures, run `node --env-file=.env scripts/seed-access-review.js`. It uses the published V1 framework, creates dedicated historical cycles and preserves existing reviewer edits on rerun.
+
 ### Live OTP integration
 
 Review sign-in is the default. Live mode uses POST **/api/v1/validate-user** and the configurable OTP endpoints. The following are the adapter’s provisional contract assumptions pending confirmation from Sai Connect.

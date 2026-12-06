@@ -231,6 +231,20 @@ export function Guide({ onPick, canPick }) {
         Use a sample number to explore the portal. The static OTP is{' '}
         <b>123456</b>. SMS delivery is simulated.
       </p>
+      <h3>Review Sai Connect access</h3>
+      <div className="demo-list">
+        {[
+          ['DEMO106', 'National officer', 'Compare submissions across states and cycles'],
+          ['DEMO105', 'State IT incharge', 'West Bengal districts and units'],
+          ['DEMO104', 'District president', 'Kolkata Samithi and Bhajan Mandali'],
+          ['DEMO102', 'District coordinator and convenor', 'Bengaluru Urban submissions or the Malleswaram questionnaire'],
+          ['DEMO103', 'Shibpur convenor', 'Resume the second review questionnaire'],
+        ].map(([id, title, scope]) => <div key={id}>
+          <div><strong>{title}</strong><small>{scope}</small></div>
+          {canPick ? <button onClick={() => onPick(id)}>{id}</button> : <code>{id}</code>}
+        </div>)}
+      </div>
+      <h3>Other demo accounts</h3>
       <div className="demo-list">
         {demoAccounts.map(([phone, title, desc]) => (
           <div key={phone}>

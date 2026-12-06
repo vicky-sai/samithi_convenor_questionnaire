@@ -45,8 +45,9 @@ export function reviewMember(identifier) {
       RegisteredMobile: phone,
       Designations:
         source === 'designation' ? [{ DesignationID: id, Scope: scope }] : [],
-      CustomRoles:
-        source === 'customRole' ? [{ CustomRoleID: id, Scope: scope }] : [],
+      CustomRoles: phone === '9000000102'
+        ? [{ CustomRoleID: 502, Scope: { AdminLevelID: 3, LocaleID: 579 } }]
+        : source === 'customRole' ? [{ CustomRoleID: id, Scope: scope }] : [],
     },
   })
 }

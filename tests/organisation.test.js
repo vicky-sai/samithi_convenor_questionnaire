@@ -411,14 +411,15 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       snapshotAction({ action, cycleId: code, ...params }, actor)
     let view = await act('organisationSnapshot')
     assert.equal(view.sourceMode, 'sample')
-    assert.equal(view.rows.length, 7)
+    assert.equal(view.rows.length, 10)
     const units = view.rows.filter((r) => r.kind === 'unit')
     assert.deepEqual(units.map((r) => r.name).sort(), [
-      'Bhajan Mandali B',
-      'Samithi A',
-      'Samithi C',
+      'Ballygunge Samithi',
+      'Lake Gardens Bhajan Mandali',
+      'Malleswaram Samithi',
+      'Shibpur Samithi',
     ])
-    const unit = units.find((r) => r.name === 'Samithi A')
+    const unit = units.find((r) => r.name === 'Ballygunge Samithi')
     let rev = view.cycle.revision
     view = await act('saveCoverage', { revision: rev, units: [unit.unitId] })
     seed()
@@ -440,13 +441,13 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
     const {saiWorkspace,reviewMember}=await import('../server/sai-workspace.js')
     const review=(alias,action,params={})=>saiWorkspace(reviewMember(alias),{action,...params},{review:true})
     const started=await review('DEMO101','state',{cycleId:code})
-    assert.equal(started.assessment.unit.samithi,'Samithi A')
+    assert.equal(started.assessment.unit.samithi,'Ballygunge Samithi')
     await review('DEMO101','confirm',{cycleId:code,revision:started.assessment.revision,field:'state',value:true})
     assert.equal((await review('DEMO104','state')).submissions.length,0)
     await assert.rejects(review('DEMO103','state',{cycleId:code}),{status:404})
     const convenor = await get('account', '9000000101')
     const state = await workspace(convenor, { action: 'state', cycleId: code })
-    assert.equal(state.assessment.unit.samithi, 'Samithi A')
+    assert.equal(state.assessment.unit.samithi, 'Ballygunge Samithi')
     const form = await get('form', '9000000101:' + code)
     const completed = newForm(
       { ...form.unit, phone: '9000000103' },
@@ -488,7 +489,7 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       assert.deepEqual(history.groupLevels,groups)
       assert.equal(history.submissions.length,1)
       const row=history.submissions[0]
-      assert.equal(row.originalDistrict,'District A')
+      assert.equal(row.originalDistrict,'Kolkata')
       const detail=await review(alias,'submissionDetail',{assessmentId:row.assessmentId})
       assert.equal(detail.record.has_submitted,true)
       assert.equal(detail.record.revision,submitted.assessment.revision)
