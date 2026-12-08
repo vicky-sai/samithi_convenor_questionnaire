@@ -58,6 +58,12 @@ test('sample cycles separate locales, retain progress across rounds and preserve
     [105, 'West Bengal', ['state', 'district'], 3],
     [106, 'India', ['national', 'state', 'district'], 4],
   ]) {
+    const detailed = await review(id)
+    const listing = await review(id, { masterWorkspace: true })
+    assert.deepEqual(listing.cards, detailed.cards)
+    assert.deepEqual((await review(id, { action: 'trackerCycles' })).cards, detailed.cards)
+    assert.deepEqual((await review(id, { masterWorkspace: true, cycleId })).cards,
+      detailed.cards.filter(c => c.id === cycleId))
     const tracker = await review(id, trackerRequest)
     assert.deepEqual(tracker.levels, levels)
     assert.deepEqual(tracker.tree.map(node => node.name), [root])

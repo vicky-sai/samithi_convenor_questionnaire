@@ -10,6 +10,21 @@ const parentJoin = (alias, child) => `JOIN organisation_snapshot ${alias}
   ON ${alias}.AssessmentCycleID=c.AssessmentCycleID AND ${alias}.AdminLevelID=${child}.ParentAdminLevelID
   AND ${alias}.LocaleID=${child}.ParentLocaleID`
 
+// Materialise the authorised keys once. A direct JSON_TABLE join can rescan the national list for each unit.
+const scopedUnits = `JOIN (
+    SELECT DISTINCT x.source_key,x.unit_id
+    FROM JSON_TABLE(?, '$[*]' COLUMNS (source_key VARCHAR(160) PATH '$')) k
+    STRAIGHT_JOIN unit_crosswalk x ON x.source_key=BINARY k.source_key
+  ) x ON x.unit_id=u.unit_id`
+
+const coverageJoins = keys => `FROM assessment_cycle c JOIN snapshot_import i ON i.id=c.snapshot_generation
+    JOIN organisation_capture h ON h.id=i.capture_id
+    JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.level_kind='unit' AND u.selected=1
+    JOIN cycle_framework cf ON cf.cycle_id=c.AssessmentCycleID AND cf.category_id=u.category_id
+    JOIN category cat ON cat.id=u.category_id
+    ${keys ? scopedUnits : ''}
+    LEFT JOIN assessment a ON a.cycle_id=c.AssessmentCycleID AND a.unit_id=u.unit_id AND a.organisation_capture_id=h.id`
+
 // The snapshot determines the denominator. All restrictions passed here originate on the server.
 export async function coverageRows(
   { keys, mode, allowedParticipants },
@@ -26,14 +41,8 @@ export async function coverageRows(
     CASE WHEN latest.status='FROZEN' THEN 'Submitted'
       WHEN latest.id IS NOT NULL OR a.status IN ('IN_PROGRESS','REOPENED') THEN 'In Progress'
       ELSE 'Not Started' END AS status ${keys ? ',x.source_key AS sourceKey' : ''}
-    FROM assessment_cycle c JOIN snapshot_import i ON i.id=c.snapshot_generation
-    JOIN organisation_capture h ON h.id=i.capture_id
-    JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.level_kind='unit' AND u.selected=1
-    JOIN cycle_framework cf ON cf.cycle_id=c.AssessmentCycleID AND cf.category_id=u.category_id
-    JOIN category cat ON cat.id=u.category_id
+    ${coverageJoins(keys)}
     ${parentJoin('d', 'u')} ${parentJoin('s', 'd')} ${parentJoin('n', 's')}
-    ${keys ? "JOIN unit_crosswalk x ON x.unit_id=u.unit_id JOIN JSON_TABLE(?, '$[*]' COLUMNS (source_key VARCHAR(160) PATH '$')) k ON x.source_key=BINARY k.source_key" : ''}
-    LEFT JOIN assessment a ON a.cycle_id=c.AssessmentCycleID AND a.unit_id=u.unit_id AND a.organisation_capture_id=h.id
     LEFT JOIN framework_version v ON v.id=a.version_id LEFT JOIN framework fr ON fr.id=v.framework_id
     LEFT JOIN assessment_revision latest ON latest.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id ORDER BY r.revision_no DESC LIMIT 1)
     LEFT JOIN assessment_revision frozen ON frozen.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id AND r.status='FROZEN' ORDER BY r.revision_no DESC LIMIT 1)
@@ -60,6 +69,10 @@ export async function coverageRows(
 function counts(rows) {
   const required = rows.length,
     submitted = rows.filter((r) => r.status === 'Submitted').length
+  return completionCounts(required, submitted)
+}
+
+function completionCounts(required, submitted) {
   return {
     required,
     submitted,
@@ -88,6 +101,30 @@ export function cycleCards(rows) {
     }
   })
 }
+// The sign-in listing needs only the latest revision's status for each covered unit.
+export async function viewerCycleCards({ keys, mode }, cycleId) {
+  if (!keys.length) return []
+  const rows = await query(
+    `SELECT c.source_code AS id,c.name,c.reference_start AS dateFrom,c.reference_end AS dateTo,
+      LOWER(c.status) AS status,cat.code AS category,COUNT(*) AS required,
+      COUNT(CASE WHEN (SELECT r.status FROM assessment_revision r WHERE r.assessment_id=a.id
+        ORDER BY r.revision_no DESC LIMIT 1)='FROZEN' THEN 1 END) AS submitted
+      ${coverageJoins(keys)}
+      WHERE c.coverage_confirmed_at IS NOT NULL AND h.source_mode=?
+      ${cycleId != null ? 'AND c.source_code=?' : ''}
+      GROUP BY c.AssessmentCycleID,c.source_code,c.name,c.reference_start,c.reference_end,c.status,cat.code
+      ORDER BY c.reference_end DESC,c.AssessmentCycleID DESC`,
+    [JSON.stringify(keys), mode, ...(cycleId != null ? [cycleId] : [])],
+  )
+  return Array.from(group(rows, 'id'), ([id, categories]) => {
+    const { name, dateFrom, dateTo, status } = categories[0]
+    const counts = { samithi: completionCounts(0, 0), 'bhajan-mandali': completionCounts(0, 0) }
+    for (const row of categories)
+      counts[row.category] = completionCounts(Number(row.required), Number(row.submitted))
+    return { id, name, dateFrom, dateTo, status, categories: counts }
+  })
+}
+
 function options(rows, level) {
   return Array.from(group(rows, level + 'Id'), ([id, items]) => ({
     id,

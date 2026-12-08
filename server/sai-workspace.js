@@ -1,3 +1,4 @@
+import { timeStage } from './request-timing.js'
 import { workspace } from './workspace.js'
 import { get } from './store.js'
 import { query } from './database.js'
@@ -11,12 +12,13 @@ import {
 import {
   normaliseOrganisation,
   problem,
-  retrieveOrganisation,
+  viewerHierarchy,
 } from './organisation-source.js'
 import { sampleMember, sampleOrganisation } from './organisation-sample.js'
 import { publicNumbers } from './fixtures.js'
 import {
   coverageRows,
+  viewerCycleCards,
   cycleCards,
   cycleTracker,
   submittedDetail,
@@ -28,6 +30,7 @@ export function reviewMember(identifier) {
 }
 
 export function unitLocations(rows, grants, includeInactive = false) {
+  if (!grants.length) return new Map()
   const nodes = new Map(rows.map((r) => [r.key, r]))
   const allowed = new Set(grants.map((g) => g.key))
   const parent = (r) => nodes.get('sc:' + r.parentLevel + ':' + r.parentLocale)
@@ -68,23 +71,16 @@ async function viewer(member, body, locations, review) {
     throw problem(403, 'This account has read-only submission access.')
   if (body.action === 'cycleTracker' && typeof body.cycleId !== 'string')
     throw problem(400, 'Choose an assessment cycle.')
-  const rows = await coverageRows(
-    scope,
-    body.action === 'trackerCycles' ? {} : { cycleId: body.cycleId },
-  )
+  if (body.action === 'trackerCycles' || (body.action === 'state' && body.masterWorkspace === true)) {
+    const cards = await timeStage('cycle_summary', () =>
+      viewerCycleCards(scope, body.action === 'state' ? body.cycleId : undefined))
+    return body.action === 'trackerCycles' ? { cards } : { ...viewerProfile(member), cards }
+  }
+  const rows = await coverageRows(scope, { cycleId: body.cycleId })
   if (body.action === 'cycleTracker')
     return cycleTracker(rows, body.filters, (row) =>
       locations.get(row.sourceKey.replace(/^review:/, 'sc:')).rootLevel,
     )
-  const cards = cycleCards(rows)
-  if (body.action === 'trackerCycles') return { cards }
-  if (body.action === 'state' && body.masterWorkspace === true)
-    return {
-      profile: { role: 'viewer', name: member.name },
-      rights: ['responses'],
-      cycles: [],
-      cards,
-    }
   const tracker = rows.map((r) => {
     const { unit, state, district } = locations.get(
       r.sourceKey.replace(/^review:/, 'sc:'),
@@ -118,7 +114,7 @@ async function viewer(member, body, locations, review) {
     profile: { role: 'viewer', name: member.name },
     rights: ['responses'],
     cycles: [],
-    cards,
+    cards: cycleCards(rows),
     submissions: tracker.filter((r) => r.submittedAt),
     tracker,
   }
@@ -154,6 +150,22 @@ async function convenorWorkspace(member, actor, body, { unit, district, state },
   )
 }
 
+function viewerProfile(member) {
+  return { profile: { role: 'viewer', name: member.name }, rights: ['responses'], cycles: [] }
+}
+
+// Only identity information from a validated assignment is shown before hierarchy resolution.
+export function viewerIntroduction(member, grants, selected) {
+  if (!selected || selected.scopeKind === 'unit' || !selected.assignment.localeName) return null
+  const locale = selected.assignment.localeName
+  return {
+    ...viewerProfile(member),
+    accessMode: selected.id,
+    accessModes: grants.map(({ id, name }) => ({ id, name })),
+    jurisdictions: [{ level: selected.scopeKind, locale, designations: [selected.designation].filter(Boolean) }],
+  }
+}
+
 // The caller supplies a verified identity from the server. Client-supplied scopes are never used.
 export async function saiWorkspace(member, body, { review = false, reviewAdmin = false } = {}) {
   if (
@@ -175,6 +187,10 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       if (body.action === 'state' && !body.accessMode)
         return { profile: {role:'access', name:member.name}, rights:[], cycles:[], accessModes:choices }
       throw problem(403, 'Select an authorised role to continue.')
+    }
+    if (body.action === 'state' && body.masterWorkspace === true && body.deferViewerCards === true) {
+      const introduction = viewerIntroduction(member, grants, selected)
+      if (introduction) return introduction
     }
     member = { ...member, assignments: [selected.assignment] }
   }
@@ -209,11 +225,8 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       const [service] = review ? [] : await query(
         "SELECT endpoint_path AS path FROM organisation_service WHERE service_code='hierarchy'",
       )
-      rows = normaliseOrganisation(
-        review
-          ? sampleOrganisation()
-          : await retrieveOrganisation(service?.path),
-      ).rows
+      rows = await timeStage('hierarchy', () =>
+        review ? normaliseOrganisation(sampleOrganisation()).rows : viewerHierarchy(service?.path))
     } catch (error) {
       if (!adminMode || (body.accessMode && body.accessMode !== 'admin'))
         throw error
@@ -253,7 +266,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
   let result
   if (mode === 'viewer') {
     result = await viewer(member, body, viewers, review)
-    if (body.action === 'state') {
+    if (body.action === 'state' || body.action === 'trackerCycles') {
       const scope = scopes.viewer.length === 1 && scopes.viewer[0].kind
       result.groupLevels =
         scope === 'district' || scope === 'unit'

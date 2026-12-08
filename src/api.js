@@ -8,7 +8,7 @@ export async function api(action, data = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       action, accessMode, ...(intent && {requestKey:intent.key}),
-      ...(action === 'state' && { masterWorkspace: true }),
+      ...(action === 'state' && { masterWorkspace: true, deferViewerCards: true }),
       ...(['state', 'verifyPassword'].includes(action) && { includeUnitReport: false }),
       ...data,
     }),

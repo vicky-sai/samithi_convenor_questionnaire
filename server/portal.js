@@ -1,4 +1,5 @@
-import { saiWorkspace, reviewMember } from './sai-workspace.js'
+import { withRequestTiming } from './request-timing.js'
+import { saiWorkspace, reviewMember, viewerIntroduction } from './sai-workspace.js'
 import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode } from './sai-login.js'
@@ -101,9 +102,12 @@ async function handle(req, res, body) {
   if (action === 'verifyOtp' && memberCodesEnabled()) {
     const identifier = verify(body.challenge, 'member-sign-in-code')
     if (identifier) {
-      const subject = await redeemMemberCode(identifier, body.otp)
-      res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
-      return {ok:true}
+      const member = await redeemMemberCode(identifier, body.otp)
+      const { saiId, memberId, grants } = member
+      res.setHeader('Set-Cookie', cookie(token({ saiId, memberId }, 'sai-member-session', 28800), 28800))
+      const workspace = body.includeWorkspace === true && grants.length === 1 &&
+        viewerIntroduction(member, grants, grants[0])
+      return workspace ? { ok: true, workspace } : { ok: true }
     }
   }
   if (action === 'verifyPassword') {
@@ -244,9 +248,7 @@ export async function portal(req, res) {
       reject(e.status || 400, 'Invalid request body.')
     }
     if (!body || typeof body !== 'object') reject(400, 'Invalid request body.')
-    const start = performance.now()
-    const response = JSON.stringify(await handle(req, res, body))
-    res.setHeader('Server-Timing', 'app;dur=' + (performance.now() - start).toFixed(1))
+    const response = await withRequestTiming(async () => JSON.stringify(await handle(req, res, body)), res)
     res.end(response)
   } catch (error) {
     res.statusCode = error.status || 503

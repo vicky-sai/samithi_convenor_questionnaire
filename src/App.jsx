@@ -6,7 +6,7 @@ import { memberIdentifier } from './data/sai-access.js'
 import { api, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
@@ -104,6 +104,11 @@ export default function App() {
       }))
     } catch {}
   }, [workspace?.selectedUnit, workspace?.cycle?.id, workspace?.selectedEditionId, workspace?.profile.phone])
+  const updateViewerScope = useCallback((accessMode, scope) => {
+    setWorkspace(current => current?.profile.role === 'viewer' && current.accessMode === accessMode
+      ? { ...current, jurisdictions: scope.jurisdictions, scopeLabel: scope.scopeLabel }
+      : current)
+  }, [])
   function enter(state) {
     setProfile(state.profile)
     selectAccessMode(state.accessMode)
@@ -214,7 +219,7 @@ export default function App() {
             challenge,
             includeWorkspace: true,
           })
-        : await api('verifyOtp', { otp: credential, challenge })
+        : await api('verifyOtp', { otp: credential, challenge, includeWorkspace: memberCode })
       setCredential('')
       selectAccessMode(null)
       try {
@@ -597,7 +602,7 @@ export default function App() {
             const mode=e.target.value
             enter(await api('state',{accessMode:mode}))
           })}><option value="" disabled>Choose a role</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-        {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang}/>}
+        {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang} onViewerScope={updateViewerScope}/>}
         {page === 'cycleReview' && (
           <section className="sdf-flow">
             <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycle'}</h2>

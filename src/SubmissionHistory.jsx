@@ -576,7 +576,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
   )
 }
 
-export function SubmissionHistory({ state, lang, onChanged, onLegacy }) {
+export function SubmissionHistory({ state, lang, onChanged, onLegacy, onViewerScope }) {
   const [cycle, setCycle] = useState(null),
     [cards, setCards] = useState(state.cards),
     [error, setError] = useState(''),
@@ -590,7 +590,9 @@ export function SubmissionHistory({ state, lang, onChanged, onLegacy }) {
     setError('')
     api('trackerCycles').then(
       (r) => {
-        if (current) setCards(r.cards)
+        if (!current) return
+        setCards(r.cards)
+        if (r.jurisdictions) onViewerScope?.(state.accessMode, r)
       },
       (e) => {
         if (current) setError(e.message)
@@ -599,7 +601,7 @@ export function SubmissionHistory({ state, lang, onChanged, onLegacy }) {
     return () => {
       current = false
     }
-  }, [state.cards, attempt])
+  }, [state.cards, state.accessMode, onViewerScope, attempt])
   if (cycle)
     return (
       <CycleTracker

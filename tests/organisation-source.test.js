@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normaliseOrganisation } from '../server/organisation-source.js'
-import { sourceFixture } from './organisation-fixture.js'
+import { normaliseOrganisation, viewerHierarchy } from '../server/organisation-source.js'
+import { sourceFixture, useSource } from './organisation-fixture.js'
 
 test('rejects invalid organisation snapshots', () => {
   const invalidInputs = [
@@ -34,4 +34,19 @@ test('rejects invalid organisation snapshots', () => {
     change(snapshot)
     assert.throws(() => normaliseOrganisation(snapshot), { status: 422 }, description)
   }
+})
+
+test('concurrent viewers share only the in-flight hierarchy and recover after an invalid response', async t => {
+  let body = {}
+  const fetches = useSource(t, async () => Response.json(body))
+  const load = () => viewerHierarchy('/api/v1/organisation/orgsnapshot')
+  const results = await Promise.allSettled([load(), load()])
+  assert.deepEqual(results.map(result => result.reason.status), [422, 422])
+  assert.equal(fetches.mock.callCount(), 1)
+  body = sourceFixture()
+  const [first, second] = await Promise.all([load(), load()])
+  assert.equal(fetches.mock.callCount(), 2)
+  assert.deepEqual(first, second)
+  await load()
+  assert.equal(fetches.mock.callCount(), 3)
 })

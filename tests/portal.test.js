@@ -2589,16 +2589,30 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
   const chooser=await state()
   assert.equal(chooser.body.profile.role,'access')
   const [district,province]=chooser.body.accessModes
+  const readsBeforeIntro = hierarchyReads
+  const intro = await call('state', {accessMode:district.id, masterWorkspace:true, deferViewerCards:true}, cookie)
+  assert.equal(hierarchyReads, readsBeforeIntro)
+  assert.equal(intro.body.profile.name, member.MemberName)
+  assert.equal(intro.body.cards, undefined)
+  assert.deepEqual(intro.body.jurisdictions, [{level:'district', locale:'District A', designations:['President']}])
+  const listing = await call('trackerCycles',{accessMode:district.id},cookie)
+  assert.equal(hierarchyReads, readsBeforeIntro + 1)
+  assert.equal(listing.statusCode, 200)
+  assert.equal(listing.body.jurisdictions[0].level,'district')
+  for (const stage of ['app', 'member', 'hierarchy', 'cycle_summary'])
+    assert.ok(listing.headers['Server-Timing'].includes(stage+';dur='))
   const districtView = (await state(district.id)).body
   assert.deepEqual(districtView.jurisdictions, [
     {level:'district', locale:'District A', scope:'District A', designations:['President']},
   ])
   assert.equal(districtView.scopeLabel,'District A')
+  assert.equal(hierarchyReads, readsBeforeIntro + 2)
   assert.equal((await state(province.id)).body.groupLevels[0],'district')
   assert.equal((await state('viewer')).statusCode,403)
   assert.equal((await state('admin')).statusCode,403)
   member.Designations=[]
   assert.equal((await state(district.id)).statusCode,403)
+  assert.equal((await call('trackerCycles',{accessMode:district.id},cookie)).statusCode,403)
   assert.equal((await state()).body.accessMode,province.id)
   member.Designations=[{DesignationID:72,DesignationName:'Convenor',Scope:{AdminLevelID:1,LocaleID:3912,LocaleName:'Samithi A'}}]
   await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('OTP unit','unit',?,1,0,1,0)",
@@ -2662,6 +2676,16 @@ test('an administrator can issue a private single-use member code before SMS is 
   const events=await query("SELECT operation_detail FROM audit_event WHERE object_type='MEMBER_SIGN_IN' AND object_id=?",[person.SaiConnectID])
   assert.equal(events.length,3)
   assert.ok(events.every(e=>!/[0-9]{6}/.test(e.operation_detail)))
+  await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('Private code national','national',?,0,1,1,0)",
+    [JSON.stringify([{sourceType:'designation',sourceId:73421,name:'National viewer'}])])
+  person.Designations=[{DesignationID:73421,DesignationName:'National viewer',Scope:{AdminLevelID:4,LocaleID:1,LocaleName:'India'}}]
+  const nationalCode = await fresh()
+  const challenge = await call('requestOtp',{phone:person.SaiConnectID})
+  const verified = await call('verifyOtp',{challenge:challenge.body.challenge,otp:nationalCode,includeWorkspace:true})
+  assert.equal(verified.statusCode,200)
+  assert.equal(verified.body.workspace.profile.name,person.MemberName)
+  assert.equal(verified.body.workspace.jurisdictions[0].level,'national')
+  assert.equal(verified.body.workspace.cards,undefined)
   person.RegisteredMobile='9000000109'
   assert.equal((await issue()).statusCode,403)
   assert.equal((await call('requestOtp',{phone:person.RegisteredMobile})).body.method,'password')

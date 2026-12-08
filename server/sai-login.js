@@ -1,3 +1,4 @@
+import { timeStage } from './request-timing.js'
 import { memberCodesEnabled, sessionSecret } from './config.js'
 import { get } from './store.js'
 import { systemAdminPhone } from './access.js'
@@ -58,7 +59,7 @@ export async function validateMember(identifier) {
   const input = memberIdentifier(identifier)
   if (!input)
     throw problem(400, 'Enter your 6-digit Sai Connect ID or 10-digit registered mobile number.')
-  const member = saiMember(await providerRequest('/api/v1/validate-user', undefined, input))
+  const member = saiMember(await timeStage('member', () => providerRequest('/api/v1/validate-user', undefined, input)))
   if (member.saiId.length !== 6 || (input.length === 10 ? member.phone : member.saiId) !== input)
     throw problem(403, 'Sai Connect could not confirm this identifier.')
   return member
@@ -66,9 +67,10 @@ export async function validateMember(identifier) {
 
 async function eligibleMember(identifier) {
   const member = await validateMember(identifier)
-  if (!memberRoleChoices(member, await accessRules(false)).length)
+  const grants = memberRoleChoices(member, await accessRules(false))
+  if (!grants.length)
     throw problem(403, 'No active access rule matches your Sai Connect assignments.')
-  return member
+  return { ...member, grants }
 }
 
 export async function manualCodeMember(identifier) {
@@ -123,7 +125,7 @@ export async function redeemMemberCode(identifier, code) {
     return true
   })
   if (!accepted) throw denied()
-  return {saiId:member.saiId, memberId:member.memberId}
+  return member
 }
 
 // An explicitly configured provider must issue a challenge and attest the verified identity.

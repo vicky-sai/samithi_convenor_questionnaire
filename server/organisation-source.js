@@ -96,6 +96,20 @@ export async function retrieveOrganisation(path, { activeOnly = false } = {}) {
   return { ...first, data }
 }
 
+// Only simultaneous workspace reads share a download. Each request resolves its own member grants.
+const pendingHierarchies = new Map()
+export function viewerHierarchy(path) {
+  const key = JSON.stringify([process.env.SAICONNECT_BASE_URL, path])
+  let pending = pendingHierarchies.get(key)
+  if (!pending) {
+    pending = retrieveOrganisation(path)
+      .then(body => normaliseOrganisation(body).rows)
+      .finally(() => pendingHierarchies.delete(key))
+    pendingHierarchies.set(key, pending)
+  }
+  return pending
+}
+
 export const levels = ['national', 'state', 'district', 'unit']
 const categoryCodes = new Map([
   ['samithi', 'samithi'],
