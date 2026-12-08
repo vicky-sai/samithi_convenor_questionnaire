@@ -16,6 +16,7 @@ function customization(question, rule) {
     changes.push('indicator settings')
   if (rule.choices?.some((choice) => choice.disabled.length))
     changes.push('response options')
+  if (rule.answerOptions) changes.push('answer settings')
   if (rule.excluded) changes.push('question excluded')
   return changes
 }
@@ -183,6 +184,15 @@ export function CycleQuestions({
     )
     return (
       <div className="fa-cycle-controls fa-stack">
+        <fieldset className="fa-checks" disabled={frozen}><legend>Answer settings</legend>
+          {[['unknown','Allow “I don’t know”'],['applicable','Allow “Not applicable”']].map(([key,text]) =>
+            <label className="fa-tick" key={key}><input type="checkbox" checked={rule.answerOptions?.[key] ?? Boolean(q[key])}
+              onChange={e => update(category,[q],({answerOptions = {}, ...rest}) => {
+                const next = { ...answerOptions, [key]: e.target.checked }
+                if (next[key] === Boolean(q[key])) delete next[key]
+                return Object.keys(next).length ? { ...rest, answerOptions: next } : rest
+              })} />{text}</label>)}
+        </fieldset>
         {choiceFields(q).map(({ field, path }) => {
           const key = JSON.stringify(path)
           const prior = (rule.choices || []).find(

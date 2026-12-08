@@ -191,6 +191,17 @@ export async function writeQuestionRule(
 
 // Cycle settings returned to the editor combine the existing questionnaire settings with relational rule overrides.
 export async function cycleQuestionRules(q, cycle, questionnaire) {
+  const markers = await q(`SELECT c.code AS category, COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS code,
+    a.allow_unknown,a.allow_not_applicable FROM cycle_answer_options a JOIN category c ON c.id=a.category_id
+    JOIN master_entity m ON m.id=a.question_id JOIN version_definition d ON d.entity_id=m.id AND d.version_id=a.version_id WHERE a.cycle_id=?`, [cycle])
+  for (const row of markers) {
+    const category = questionnaire[row.category] ??= {}
+    const rule = category[row.code] ??= {}
+    rule.answerOptions = {
+      ...(row.allow_unknown != null && { unknown: Boolean(row.allow_unknown) }),
+      ...(row.allow_not_applicable != null && { applicable: Boolean(row.allow_not_applicable) }),
+    }
+  }
   const overrides = await q(
     'SELECT DISTINCT r.version_id,r.category_id,c.code FROM question_assessment_rule r JOIN category c ON c.id=r.category_id WHERE r.cycle_id=?',
     [cycle],
@@ -214,6 +225,7 @@ export function withoutAssessmentRules(questionnaire) {
   const base = structuredClone(questionnaire)
   for (const rules of Object.values(base))
     for (const rule of Object.values(rules)) {
+      delete rule.answerOptions
       if (rule.settings) delete rule.settings.assessmentRule
     }
   return base

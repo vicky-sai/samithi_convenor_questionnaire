@@ -240,8 +240,14 @@ export function hasAnswer(value) {
   return typeof value === 'object' ? Object.values(value).some(hasAnswer) : true
 }
 
+export function validDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+}
 export function issue(q, value, source, siblings = {}, complete = true) {
   if (sourceLocked(q, source)) return ''
+  if ((value?.unknown && !q.unknown) || (value?.notApplicable && !q.applicable))
+    return 'Choose an available response.'
   if ((value?.unknown && q.unknown) || (value?.notApplicable && q.applicable))
     return ''
   if (!present(value))
@@ -365,13 +371,14 @@ export function issue(q, value, source, siblings = {}, complete = true) {
     (complete && q.required && !value.trim())
   )
     return 'Enter a valid response.'
-  if (
-    q.type === 'date' &&
-    (!/^\d{4}-\d\d-\d\d$/.test(value) ||
-      Number.isNaN(Date.parse(value)) ||
-      new Date(value).toISOString().slice(0, 10) !== value)
-  )
+  if (q.type === 'date' && !validDate(value))
     return 'Choose a valid date.'
+  if (q.type === 'date') {
+    if ((q.minDate && value < q.minDate) || (q.maxDate && value > q.maxDate))
+      return 'Choose a date within the allowed range.'
+    if ([q.maxField, ...(q.maxFields || [])].some(id => validDate(siblings[id]) && value > siblings[id]))
+      return 'This date exceeds its corresponding limit.'
+  }
   return ''
 }
 export function progress(catalog, answers, source) {
@@ -384,6 +391,17 @@ export function progress(catalog, answers, source) {
   }
 }
 
+// Clear manual answers while retaining the structure and immutable values of a configured roster.
+function clearedValue(q, source) {
+  if (sourceLocked(q, source)) return materialize(q, undefined, source)
+  if (!['group','records'].includes(q.type)) return null
+  const emptyRow = (row = {}) => Object.fromEntries(fields(q).map(f => [
+    f.id, q.fixedRowsBy === f.id ? row[f.id] : clearedValue(f,source),
+  ]))
+  const rows = q.type === 'records' ? startingRecords(q,source).map(emptyRow) : emptyRow()
+  return materialize(q,rows,source)
+}
+
 // Apply queued edits in the same order in the browser and in the saved revision.
 export function applyCardEdit(record, catalog, question, operation, provenance) {
   const skipped = new Set(record.skipped || [])
@@ -392,8 +410,13 @@ export function applyCardEdit(record, catalog, question, operation, provenance) 
     skipped.add(question.id)
   } else {
     skipped.delete(question.id)
-    record.answers[question.id] = materialize(question, operation.value, record.source) ?? null
-    record.edits[question.id] = provenance
+    if (operation.action === 'clear') {
+      delete record.edits[question.id]
+      record.answers[question.id] = clearedValue(question, record.source)
+    } else {
+      record.answers[question.id] = materialize(question, operation.value, record.source) ?? null
+      record.edits[question.id] = provenance
+    }
     for (const section of catalog.sections) {
       for (const item of catalog.questions.filter((q) => q.section === section.id)) {
         if (section.active === false || item.active === false || item.sourceMode === 'backend' ||
@@ -464,7 +487,7 @@ export function bindSources(catalog, source) {
             (o) =>
               o &&
               typeof o.id === 'string' &&
-              typeof o.label?.en === 'string' &&
+              typeof o.label?.en === 'string' && o.label.en.trim() &&
               !ids.has(o.id),
           ),
         ],

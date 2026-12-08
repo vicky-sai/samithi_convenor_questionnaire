@@ -12,9 +12,9 @@ function dictionary(locale, release, key) {
   if (!pending.has(key)) {
     pending.set(
       key,
-      api('questionLanguage', { locale, release })
-        .then(({ entries }) => {
-          loaded.set(key, entries)
+      Promise.all([api('questionLanguage', { locale, release }), import('./data/questionnaire-ui.js')])
+        .then(([{ entries }, { questionnaireUI }]) => {
+          loaded.set(key, { ...questionnaireUI[locale], ...entries })
         })
         .finally(() => pending.delete(key)),
     )

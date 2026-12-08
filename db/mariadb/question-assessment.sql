@@ -74,3 +74,30 @@ CREATE TABLE IF NOT EXISTS question_assessment_option_value (
   PRIMARY KEY(rule_id,option_code),
   FOREIGN KEY(rule_id) REFERENCES question_assessment_rule(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS cycle_answer_options (
+  cycle_id BIGINT NOT NULL, category_id BIGINT NOT NULL, version_id BIGINT NOT NULL, question_id BIGINT NOT NULL,
+  allow_unknown BOOLEAN NULL, allow_not_applicable BOOLEAN NULL,
+  PRIMARY KEY (cycle_id,category_id,question_id),
+  FOREIGN KEY (cycle_id) REFERENCES assessment_cycle(AssessmentCycleID),
+  FOREIGN KEY (category_id) REFERENCES category(id),
+  FOREIGN KEY (version_id,question_id) REFERENCES version_definition(version_id,entity_id),
+  CHECK (allow_unknown IS NOT NULL OR allow_not_applicable IS NOT NULL)
+);
+ALTER TABLE evaluation_run
+  ADD COLUMN IF NOT EXISTS question_revision BIGINT AS (IF(engine_version='question-assessment-v1',revision_id,NULL)) STORED,
+  ADD UNIQUE INDEX IF NOT EXISTS uq_question_assessed_revision (question_revision);
+CREATE TABLE IF NOT EXISTS question_assessment_batch (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, cycle_id BIGINT NOT NULL,
+  processed_count INT NOT NULL, pending_count INT NOT NULL,
+  FOREIGN KEY (cycle_id) REFERENCES assessment_cycle(AssessmentCycleID)
+);
+
+ALTER TABLE idempotency_record
+  ADD COLUMN IF NOT EXISTS submitted_revision_id BIGINT REFERENCES assessment_revision(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS published_version_id BIGINT REFERENCES framework_version(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS batch_id BIGINT REFERENCES question_assessment_batch(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS snapshot_import_id BIGINT REFERENCES snapshot_import(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS capture_review_id BIGINT REFERENCES organisation_capture_review(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS capture_id BIGINT REFERENCES organisation_capture(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS completed_at DATETIME(6),
+  ADD INDEX IF NOT EXISTS ix_request_expiry (completed_at);

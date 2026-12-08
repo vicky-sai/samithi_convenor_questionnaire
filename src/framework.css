@@ -343,3 +343,18 @@ main.convenor-workspace {
 .submission-branch { margin-block: .5rem; padding-inline-start: .75rem; border-inline-start: 2px solid #ddd3e6; }
 .submission-branch > summary { padding-block: .65rem; cursor: pointer; font-weight: 600; }
 .submission-branch > summary small { margin-inline-start: .5rem; font-weight: 400; }
+
+.sdf-question .sdf-question-title:lang(en) { font-family: 'Cormorant Garamond',Georgia,serif; font-weight: 700; font-size: clamp(1.5rem,3vw,1.9rem); line-height: 1.36; }
+.sdf-question .sdf-question-note, .sdf-question-note { font-size: .9rem; line-height: 1.5; color: #615a69; }
+.sdf-input .sdf-limit, .sdf-field-error { display:block; margin-block: .3rem; font-size:.82rem; line-height:1.4; }
+.sdf-input .sdf-field-error { color:#982a30; }
+.sdf-marker-options { margin-top:.5rem; }
+.sdf-field-count { font-size:.82rem; font-weight:650; color:#61526e; }
+.sdf-review-tools { display:flex; gap:.85rem; flex-wrap:wrap; }
+.sdf-response-list details > summary { font-size:1.06rem; font-weight:700; padding:.8rem; }
+.sdf-response-list details article { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:.45rem; padding:.9rem; overflow-wrap:anywhere; }
+.convenor-workspace .sdf-response-list article > strong { font-size:.92rem; font-weight:550; color:#544c5c; }
+.sdf-response-list article > strong > small { display:block; font-size:.74rem; color:#685f70; }
+.sdf-response-list article > div { font-size:1rem; font-weight:600; line-height:1.45; }
+.sdf-response-list article > button { justify-self:start; }
+@media(min-width:720px){.sdf-response-list details article{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) auto;}}

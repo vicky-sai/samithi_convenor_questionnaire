@@ -249,6 +249,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
             [cycle],
           )
         : []
+      await q('DELETE FROM cycle_answer_options WHERE cycle_id=?',[cycle])
       await q('DELETE FROM question_assessment_rule WHERE cycle_id=?',[cycle])
       await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
       for (const [code, v] of Object.entries(bindings)) {
@@ -273,9 +274,12 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
             status !== 'draft',
           )
         for (const [question, entry] of Object.entries(rules[code] || {})) {
-          if (!entry.settings?.assessmentRule) continue
+          if (!entry.settings?.assessmentRule && !entry.answerOptions) continue
           const [entity] = await q("SELECT m.id FROM master_entity m JOIN version_definition d ON d.entity_id=m.id WHERE d.version_id=? AND m.entity_type='QUESTION' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code)=?",[version.id,question])
-          await writeQuestionRule(q,version.id,entity.id,entry.settings.assessmentRule,cycle,version.category_id)
+          if (entry.answerOptions && Object.keys(entry.answerOptions).length) await q(
+            'INSERT INTO cycle_answer_options(cycle_id,category_id,version_id,question_id,allow_unknown,allow_not_applicable) VALUES (?,?,?,?,?,?)',
+            [cycle,version.category_id,version.id,entity.id,entry.answerOptions.unknown ?? null,entry.answerOptions.applicable ?? null])
+          if (entry.settings?.assessmentRule) await writeQuestionRule(q,version.id,entity.id,entry.settings.assessmentRule,cycle,version.category_id)
         }
         await q(
           'INSERT INTO cycle_framework (cycle_id,framework_id,category_id,version_id) VALUES (?,?,?,?)',
@@ -312,7 +316,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
     )
     return { id, cycles, auditEvent }
   })
-  if (!value.id) {
+  if (!value.id && value.deferSnapshot !== true) {
     try {
       if (value.reviewSnapshot === true) {
         const cycle = result.cycles.find((c) => c.id === id)

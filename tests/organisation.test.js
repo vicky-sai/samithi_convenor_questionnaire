@@ -505,6 +505,11 @@ test('review seed creates a usable draft without Sai Connect and isolates demo a
       revisionNo: 1,
       output: 'pdf',
     })
+    const {revisions} = await workspace(admin,{action:'workbookRevisions',cycleId:code})
+    assert.ok(revisions.some(r => r.assessmentId === reader.assessmentId && r.revisionNo === 1))
+    assert.ok((await workspace(admin,{...reader, output:'workbook'})).canWorkbook)
+    await assert.rejects(workspace({...admin,rights:['responses']},{...reader,output:'workbook'}),{status:403})
+    await assert.rejects(review('104','submissionDetail',{assessmentId:reader.assessmentId,output:'workbook'}),{status:403})
     assert.equal(prior.header.revisionNo, 1)
     assert.equal(prior.record.has_submitted, true)
     assert.equal(prior.revisions.length, 1)
@@ -590,7 +595,10 @@ test('reuses an independent capture across drafts with separate coverage and fro
   })
   const act = (action, params = {}) =>
     snapshotAction({ action, ...params }, actor)
-  const review = await act('captureOrganisation')
+  const admin = {phone:actor,role:'admin',rights:['configure']}
+  const captureRequest = {action:'captureOrganisation',requestKey:'review-organisations'}
+  const [review,duplicate] = await Promise.all([workspace(admin,captureRequest),workspace(admin,captureRequest)])
+  assert.deepEqual(duplicate,review)
   const preview = await act('viewCaptureReview', review)
   const library = await act('captureLibrary')
   const draft = library.drafts.find((d) => d.id === review.reviewId)

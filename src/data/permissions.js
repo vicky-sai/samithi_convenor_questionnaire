@@ -49,6 +49,13 @@ export const permissions = {
     action: 'Export assessment records for the selected cycle. With response access, the person can also print or download a submitted revision.',
     scope: 'Records for units within the account’s jurisdiction.',
   },
+  exportSubmissions: {
+    adminRole: true,
+    group: 'Submissions and reporting',
+    label: 'Download submission workbooks',
+    action: 'Download one submitted revision or a workbook of all submitted units in a cycle, including recorded question outcomes, pillar grades and overall grades with explanations.',
+    scope: 'Covered units within the administrator’s active Sai Connect submission-viewing jurisdiction.',
+  },
   audit: {
     adminRole: true,
     group: 'Administration',

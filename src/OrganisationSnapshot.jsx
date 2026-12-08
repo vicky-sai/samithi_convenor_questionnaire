@@ -1,3 +1,4 @@
+import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -891,12 +892,13 @@ export function OrganisationSnapshots({
     setError('')
     setNotice('')
     try {
-      const result = await api(action, {
+      const saved = await api(action, {
         cycleId,
         revision: review.cycle.revision,
         compareCycleId: comparison.current || undefined,
         ...params,
       })
+      const result = saved.generation ? await api('organisationSnapshot', {cycleId, compareCycleId:comparison.current || undefined}) : saved
       selectionEdited.current = false
       if ('compareCycleId' in params)
         comparison.current = params.compareCycleId || ''
@@ -994,6 +996,7 @@ export function OrganisationSnapshots({
   const selectedUnits = rows.filter((r) => selected.has(r.unitId))
   return (
     <section className="org-page" aria-label="Organisational snapshots">
+      {cycleId && screen !== 'list' && <CycleSetupProgress current={screen === 'review' || !linked ? 2 : 3} complete={linked && Boolean(review?.cycle.confirmed)} />}
       {screen !== 'list' && (
         <button
           className="fa-action org-back"
@@ -1073,6 +1076,7 @@ export function OrganisationSnapshots({
       {screen === 'detail' && captures && (
         <>
           <div className="org-capture">
+            {configure && draft && !review?.cycle.generation && <button className="fa-action" disabled={busy} onClick={() => create(true)}>Generate a new snapshot</button>}
             <label className="fa-field">
               Captured snapshot
               <select

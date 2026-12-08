@@ -16,6 +16,7 @@ import { Translations } from './Translations.jsx'
 import { PermissionList } from './PermissionList.jsx'
 import { grants as roleDefaults, allowedRights, canEditTranslations } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
+import { createPortal } from 'react-dom'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ArchiveRestore,
@@ -40,6 +41,7 @@ import {
 import { languages } from './data/catalog.js'
 import {
   label as title,
+  issue, matches,
   choiceLayout,
   pathValue,
   sourcePathKeys,
@@ -75,6 +77,7 @@ const actionNames = {
   reopenForm: 'Reopened a submission',
   saveCycle: 'Updated an assessment cycle',
 }
+const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))
 const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
 
 const types = {
@@ -697,6 +700,10 @@ function ValueEditor({
       delete next.choiceDisplay
       delete next.max
       delete next.min
+      delete next.minDate
+      delete next.maxDate
+      delete next.maxField
+      delete next.maxFields
     }
     change(next)
   }
@@ -776,6 +783,10 @@ function ValueEditor({
                 if (!['number', 'decimal'].includes(type)) delete next.totalOf
                 delete next.allowAddRecords
                 delete next.min
+                delete next.minDate
+                delete next.maxDate
+                delete next.maxField
+                delete next.maxFields
                 delete next.max
               }
               change(next)
@@ -792,9 +803,7 @@ function ValueEditor({
           {!nested && (
             <Tick label="Allow “Not applicable”" checked={item.applicable} onChange={(v) => update('applicable', v)} />
           )}
-          {['number', 'decimal'].includes(item.type) && (
-            <Tick label="Allow “I don’t know”" checked={item.unknown} onChange={(v) => update('unknown', v)} />
-          )}
+          <Tick label="Allow “I don’t know”" checked={item.unknown} onChange={(v) => update('unknown', v)} />
         </div>
       </div>
       {item.type === 'multi' && (
@@ -828,6 +837,10 @@ function ValueEditor({
           {numberInput('Maximum value (optional)', 'max')}
         </div>
       )}
+      {item.type === 'date' && <div className="fa-cols">
+        {['minDate', 'maxDate'].map((key, i) => <Field key={key} label={i ? 'Latest date' : 'Earliest date'}>
+          <input type="date" value={item[key] || ''} onChange={e => update(key, e.target.value || undefined)} />
+        </Field>)}</div>}
       {['group', 'records'].includes(item.type) && (
         <section className="fa-compound-fields fa-stack">
           <label className="fa-record-permission">
@@ -914,15 +927,15 @@ function ValueEditor({
           </div>
         </section>
       )}
-      {nested && (
+      {(nested || ['date', 'decimal', 'number'].includes(item.type)) && (
         <details className="fa-disclosure">
-          <summary>When to show this answer and what to accept</summary>
+          <summary>{nested ? 'When to show this answer and what to accept' : 'What to accept'}</summary>
           <div className="fa-stack">
-            <Condition
+            {nested && <Condition
               value={item.when}
               choices={preceding}
               change={(v) => update('when', v)}
-            />
+            />}
             {['choice', 'multi'].includes(item.type) && (
               <Field label="Where Sai Connect lists the choices">
                 <input
@@ -933,13 +946,13 @@ function ValueEditor({
                 />
               </Field>
             )}
-            {(['number', 'decimal'].includes(item.type) || item.maxField || item.maxFields || item.totalOf) && (
+            {(['number', 'decimal', 'date'].includes(item.type) || item.maxField || item.maxFields || item.totalOf) && (
               <>
-                {ruleFields('Answer code that sets the maximum', 'maxField', siblings.filter(numeric),
-                  'Choose a numeric field from this row. If Registered is 20, an attendance field limited by Registered accepts at most 20.')}
-                {ruleFields('Other answer codes that limit the maximum', 'maxFields', siblings.filter(numeric),
-                  'Each filled field is a separate cap. If Registered is 20 and Present is 12, the largest allowed value is 12.', true)}
-                {(!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', preceding.filter(numeric),
+                {ruleFields('Answer code that sets the maximum', 'maxField', siblings.filter(f => item.type === 'date' ? f.type === 'date' : numeric(f)),
+                  'Choose the answer that sets the upper limit.')}
+                {ruleFields('Other answer codes that limit the maximum', 'maxFields', siblings.filter(f => item.type === 'date' ? f.type === 'date' : numeric(f)),
+                  'Each available answer sets an upper limit. The lowest limit applies.', true)}
+                {nested && numeric(item) && (!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', preceding.filter(numeric),
                   'Choose earlier fields to calculate a read-only total. For example, 7 adults and 3 youth give 10. Clear all choices to allow manual entry.', true)}
               </>
             )}
@@ -1015,15 +1028,16 @@ function IndicatorSettings({
   catalog,
   owner,
   includeEvidence = true,
+  showToggle = true,
 }) {
   const update = (key, value) => change({ ...item, [key]: value })
   return (
     <div className="fa-stack qa-settings">
-      <Tick
+      {showToggle && <Tick
         label="Assess this indicator"
         checked={item.evaluationEnabled}
         onChange={(v) => update('evaluationEnabled', v)}
-      />
+      />}
       {owner && item.evaluationEnabled && (
         <React.Suspense
           fallback={<small role="status">Loading assessment settings…</small>}
@@ -1448,6 +1462,10 @@ function DefinitionEditor({ editor, setEditor }) {
       {kind === 'question' && (
         <LocalText record={item} prop="subsection" label="Subheading" locale={locale} change={change} />
       )}
+      {numbered && <Tick label="Assess this indicator"
+        checked={kind === 'indicator' ? item.evaluationEnabled : item.indicator?.evaluationEnabled}
+        onChange={enabled => kind === 'indicator' ? update('evaluationEnabled', enabled)
+          : update('indicator', { ...(item.indicator || blank.question.indicator), evaluationEnabled: enabled })} />}
       {(kind === 'indicator' || (kind === 'question' && item.indicator)) && (
         <ClassificationSettings item={kind === 'indicator' ? item : item.indicator}
           change={kind === 'indicator' ? change : v => update('indicator', v)} catalog={catalog} />
@@ -1512,24 +1530,21 @@ function DefinitionEditor({ editor, setEditor }) {
         tabs={[
           { label: 'Details', content: details },
           {
-            label: 'Assessment',
+            label: 'Assessment', disabled: !item.evaluationEnabled,
             content: (
               <IndicatorSettings
                 item={item}
                 change={change}
                 catalog={catalog}
-                includeEvidence={false}
+                includeEvidence={false} showToggle={false}
               />
             ),
           },
           {
             label: 'Evidence',
             content: (
-              <IndicatorEvidence
-                item={item}
-                change={change}
-                catalog={catalog}
-              />
+              <><IndicatorEvidence item={item} change={change} catalog={catalog} />
+              <React.Suspense fallback={null}><IndicatorPreview indicator={item} catalog={catalog} SampleData={SampleData}/></React.Suspense></>
             ),
           },
         ]}
@@ -1542,8 +1557,10 @@ function DefinitionEditor({ editor, setEditor }) {
         item={item}
         change={change}
         locale={locale}
+        preceding={preceding} siblings={preceding}
         points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
+      <AnswerPreview question={item} catalog={catalog} preceding={preceding} />
       {item.unknown && (
         <LocalText record={item} prop="unknownLabel" label="Unknown answer label" locale={locale} change={change} />
       )}
@@ -1562,16 +1579,13 @@ function DefinitionEditor({ editor, setEditor }) {
   )
   const assessment = (
     <div className="fa-stack">
-      {item.indicator ? (
+      {item.indicator && (
         <IndicatorSettings
           catalog={catalog}
-          owner={item}
+          owner={item} showToggle={false}
           item={item.indicator}
           change={(v) => update('indicator', v)}
         />
-      ) : (
-        <Tick label="Assess this indicator" checked={false}
-          onChange={() => update('indicator', { ...blank.question.indicator })} />
       )}
     </div>
   )
@@ -1582,10 +1596,49 @@ function DefinitionEditor({ editor, setEditor }) {
       tabs={[
         { label: 'Details', content: details },
         { label: 'Answers', content: answers },
-        { label: 'Assessment', content: assessment },
+        { label: 'Assessment', content: assessment, disabled: !item.indicator?.evaluationEnabled },
       ]}
     />
   )
+}
+function AnswerPreview({ question, catalog, preceding }) {
+  const [answers, setAnswers] = useState({})
+  const [source, setSource] = useState({ data: {} })
+  const [open, setOpen] = useState(false)
+  const [check, setCheck] = useState(false)
+  const bound = bindSources({ ...catalog, questions: [...preceding, question] }, source)
+  const q = bound.questions.find(f => f.id === question.id) || question
+  const references = new Set([q.maxField, ...(q.maxFields || [])])
+  function includeCondition(condition) {
+    if (!condition) return
+    if (condition.id) references.add(condition.id)
+    for (const child of condition.any || condition.all || []) includeCondition(child)
+  }
+  includeCondition(q.when)
+  const dependencies = bound.questions.filter(f => references.has(f.id))
+  const sampleValue = f => materialize(f, answers[f.id], source, answers)
+  const values = Object.fromEntries(dependencies.map(f => [f.id,sampleValue(f)]))
+  const shown = matches(q.when, values, source)
+  return <>
+    <Action onClick={() => setOpen(true)}>Preview answer</Action>
+    {open && createPortal(<SidePanel title="Preview answer" onClose={() => setOpen(false)}>
+      <div className="fa-dialog-body fa-stack">
+        {catalog.dataPoints?.length > 0 && <details><summary>Sample Sai Connect data</summary>
+          <SampleData catalog={catalog} source={source} change={setSource} /></details>}
+        {dependencies.map(f => <div key={f.id} className="fa-field"><strong>{title(f.label)}</strong>
+          <FieldEditor q={f} source={source} value={sampleValue(f)} siblings={answers} definitions={preceding}
+            change={v => setAnswers({ ...answers, [f.id]:v })} /></div>)}
+        <strong>{title(q.label)}</strong>
+        {shown ? <><QuestionGuidance q={q}/>
+          <FieldEditor q={q} source={source} value={sampleValue(q)} siblings={values} definitions={preceding}
+            validate complete={check} change={v => setAnswers({ ...answers, [q.id]:v })} />
+          <Action onClick={() => setCheck(true)}>Check response</Action>
+          {check && !issue(q,sampleValue(q),source,values) && <small role="status">Response accepted.</small>}
+        </> : <small role="status">This question is hidden for these sample answers.</small>}
+        <Action onClick={() => { setAnswers({}); setSource({data:{}}); setCheck(false) }}>Reset preview</Action>
+      </div>
+    </SidePanel>, document.body)}
+  </>
 }
 function Preview({ catalog, loadLive }) {
   const [locale, setLocale] = useState('en')

@@ -10,6 +10,7 @@ import {
   compatibleCycleRules,
   masterFrameworkId,
 } from './data/cycle-questionnaire.js'
+import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
@@ -61,6 +62,7 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
+  const [step,setStep] = useState(0)
   const ask = useConfirmation()
   const formId = useId()
   const master = frameworks.find((f) => f.id === masterFrameworkId)
@@ -74,6 +76,7 @@ export function CycleAdmin({
     setDraft((prev) => ({ ...prev, [k]: v }))
   }
   function edit(c) {
+    setStep(0)
     setDraft(
       c || {
         name: '',
@@ -180,7 +183,7 @@ export function CycleAdmin({
     setBusy(true)
     setError('')
     try {
-      const result = await api('saveCycle', { cycle: { ...draft, reviewSnapshot: true } })
+      const result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true } })
       onSaved(result)
       setDraft(null)
       setMessage(
@@ -254,7 +257,8 @@ export function CycleAdmin({
               className="fa-dialog-body fa-stack fa-unset"
               disabled={busy}
             >
-              <EditorTabs
+              <CycleSetupProgress current={step} completedThrough={step > 0 && draft.name.trim() && !dateError ? 0 : -1} />
+              <EditorTabs onSelect={setStep}
                 label="Assessment cycle setup"
                 tabs={[
                   {

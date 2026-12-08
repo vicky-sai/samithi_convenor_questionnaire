@@ -161,6 +161,23 @@ function submittedUnits(nodes) {
 export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, canRead = true, onChanged }) {
   const filterId = useId()
   const treeRef = useRef(null)
+  const [exportProgress, setExportProgress] = useState('')
+  async function exportCycle() {
+    setExportProgress('Preparing workbook…')
+    setNotice('')
+    try {
+      const {revisions} = await api('workbookRevisions',{cycleId:cycle.id})
+      if (!revisions.length) { setNotice('No submitted revisions to export.'); return }
+      const {submissionSheets,appendSubmission,downloadWorkbook} = await import('./submission-workbook.js')
+      const sheets = submissionSheets()
+      for (const [index, revision] of revisions.entries()) {
+        setExportProgress('Exporting submission '+(index+1)+' of '+revisions.length)
+        const detail = await api('submissionDetail',{cycleId:cycle.id,...revision,output:'workbook'})
+        appendSubmission(sheets,detail)
+      }
+      downloadWorkbook(sheets,cycle.name+' - submissions')
+    } catch(e) { setNotice(e.message) } finally { setExportProgress('') }
+  }
   const [treeLevel, setTreeLevel] = useState('all')
   function setBranchesOpen(open) {
     const tree = treeRef.current
@@ -328,6 +345,8 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
         </button>
         <header className="st-cycle-heading">
           <h2>{cycle.name}</h2>
+          {data?.canWorkbook && <button className="st-action" disabled={!!exportProgress} onClick={exportCycle}>Download all submissions (Excel)</button>}
+          {exportProgress && <small role="status">{exportProgress}</small>}
           <p>
             <CalendarDays size={15} aria-hidden="true" />
             {dates.formatRange(

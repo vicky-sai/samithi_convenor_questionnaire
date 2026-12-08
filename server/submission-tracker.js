@@ -172,7 +172,7 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
 export async function submittedDetail(
   scope,
   body,
-  { canExport, canEvaluate = true },
+  { canExport, canWorkbook = false, canEvaluate = true },
 ) {
   if (
     !Number.isSafeInteger(body.assessmentId) ||
@@ -181,7 +181,7 @@ export async function submittedDetail(
       (!Number.isSafeInteger(body.revisionNo) || body.revisionNo < 1))
   )
     throw problem(400, 'Choose a submitted revision.')
-  if (body.output && !canExport)
+  if (body.output && !(body.output === 'workbook' ? canWorkbook : canExport))
     throw problem(403, 'Export permission is required.')
   const [row] = await coverageRows(scope, body)
   if (!row?.revisionNo) throw problem(404, 'Submission was not found.')
@@ -206,7 +206,7 @@ export async function submittedDetail(
       : []
     const outcomes = run
       ? await q(
-          "SELECT stage,target_code AS target,outcome FROM evaluation_result WHERE run_id=? AND stage IN ('INDICATOR','PILLAR','OVERALL') ORDER BY id",
+          "SELECT stage,target_code AS target,outcome,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(trace,'$.explanation')),JSON_UNQUOTE(JSON_EXTRACT(trace,'$.reason')),JSON_UNQUOTE(JSON_EXTRACT(evidence,'$.explanation'))) AS reason FROM evaluation_result WHERE run_id=? AND stage IN ('INDICATOR','PILLAR','OVERALL') ORDER BY id",
           [run.id],
         )
       : []
@@ -286,6 +286,7 @@ export async function submittedDetail(
     },
     record: {
       answers: safe.answers,
+      skipped: safe.skipped,
       source: safe.source,
       version: f.version,
       revision: f.revision,
@@ -295,7 +296,7 @@ export async function submittedDetail(
     catalog: formCatalog(catalog),
     locales: locales.map((l) => l.code),
     revisions,
-    canExport,
+    canExport, canWorkbook, canEvaluate,
     outcomes,
     findings,
   }

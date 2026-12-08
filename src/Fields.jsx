@@ -1,6 +1,7 @@
+import { copy } from './copy.js'
 import { selectionInstruction } from './data/selection-instruction.js'
 import { useQuestionDictionary } from './QuestionLanguage.jsx'
-import React, { useId } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import {
   choiceLayout,
   fields,
@@ -23,8 +24,8 @@ export function QuestionGuidance({ q, lang = 'en' }) {
   const instructions = label(q.instructions, lang, dictionary)
   return (
     <>
-      {notes && <p>{notes}</p>}
-      {instructions && <p>{instructions}</p>}
+      {notes && <p className="sdf-question-note">{notes}</p>}
+      {instructions && <p className="sdf-question-note">{instructions}</p>}
     </>
   )
 }
@@ -33,7 +34,7 @@ export function AnswerText({ q, value, lang = 'en', source }) {
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary)
   if (value?.notApplicable) return L('Not applicable')
-  if (value?.unknown) return L(q.unknownLabel || 'Unknown')
+  if (value?.unknown) return L(q.unknownLabel || 'I don’t know')
   if (!present(value)) return '—'
   if (q.type === 'records' || q.type === 'group') {
     const rows = q.type === 'records' || (q.allowAddRecords && Array.isArray(value)) ? value : [value]
@@ -70,12 +71,28 @@ export function AnswerText({ q, value, lang = 'en', source }) {
   }
   return String(value)
 }
-export function FieldEditor({ q, value, change, source, lang = 'en' }) {
+export function FieldEditor({ q, value, change, source, lang = 'en', siblings = {}, definitions = [],
+  validate = false, complete = false, pageField }) {
   const groupName = useId()
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
+  const [rowPage, setRowPage] = useState(0)
+  const [partPage, setPartPage] = useState(0)
   const original = sourceValue(q, source)
+  const repeating = q.type === 'group' && q.allowAddRecords === true
+  const pages = repeating && Array.isArray(value) ? value : [value || {}]
+  const rowIndex = Math.max(0,Math.min(rowPage,pages.length-1))
+  const parts = repeating ? fields(q).filter(f => matches(f.when,pages[rowIndex],source)) : []
+  const partIndex = Math.max(0,Math.min(partPage,parts.length-1))
+  useEffect(() => {
+    if (!complete || !repeating) return
+    for (const [i,row] of pages.entries()) {
+      const bad = fields(q).filter(f => matches(f.when,row,source)).findIndex(f => issue(f,row?.[f.id],source,row))
+      if (bad >= 0) {setRowPage(i); setPartPage(bad); return}
+    }
+  }, [complete, value, q.id])
+  const displayed = pageField && q.type === 'group' ? {...q, fields:fields(q).filter(f => f.id === pageField)} : q
   if (q.sourceMode === 'readOnly' && sourceLocked(q, source)) {
     if (original == null || !['group', 'records'].includes(q.type)) {
       const display = (v) =>
@@ -97,7 +114,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
     }
     return (
       <fieldset disabled className="sdf-read" aria-label={name}>
-        <AnswerText q={q} value={original} lang={lang} source={source} />
+        <AnswerText q={displayed} value={original} lang={lang} source={source} />
       </fieldset>
     )
   }
@@ -105,13 +122,22 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
     return (
       <output className="sdf-read">
         <AnswerText
-          q={q}
+          q={displayed}
           value={value ?? original}
           lang={lang}
           source={source}
         />
       </output>
     )
+  const unknown = value?.unknown, notApplicable = value?.notApplicable
+  const marker = unknown || notApplicable
+  const problem = validate && issue(q, value, source, siblings, complete)
+  const limits = [...new Set([q.maxField, ...(q.maxFields || [])].filter(Boolean))].map(id => ({
+    id, name: L(definitions.find(f => f.id === id)?.label) || id, value: siblings[id],
+  }))
+  const formatting = cap => cap.name + (present(cap.value) && typeof cap.value !== 'object' ? ' (' + cap.value + ')' : '')
+  const capError = ['This count exceeds its corresponding total.', 'This date exceeds its corresponding limit.'].includes(problem)
+  if (marker) value = undefined
   const detail = (q.options || [])
     .filter((o) => o.detail)
     .find((o) => [selected(value)].flat().includes(o.id))
@@ -121,7 +147,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
     )
     change(needs ? { selection: next, detail: value?.detail || '' } : next)
   }
-  function rowEditor(row, update, lockedField) {
+  function rowEditor(row, update, lockedField, visibleField = pageField) {
     const local = materialize(
       { ...q, type: 'group', source: undefined },
       row,
@@ -130,7 +156,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
     return (
       <div className="sdf-group">
         {fields(q)
-          .filter((f) => matches(f.when, local, source))
+          .filter((f) => matches(f.when, local, source) && (!visibleField || visibleField === f.id))
           .map((f) => (
             <div className="sdf-subfield" key={f.id}>
               <span className="input-label">
@@ -142,7 +168,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                 <AnswerText q={f} value={local[f.id]} lang={lang} />
               ) : (
                 <FieldEditor
-                  q={f}
+                  q={f} validate={validate && !marker} complete={complete} siblings={local} definitions={q.fields}
                   value={local[f.id]}
                   source={source}
                   lang={lang}
@@ -165,7 +191,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
   const repeatingGroup = q.type === 'group' && q.allowAddRecords === true
   const records = Array.isArray(value) ? value : repeatingGroup ? [value || {}]
     : q.type === 'records' ? startingRecords(q, source) : []
-  const none = value?.unknown || value?.notApplicable
+
   return (
     <div className="sdf-input">
       {q.source &&
@@ -181,12 +207,12 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
             )}
           </details>
         )}
-      {!none && (
-        <>
+      <>
           {q.type === 'group' && !repeatingGroup && rowEditor(value, change)}
           {(q.type === 'records' || repeatingGroup) && (
             <>
               {records.map((row, i) => {
+                if (repeating && i !== rowIndex) return null
                 const locked =
                   q.fixedRowsBy &&
                   q.initialRows?.some(
@@ -194,7 +220,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                   )
                 const headline = fields(q).find((f) => present(row[f.id]))
                 return (
-                  <details className="sdf-record" key={i} open={repeatingGroup && i === 0 ? true : undefined}>
+                  <details className="sdf-record" key={i} open={repeatingGroup || (complete && Boolean(issue({...q,type:'group',allowAddRecords:false},row,source))) || undefined}>
                     <summary>
                       {L('Record')} {i + 1}
                       {headline && (
@@ -209,12 +235,24 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                         </>
                       )}
                     </summary>
+                    {repeating && parts.length > 0 && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}',partIndex+1).replace('{total}',parts.length)}</p>}
                     {rowEditor(
                       row,
                       (next) =>
                         change(records.map((r, j) => (j === i ? next : r))),
                       locked ? q.fixedRowsBy : null,
+                      repeating ? parts[partIndex]?.id : undefined,
                     )}
+                    {repeating && <div className="sdf-actions">
+                      <button type="button" disabled={!partIndex && !rowIndex} onClick={() => {
+                        if (partIndex) setPartPage(partIndex-1)
+                        else { setRowPage(rowIndex-1); setPartPage(fields(q).length-1) }
+                      }}>{copy(lang,'previous')}</button>
+                      <button type="button" disabled={partIndex === parts.length-1 && rowIndex === pages.length-1} onClick={() => {
+                        if (partIndex < parts.length-1) setPartPage(partIndex+1)
+                        else {setRowPage(rowIndex+1); setPartPage(0)}
+                      }}>{copy(lang,'next')}</button>
+                    </div>}
                     {!locked && q.allowAddRecords !== false && (!repeatingGroup || records.length > 1) && (
                       <button
                         type="button"
@@ -234,7 +272,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
                   type="button"
                   className="secondary"
                   disabled={records.length >= 500}
-                  onClick={() => change([...records, {}])}
+                  onClick={() => {change([...records, {}]); if (repeating) {setRowPage(records.length); setPartPage(0)} }}
                 >
                   {L('Add record')}
                 </button>
@@ -349,8 +387,8 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
             <input
               aria-label={name}
               type={q.type === 'date' ? 'date' : 'number'}
-              min={q.min ?? 0}
-              max={q.max}
+              min={q.type === 'date' ? q.minDate : q.min ?? 0}
+              max={q.type === 'date' ? q.maxDate : q.max}
               step={q.type === 'decimal' ? 'any' : '1'}
               value={value ?? ''}
               onChange={(e) =>
@@ -373,30 +411,21 @@ export function FieldEditor({ q, value, change, source, lang = 'en' }) {
               onChange={(e) => change(e.target.value)}
             />
           )}
-        </>
-      )}
+      </>
+      {limits.length > 0 && <small className="sdf-limit">{L('Maximum set by')} {limits.map(formatting).join(', ')}</small>}
+      {(q.minDate || q.maxDate || (['number','decimal'].includes(q.type) && (q.min != null || q.max != null))) &&
+        <small className="sdf-limit">{[q.minDate ?? q.min, q.maxDate ?? q.max].map((v,i) =>
+          v == null ? '' : L(i ? 'Maximum' : 'Minimum') + ' ' + v).filter(Boolean).join(' · ')}</small>}
+      {problem && (!(q.fields?.length) || !String(problem).includes(' — ')) &&
+        <small className="sdf-field-error" role="alert">{q.type === 'multi' && problem === selectionInstruction(q) ? selectionInstruction(q,lang) : L(problem)} {capError && limits.filter(cap =>
+          q.type === 'date' ? typeof cap.value === 'string' && value > cap.value : present(cap.value) && Number(value) > Number(cap.value)
+        ).map(formatting).join(', ')}</small>}
       {(q.unknown || q.applicable) && (
-        <div className="sdf-markers">
-          {q.unknown && (
-            <button
-              type="button"
-              aria-pressed={Boolean(value?.unknown)}
-              onClick={() => change(value?.unknown ? null : { unknown: true })}
-            >
-              {L(q.unknownLabel || 'Unknown')}
-            </button>
-          )}
-          {q.applicable && (
-            <button
-              type="button"
-              aria-pressed={Boolean(value?.notApplicable)}
-              onClick={() =>
-                change(value?.notApplicable ? null : { notApplicable: true })
-              }
-            >
-              {L('Not applicable')}
-            </button>
-          )}
+        <div className="sdf-options sdf-marker-options">
+          {q.unknown && <label><input type="radio" name={groupName} checked={Boolean(unknown)}
+            onChange={() => change({ unknown: true })} />{L(q.unknownLabel || 'I don’t know')}</label>}
+          {q.applicable && <label><input type="radio" name={groupName} checked={Boolean(notApplicable)}
+            onChange={() => change({ notApplicable: true })} />{L('Not applicable')}</label>}
         </div>
       )}
     </div>

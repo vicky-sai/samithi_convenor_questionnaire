@@ -1374,3 +1374,9 @@ label.fa-permission-row { cursor: pointer; }
 .qa-choice-list .fa-tick { padding: 5px 6px; align-items: baseline; overflow-wrap: anywhere; }
 .qa-choice-list .fa-tick:hover, .qa-choice-list .fa-tick:focus-within { background: #f7f4fa; }
 .qa-choice-list .fa-tick input { align-self: start; }
+
+.fa-cycle-progress { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .5rem; list-style: none; padding: 0; }
+.fa-cycle-progress li { font-size: .8rem; color: #63596b; }
+.fa-cycle-progress li[aria-current] { color: #513066; font-weight: 700; }
+.fa-cycle-progress li span { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #f3eff6; }
+.fa-cycle-progress li[aria-current] span { background: #624178; color: white; }

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import mysql from 'mysql2/promise'
 import { mysqlConfig } from './config.js'
 
@@ -10,9 +11,15 @@ function getPool() {
   return (pool ??= mysql.createPool({ ...mysqlConfig(), connectionLimit: 4 }))
 }
 const execute = async (db, sql, args) => (await db.execute(sql, args))[0]
-export const query = (sql, args = []) => execute(getPool(), sql, args)
+const operation = new AsyncLocalStorage()
+export const query = (sql, args = []) => operation.getStore()?.(sql, args) ?? execute(getPool(), sql, args)
+
+// Business writes and their idempotency receipt must commit on the same connection.
+export const atomicOperation = fn => transaction(q => operation.run(q, () => fn(q)))
 
 export async function transaction(fn, readOnly = false) {
+  const current = operation.getStore()
+  if (current) return fn(current)
   const db = await getPool().getConnection()
   try {
     await db.query(

@@ -1,7 +1,8 @@
 import { saiWorkspace, reviewMember } from './sai-workspace.js'
 import { reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { receiptActions, canonicalRequest, versionedIntent } from '../src/data/request-identity.js'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
 import { PortalConfigurationError } from './config.js'
 import { normaliseSaiId } from '../src/data/sai-access.js'
@@ -82,6 +83,13 @@ async function boundReviewAdmin(subject) {
 }
 async function handle(req, res, body) {
   const { action } = body
+  if (receiptActions.has(action) && body.requestKey === undefined) {
+    // Older clients already identify submissions and publications by their expected revision.
+    const version = versionedIntent(body)
+    if (version)
+      body = { ...body, requestKey: 'sdf-intent-' + createHash('sha256').update(canonicalRequest(version)).digest('hex') }
+    else reject(400,'A request key is required. Refresh the portal and retry.')
+  }
   if (action === 'logout') {
     res.setHeader('Set-Cookie', cookie('', 0))
     return { ok: true }

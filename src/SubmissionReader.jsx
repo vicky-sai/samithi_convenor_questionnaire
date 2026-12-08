@@ -299,9 +299,10 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
             {expanded ? 'Collapse all' : 'Expand all'}
           </button>
         )}
-        {detail.canExport && (
+        {(detail.canExport || detail.canWorkbook) && (
           <div className="st-export-actions">
-            <button
+            {detail.canWorkbook && <button disabled={busy} className="st-action" onClick={() => exportFile('workbook',documentRef.current)}>Download Excel</button>}
+            <button hidden={!detail.canExport}
               disabled={busy}
               className="st-reading-action"
               onClick={() => exportFile('print', documentRef.current)}
@@ -309,7 +310,7 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
               <Printer size={15} />
               Print
             </button>
-            <button
+            <button hidden={!detail.canExport}
               disabled={busy}
               className="st-action"
               onClick={() => exportFile('pdf', documentRef.current)}
@@ -405,13 +406,20 @@ export function SubmissionReader({ assessmentId, cycleId, onBack, lang }) {
     setBusy(true)
     setError('')
     try {
-      await api('submissionDetail', {
+      const revision = await api('submissionDetail', {
         assessmentId,
         cycleId,
         revisionNo: data.header.revisionNo,
         output,
       })
       if (!node.isConnected) return
+      if (output === 'workbook') {
+        const {submissionSheets,appendSubmission,downloadWorkbook} = await import('./submission-workbook.js')
+        const sheets = submissionSheets()
+        appendSubmission(sheets,revision)
+        downloadWorkbook(sheets, revision.header.unitName+' - '+cycleId+' - revision '+revision.header.revisionNo)
+        return
+      }
       const { exportReading } = await import('./submission-export.js')
       await exportReading(
         node,

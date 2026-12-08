@@ -682,8 +682,8 @@ test('MariaDB job is post-close, revision-specific, idempotent and uses stored r
   })
   assert.deepEqual(await query('SELECT id FROM evaluation_run'), [])
   const admin = { role: 'admin', rights: ['publish'], phone: '9000000109' }
-  const run = () =>
-    workspace(admin, { action: 'runQuestionAssessment', cycleId: 'initial' })
+  const run = (requestKey = crypto.randomUUID()) =>
+    workspace(admin, { action: 'runQuestionAssessment', cycleId: 'initial',requestKey })
   await assert.rejects(run(), { status: 409 })
   await assert.rejects(
     workspace(
@@ -696,7 +696,9 @@ test('MariaDB job is post-close, revision-specific, idempotent and uses stored r
     "UPDATE assessment_cycle SET status='CLOSED' WHERE source_code='initial'",
   )
   assert.deepEqual(await query('SELECT id FROM evaluation_run'), [])
-  const runs = await Promise.all([run(), run()])
+  const firstRun = run('batch-one')
+  const runs = await Promise.all([firstRun, run('batch-two')])
+  assert.deepEqual(await run('batch-one'),await firstRun)
   assert.equal(
     runs.reduce((sum, r) => sum + r.processed, 0),
     1,

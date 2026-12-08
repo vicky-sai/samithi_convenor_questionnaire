@@ -132,7 +132,8 @@ export function applyCycleQuestions(master, rules) {
     .filter((q) => !rules[q.id]?.excluded)
     .map((q) => {
       const rule = rules[q.id]
-      const field = rule?.choices?.length ? applyChoices(q, rule.choices) : q
+      const chosen = rule?.choices?.length ? applyChoices(q, rule.choices) : q
+      const field = rule?.answerOptions ? { ...chosen, ...rule.answerOptions } : chosen
       if (!rule?.settings) return field
       return {
         ...field,

@@ -229,7 +229,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
     result = await workspace(admin, body)
   } else {
-    if (!['state', 'answer', 'confirm', 'submit', 'skip'].includes(body.action))
+    if (!['state', 'answer', 'confirm', 'submit', 'skip', 'clear'].includes(body.action))
       throw problem(403, 'Questionnaire access is required.')
     const { unit, district, state } = respondents.get(mode)
     const participation = await query(

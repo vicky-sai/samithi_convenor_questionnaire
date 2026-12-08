@@ -1,3 +1,4 @@
+import { once } from './idempotency.js'
 import {runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
 import { manageSaiAccess } from './sai-access.js'
@@ -738,6 +739,15 @@ async function manage(p, b, cycle) {
     )
   ) {
     requireRight(p, action === 'publishConfig' ? 'publish' : 'configure')
+    if (action === 'publishConfig' && b.requestKey !== undefined) {
+      const {requestKey, ...request} = b
+      return once(p.phone,b,async q => {
+        const value = await manage(p,request,cycle)
+        const [version] = await q(`SELECT v.id FROM framework_version v JOIN framework f ON f.id=v.framework_id
+          WHERE f.code=? AND v.status='PUBLISHED' ORDER BY v.version_no DESC LIMIT 1`,[id])
+        return {id:version.id,value}
+      }, () => ({ok:true}))
+    }
     const f = await loadFrame()
     if (!f) reject(404, 'Framework was not found.')
     if (action === 'cloneFramework') {
@@ -1037,28 +1047,38 @@ export async function workspace(p, b) {
   if (b.action === 'runQuestionAssessment') {
     requireRight(p,'publish')
     if (typeof b.cycleId !== 'string') reject(400,'Choose an assessment cycle.')
-    return runQuestionAssessments(b.cycleId,p.phone)
+    if (b.requestKey === undefined) return runQuestionAssessments(b.cycleId,p.phone)
+    return once(p.phone,b,async q => {
+      const value = await runQuestionAssessments(b.cycleId,p.phone)
+      const batch = await q(`INSERT INTO question_assessment_batch(cycle_id,processed_count,pending_count)
+        SELECT AssessmentCycleID,?,? FROM assessment_cycle WHERE source_code=?`,[value.processed,value.pending,b.cycleId])
+      return {id:batch.insertId,value}
+    }, async (q,id) => (await q('SELECT processed_count AS processed,pending_count AS pending FROM question_assessment_batch WHERE id=?',[id]))[0])
   }
   if (
-    ['trackerCycles', 'cycleTracker', 'submissionDetail'].includes(b.action)
+    ['trackerCycles', 'cycleTracker', 'submissionDetail', 'workbookRevisions'].includes(b.action)
   ) {
     if (!canReadSubmissions(p) && (b.action === 'submissionDetail' || !permits(p, 'reopen')))
       reject(403, 'Submission viewing permission is required.')
     const scope = trackerScope(p)
+    const canWorkbook = ['admin','delegated','config','approver'].includes(p.role) && canReadSubmissions(p) && (permits(p,'export') || permits(p,'exportSubmissions'))
     if (b.action === 'submissionDetail')
       return submittedDetail(scope, b, {
-        canExport: permits(p, 'export'),
-        canEvaluate: permits(p, 'dashboard'),
+        canExport: permits(p, 'export'), canWorkbook,
+        canEvaluate: permits(p, 'dashboard') || (b.output === 'workbook' && canWorkbook && permits(p,'exportSubmissions')),
       })
     if (b.action === 'trackerCycles')
       return { cards: cycleCards(await coverageRows(scope)) }
     if (typeof b.cycleId !== 'string')
       reject(400, 'Choose an assessment cycle.')
-    return cycleTracker(
-      await coverageRows(scope, { cycleId: b.cycleId }),
+    if (b.action === 'workbookRevisions' && !canWorkbook) reject(403,'Administrative submission export permission is required.')
+    const rows = await coverageRows(scope,{cycleId:b.cycleId})
+    if (b.action === 'workbookRevisions') return { revisions: rows.filter(r => r.revisionNo).map(({assessmentId,revisionNo}) => ({assessmentId,revisionNo})) }
+    return {canWorkbook,...cycleTracker(
+      rows,
       b.filters,
       () => ({ dp: 'district', state: 'state' })[p.role] || 'national',
-    )
+    )}
   }
   if (['accessConfiguration','accessCatalogue','deactivateAccessRule','saveAccessRule','saveAccessRole','saveAccessAdmin'].includes(b.action))
     return manageSaiAccess(p,b)
@@ -1149,6 +1169,22 @@ export async function workspace(p, b) {
         ? 'publish'
         : 'configure',
     )
+    if (b.requestKey !== undefined && ['captureOrganisation','finalizeCapture','generateSnapshot','regenerateSnapshot','applyCapture'].includes(b.action)) {
+      return once(p.phone,b,async () => {
+        const result = await snapshotAction(b,p.phone)
+        if (b.action === 'captureOrganisation') return {id:result.reviewId,value:result}
+        if (b.action === 'finalizeCapture') return {id:result.captureId,value:result}
+        return {id:result.cycle.generation,value:{generation:result.cycle.generation}}
+      },async (q,id) => {
+        if (b.action === 'captureOrganisation') return {reviewId:id}
+        if (b.action === 'finalizeCapture') {
+          const [row] = await q(`SELECT c.source_code AS cycleId FROM organisation_capture_review r
+            LEFT JOIN assessment_cycle c ON c.AssessmentCycleID=r.cycle_id WHERE r.id=?`,[b.reviewId])
+          return {captureId:id,cycleId:row?.cycleId ?? null}
+        }
+        return {generation:id}
+      })
+    }
     return snapshotAction(b, p.phone)
   }
   if (b.action === 'saveCycle') {
@@ -1250,51 +1286,71 @@ export async function workspace(p, b) {
       rights: p.rights,
     }
   }
-  if (!cycle?.writable || !f)
-    reject(409, 'This cycle is unavailable for data entry.')
-  if (f.has_submitted && b.action === 'submit')
-    return { assessment: formView(f, catalog) }
-  if (f.has_submitted) reject(409, 'This form has been submitted.')
-  if (b.revision !== f.revision) conflict()
-  if (b.action === 'confirm') {
-    if (
-      !['state', 'district', 'samithi'].includes(b.field) ||
-      typeof b.value !== 'boolean'
-    )
-      reject(400, 'Select a listed detail and confirm Yes or No.')
-    f.confirmations[b.field] = b.value
-  } else {
-    if (
-      !['state', 'district', 'samithi'].every(
-        (k) => typeof f.confirmations[k] === 'boolean',
-      )
-    )
-      reject(400, 'Verify all three unit details first.')
-    if (b.action === 'answer' || b.action === 'skip') {
-      const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)
-      if (!q) reject(400, 'This question is unavailable.')
-      if (b.action === 'answer') {
-        const value = materialize(q, b.value, f.source)
-        const problem = issue(q, value, f.source, f.answers, false)
-        if (problem) reject(400, problem)
-      } else if (sourceLocked(q, f.source)) {
-        reject(400, 'This card is read-only.')
-      }
-      applyCardEdit(f, catalog, q, b, { actor: p.phone, at: now() })
-      f.percent = assessmentSummary(catalog, f).percent
-    } else if (b.action === 'submit') {
-      if (assessmentSummary(catalog, f).remaining.length)
-        reject(400, 'Complete the applicable questions before submitting.')
-      f.has_submitted = true
-      f.submitted_at = now()
-      f.submittedBy = p.name || p.phone
-      f.audit.push(event(p, 'Submitted', f.unit.samithi + ' · v' + f.version))
-    } else reject(400, 'Unknown action.')
+  if (b.action === 'submit' && b.requestKey !== undefined) {
+    if (!cycle || !f) reject(409,'This assessment is unavailable.')
+    async function restore(q, revisionId) {
+      const [{assessmentId, revisionNo}] = await q('SELECT assessment_id AS assessmentId,revision_no AS revisionNo FROM assessment_revision WHERE id=?',[revisionId])
+      const [frozen] = await readForms(q,{assessmentId,revisionNo,frozenOnly:true})
+      if (!frozen || frozen.unitId !== f.unitId || frozen.cycleId !== cycle.id) reject(403,'Submission is outside your access.')
+      frozen.unit.phone = unit.phone
+      return {assessment:formView(frozen,bindSources(catalog,frozen.source))}
+    }
+    return once(p.phone,b,async q => {
+      await saveResponse()
+      const [r] = await q(`SELECT r.id FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+        JOIN assessment_revision r ON r.assessment_id=a.id WHERE c.source_code=? AND a.unit_id=? AND r.status='FROZEN'
+        ORDER BY r.revision_no DESC LIMIT 1`,[cycle.id,f.unitId])
+      return {id:r.id,value:await restore(q,r.id)}
+    },restore)
   }
-  f.updated_at = now()
-  if (p.saiParticipation) {
-    if (!(await transaction(q => saveForm(q,f,f.revision,false,frozenUnits.get(cycle.id).unitId)))) conflict()
-  } else await write('form', f.id, f, f.revision)
-  f.revision++
-  return { assessment: formView(f, catalog) }
+  return saveResponse()
+  async function saveResponse() {
+    if (!cycle?.writable || !f)
+      reject(409, 'This cycle is unavailable for data entry.')
+    if (f.has_submitted && b.action === 'submit')
+      return { assessment: formView(f, catalog) }
+    if (f.has_submitted) reject(409, 'This form has been submitted.')
+    if (b.revision !== f.revision) conflict()
+    if (b.action === 'confirm') {
+      if (
+        !['state', 'district', 'samithi'].includes(b.field) ||
+        typeof b.value !== 'boolean'
+      )
+        reject(400, 'Select a listed detail and confirm Yes or No.')
+      f.confirmations[b.field] = b.value
+    } else {
+      if (
+        !['state', 'district', 'samithi'].every(
+          (k) => typeof f.confirmations[k] === 'boolean',
+        )
+      )
+        reject(400, 'Verify all three unit details first.')
+      if (['answer', 'skip', 'clear'].includes(b.action)) {
+        const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)
+        if (!q) reject(400, 'This question is unavailable.')
+        if (b.action === 'answer') {
+          const value = materialize(q, b.value, f.source)
+          const problem = issue(q, value, f.source, f.answers, false)
+          if (problem) reject(400, problem)
+        } else if (sourceLocked(q, f.source)) {
+          reject(400, 'This card is read-only.')
+        }
+        applyCardEdit(f, catalog, q, b, { actor: p.phone, at: now() })
+        f.percent = assessmentSummary(catalog, f).percent
+      } else if (b.action === 'submit') {
+        if (assessmentSummary(catalog, f).remaining.length)
+          reject(400, 'Complete the applicable questions before submitting.')
+        f.has_submitted = true
+        f.submitted_at = now()
+        f.submittedBy = p.name || p.phone
+        f.audit.push(event(p, 'Submitted', f.unit.samithi + ' · v' + f.version))
+      } else reject(400, 'Unknown action.')
+    }
+    f.updated_at = now()
+    if (p.saiParticipation) {
+      if (!(await transaction(q => saveForm(q,f,f.revision,false,frozenUnits.get(cycle.id).unitId)))) conflict()
+    } else await write('form', f.id, f, f.revision)
+    f.revision++
+    return { assessment: formView(f, catalog) }
+  }
 }

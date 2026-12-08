@@ -4,7 +4,7 @@ import {calculationError} from '../src/data/record-calculation.js'
 import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
-import { options } from '../src/framework.js'
+import { options, validDate } from '../src/framework.js'
 export const validId = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,249}$/.test(id) &&
@@ -101,7 +101,7 @@ export function validateCatalog(c, old, publish = false) {
     const error=calculationError(p.calculation,c)
     if (error) fail(p.id + ' · ' + error)
   }
-  function field(q, prior, previous, depth = 0) {
+  function field(q, prior, previous, depth = 0, siblings = previous) {
     if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
       fail('Choose whether respondents can add records for ' + q.id + '.')
     if (q.type === 'records' && q.allowAddRecords === false &&
@@ -146,6 +146,18 @@ export function validateCatalog(c, old, publish = false) {
       (q.min != null && q.max != null && q.max < q.min)
     )
       fail('Invalid minimum or maximum.')
+    if ([q.minDate, q.maxDate].some(v => v != null && (q.type !== 'date' || !validDate(v))) ||
+        (q.minDate && q.maxDate && q.minDate > q.maxDate)) fail('Check the earliest and latest dates for ' + q.id + '.')
+    if ([q.unknown,q.applicable].some(v => v != null && typeof v !== 'boolean'))
+      fail('Choose a valid special-answer setting for ' + q.id + '.')
+    if (q.maxFields != null && !Array.isArray(q.maxFields)) fail('Choose valid limiting responses for ' + q.id + '.')
+    if (q.maxField || q.maxFields?.length) {
+      for (const id of [q.maxField, ...(q.maxFields || [])].filter(Boolean)) {
+        const ref = siblings.find(f => f.id === id && f.id !== q.id)
+        if (!ref || !(q.type === 'date' ? ref.type === 'date' : ['number', 'decimal'].includes(q.type) &&
+          ['number', 'decimal'].includes(ref.type))) fail('Choose a compatible limiting response for ' + q.id + '.')
+      }
+    }
     if (q.source && !validSourcePath(q.source))
       fail('Invalid source mapping path.')
     if (q.options) definitions(q.options, prior?.options)
@@ -182,6 +194,7 @@ export function validateCatalog(c, old, publish = false) {
           prior?.fields?.find((p) => p.id === f.id),
           q.fields.slice(0, i),
           depth + 1,
+          q.fields,
         ),
       )
     }

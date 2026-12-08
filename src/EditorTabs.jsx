@@ -1,12 +1,12 @@
 import React, { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-export function EditorTabs({ tabs, label, readOnly = false }) {
+export function EditorTabs({ tabs, label, readOnly = false, onSelect }) {
   const id = useId()
   const [selected, setSelected] = useState(0)
 
   function select(index) {
-    flushSync(() => setSelected(index))
+    flushSync(() => { setSelected(index); onSelect?.(index) })
     document.getElementById(id + '-panel-' + index).scrollTop = 0
   }
 
@@ -19,13 +19,16 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
     }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    const button = event.currentTarget.parentElement.children[next]
-    select(next)
-    button.focus()
+    let target = next
+    const direction = ['ArrowLeft', 'End'].includes(event.key) ? -1 : 1
+    while (tabs[target].disabled) target = (target + direction + tabs.length) % tabs.length
+    select(target)
+    event.currentTarget.parentElement.children[target].focus()
   }
 
   function revealInvalid(event) {
     const field = event.target
+    if (!field.form) return
     const first = field.form.querySelector(
       'input:invalid, select:invalid, textarea:invalid',
     )
@@ -34,9 +37,10 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
       return
     }
     const panel = field.closest('[role="tabpanel"]')
+    if (!panel) return
     const index = Number(panel.dataset.index)
     // The browser focuses the first invalid control immediately after validation.
-    if (selected !== index) flushSync(() => setSelected(index))
+    if (selected !== index) flushSync(() => { setSelected(index); onSelect?.(index) })
     for (
       let node = field.parentElement;
       node && node !== panel;
@@ -49,11 +53,12 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
   return (
     <div className="fa-editor-tabs" onInvalidCapture={revealInvalid}>
       <div className="fa-editor-tablist" role="tablist" aria-label={label}>
-        {tabs.map(({ label }, index) => (
+        {tabs.map(({ label, disabled }, index) => (
           <button
             key={label}
             type="button"
             role="tab"
+            disabled={disabled}
             id={id + '-tab-' + index}
             aria-controls={id + '-panel-' + index}
             aria-selected={selected === index}
@@ -65,7 +70,7 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
           </button>
         ))}
       </div>
-      {tabs.map(({ label, content }, index) => (
+      {tabs.map(({ label, content, disabled }, index) => (
         <div
           key={label}
           role="tabpanel"
@@ -74,7 +79,7 @@ export function EditorTabs({ tabs, label, readOnly = false }) {
           data-index={index}
           hidden={selected !== index}
         >
-          {readOnly ? <fieldset disabled className="fa-unset">{content}</fieldset> : content}
+          {disabled ? null : readOnly ? <fieldset disabled className="fa-unset">{content}</fieldset> : content}
         </div>
       ))}
     </div>

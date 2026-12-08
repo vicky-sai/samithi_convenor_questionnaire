@@ -355,6 +355,7 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     (await approver('publishConfig', { id: f.id, revision: 1 })).statusCode,
     200,
   )
+  assert.equal((await approver('publishConfig', {id:f.id, revision:1})).statusCode,200)
   assert.equal(
     (await convenor('state')).body.catalog.sections.length,
     f.live.sections.length,
@@ -437,7 +438,11 @@ test('role workflows, scope, versions, immutable submission and resume', async (
   assert.deepEqual(answered.body.assessment.skipped, [])
   const optional = await submitter('skip', { id: 'REF-04', revision: answered.body.assessment.revision })
   assert.equal(optional.statusCode, 200, optional.body.error)
-  const submitted = await submitter('submit', { revision: optional.body.assessment.revision })
+  const request = {revision:optional.body.assessment.revision, requestKey:'freeze-this-revision'}
+  const submitted = await submitter('submit',request)
+  assert.equal(submitted.statusCode,200,submitted.body.error)
+  assert.deepEqual((await submitter('submit',request)).body,submitted.body)
+  assert.equal((await submitter('submit',{...request,revision:request.revision+1})).statusCode,409)
   assert.equal(submitted.body.assessment.has_submitted, true)
   assert.deepEqual(submitted.body.assessment.skipped, ['REF-04'])
   assert.ok(
@@ -1510,6 +1515,7 @@ test('cycle questionnaires link published questions and enforce category-specifi
     'PA-01': { excluded: true },
     'PA-04': {
       choices: [{ path: [], disabled: [disabled] }],
+      answerOptions: {unknown:true,applicable:true},
       settings: { classification: 'C', critical: true, pillarIncluded: false },
     },
   }
@@ -1588,6 +1594,8 @@ test('cycle questionnaires link published questions and enforce category-specifi
   const [a, b] = await Promise.all([getState(samithi), getState(mandali)])
   const find = (state, id) => state.catalog.questions.find((q) => q.id === id)
   assert.equal(a.cycle.questionnaire, undefined)
+  assert.equal(find(a,'PA-04').unknown,true)
+  assert.equal(find(a,'PA-04').applicable,true)
   assert.equal(find(a, 'PA-01'), undefined)
   assert.ok(find(b, 'PA-01'))
   assert.equal(

@@ -1,7 +1,7 @@
 import { readCatalog } from './catalog-store.js'
 import { readForms } from './form-store.js'
 import { query, transaction, json } from './database.js'
-import { readQuestionRules } from './question-assessment-store.js'
+import { readQuestionRules, cycleQuestionRules } from './question-assessment-store.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { bindSources } from '../src/framework.js'
@@ -87,7 +87,8 @@ async function processNext(cycleId) {
     const lookup = new Map(
       (await readQuestionRules(q, version.id)).map((r) => [r.entity, r.id]),
     )
-    const settings = json(job.policy)?.questionnaire?.[job.category] || {}
+    const questionnaire = await cycleQuestionRules(q, cycleId, json(job.policy)?.questionnaire || {})
+    const settings = questionnaire[job.category] || {}
     for (const r of overrides) {
       lookup.set(r.entity, r.id)
       const entry = (settings[r.code] ??= {})

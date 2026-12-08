@@ -27,10 +27,13 @@ export function validateCycleQuestions(master, rules, opening) {
       !q ||
       !object(rule) ||
       Object.keys(rule).some(
-        (k) => !['excluded', 'choices', 'settings'].includes(k),
+        (k) => !['excluded', 'choices', 'settings', 'answerOptions'].includes(k),
       )
     )
       invalid('Choose an active master question in this category: ' + id)
+    if (rule.answerOptions !== undefined && (!object(rule.answerOptions) ||
+      Object.entries(rule.answerOptions).some(([key,v]) => !['unknown','applicable'].includes(key) || typeof v !== 'boolean')))
+      invalid('Choose valid answer options for ' + id + '.')
     if (rule.excluded !== undefined && typeof rule.excluded !== 'boolean')
       invalid('Choose whether to include ' + id + '.')
     if (rule.settings !== undefined) {
@@ -118,6 +121,8 @@ export function validateCycleQuestions(master, rules, opening) {
       : null
   }
   function check(field, siblings, owner) {
+    if ([field.maxField, ...(field.maxFields || [])].some(id => id && !siblings.has(id)))
+      invalid('Include the limiting response for ' + owner + '.')
     const missing = missingDependency(field.when, siblings)
     if (missing)
       invalid(

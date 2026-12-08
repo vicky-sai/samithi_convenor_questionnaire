@@ -1,11 +1,13 @@
+import { requestIntent } from './request-key.js'
 let accessMode
 export function selectAccessMode(value) { accessMode=value || undefined }
 export async function api(action, data = {}) {
+  const intent = await requestIntent({ action, accessMode, ...data })
   const result = await fetch('/api/portal', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      action, accessMode,
+      action, accessMode, ...(intent && {requestKey:intent.key}),
       ...(action === 'state' && { masterWorkspace: true }),
       ...(['state', 'verifyPassword'].includes(action) && { includeUnitReport: false }),
       ...data,
@@ -17,5 +19,6 @@ export async function api(action, data = {}) {
       Error(body.error || 'The request failed. Please retry.'),
       { status: result.status },
     )
+  intent?.finish()
   return body
 }

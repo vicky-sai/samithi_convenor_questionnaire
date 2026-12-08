@@ -20,7 +20,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
-import { assessmentSummary, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
+import { assessmentSummary, fields, matches, materialize, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
 
 const icons = [
   FileText,
@@ -45,12 +45,14 @@ function SectionStatus({ complete, started }) {
   )
 }
 
-export function ReviewCounts({ summary }) {
+export function ReviewCounts({ summary, lang = 'en' }) {
+  const dictionary = useQuestionDictionary()
+  const count = (phrase,n) => label(phrase,lang,dictionary).replace('{count}',n)
   return (
     <p className="sdf-review-counts">
-      <strong>{summary.filled.size} filled</strong>
-      <strong>{summary.skipped.length} skipped</strong>
-      <span>{summary.items.length} cards in total</span>
+      <strong>{count('Completed answers: {count}',summary.filled.size)}</strong>
+      <strong>{count('Skipped questions: {count}',summary.skipped.length)}</strong>
+      <span>{count('Total questions: {count}',summary.items.length)}</span>
     </p>
   )
 }
@@ -80,6 +82,7 @@ export function Assessment({
   )
   const q = items.find((item) => item.id === current)
   const idx = items.indexOf(q)
+  const [fieldIndex, setFieldIndex] = useState(0)
   const [invalidEdit, setInvalidEdit] = useState(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
   const [editingReview, setEditingReview] = useState(false)
@@ -87,7 +90,19 @@ export function Assessment({
   const moved = useRef(false)
   const value = invalidEdit ? invalidEdit.value : q && a.answers[q.id]
   const completeIssue = q && issue(q, value, a.source, a.answers)
-  const feedback = invalidEdit?.message || (attemptedNext && completeIssue)
+  const grouped = q?.type === 'group' && !q.allowAddRecords
+  const specialAnswer = value?.unknown || value?.notApplicable
+  const row = grouped ? materialize(q, specialAnswer ? undefined : value, a.source) || {} : {}
+  const cards = grouped ? fields(q).filter(f => matches(f.when, row, a.source)) : []
+  const position = Math.min(fieldIndex, Math.max(0, cards.length - 1))
+  const currentField = cards[position]
+  const L = text => label(text, lang, dictionary)
+  function step(index) {
+    setFieldIndex(index)
+    setAttemptedNext(false)
+    heading.current?.focus({ preventScroll: true })
+  }
+
   function update(next) {
     const message = issue(q, next, a.source, a.answers, false)
     if (message) {
@@ -114,6 +129,7 @@ export function Assessment({
   function go(id) {
     moved.current = id !== current
     setCurrent(id)
+    setFieldIndex(0)
     setAttemptedNext(false)
     setEditingReview(false)
     setInvalidEdit(null)
@@ -190,7 +206,7 @@ export function Assessment({
             disabled={locked}
             onClick={() => go('overview')}
           >
-            <ListTree size={18} aria-hidden="true" /> All sections
+            <ListTree size={18} aria-hidden="true" /> {L('All sections')}
           </button>
           <div className="sdf-kicker">
             {sectionTitle(
@@ -200,28 +216,29 @@ export function Assessment({
             )}
           </div>
           <small>
-            {displayCode(q)} · Card {idx + 1} of {items.length}
-            {!q.required && ' · Optional'}
+            {displayCode(q)} · {L('Question {current} of {total}').replace('{current}',idx+1).replace('{total}',items.length)}
+            {!q.required && ' · '+L('Optional')}
           </small>
-          <h2 className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
+          <h2 lang={lang} className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           <QuestionGuidance q={q} lang={lang} />
-          <FieldEditor
-            {...{ q, value, source: a.source, lang }}
-            change={update}
-          />
-          {feedback && (
-            <p className="error" role="alert">
-              {feedback}
-            </p>
-          )}
+          {currentField && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}', position + 1).replace('{total}', cards.length)}</p>}
+          <FieldEditor {...{ q, value, source: a.source, lang }} change={update}
+            pageField={currentField?.id} siblings={a.answers} definitions={catalog.questions}
+            validate complete={attemptedNext} />
+          {!sourceLocked(q, a.source) && (hasAnswer(value) || invalidEdit || a.edits[q.id]) &&
+            <button type="button" className="text-button" disabled={busy} onClick={() => {
+              enqueue('clear', q.id)
+              setInvalidEdit(null)
+              step(0)
+            }}>{L('Clear response')}</button>}
           {invalidEdit && (
-            <button className="text-button" onClick={() => setInvalidEdit(null)}>Discard invalid edit</button>
+            <button className="text-button" onClick={() => setInvalidEdit(null)}>{L('Discard invalid edit')}</button>
           )}
           <div className="sdf-actions">
             <button
               className="secondary"
-              disabled={locked}
-              onClick={() => go(items[idx - 1]?.id || 'overview')}
+              disabled={busy || (!!invalidEdit && position === 0)}
+              onClick={() => position > 0 ? step(position - 1) : go(items[idx - 1]?.id || 'overview')}
             >
               {t('previous')}
             </button>
@@ -230,21 +247,30 @@ export function Assessment({
                 enqueue('skip', q.id)
                 go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
               }}>
-                {invalidEdit ? 'Discard invalid edit and skip' : 'Skip for now'}
+                {L(invalidEdit ? 'Discard invalid edit and skip' : 'Skip for now')}
               </button>
             )}
             <button
               className="primary"
-              disabled={locked}
+              disabled={busy || (!!invalidEdit && !currentField)}
               onClick={() => {
-                if (completeIssue) setAttemptedNext(true)
+                if (!specialAnswer && currentField && position < cards.length - 1) {
+                  if ((q.required || hasAnswer(row)) && issue(currentField, row[currentField.id], a.source, row)) setAttemptedNext(true)
+                  else step(position + 1)
+                  return
+                }
+                if (completeIssue) {
+                  const bad = cards.findIndex(f => issue(f, row[f.id], a.source, row))
+                  if (bad >= 0) setFieldIndex(bad)
+                  setAttemptedNext(true)
+                }
                 else {
                   if (skipped.has(q.id)) enqueue('answer', q.id, value)
                   go(editingReview ? 'review' : items[idx + 1]?.id || 'review')
                 }
               }}
             >
-              {editingReview || idx === items.length - 1 ? t('review') : t('next')}
+              {!specialAnswer && position < cards.length - 1 ? t('next') : editingReview || idx === items.length - 1 ? t('review') : t('next')}
             </button>
           </div>
         </article>
@@ -252,16 +278,16 @@ export function Assessment({
       {current === 'review' && (
         <div className="card sdf-question">
           <button className="secondary sdf-all-sections" onClick={() => go('overview')}>
-            <ListTree size={18} aria-hidden="true" /> All sections
+            <ListTree size={18} aria-hidden="true" /> {L('All sections')}
           </button>
           <h2 ref={heading} tabIndex={-1}>{t('review')}</h2>
-          <ReviewCounts summary={summary} />
+          <ReviewCounts summary={summary} lang={lang} />
           {remaining.length > 0 && (
-            <p>{remaining.length} {remaining.length === 1 ? 'card needs' : 'cards need'} attention before you can submit.</p>
+            <p>{L('Questions to complete before submitting: {count}').replace('{count}',remaining.length)}</p>
           )}
           {summary.skipped.length > 0 && (
             <button className="secondary" onClick={() => { go(summary.skipped[0].id); setEditingReview(true) }}>
-              Revisit skipped cards
+              {L('Revisit skipped cards')}
             </button>
           )}
           <ResponseContent
@@ -276,7 +302,7 @@ export function Assessment({
             disabled={busy || (!remaining.length && saveFailed)}
             onClick={remaining.length ? () => { go(remaining[0].id); setEditingReview(true) } : onSubmit}
           >
-            {remaining.length ? 'Go to an incomplete card' : t('submit')}
+            {remaining.length ? L('Go to an incomplete card') : t('submit')}
           </button>
         </div>
       )}
@@ -293,8 +319,13 @@ export function ResponseList(props) {
 function ResponseContent({ catalog, record, lang, edit }) {
   const dictionary = useQuestionDictionary()
   const items = visible(catalog, record.answers, record.source)
+  const list = useRef(null)
   return (
-    <div className="sdf-response-list">
+    <div className="sdf-response-list" ref={list}>
+      <div className="sdf-review-tools">{['Expand all', 'Collapse all'].map((text,i) =>
+        <button type="button" className="text-button" key={text} onClick={() => {
+          for (const section of list.current.querySelectorAll('details')) section.open = i === 0
+        }}>{label(text, lang, dictionary)}</button>)}</div>
       {catalog.sections
         .filter((s) => items.some((q) => q.section === s.id))
         .map((s) => (
@@ -305,9 +336,9 @@ function ResponseContent({ catalog, record, lang, edit }) {
               .map((q) => (
                 <article key={q.id}>
                   <strong>
-                    {displayCode(q)} · {label(q.label, lang, dictionary)}
+                    <small>{displayCode(q)}</small>{label(q.label, lang, dictionary)}
                   </strong>
-                  {record.skipped?.includes(q.id) && <small className="sdf-skipped">Skipped for now</small>}
+                  {record.skipped?.includes(q.id) && <small className="sdf-skipped">{label('Skipped for now', lang, dictionary)}</small>}
                   <div>
                     <AnswerText
                       {...{
@@ -320,7 +351,7 @@ function ResponseContent({ catalog, record, lang, edit }) {
                   </div>
                   {edit && (
                     <button className="text-button" onClick={() => edit(q.id)}>
-                      Edit response
+                      {label('Edit response', lang, dictionary)}
                     </button>
                   )}
                 </article>
