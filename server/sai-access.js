@@ -288,6 +288,8 @@ export async function manageSaiAccess(profile, body) {
             'INSERT INTO sai_admin_profile(sai_id,name,mobile,active) VALUES (?,?,?,?)',
             [objectId, name, mobile, item.active],
           )
+        let needsLanguages = false
+        let hasLanguages = false
         for (const id of [...new Set(item.roleIds)].sort((a,b) => a-b)) {
           const result = await q(
             'INSERT INTO sai_admin_role(sai_id,role_id) SELECT ?,id FROM app_role WHERE id=? AND portal_name IS NOT NULL',
@@ -297,13 +299,17 @@ export async function manageSaiAccess(profile, body) {
             throw problem(400, 'Select an existing portal role.')
           const translating = await q("SELECT role_id FROM role_permission WHERE role_id=? AND permission_code='translate'", [id])
           if (!translating.length) continue
+          needsLanguages = true
           const locales = item.languagesByRole?.[id] ?? []
-          if (!Array.isArray(locales) || (item.active && !locales.length) ||
+          if (!Array.isArray(locales) ||
               locales.some((locale) => !questionLanguages.some(({id}) => id === locale)))
-            throw problem(400, 'Choose one or more supported regional languages for each assigned translation role.')
+            throw problem(400, 'Choose supported regional languages for this profile.')
+          if (locales.length) hasLanguages = true
           for (const locale of new Set(locales))
             await q('INSERT INTO admin_role_translation_language(sai_id,role_id,locale_code) VALUES (?,?,?)', [objectId,id,locale])
         }
+        if (item.active && needsLanguages && !hasLanguages)
+          throw problem(400, 'Choose at least one translation language for this profile.')
       } else throw problem(400, 'Unknown access configuration action.')
       await q(
         `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)

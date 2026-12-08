@@ -7,10 +7,10 @@ export function translationLanguageNames(selected) {
   return regionalLanguages.filter(({ id }) => selected.includes(id)).map(({ english }) => english).join(', ')
 }
 
-export function TranslationLanguages({ label = 'Translation languages', selected = [], onChange }) {
+export function TranslationLanguages({ label = 'Translation languages', required = true, selected = [], onChange }) {
   return (
     <fieldset className="fa-checks">
-      <legend>{label} (choose at least one)</legend>
+      <legend>{label}{required && ' (choose at least one)'}</legend>
       {regionalLanguages.map(({ id, english }) => (
         <label key={id} className="fa-tick">
           <input type="checkbox" checked={selected.includes(id)} onChange={({ target }) =>

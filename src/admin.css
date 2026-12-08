@@ -1398,3 +1398,47 @@ label.fa-permission-row { cursor: pointer; }
   .fa-cycle-filters > :first-child { grid-column: 1 / -1; }
   .org-cycle-source button.primary { width: 100%; }
 }
+
+/* Admin profile assignments in the access drawer. */
+.profile-role-picker { gap: .55rem; }
+.profile-role-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  padding: 0;
+  margin: 0;
+}
+.profile-role-list li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-inline-start: .7rem;
+  border-radius: .5rem;
+  background: var(--fa-light);
+  color: var(--fa-accent);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.profile-role-list span { min-width: 0; overflow-wrap: anywhere; }
+.profile-role-list button {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: inherit;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+.profile-role-list button:hover { background: var(--fa-stroke); }
+.profile-language-picker .fa-checks {
+  grid-template-columns: repeat(auto-fit, minmax(min(8.25rem, 100%), 1fr));
+  gap: .2rem .65rem;
+  padding: .4rem .75rem .65rem;
+}
+.profile-language-picker .fa-tick { min-height: 2.4rem; }
+.profile-permissions[open] > summary { margin-bottom: .75rem; }
+.profile-identifiers { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }

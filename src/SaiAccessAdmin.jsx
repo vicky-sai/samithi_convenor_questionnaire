@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { SidePanel } from './SidePanel.jsx'
 import {
   scopeNames,
@@ -216,7 +217,23 @@ export function SaiAccessAdmin({ api }) {
   const assignedRoles = tab === 'admins' && item ? data.roles.filter((role) => item.roleIds.includes(role.id)) : []
   const assignedPermissions = [...new Set(assignedRoles.flatMap((role) => role.features))]
   const translationRoles = assignedRoles.filter((role) => role.features.includes('translate'))
-  const assignedLanguages = translationRoles.flatMap((role) => item.languagesByRole?.[role.id] || [])
+  const assignedLanguages = [...new Set(translationRoles.flatMap((role) => item.languagesByRole[role.id] || []))]
+  function addRole(roleId) {
+    const role = data.roles.find((role) => String(role.id) === roleId)
+    if (!role || item.roleIds.includes(role.id)) return
+    edit({
+      ...item,
+      roleIds: [...item.roleIds, role.id],
+      languagesByRole: role.features.includes('translate')
+        ? { ...item.languagesByRole, [role.id]: assignedLanguages }
+        : item.languagesByRole,
+    })
+  }
+  function removeRole(roleId) {
+    const languagesByRole = { ...item.languagesByRole }
+    delete languagesByRole[roleId]
+    edit({ ...item, roleIds: item.roleIds.filter((id) => id !== roleId), languagesByRole })
+  }
   return (
     <section className="fa-panel fa-stack" aria-label="User access">
       <nav className="fa-tabs" aria-label="Access configuration">
@@ -368,66 +385,76 @@ export function SaiAccessAdmin({ api }) {
               )}
               {tab === 'admins' && (
                 <>
-                  <label className="fa-field">
-                    Sai Connect ID
-                    <input
-                      required
-                      readOnly={item.revision != null}
-                      inputMode="numeric"
-                      pattern="[0-9]+"
-                      title="Enter the Sai Connect ID using digits only."
-                      maxLength={80}
-                      value={item.saiId}
-                      onChange={(e) => field('saiId', e.target.value)}
-                    />
-                  </label>
-                  <label className="fa-field">
-                    Registered mobile number
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      pattern="[0-9]{10}"
-                      maxLength={10}
-                      required={item.revision == null || item.active}
-                      value={item.mobile || ''}
-                      onChange={(e) => field('mobile', e.target.value)}
-                    />
-                  </label>
-                  <fieldset className="fa-checks">
-                    <legend>Assigned admin roles</legend>
-                    {data.roles.map((r) => (
-                      <React.Fragment key={r.id}>
-                        <label className="fa-tick">
-                          <input
-                            type="checkbox"
-                            checked={item.roleIds.includes(r.id)}
-                            onChange={(e) =>
-                              toggle('roleIds', r.id, e.target.checked)
-                            }
-                          />
-                          <span>
-                            {r.name}<br />
-                            <small>{describeFeatures(r)}</small>
-                          </span>
-                        </label>
-                        {r.features.includes('translate') && item.roleIds.includes(r.id) && (
-                          <TranslationLanguages label={'Translation languages for ' + r.name}
-                            selected={item.languagesByRole?.[r.id]}
-                            onChange={(locales) => field('languagesByRole', { ...item.languagesByRole, [r.id]: locales })} />
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </fieldset>
-                  <section className="fa-stack" aria-label="Combined permissions">
-                    <h3>Combined permissions ({assignedPermissions.length})</h3>
-                    {assignedPermissions.length ? (
-                      <>
+                  <div className="fa-cols profile-identifiers">
+                    <label className="fa-field">
+                      Sai Connect ID
+                      <input
+                        required
+                        readOnly={item.revision != null}
+                        inputMode="numeric"
+                        pattern="[0-9]+"
+                        title="Enter the Sai Connect ID using digits only."
+                        maxLength={80}
+                        value={item.saiId}
+                        onChange={(e) => field('saiId', e.target.value)}
+                      />
+                    </label>
+                    <label className="fa-field">
+                      Registered mobile number
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        pattern="[0-9]{10}"
+                        maxLength={10}
+                        required={item.revision == null || item.active}
+                        value={item.mobile || ''}
+                        onChange={(e) => field('mobile', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="fa-stack profile-role-picker">
+                    <label className="fa-field">
+                      Admin roles
+                      <select value="" disabled={assignedRoles.length === data.roles.length}
+                        onChange={(event) => addRole(event.target.value)}>
+                        <option value="" disabled>
+                          {assignedRoles.length === data.roles.length ? 'All roles assigned' : 'Add a role…'}
+                        </option>
+                        {data.roles.filter((role) => !item.roleIds.includes(role.id)).map((role) => (
+                          <option key={role.id} value={role.id}>{role.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {assignedRoles.length > 0 && (
+                      <ul className="profile-role-list" aria-label="Assigned admin roles">
+                        {assignedRoles.map((role) => (
+                          <li key={role.id}>
+                            <span>{role.name}</span>
+                            <button type="button" aria-label={'Remove ' + role.name} onClick={() => removeRole(role.id)}>
+                              <X size={15} aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {translationRoles.length > 0 && (
+                    <div className="profile-language-picker">
+                      <TranslationLanguages selected={assignedLanguages} required={item.active}
+                        onChange={(locales) => field('languagesByRole',
+                          Object.fromEntries(translationRoles.map(({ id }) => [id, locales])))} />
+                    </div>
+                  )}
+                  {assignedPermissions.length > 0 && (
+                    <details className="fa-disclosure profile-permissions">
+                      <summary>Combined permissions ({assignedPermissions.length})</summary>
+                      <div className="fa-stack">
                         {!item.active && <p className="fa-note">These permissions take effect when this profile is active.</p>}
                         <PermissionList codes={assignedPermissions} permissionDetail={(code) => code === 'translate' &&
-                          assignedLanguages.length > 0 && <p className="fa-note">Translation languages · {translationLanguageNames(assignedLanguages)}</p>} />
-                      </>
-                    ) : <p className="fa-note">Select a role to see the actions and scope it grants.</p>}
-                  </section>
+                          assignedLanguages.length > 0 && <small>Assigned languages · {translationLanguageNames(assignedLanguages)}</small>} />
+                      </div>
+                    </details>
+                  )}
                 </>
               )}
               {tab !== 'roles' && (
@@ -459,7 +486,7 @@ export function SaiAccessAdmin({ api }) {
                 className="primary"
                 disabled={
                   busy ||
-                  (tab === 'admins' && item.active && translationRoles.some((role) => !item.languagesByRole?.[role.id]?.length)) ||
+                  (tab === 'admins' && (!assignedRoles.length || (item.active && translationRoles.length > 0 && !assignedLanguages.length))) ||
                   (tab === 'rules' && (!item.assignments.length || !validRulePermission(item)))
                 }
               >

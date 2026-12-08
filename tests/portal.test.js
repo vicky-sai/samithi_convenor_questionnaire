@@ -2479,7 +2479,9 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   const extra = await admin('saveAccessRole', {item:translationRole})
   assert.equal(extra.statusCode, 200, extra.body.error)
   const extraId = extra.body.roles.find(r => r.name === 'Translate wording').id
-  const translator = {...saved, active:true, roleIds:[roleId,extraId], mobile:'9876543211'}
+  const overlapping = await admin('saveAccessRole', {item:{name:'Translation reviewer', features:['translate','audit']}})
+  const overlappingId = overlapping.body.roles.find(r => r.name === 'Translation reviewer').id
+  const translator = {...saved, active:true, roleIds:[roleId,extraId,overlappingId], mobile:'9876543211'}
   for (const locales of [[], ['en'], ['unsupported']])
     assert.equal((await admin('saveAccessAdmin', {item:{...translator, languagesByRole:{[extraId]:locales}}})).statusCode, 400)
   const edited = await admin('saveAccessAdmin', {item:{...translator, languagesByRole:{[extraId]:['ta','hi']}}})
