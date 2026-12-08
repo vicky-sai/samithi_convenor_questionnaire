@@ -362,6 +362,7 @@ export function saiMember(body) {
         level: Number(scope.AdminLevelID),
         name: entry[idKey.replace('ID', 'Name')],
         localeName: scope.LocaleName,
+        locale: String(scope.LocaleID),
         key: 'sc:' + scope.AdminLevelID + ':' + scope.LocaleID,
       })
     }
@@ -393,13 +394,13 @@ export function memberRoleChoices(member, rules) {
   return [...choices.values()]
 }
 
-export function matchedScopes(member, rules, hierarchy) {
+export function matchedScopes(member, rules, hierarchy, includeInactiveViewers = false) {
   const byKey = new Map(hierarchy.map((r) => [r.key, r]))
   const respondent = new Map(),
     viewer = new Map()
   for (const assignment of member.assignments) {
     const node = byKey.get(assignment.key)
-    if (!node || node.active === false) continue
+    if (!node || (node.active === false && (!includeInactiveViewers || node.kind === 'unit'))) continue
     const matching = rules.filter(
       (rule) =>
         rule.active &&

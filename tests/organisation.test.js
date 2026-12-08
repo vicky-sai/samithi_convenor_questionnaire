@@ -20,7 +20,7 @@ import { newForm, baseline } from '../server/fixtures.js'
 await isolatedDatabase()
 await seedPortal()
 const actor = '9000000109',
-  path = '/api/v1/organisation/snapshot'
+  path = '/api/v1/organisation/orgsnapshot'
 const fixture = sourceFixture()
 
 test('retrieves complete same-origin pages and bounds retries without exposing credentials', async (t) => {
@@ -68,6 +68,7 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
     wait
   useSource(t, async (url) => {
     assert.equal(url.pathname, path)
+    assert.equal(url.searchParams.get('status'),'1')
     calls++
     if (wait) await wait
     return Response.json(body)
@@ -185,7 +186,7 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
       Name: 'Other district',
       ParentLocaleID: 20,
     },
-    { ...body.data[4], LocaleID: 4000, Name: 'New unit', IsActive: false },
+    { ...body.data[4], LocaleID: 4000, Name: 'New unit', IsActive: true },
   )
   body.data[3].ParentLocaleID = 380
   body.totalRecords += 3
@@ -254,34 +255,19 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
   })
   assert.deepEqual(included.branchCounts, tree.branchCounts)
   assert.equal(tree.branchCounts.has(unit.unitId), false)
-  const inactive = b.rows.find((r) => r.locale === '4000')
-  assert.ok(
-    changed.some(
-      (r) => r.unitId === inactive.unitId && r.attribute === 'Added',
-    ),
-  )
-  await assert.rejects(
-    act('saveCoverage', next.id, {
-      revision: b.cycle.revision,
-      units: [inactive.unitId],
-    }),
-    /ineligible/,
-  )
+  const laterRemoved = b.rows.find((r) => r.locale === '4000')
+  assert.ok(changed.some(r => r.unitId === laterRemoved.unitId && r.attribute === 'Added'))
+  body.data[4].IsActive = false
+  await assert.rejects(act('regenerateSnapshot', next.id, { revision: b.cycle.revision }), /active-only snapshot/)
+  body.data[4].IsActive = true
   body.data = body.data.filter((r) => r.LocaleID !== 4000)
   body.totalRecords--
   body.summary.samithis--
-  body.data[4].IsActive = false
   b = await act('regenerateSnapshot', next.id, { revision: b.cycle.revision })
   assert.ok(
     b.changes.some(
       (r) =>
-        r.unitId === inactive.unitId && r.attribute === 'Absent from source',
-    ),
-  )
-  assert.ok(
-    b.changes.some(
-      (r) =>
-        r.unitId === mandali.unitId && r.attribute === 'Operational status',
+        r.unitId === laterRemoved.unitId && r.attribute === 'Absent from source',
     ),
   )
   assert.equal(
@@ -875,6 +861,7 @@ test('a transfer moves both cycles of submission history to the new district whi
       SELECT a.id,1,1,'FROZEN',u.id,UTC_TIMESTAMP(6),JSON_OBJECT() FROM assessment a JOIN app_user u ON u.external_subject=? WHERE a.cycle_id=? AND a.unit_id=?`,[actor,v.cycle.id,selected.unitId])
     cycles.unshift(c.id)
   }
+  unit.IsActive=false // Prior submissions remain visible in the current viewer jurisdiction.
   const here=await state(destination)
   const history=here.submissions.filter(r=>cycles.includes(r.cycleId))
   assert.deepEqual(history.map(r=>r.cycleId),cycles)

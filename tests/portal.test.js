@@ -69,7 +69,7 @@ async function login(phone, operator = false) {
           challenge,
           otp: operator
             ? operatorCode(phone, process.env.SESSION_SECRET)
-            : '12345',
+            : '123456',
         })
   assert.equal(verified.statusCode, 200)
   const cookie = verified.headers['Set-Cookie'].split(';')[0]
@@ -131,7 +131,7 @@ test('a denied Sai Connect review session can switch to the password administrat
   try {
     await query('UPDATE sai_permission_rule SET active=0 WHERE review_only=1')
     const review = await call('requestOtp', { phone: '102' })
-    const verified = await call('verifyOtp', { challenge: review.body.challenge, otp: '12345' })
+    const verified = await call('verifyOtp', { challenge: review.body.challenge, otp: '123456' })
     assert.equal(verified.statusCode, 200)
     const deniedCookie = verified.headers['Set-Cookie'].split(';')[0]
     assert.equal((await call('state', {}, deniedCookie)).statusCode, 403)
@@ -2436,7 +2436,7 @@ test('Sai Connect review sign-in applies editable rules and keeps admin grants p
   const rule=config.rules.find(r=>r.scopeKind==='district' && r.assignments.some(a=>a.sourceType==='designation' && a.sourceId===101))
   assert.equal(rule.reviewOnly,1)
   const start=await call('requestOtp',{phone:'104'})
-  const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'12345'})
+  const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'123456'})
   const cookie=signed.headers['Set-Cookie'].split(';')[0]
   assert.equal((await call('state',{},cookie)).body.profile.role,'viewer')
   assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
@@ -2533,6 +2533,7 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
     Designations:[{DesignationID:71,DesignationName:'President',Scope:{AdminLevelID:2,LocaleID:379,LocaleName:'District A'}}],
     CustomRoles:[{CustomRoleID:71,CustomRoleName:'Coordinator',Scope:{AdminLevelID:3,LocaleID:19,LocaleName:'State A'}}]}
   const tree = liveSourceFixture()
+  let hierarchyReads = 0
   let sends = 0, verifiedId = '001235'
   useSource(t, async (url, request) => {
     if (url.pathname === '/api/v1/validate-user') {
@@ -2540,7 +2541,11 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
       assert.ok([member.SaiConnectID,member.RegisteredMobile].includes(url.searchParams.get('userId')))
       return Response.json({Success:true,Data:member})
     }
-    if (url.pathname === '/api/v1/organisation/snapshot') return Response.json(tree)
+    if (url.pathname === '/api/v1/organisation/orgsnapshot') {
+      assert.equal(url.searchParams.has('status'),false)
+      hierarchyReads++
+      return Response.json(tree)
+    }
     const data=JSON.parse(request.body)
     if (url.pathname==='/send') {
       assert.equal(data.RegisteredMobile,member.RegisteredMobile)
@@ -2587,7 +2592,10 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
     [JSON.stringify([{sourceType:'designation',sourceId:72,name:'Convenor'}])])
   const roles=await state()
   const unit=roles.body.accessModes.find(m=>m.id!==province.id)
+  const previousReads=hierarchyReads
+  assert.ok(previousReads>0)
   const questionnaire=await state(unit.id)
+  assert.equal(hierarchyReads,previousReads)
   assert.equal(questionnaire.statusCode,200,questionnaire.body.error)
   assert.equal(questionnaire.body.profile.role,'convenor')
   assert.equal((await call('trackerCycles',{accessMode:unit.id},cookie)).statusCode,403)

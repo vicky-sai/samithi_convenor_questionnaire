@@ -47,7 +47,8 @@ export async function mockParticipatingUnits(t) {
       [String(id), phone],
     )
   useSource(t, async (url) => {
-    assert.equal(url.pathname, '/api/v1/organisation/snapshot')
+    assert.equal(url.pathname, '/api/v1/organisation/orgsnapshot')
+    assert.equal(url.searchParams.get('status'), '1')
     return Response.json(body)
   })
 }

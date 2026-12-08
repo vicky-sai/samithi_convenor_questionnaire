@@ -532,9 +532,9 @@ export default function App() {
                       inputMode={operator ? 'text' : 'numeric'}
                       autoComplete="one-time-code"
                       required
-                      pattern={operator ? '[0-9a-f]{16}' : method === 'saiOtp' ? '[0-9]{6}' : '[0-9]{5}'}
-                      maxLength={operator ? 16 : method === 'saiOtp' ? 6 : 5}
-                      placeholder={operator ? 'Operator code' : method === 'saiOtp' ? '000000' : '00000'}
+                      pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
+                      maxLength={operator ? 16 : 6}
+                      placeholder={operator ? 'Operator code' : '000000'}
                       value={credential}
                       onChange={(e) =>
                         setCredential(
@@ -545,7 +545,7 @@ export default function App() {
                       }
                     />
                     {!operator && method !== 'saiOtp' && (
-                      <p className="fine">Demo OTP <b>12345</b> · Valid for 5 minutes</p>
+                      <p className="fine">Demo OTP <b>123456</b> · Valid for 5 minutes</p>
                     )}
                   </>
                 )}
@@ -557,7 +557,7 @@ export default function App() {
                       ? !(memberIdentifier(phone) || (liveLogin === false && /^\d{3}$/.test(phone)))
                       : passwordLogin
                         ? credential.length === 0
-                        : credential.length !== (operator ? 16 : method === 'saiOtp' ? 6 : 5))
+                        : credential.length !== (operator ? 16 : 6))
                   }
                 >
                   {busy

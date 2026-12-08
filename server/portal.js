@@ -118,7 +118,7 @@ async function handle(req, res, body) {
   }
   if(!liveSignIn() && action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
     const phone=verify(body.challenge,'sai-review-code')
-    if(body.otp!=='12345' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
+    if(body.otp!=='123456' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
     res.setHeader('Set-Cookie',cookie(token(phone,'sai-review-session',28800),28800))
     return {ok:true}
   }
@@ -163,7 +163,7 @@ async function handle(req, res, body) {
       : phone &&
         !passwordAccount(account) &&
         (publicNumbers.has(phone)
-          ? isolatedReview && ['convenor','dp','state','national'].includes(account?.role) && body.otp === '12345'
+          ? isolatedReview && ['convenor','dp','state','national'].includes(account?.role) && body.otp === '123456'
           : (isolatedReview || ['config','approver'].includes(account?.role)) && [slot, slot - 1].some(
               (n) => operatorCode(phone, key(), n) === body.otp,
             ))

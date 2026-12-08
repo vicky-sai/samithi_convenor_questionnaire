@@ -38,7 +38,15 @@ export async function fetchSaiConnectPage(url, key) {
   }
 }
 
-export async function retrieveOrganisation(path) {
+// Retain custom service paths and upgrade the original database default.
+export function hierarchyPath(path) {
+  const url = new URL(servicePath(path), 'https://organisation.invalid')
+  if (url.pathname === '/api/v1/organisation/snapshot') url.pathname = '/api/v1/organisation/orgsnapshot'
+  url.searchParams.delete('status')
+  return url.pathname + url.search
+}
+
+export async function retrieveOrganisation(path, { activeOnly = false } = {}) {
   const { SAICONNECT_API_KEY: key, SAICONNECT_BASE_URL: base } = process.env
   if (!path || !base || !key)
     throw problem(
@@ -47,10 +55,12 @@ export async function retrieveOrganisation(path) {
     )
   const origin = new URL(base).origin
   const seen = new Set()
-  let url = new URL(servicePath(path), origin),
+  let url = new URL(hierarchyPath(path), origin),
     first
   const data = []
   while (url) {
+    if (activeOnly) url.searchParams.set('status', '1')
+    else url.searchParams.delete('status')
     if (
       url.protocol !== 'https:' ||
       url.origin !== origin ||
@@ -74,6 +84,8 @@ export async function retrieveOrganisation(path) {
           page.totalRecords !== first.totalRecords))
     )
       throw problem(422, 'Incomplete or inconsistent Sai Connect snapshot.')
+    if (activeOnly && page.data.some(row => row?.IsActive !== true))
+      throw problem(422, 'Sai Connect returned records without active status in an active-only snapshot.')
     first ||= page
     for (const row of page.data) data.push(row)
     const next = response.headers

@@ -27,7 +27,7 @@ export function reviewMember(identifier) {
   return response && saiMember(response)
 }
 
-export function unitLocations(rows, grants) {
+export function unitLocations(rows, grants, includeInactive = false) {
   const nodes = new Map(rows.map((r) => [r.key, r]))
   const allowed = new Set(grants.map((g) => g.key))
   const parent = (r) => nodes.get('sc:' + r.parentLevel + ':' + r.parentLocale)
@@ -37,7 +37,7 @@ export function unitLocations(rows, grants) {
       state = parent(district),
       national = parent(state)
     const branch = [national, state, district, unit]
-    if (branch.every((r) => r.active !== false)) {
+    if (includeInactive || branch.every((r) => r.active !== false)) {
       const grant = branch.find((r) => allowed.has(r.key))
       if (grant) units.set(unit.key, { unit, district, state, rootLevel: grant.kind })
     }
@@ -124,6 +124,36 @@ async function viewer(member, body, locations, review) {
   }
 }
 
+async function convenorWorkspace(member, actor, body, { unit, district, state }, review) {
+  if (!['state', 'answer', 'confirm', 'submit', 'skip', 'clear'].includes(body.action))
+    throw problem(403, 'Questionnaire access is required.')
+  const participation = await query(
+    `SELECT sp.*,a.id AS assessmentId FROM unit_crosswalk x
+    JOIN assessment a ON a.unit_id=x.unit_id JOIN organisation_capture h ON h.id=a.organisation_capture_id
+    JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN cycle_participant sp ON sp.cycle_code=c.source_code AND sp.unitId=a.unit_id
+    WHERE x.source_key=? AND h.source_mode=? AND c.coverage_confirmed_at IS NOT NULL
+    ORDER BY c.reference_end DESC,c.AssessmentCycleID DESC`,
+    [databaseKey(unit.key, review), review ? 'sample' : 'live'],
+  )
+  const latest = participation[0]
+  return workspace(
+    {
+      phone: actor,
+      name: member.name,
+      active: true,
+      role: 'convenor',
+      rights: [],
+      category: latest?.category ?? unit.category,
+      samithi: latest?.samithi ?? unit.name,
+      district: latest?.district ?? district?.name,
+      state: latest?.state ?? state?.name,
+      saiConnectSamithiId: review ? null : unit.locale,
+      saiParticipation: participation,
+    },
+    { ...body, unit: actor },
+  )
+}
+
 // The caller supplies a verified identity from the server. Client-supplied scopes are never used.
 export async function saiWorkspace(member, body, { review = false, reviewAdmin = false } = {}) {
   if (
@@ -165,17 +195,20 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       'INSERT INTO app_user(external_subject) VALUES (?) ON DUPLICATE KEY UPDATE id=id',
       [actor],
     )
-  const service = review
-    ? null
-    : (
-        await query(
-          "SELECT endpoint_path AS path FROM organisation_service WHERE service_code='hierarchy'",
-        )
-      )[0]
+  if (selected?.scopeKind === 'unit') {
+    if (body.action === 'questionLanguage') return workspace(admin, body)
+    const { key, locale, localeName } = selected.assignment
+    const result = await convenorWorkspace(member, actor, body, { unit: { key, locale, name: localeName } }, false)
+    if (body.action === 'state') Object.assign(result, { accessMode: selected.id, accessModes: choices })
+    return result
+  }
   const adminMode = rights.length > 0
   let rows = []
   if (review || member.assignments.length) {
     try {
+      const [service] = review ? [] : await query(
+        "SELECT endpoint_path AS path FROM organisation_service WHERE service_code='hierarchy'",
+      )
       rows = normaliseOrganisation(
         review
           ? sampleOrganisation()
@@ -186,9 +219,9 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
         throw error
     }
   }
-  const scopes = matchedScopes(member, rules, rows)
+  const scopes = matchedScopes(member, rules, rows, memberOnly)
   const respondents = unitLocations(rows, scopes.respondent)
-  const viewers = unitLocations(rows, scopes.viewer)
+  const viewers = unitLocations(rows, scopes.viewer, memberOnly)
   const modes = [
     ...(adminMode ? [{ id: 'admin', name: 'Administration' }] : []),
     ...(scopes.viewer.length
@@ -206,7 +239,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
   if (body.action === 'questionLanguage')
     return workspace({ ...admin, rights: [] }, body)
-  const mode = selected ? (selected.scopeKind === 'unit' ? selected.assignment.key : 'viewer')
+  const mode = selected ? 'viewer'
     : body.accessMode || (modes.length === 1 ? modes[0].id : null)
   if (!mode && body.action === 'state')
     return {
@@ -250,32 +283,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
     result = await workspace(admin, body)
   } else {
-    if (!['state', 'answer', 'confirm', 'submit', 'skip', 'clear'].includes(body.action))
-      throw problem(403, 'Questionnaire access is required.')
-    const { unit, district, state } = respondents.get(mode)
-    const participation = await query(
-      `SELECT sp.*,a.id AS assessmentId FROM unit_crosswalk x
-      JOIN assessment a ON a.unit_id=x.unit_id JOIN organisation_capture h ON h.id=a.organisation_capture_id
-      JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id JOIN cycle_participant sp ON sp.cycle_code=c.source_code AND sp.unitId=a.unit_id
-      WHERE x.source_key=? AND h.source_mode=?`,
-      [databaseKey(unit.key, review), review ? 'sample' : 'live'],
-    )
-    result = await workspace(
-      {
-        phone: actor,
-        name: member.name,
-        active: true,
-        role: 'convenor',
-        rights: [],
-        category: unit.category,
-        samithi: unit.name,
-        district: district.name,
-        state: state.name,
-        saiConnectSamithiId: review ? null : unit.locale,
-        saiParticipation: participation,
-      },
-      { ...body, unit: actor },
-    )
+    result = await convenorWorkspace(member, actor, body, respondents.get(mode), review)
   }
   if (body.action === 'state')
     Object.assign(result, { accessMode: selected?.id || mode, accessModes: choices || modes })

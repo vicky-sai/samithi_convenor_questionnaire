@@ -61,6 +61,7 @@ export function IntegrationSettings({ api }) {
               setNotice('')
             }}
           />
+          <small>Cycle captures request active organisations. Viewer sign-in uses the full hierarchy.</small>
         </label>
         <div className="fa-actions">
           <button

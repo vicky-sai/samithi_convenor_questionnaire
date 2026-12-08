@@ -9,7 +9,7 @@ import {
   levels,
   normaliseOrganisation,
   retrieveOrganisation,
-  servicePath,
+  hierarchyPath,
   problem,
 } from './organisation-source.js'
 
@@ -194,14 +194,14 @@ async function organisationService(q, lock = false) {
       (lock ? ' FOR UPDATE' : ''),
   )
   if (!r) throw problem(503, 'The organisation service is not configured.')
-  return r
+  return { ...r, path: hierarchyPath(r.path) }
 }
 export async function organisationEndpointSettings(b, actor) {
   if (b.action === 'getOrganisationEndpoint') {
     const { path } = await organisationService(query)
     return { path }
   }
-  const path = servicePath(b.path)
+  const path = hierarchyPath(b.path)
   return transaction(async (q) => {
     const previous = await organisationService(q, true)
     if (previous.path !== b.previousPath)
@@ -228,7 +228,7 @@ async function fetchCapture(service, mode) {
   const payload = normaliseOrganisation(
     mode === 'sample'
       ? sampleOrganisation()
-      : await retrieveOrganisation(service.path),
+      : await retrieveOrganisation(service.path, { activeOnly: true }),
   )
   if (mode === 'sample')
     for (const row of payload.rows)
