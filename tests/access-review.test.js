@@ -408,7 +408,7 @@ test('a delegated admin feature cannot grant access to unit submissions', async 
   })
   const cycleId = 'sai-access-review-2025'
   const request = (action, extra = {}) =>
-    saiWorkspace(member, { action, accessMode: 'admin', cycleId, ...extra })
+    saiWorkspace(member, { action, accessMode: 'admin', cycleId, ...extra }, { reviewAdmin: true })
   const state = await request('state')
   assert.deepEqual(state.submissions, [])
   assert.ok(!('saiViewUnitIds' in state.profile))

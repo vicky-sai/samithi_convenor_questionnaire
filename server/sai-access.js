@@ -9,6 +9,7 @@ import {
   scopeNames,
   saiAdminLevelIds,
   normaliseSaiId,
+  memberIdentifier,
   validRulePermission,
 } from '../src/data/sai-access.js'
 import { questionLanguages } from './question-languages.js'
@@ -330,12 +331,13 @@ export async function manageSaiAccess(profile, body) {
 export function saiMember(body) {
   const d = body?.Data
   const saiId = normaliseSaiId(d?.SaiConnectID)
+  const phone = memberIdentifier(d?.RegisteredMobile)
   if (
     body?.Success !== true ||
     !d ||
-    !positiveId(d.MemberID) ||
+    (d.MemberID != null && !positiveId(d.MemberID)) ||
     !saiId ||
-    !/^\d{10}$/.test(d.RegisteredMobile) ||
+    phone?.length !== 10 ||
     !text(d.MemberName, 160) ||
     !Array.isArray(d.Designations) ||
     !Array.isArray(d.CustomRoles)
@@ -357,17 +359,38 @@ export function saiMember(body) {
       assignments.push({
         sourceType,
         sourceId: Number(entry[idKey]),
+        level: Number(scope.AdminLevelID),
+        name: entry[idKey.replace('ID', 'Name')],
+        localeName: scope.LocaleName,
         key: 'sc:' + scope.AdminLevelID + ':' + scope.LocaleID,
       })
     }
   }
   return {
-    memberId: String(d.MemberID),
+    memberId: d.MemberID == null ? null : String(d.MemberID),
     saiId,
-    phone: d.RegisteredMobile,
+    phone,
     name: d.MemberName.trim(),
     assignments,
   }
+}
+
+// Each live choice binds one typed assignment to exactly one validated locale.
+export function memberRoleChoices(member, rules) {
+  const choices = new Map()
+  for (const assignment of member.assignments) {
+    for (const rule of rules) {
+      if (!rule.active || rule.reviewOnly || !validRulePermission(rule) ||
+          saiAdminLevelIds[rule.scopeKind] !== assignment.level) continue
+      const entry = rule.assignments.find((a) =>
+        a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
+      if (!entry) continue
+      const id = [assignment.sourceType, assignment.sourceId, assignment.key].join('/')
+      choices.set(id, { id, assignment, scopeKind: rule.scopeKind,
+        name: [assignment.name || entry.name, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ') })
+    }
+  }
+  return [...choices.values()]
 }
 
 export function matchedScopes(member, rules, hierarchy) {

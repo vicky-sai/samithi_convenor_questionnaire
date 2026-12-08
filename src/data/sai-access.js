@@ -13,6 +13,12 @@ export function normaliseSaiId(value) {
   return /^[0-9]{1,80}$/.test(trimmed) ? trimmed : null
 }
 
+export function memberIdentifier(value) {
+  if (typeof value !== 'string') return null
+  const input = value.trim().replace(/^\+91[ -]?(?=\d{10}$)/, '')
+  return /^(?:\d{6}|\d{10})$/.test(input) ? input : null
+}
+
 export function validRulePermission({ scopeKind, canFill, canView }) {
   return (
     Object.hasOwn(scopeNames, scopeKind) &&

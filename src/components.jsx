@@ -229,7 +229,7 @@ export function Guide({ onPick, canPick }) {
     <>
       <p className="muted">
         Use a sample number to explore the portal. The static OTP is{' '}
-        <b>123456</b>. SMS delivery is simulated.
+        <b>12345</b>. SMS delivery is simulated.
       </p>
       <h3>Review Sai Connect access</h3>
       <div className="demo-list">

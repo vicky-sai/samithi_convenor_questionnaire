@@ -188,6 +188,7 @@ main {
   font-size: 0.96rem;
   line-height: 1.55;
 }
+.signin-layout { width: min(100%, 32rem); margin-inline: auto; }
 .welcome-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);

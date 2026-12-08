@@ -1,11 +1,12 @@
 import { saiWorkspace, reviewMember } from './sai-workspace.js'
+import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
 import { receiptActions, canonicalRequest, versionedIntent } from '../src/data/request-identity.js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
 import { PortalConfigurationError } from './config.js'
-import { normaliseSaiId } from '../src/data/sai-access.js'
+import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
 import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
@@ -99,19 +100,12 @@ async function handle(req, res, body) {
     .map((v) => v.trim())
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
+  const isolatedReview = !liveRoleCatalogue() && !liveSignIn()
   if (action === 'loginOptions') return { live:liveSignIn() }
-  if (liveSignIn()) {
-    if(action==='requestOtp') return sendCode(body.phone, body.bySaiId === true)
-    if(action==='verifyOtp') {
-      const subject=await verifyCode(body.challenge,body.otp)
-      res.setHeader('Set-Cookie',cookie(token(subject,'sai-session',28800),28800))
-      return {ok:true}
-    }
-    const subject=verify(session,'sai-session')
-    if(!subject) reject(401,'Please sign in with Sai Connect.')
-    const member=await validateMember(subject.saiId, true)
-    if(member.memberId!==subject.memberId) reject(401,'Please sign in again.')
-    return saiWorkspace(member,body)
+  if (action === 'verifyOtp' && typeof body.challenge === 'string' && /^[\w-]{43}$/.test(body.challenge)) {
+    const subject = await verifyCode(body.challenge, body.otp)
+    res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
+    return {ok:true}
   }
   if (action === 'verifyPassword') {
     const subject = verify(body.challenge, 'review-admin-password')
@@ -122,36 +116,35 @@ async function handle(req, res, body) {
       return { ok: true }
     }
   }
-  if(action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
+  if(!liveSignIn() && action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
     const phone=verify(body.challenge,'sai-review-code')
-    if(body.otp!=='123456' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
+    if(body.otp!=='12345' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
     res.setHeader('Set-Cookie',cookie(token(phone,'sai-review-session',28800),28800))
     return {ok:true}
   }
   if (action === 'requestOtp') {
-    const phone = normaliseSaiId(body.phone)
-    if (!phone) reject(400, 'Enter your numeric Sai Connect ID or registered mobile number.')
-    const bySaiId = body.bySaiId === true
-    const account = !bySaiId && /^\d{10}$/.test(phone) && (await get('account', phone))
-    if (!body.saiReview && !account?.active) {
-      const member = await reviewAdminProfile(phone, bySaiId)
-      if (member) {
-        const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
-        return passwordChallenge(subject, 'review-admin-password')
-      }
+    const demoMode = !liveSignIn()
+    const demoId = demoMode && typeof body.phone === 'string' && /^\d{3}$/.test(body.phone.trim())
+    const phone = demoId ? body.phone.trim() : memberIdentifier(body.phone)
+    if (!phone) reject(400, 'Enter your 6-digit Sai Connect ID or 10-digit registered mobile number.')
+    const bySaiId = phone.length !== 10
+    const account = !bySaiId && (await get('account', phone))
+    if (account?.active && passwordAccount(account)) return passwordChallenge(phone, 'admin-password')
+    const member = await reviewAdminProfile(phone, bySaiId)
+    if (member) {
+      const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
+      return passwordChallenge(subject, 'review-admin-password')
     }
-    if (!passwordAccount(account) && (body.saiReview === true || /^\d{3}$/.test(phone))) {
-      const member = reviewMember(phone)
-      if (!member || !(account || await get('account', member.phone))?.active)
+    if (demoMode && (body.saiReview === true || demoId)) {
+      const sample = reviewMember(phone)
+      if (!sample || !(await get('account', sample.phone))?.active)
         reject(403, 'Choose a supported demo account.')
-      return { challenge: token(member.phone, 'sai-review-code', 300), method: 'reviewOtp' }
+      return { challenge: token(sample.phone, 'sai-review-code', 300), method: 'reviewOtp' }
     }
-    if (!account?.active)
-      reject(
-        403,
-        'Use the mobile number registered for your portal account. If you need access, contact your District President or portal administrator.',
-      )
-    if (passwordAccount(account)) return passwordChallenge(phone, 'admin-password')
+    const localOperator = account?.active && ['config','approver'].includes(account.role)
+    if (isolatedReview && !account?.active) reject(403, 'No active review account matches this identifier.')
+    if (!localOperator && !isolatedReview)
+      return sendCode(phone)
     return {
       challenge: token(phone, 'otp', 300),
       operator: !publicNumbers.has(phone),
@@ -170,8 +163,8 @@ async function handle(req, res, body) {
       : phone &&
         !passwordAccount(account) &&
         (publicNumbers.has(phone)
-          ? body.otp === '123456'
-          : [slot, slot - 1].some(
+          ? isolatedReview && ['convenor','dp','state','national'].includes(account?.role) && body.otp === '12345'
+          : (isolatedReview || ['config','approver'].includes(account?.role)) && [slot, slot - 1].some(
               (n) => operatorCode(phone, key(), n) === body.otp,
             ))
     if (!valid || !account?.active)
@@ -194,7 +187,7 @@ async function handle(req, res, body) {
       cookie(
         token(
           phone,
-          account.role === 'translator' ? 'translator-session' : 'session-v13',
+          account.role === 'translator' ? 'translator-session' : passwordLogin ? 'admin-session' : ['config','approver'].includes(account.role) ? 'operator-session' : 'local-member-session',
           28800,
         ),
         28800,
@@ -202,21 +195,34 @@ async function handle(req, res, body) {
     )
     return initialState ? { ok: true, workspace: initialState } : { ok: true }
   }
+  const memberSubject = verify(session, 'sai-member-session')
+  if (memberSubject) {
+    const member = await validateMember(memberSubject.saiId)
+    if (member.memberId !== memberSubject.memberId) reject(401, 'Please sign in again.')
+    return saiWorkspace(member, body)
+  }
   const adminSubject = verify(session, 'review-admin-session')
   if (adminSubject) {
     const member = await boundReviewAdmin(adminSubject)
     return saiWorkspace({ ...member, assignments: [] }, body, { reviewAdmin: true })
   }
   const reviewPhone=verify(session,'sai-review-session')
-  if(reviewPhone) return saiWorkspace(reviewMember(reviewPhone),body,{review:true})
+  if(!liveSignIn() && reviewPhone) return saiWorkspace(reviewMember(reviewPhone),body,{review:true})
   const translator = verify(session, 'translator-session')
-  const phone = translator || verify(session, 'session-v13')
+  const adminPhone = verify(session, 'admin-session')
+  const operatorPhone = verify(session, 'operator-session')
+  const localMember = verify(session, 'local-member-session')
+  const legacyPhone = verify(session, 'session-v13')
+  const phone = translator || adminPhone || operatorPhone || localMember || legacyPhone
   if (!phone) reject(401, 'Please sign in to continue.')
   const profile = await get('account', phone)
-  if (
-    !profile?.active ||
-    Boolean(translator) !== (profile.role === 'translator')
-  )
+  const memberRole = ['convenor','dp','state','national'].includes(profile?.role)
+  if (!profile?.active ||
+      Boolean(translator) !== (profile.role === 'translator') ||
+      (adminPhone && !passwordAccount(profile)) ||
+      (operatorPhone && !['config','approver'].includes(profile.role)) ||
+      (localMember && !(isolatedReview && memberRole)) ||
+      (legacyPhone && (publicNumbers.has(phone) || memberRole)))
     reject(401, 'Please sign in to continue.')
   return workspace(profile, body)
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isolatedDatabase, seedPortal } from './mysql.js'
-import { sourceFixture, useSource } from './organisation-fixture.js'
+import { liveSourceFixture, sourceFixture, useSource } from './organisation-fixture.js'
 import { coverageTree } from '../src/data/organisation-coverage.js'
 import {
   normaliseOrganisation,
@@ -825,8 +825,13 @@ test('only system administrators with configuration access can read and update t
 
 test('a transfer moves both cycles of submission history to the new district while preserving each frozen location',async t=>{
   const {saiWorkspace}=await import('../server/sai-workspace.js')
-  const body=sourceFixture()
-  const unit=body.data.find(r=>r.LocaleID===3912)
+  const body=liveSourceFixture()
+  // Use distinct identities from the earlier legacy-hierarchy imports in this database.
+  for (const row of body.data) {
+    row.LocaleID += 100000
+    if (row.ParentLocaleID !== null) row.ParentLocaleID += 100000
+  }
+  const unit=body.data.find(r=>r.CategoryName==='Samithi')
   const district=body.data.find(r=>r.AdminLevelName==='District')
   const origin=district.LocaleID,destination=81001
   body.data.push({...district,LocaleID:destination,Name:'New district'})
@@ -834,7 +839,7 @@ test('a transfer moves both cycles of submission history to the new district whi
   body.summary.districts++
   useSource(t,async()=>Response.json(body))
   await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('District officer','district',JSON_ARRAY(JSON_OBJECT('sourceType','designation','sourceId',6701)),0,1,1,0)")
-  const member=locale=>({saiId:String(locale),memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,key:'sc:3:'+locale}]})
+  const member=locale=>({saiId:String(locale),memberId:String(locale),name:'Officer',phone:'9876543210',assignments:[{sourceType:'designation',sourceId:6701,level:2,key:'sc:2:'+locale}]})
   const state=locale=>saiWorkspace(member(locale),{action:'state'})
   const cycles=[]
   for(const [idx,scope] of [origin,destination].entries()) {
@@ -843,7 +848,8 @@ test('a transfer moves both cycles of submission history to the new district whi
     const c=await saveCycle({name:'District transfer '+year,status:'draft',dateFrom:year+'-01-01',dateTo:year+'-02-01',bindings:{samithi:1}},actor)
     const action=(action,attrs={})=>snapshotAction({action,cycleId:c.id,...attrs},actor)
     let v=await action('organisationSnapshot')
-    const selected=v.rows.find(r=>r.locale==='3912')
+    assert.equal(c.snapshotIssue,undefined)
+    const selected=v.rows.find(r=>r.locale===String(unit.LocaleID))
     v=await action('saveCoverage',{revision:v.cycle.revision,units:[selected.unitId]})
     const tracker = () =>
       saiWorkspace(member(scope), { action: 'cycleTracker', cycleId: c.id })

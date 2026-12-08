@@ -1,8 +1,8 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { query } from './database.js'
-import { saiMember } from './sai-access.js'
+import { accessRules, memberRoleChoices, saiMember } from './sai-access.js'
 import { problem, servicePath } from './organisation-source.js'
-import { normaliseSaiId } from '../src/data/sai-access.js'
+import { normaliseSaiId, memberIdentifier } from '../src/data/sai-access.js'
 
 const digest = (value) => createHash('sha256').update(value).digest()
 const denied = () => problem(401, 'The code is incorrect or has expired.')
@@ -13,7 +13,7 @@ export function liveSignIn() {
   return mode === 'otp'
 }
 
-async function post(path, body) {
+async function providerRequest(path, body, identifier) {
   const base = process.env.SAICONNECT_BASE_URL,
     key = process.env.SAICONNECT_API_KEY
   if (!path || !base || !key)
@@ -21,10 +21,11 @@ async function post(path, body) {
   const url = new URL(servicePath(path), new URL(base).origin)
   if (url.protocol !== 'https:' || url.origin !== new URL(base).origin)
     throw problem(503, 'Configure a secure Sai Connect endpoint.')
+  if (identifier) url.searchParams.set('userId', identifier)
   let response
   try {
     response = await fetch(url, {
-      method: 'POST',
+      method: identifier ? 'GET' : 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -32,41 +33,38 @@ async function post(path, body) {
       },
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
-      body: JSON.stringify(body),
+      body: identifier ? undefined : JSON.stringify(body),
     })
   } catch {
     throw problem(503, 'Sai Connect is unavailable. Try again shortly.')
   }
   if (response.status >= 500 || response.status === 429)
     throw problem(503, 'Sai Connect is unavailable. Try again shortly.')
+  if (identifier && [401,403].includes(response.status))
+    throw problem(503, 'Sai Connect could not authenticate the portal.')
+  if (identifier && response.status === 404)
+    throw problem(403, 'No eligible Sai Connect membership was found.')
   if (!response.ok) throw denied()
   return response.json().catch(() => {
     throw problem(503, 'Sai Connect returned an unreadable response.')
   })
 }
 
-export async function validateMember(identifier, bySaiId = false) {
-  const saiId = normaliseSaiId(identifier)
-  if (!saiId)
-    throw problem(400, 'Enter your numeric Sai Connect ID or registered mobile number.')
-  const mobile = !bySaiId && /^\d{10}$/.test(saiId)
-  const member = saiMember(
-    await post(
-      '/api/v1/validate-user',
-      mobile ? { RegisteredMobile: saiId } : { SaiConnectID: saiId },
-    ),
-  )
-  if (
-    mobile
-      ? member.phone !== saiId
-      : member.saiId !== saiId
-  )
-    throw denied()
+export async function validateMember(identifier) {
+  const input = memberIdentifier(identifier)
+  if (!input)
+    throw problem(400, 'Enter your 6-digit Sai Connect ID or 10-digit registered mobile number.')
+  const member = saiMember(await providerRequest('/api/v1/validate-user', undefined, input))
+  if (member.saiId.length !== 6 || (input.length === 10 ? member.phone : member.saiId) !== input)
+    throw problem(403, 'Sai Connect could not confirm this identifier.')
   return member
 }
 
 // An explicitly configured provider must issue a challenge and attest the verified identity.
-export async function sendCode(identifier, bySaiId) {
+export async function sendCode(identifier) {
+  const member = await validateMember(identifier)
+  if (!memberRoleChoices(member, await accessRules(false)).length)
+    throw problem(403, 'No active access rule matches your Sai Connect assignments.')
   if (
     !process.env.SAICONNECT_OTP_SEND_PATH ||
     !process.env.SAICONNECT_OTP_VERIFY_PATH
@@ -75,7 +73,6 @@ export async function sendCode(identifier, bySaiId) {
       503,
       'Sai Connect OTP delivery and verification are awaiting configuration.',
     )
-  const member = await validateMember(identifier, bySaiId)
   const challenge = randomBytes(32).toString('base64url'),
     hash = digest(challenge)
   // A unique member row serialises resend requests made by ID or mobile.
@@ -86,7 +83,7 @@ export async function sendCode(identifier, bySaiId) {
     member_id=IF(token_hash=VALUES(token_hash),VALUES(member_id),member_id),
     attempts=IF(token_hash=VALUES(token_hash),0,attempts),provider_reference=IF(token_hash=VALUES(token_hash),NULL,provider_reference),
     expires_at=IF(token_hash=VALUES(token_hash),VALUES(expires_at),expires_at),sent_at=IF(token_hash=VALUES(token_hash),VALUES(sent_at),sent_at)`,
-    [member.saiId, member.memberId, hash],
+    [member.saiId, member.memberId ?? '', hash],
   )
   if (
     !(
@@ -96,9 +93,10 @@ export async function sendCode(identifier, bySaiId) {
     ).length
   )
     throw problem(429, 'Wait one minute before requesting another code.')
-  const reply = await post(process.env.SAICONNECT_OTP_SEND_PATH, {
+  const reply = await providerRequest(process.env.SAICONNECT_OTP_SEND_PATH, {
     SaiConnectID: member.saiId,
-    MemberID: member.memberId,
+    RegisteredMobile: member.phone,
+    ...(member.memberId && { MemberID: member.memberId }),
   })
   const ref = reply?.Data?.ChallengeID
   if (
@@ -134,9 +132,9 @@ export async function verifyCode(challenge, otp) {
     [hash],
   )
   if (!row) throw denied()
-  const reply = await post(process.env.SAICONNECT_OTP_VERIFY_PATH, {
+  const reply = await providerRequest(process.env.SAICONNECT_OTP_VERIFY_PATH, {
     SaiConnectID: row.saiId,
-    MemberID: row.memberId,
+    ...(row.memberId && { MemberID: row.memberId }),
     ChallengeID: row.reference,
     OTP: otp,
   })
@@ -144,7 +142,7 @@ export async function verifyCode(challenge, otp) {
     reply?.Success !== true ||
     reply.Data?.Verified !== true ||
     normaliseSaiId(reply.Data.SaiConnectID) !== row.saiId ||
-    String(reply.Data.MemberID) !== row.memberId
+    (row.memberId && String(reply.Data.MemberID) !== row.memberId)
   )
     throw denied()
   if (
@@ -156,5 +154,5 @@ export async function verifyCode(challenge, otp) {
     ).affectedRows
   )
     throw denied()
-  return { saiId: row.saiId, memberId: row.memberId }
+  return { saiId: row.saiId, memberId: row.memberId || null }
 }

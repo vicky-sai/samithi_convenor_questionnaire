@@ -5,6 +5,7 @@ import {
   accessRules,
   matchedScopes,
   memberAdminAccess,
+  memberRoleChoices,
   saiMember,
 } from './sai-access.js'
 import {
@@ -131,7 +132,23 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       !publicNumbers.has(member.phone))
   )
     throw problem(403, 'This review account is inactive.')
-  const { rights, translationLanguages } = review
+  const memberOnly = !review && !reviewAdmin
+  const rules = await accessRules(review)
+  let choices, selected
+  if (memberOnly) {
+    const grants = memberRoleChoices(member, rules)
+    if (!grants.length) throw problem(403, 'No active access rule matches your Sai Connect assignments.')
+    choices = grants.map(({ id, name }) => ({ id, name }))
+    selected = body.accessMode ? grants.find(({ id }) => id === body.accessMode)
+      : grants.length === 1 ? grants[0] : null
+    if (!selected) {
+      if (body.action === 'state' && !body.accessMode)
+        return { profile: {role:'access', name:member.name}, rights:[], cycles:[], accessModes:choices }
+      throw problem(403, 'Select an authorised role to continue.')
+    }
+    member = { ...member, assignments: [selected.assignment] }
+  }
+  const { rights, translationLanguages } = review || memberOnly
     ? { rights: [], translationLanguages: [] }
     : await memberAdminAccess(member)
   const actor = review ? member.phone : (reviewAdmin ? 'review-admin-' : 'sai-') + member.saiId
@@ -169,7 +186,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
         throw error
     }
   }
-  const scopes = matchedScopes(member, await accessRules(review), rows)
+  const scopes = matchedScopes(member, rules, rows)
   const respondents = unitLocations(rows, scopes.respondent)
   const viewers = unitLocations(rows, scopes.viewer)
   const modes = [
@@ -189,7 +206,8 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
   if (body.action === 'questionLanguage')
     return workspace({ ...admin, rights: [] }, body)
-  const mode = body.accessMode || (modes.length === 1 ? modes[0].id : null)
+  const mode = selected ? (selected.scopeKind === 'unit' ? selected.assignment.key : 'viewer')
+    : body.accessMode || (modes.length === 1 ? modes[0].id : null)
   if (!mode && body.action === 'state')
     return {
       profile: { role: 'access', name: member.name },
@@ -260,6 +278,6 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
   }
   if (body.action === 'state')
-    Object.assign(result, { accessMode: mode, accessModes: modes })
+    Object.assign(result, { accessMode: selected?.id || mode, accessModes: choices || modes })
   return result
 }

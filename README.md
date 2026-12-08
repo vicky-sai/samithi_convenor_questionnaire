@@ -42,7 +42,7 @@ In **Add access rule** and **Edit**, the portal fetches designations and custom 
 
 Create an admin role with the required features, then assign one or more roles to a profile identified by a digits-only Sai Connect ID. The role editor shows the actions and scope of each permission. The profile editor combines the permissions of all selected roles and lists each permission once. Access changes apply to the next request. A person with several assignments can switch workspaces or questionnaire units.
 
-In review mode, each active admin profile uses the password configured in `ADMIN_PASSWORD`. Enter the profile’s registered mobile or Sai Connect ID, leave the demo-account option unchecked, and enter the shared password. The selected profile determines the session’s permissions. Anyone with the shared password can also sign in as another admin, including the system administrator. If the same number also opens a local Accounts login, use the Sai Connect ID for the admin profile. For a ten-digit ID, select **Use these 10 digits as my Sai Connect ID**. Live mode uses Sai Connect OTP.
+Admin profiles sign in by registered mobile or six-digit Sai Connect ID using the configured admin password. Admin profile authentication and permissions are managed within SDF. Member validation and OTP apply to questionnaire and submission-viewer access.
 
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue. Local account choices follow the role restrictions in `src/data/roles.js`.
 
@@ -54,19 +54,15 @@ To populate these examples on a database already provisioned for sample organisa
 
 ### Live OTP integration
 
-Review sign-in is the default. Live mode uses POST **/api/v1/validate-user** and the configurable OTP endpoints. The following are the adapter’s provisional contract assumptions pending confirmation from Sai Connect.
+For a real member, the portal calls `GET /api/v1/validate-user?userId=…` with the service credential. It accepts six-digit Sai Connect IDs and ten-digit mobile numbers, including a leading +91. The returned identifier must match the lookup. Only a designation or other role with an active matching SDF rule and administrative level can start OTP verification.
 
-| Request | Expected provider behaviour |
-| --- | --- |
-| Validate | Accept either `{"SaiConnectID":"…"}` or `{"RegisteredMobile":"…"}` with the existing bearer service credential. Return the supplied member, designations and custom roles format. |
-| Send OTP | Accept `SaiConnectID` and `MemberID` (decimal string). Deliver a six-digit code to the registered mobile and return `Success: true` and a string `Data.ChallengeID`. |
-| Verify OTP | Accept the same identity plus `ChallengeID` and string `OTP`. Return `Success: true`, `Data.Verified: true`, `Data.MemberID` and `Data.SaiConnectID` for the verified challenge. |
+Configure `SAICONNECT_OTP_SEND_PATH` and `SAICONNECT_OTP_VERIFY_PATH` for the SMS provider. The adapter sends the verified Sai Connect ID and registered mobile, plus MemberID when supplied. It expects a challenge reference from the send endpoint and a positive verification for the same challenge and Sai Connect ID. Real sign-in requires both endpoints. Set `SAICONNECT_AUTH_MODE=otp` to disable the sample login routes.
 
-After confirming the provider contract and provisioning the first admin, configure `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH` and `SAICONNECT_AUTH_MODE=otp` on the server. This mode accepts only Sai Connect OTP sessions. A member lookup alone cannot sign anyone in. Each scoped request checks the member and current hierarchy again. A provider outage denies access to scoped submissions.
+After OTP, members with several eligible assignments choose a role and jurisdiction. The portal revalidates the member and checks the selected assignment on each scoped request. Live units must resolve in the current Sai Connect organisation hierarchy.
 
 ## Try the demo
 
-In a database provisioned with the demonstration roster, these synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
+In a database provisioned with the demonstration roster, these synthetic accounts use **12345** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
 
 | Contact | Initial scenario |
 | --- | --- |

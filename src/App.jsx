@@ -2,7 +2,7 @@ import { cycleStatusLabel } from './data/cycle-dates.js'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { adminPermissions } from './data/permissions.js'
-import { normaliseSaiId } from './data/sai-access.js'
+import { memberIdentifier } from './data/sai-access.js'
 import { api, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
@@ -74,7 +74,6 @@ export default function App() {
     [method, setMethod] = useState('otp'),
     [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false)
-  const [bySaiId, setBySaiId] = useState(false)
   const [liveLogin,setLiveLogin]=useState(null),[saiReview,setSaiReview]=useState(false)
   useEffect(()=>{ api('loginOptions').then(r=>setLiveLogin(r.live)).catch(e=>setError(e.message)) },[])
   const [returned, setReturned] = useState(false)
@@ -200,7 +199,7 @@ export default function App() {
   }
   const requestOtp = () =>
     run(async () => {
-      const r = await api('requestOtp', { phone:phone.trim(), saiReview, bySaiId })
+      const r = await api('requestOtp', { phone:phone.trim(), saiReview })
       setChallenge(r.challenge)
       setMethod(r.method || (r.operator ? 'operator' : 'otp'))
       setCredential('')
@@ -251,7 +250,6 @@ export default function App() {
       setWorkspace(null)
       setPhone('')
       setSaiReview(false)
-      setBySaiId(false)
       setCredential('')
       setChallenge('')
       setPage('welcome')
@@ -360,7 +358,7 @@ export default function App() {
       </select>
     </label>
   )
-  const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your workspace' : page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
+  const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your role' : page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
   const convenor = profile?.role === 'convenor'
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
@@ -396,7 +394,7 @@ export default function App() {
                 ? 'Samithi Development Framework'
                 : ['report','viewer'].includes(page)
                   ? 'Office bearer portal'
-                  : 'Convenor portal'}
+                  : 'Member portal'}
             </div>
             <h1>{title}</h1>
             <p>
@@ -437,8 +435,8 @@ export default function App() {
           </div>
         )}
         {cardPage && (
-          <div className="welcome-grid">
-            {!convenor && <Greeting lang={lang} />}
+          <div className={['phone','otp'].includes(page) ? 'signin-layout' : 'welcome-grid'}>
+            {page === 'welcome' && <Greeting lang={lang} />}
             {page === 'welcome' && (
               <LanguageChooser
                 {...{ lang, setLang }}
@@ -474,12 +472,12 @@ export default function App() {
                   }
                   description={
                     page === 'phone'
-                      ? 'Enter your numeric Sai Connect ID or registered mobile number.'
+                      ? 'Enter your 6-digit Sai Connect ID or registered mobile number.'
                       : passwordLogin
                         ? 'Enter your admin password.'
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
-                          : t('enter')
+                          : method === 'saiOtp' ? 'Enter the code sent to your registered mobile.' : 'Enter the demo code below.'
                   }
                 />
                 {page === 'phone' ? (
@@ -493,26 +491,18 @@ export default function App() {
                         id="phone"
                         autoComplete="username"
                         type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]+"
+                        inputMode="tel"
                         required
-                        maxLength={80}
+                        maxLength={18}
                         value={phone}
                         placeholder="Sai Connect ID or 10-digit mobile number"
                         onChange={(e) => {
-                          setPhone(e.target.value.trim())
-                          setBySaiId(false)
+                          setPhone(e.target.value)
                           setError('')
                         }}
                       />
                     </div>
-                    {!saiReview && /^\d{10}$/.test(phone) && (
-                      <label className="fa-tick">
-                        <input type="checkbox" checked={bySaiId} onChange={e => setBySaiId(e.target.checked)} />
-                        Use these 10 digits as my Sai Connect ID
-                      </label>
-                    )}
-                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>{ setSaiReview(e.target.checked); setBySaiId(false) }}/>Test Sai Connect access with a demo account</label>}
+                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>{ setSaiReview(e.target.checked) }}/>Test Sai Connect access with a demo account</label>}
                   </>
                 ) : passwordLogin ? (
                   <>
@@ -542,9 +532,9 @@ export default function App() {
                       inputMode={operator ? 'text' : 'numeric'}
                       autoComplete="one-time-code"
                       required
-                      pattern={operator ? '[0-9a-f]{16}' : '[0-9]{6}'}
-                      maxLength={operator ? 16 : 6}
-                      placeholder={operator ? 'Operator code' : '000000'}
+                      pattern={operator ? '[0-9a-f]{16}' : method === 'saiOtp' ? '[0-9]{6}' : '[0-9]{5}'}
+                      maxLength={operator ? 16 : method === 'saiOtp' ? 6 : 5}
+                      placeholder={operator ? 'Operator code' : method === 'saiOtp' ? '000000' : '00000'}
                       value={credential}
                       onChange={(e) =>
                         setCredential(
@@ -554,15 +544,9 @@ export default function App() {
                         )
                       }
                     />
-                    <p className="fine">
-                      {operator ? (
-                        'Use the current operator access code.'
-                      ) : (
-                        <>
-                          {method==='saiOtp' ? 'Enter the code sent to your registered mobile.' : <>Demo OTP <b>123456</b> · Valid for 5 minutes</>}
-                        </>
-                      )}
-                    </p>
+                    {!operator && method !== 'saiOtp' && (
+                      <p className="fine">Demo OTP <b>12345</b> · Valid for 5 minutes</p>
+                    )}
                   </>
                 )}
                 <button
@@ -570,10 +554,10 @@ export default function App() {
                   disabled={
                     busy ||
                     (page === 'phone'
-                      ? !normaliseSaiId(phone)
+                      ? !(memberIdentifier(phone) || (liveLogin === false && /^\d{3}$/.test(phone)))
                       : passwordLogin
                         ? credential.length === 0
-                        : credential.length !== (operator ? 16 : 6))
+                        : credential.length !== (operator ? 16 : method === 'saiOtp' ? 6 : 5))
                   }
                 >
                   {busy
@@ -616,11 +600,11 @@ export default function App() {
             {page === 'receipt' && <Receipt {...{ a, t, returned }} onView={() => setModal('submittedResponses')} />}
           </div>
         )}
-        {workspace?.accessModes?.length>1 && <label className="sdf-unit-switch">Workspace
+        {workspace?.accessModes?.length>1 && <label className="sdf-unit-switch">Role and jurisdiction
           <select value={workspace.accessMode || ''} disabled={busy||dirty} onChange={e=>run(async()=>{
             const mode=e.target.value
             enter(await api('state',{accessMode:mode}))
-          })}><option value="" disabled>Choose a workspace</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+          })}><option value="" disabled>Choose a role</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
         {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang}/>}
         {page === 'cycleReview' && (
           <section className="sdf-flow">
@@ -724,8 +708,7 @@ export default function App() {
               onPick={(n) => {
                 setModal('')
                 setPhone(n)
-                setBySaiId(false)
-                setSaiReview(false)
+                setSaiReview(true)
                 go('phone')
               }}
             />

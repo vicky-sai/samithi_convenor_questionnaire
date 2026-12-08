@@ -8,6 +8,15 @@ export const sourceFixture = () =>
       new URL('./fixtures/organisation-snapshot.json', import.meta.url),
     ),
   )
+// Live administrative levels run from functional unit (1) to national (4).
+export function liveSourceFixture() {
+  const tree = sourceFixture()
+  for (const row of tree.data) {
+    row.AdminLevelID = 5 - row.AdminLevelID
+    if (row.ParentAdminLevelID !== null) row.ParentAdminLevelID = 5 - row.ParentAdminLevelID
+  }
+  return tree
+}
 export function useSource(t, handle) {
   const names = ['SAICONNECT_BASE_URL', 'SAICONNECT_API_KEY']
   const previous = names.map((k) => process.env[k])
