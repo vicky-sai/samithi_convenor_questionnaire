@@ -10,9 +10,7 @@ import { PermissionList } from './PermissionList.jsx'
 import { TranslationLanguages, translationLanguageNames } from './TranslationLanguages.jsx'
 
 function describeFeatures(role) {
-  return role.features.map((code) => code === 'translate'
-    ? adminPermissions[code].label + ' (' + translationLanguageNames(role.translationLanguages) + ')'
-    : adminPermissions[code].label).join(' · ')
+  return role.features.map((code) => adminPermissions[code].label).join(' · ')
 }
 
 const lists = {
@@ -29,8 +27,8 @@ const defaults = {
     scopeKind: 'unit',
     active: true,
   },
-  roles: { name: '', features: [], translationLanguages: [] },
-  admins: { name: '', saiId: '', mobile: '', active: true, roleIds: [] },
+  roles: { name: '', features: [] },
+  admins: { name: '', saiId: '', mobile: '', active: true, roleIds: [], languagesByRole: {} },
 }
 
 const assignmentKey = (a) => a.sourceType + ':' + a.sourceId
@@ -217,7 +215,8 @@ export function SaiAccessAdmin({ api }) {
   }
   const assignedRoles = tab === 'admins' && item ? data.roles.filter((role) => item.roleIds.includes(role.id)) : []
   const assignedPermissions = [...new Set(assignedRoles.flatMap((role) => role.features))]
-  const assignedLanguages = assignedRoles.flatMap((role) => role.translationLanguages)
+  const translationRoles = assignedRoles.filter((role) => role.features.includes('translate'))
+  const assignedLanguages = translationRoles.flatMap((role) => item.languagesByRole?.[role.id] || [])
   return (
     <section className="fa-panel fa-stack" aria-label="User access">
       <nav className="fa-tabs" aria-label="Access configuration">
@@ -364,10 +363,7 @@ export function SaiAccessAdmin({ api }) {
                 <section className="fa-stack" aria-label="Permitted features">
                   <h3>Permitted features</h3>
                   <PermissionList codes={Object.keys(adminPermissions)} checked={item.features}
-                    onChange={(key, yes) => toggle('features', key, yes)}
-                    permissionDetail={(code) => code === 'translate' && item.features.includes(code) && (
-                      <TranslationLanguages selected={item.translationLanguages} onChange={(value) => field('translationLanguages', value)} />
-                    )} />
+                    onChange={(key, yes) => toggle('features', key, yes)} />
                 </section>
               )}
               {tab === 'admins' && (
@@ -400,19 +396,26 @@ export function SaiAccessAdmin({ api }) {
                   <fieldset className="fa-checks">
                     <legend>Assigned admin roles</legend>
                     {data.roles.map((r) => (
-                      <label className="fa-tick" key={r.id}>
-                        <input
-                          type="checkbox"
-                          checked={item.roleIds.includes(r.id)}
-                          onChange={(e) =>
-                            toggle('roleIds', r.id, e.target.checked)
-                          }
-                        />
-                        <span>
-                          {r.name}<br />
-                          <small>{describeFeatures(r)}</small>
-                        </span>
-                      </label>
+                      <React.Fragment key={r.id}>
+                        <label className="fa-tick">
+                          <input
+                            type="checkbox"
+                            checked={item.roleIds.includes(r.id)}
+                            onChange={(e) =>
+                              toggle('roleIds', r.id, e.target.checked)
+                            }
+                          />
+                          <span>
+                            {r.name}<br />
+                            <small>{describeFeatures(r)}</small>
+                          </span>
+                        </label>
+                        {r.features.includes('translate') && item.roleIds.includes(r.id) && (
+                          <TranslationLanguages label={'Translation languages for ' + r.name}
+                            selected={item.languagesByRole?.[r.id]}
+                            onChange={(locales) => field('languagesByRole', { ...item.languagesByRole, [r.id]: locales })} />
+                        )}
+                      </React.Fragment>
                     ))}
                   </fieldset>
                   <section className="fa-stack" aria-label="Combined permissions">
@@ -421,7 +424,7 @@ export function SaiAccessAdmin({ api }) {
                       <>
                         {!item.active && <p className="fa-note">These permissions take effect when this profile is active.</p>}
                         <PermissionList codes={assignedPermissions} permissionDetail={(code) => code === 'translate' &&
-                          <p className="fa-note">Translation languages · {translationLanguageNames(assignedLanguages)}</p>} />
+                          assignedLanguages.length > 0 && <p className="fa-note">Translation languages · {translationLanguageNames(assignedLanguages)}</p>} />
                       </>
                     ) : <p className="fa-note">Select a role to see the actions and scope it grants.</p>}
                   </section>
@@ -456,7 +459,7 @@ export function SaiAccessAdmin({ api }) {
                 className="primary"
                 disabled={
                   busy ||
-                  (tab === 'roles' && item.features.includes('translate') && !item.translationLanguages.length) ||
+                  (tab === 'admins' && item.active && translationRoles.some((role) => !item.languagesByRole?.[role.id]?.length)) ||
                   (tab === 'rules' && (!item.assignments.length || !validRulePermission(item)))
                 }
               >

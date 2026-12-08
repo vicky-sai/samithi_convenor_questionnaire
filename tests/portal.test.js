@@ -2476,16 +2476,18 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   const saved = created.body.admins.find(a => a.saiId === profile.saiId)
   assert.equal(saved.mobile, '9876543210')
   const translationRole = {name:'Translate wording', features:['translate']}
-  for (const translationLanguages of [[], ['en'], ['unsupported']])
-    assert.equal((await admin('saveAccessRole', {item:{...translationRole, translationLanguages}})).statusCode, 400)
-  const extra = await admin('saveAccessRole', {item:{...translationRole, translationLanguages:['ta','hi']}})
+  const extra = await admin('saveAccessRole', {item:translationRole})
   assert.equal(extra.statusCode, 200, extra.body.error)
-  const second = await admin('saveAccessRole', {item:{...translationRole, name:'Tamil wording', translationLanguages:['ta']}})
-  const secondRole = second.body.roles.find(r => r.name === 'Tamil wording')
   const extraId = extra.body.roles.find(r => r.name === 'Translate wording').id
-  const edited = await admin('saveAccessAdmin', {item:{
-    ...saved, active:true, roleIds:[roleId, extraId, secondRole.id], mobile:'9876543211',
+  const translator = {...saved, active:true, roleIds:[roleId,extraId], mobile:'9876543211'}
+  for (const locales of [[], ['en'], ['unsupported']])
+    assert.equal((await admin('saveAccessAdmin', {item:{...translator, languagesByRole:{[extraId]:locales}}})).statusCode, 400)
+  const edited = await admin('saveAccessAdmin', {item:{...translator, languagesByRole:{[extraId]:['ta','hi']}}})
+  const other = await admin('saveAccessAdmin', {item:{
+    name:'Second translator', saiId:'0098', mobile:'9876512312', active:true,
+    roleIds:[extraId], languagesByRole:{[extraId]:['te']},
   }})
+  assert.equal(other.statusCode, 200, other.body.error)
   assert.equal(edited.statusCode, 200)
   assert.equal(edited.body.admins.find(a => a.saiId === profile.saiId).mobile, '9876543211')
   const member={MemberID:9,SaiConnectID:'0009',RegisteredMobile:'9876543210',MemberName:'Officer',Designations:[],CustomRoles:[]}
@@ -2525,11 +2527,12 @@ test('OTP cutover isolates review cookies, binds the verified identity and enfor
   assert.equal((await call('translationList', {id, locale:'ta'}, cookie)).statusCode, 200)
   assert.equal((await call('translationList', {id, locale:'te'}, cookie)).statusCode, 403)
   assert.equal((await call('saveTranslation', {id, locale:'te', changes:[], status:'reviewed'}, cookie)).statusCode, 403)
-  const { manageSaiAccess } = await import('../server/sai-access.js')
-  const roleToEdit = extra.body.roles.find(r => r.id === extraId)
-  await manageSaiAccess({phone:'9000000109', rights:['users']}, {action:'saveAccessRole',
-    item:{...roleToEdit, translationLanguages:['bn']}})
-  assert.deepEqual((await call('state',{},cookie)).body.profile.translationLanguages.sort(), ['bn','ta'])
+  const { manageSaiAccess, memberAdminAccess } = await import('../server/sai-access.js')
+  const assigned = edited.body.admins.find(a => a.saiId === member.SaiConnectID)
+  await manageSaiAccess({phone:'9000000109', rights:['users']}, {action:'saveAccessAdmin',
+    item:{...assigned, active:true, languagesByRole:{[extraId]:['bn']}}})
+  assert.deepEqual((await call('state',{},cookie)).body.profile.translationLanguages, ['bn'])
+  assert.deepEqual((await memberAdminAccess({saiId:'0098'})).translationLanguages, ['te'])
   assert.equal((await call('translationList', {id, locale:'hi'}, cookie)).statusCode, 403)
   assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
   await query('UPDATE sai_admin_profile SET active=0 WHERE sai_id=?',[member.SaiConnectID])

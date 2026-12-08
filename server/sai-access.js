@@ -42,26 +42,33 @@ async function configuration(q) {
   const features = await q(
     'SELECT p.role_id AS id,p.permission_code AS code FROM role_permission p JOIN app_role r ON r.id=p.role_id WHERE r.portal_name IS NOT NULL',
   )
-  const roleLanguages = await q('SELECT role_id AS id, locale_code AS locale FROM role_translation_language ORDER BY locale_code')
+  const assignedLanguages = await q('SELECT sai_id AS saiId, role_id AS roleId, locale_code AS locale FROM admin_role_translation_language ORDER BY locale_code')
   const admins = await q(
     'SELECT sai_id AS saiId,name,mobile,active,revision FROM sai_admin_profile ORDER BY name,sai_id',
   )
   const assignments = await q(
     'SELECT sai_id AS saiId,role_id AS roleId FROM sai_admin_role',
   )
+  const languagesByAdmin = new Map()
+  for (const { saiId, roleId, locale } of assignedLanguages) {
+    if (!languagesByAdmin.has(saiId)) languagesByAdmin.set(saiId, {})
+    const byRole = languagesByAdmin.get(saiId)
+    byRole[roleId] ??= []
+    byRole[roleId].push(locale)
+  }
   return {
     rules,
     ruleHistory,
     defaultReview: !liveRoleCatalogue(),
     roles: roles.map((r) => ({
       ...r,
-      translationLanguages: roleLanguages.filter((row) => row.id === r.id).map((row) => row.locale),
       features: features
         .filter((f) => f.id === r.id && Object.hasOwn(adminPermissions, f.code))
         .map((f) => f.code),
     })),
     admins: admins.map((a) => ({
       ...a,
+      languagesByRole: languagesByAdmin.get(a.saiId) || {},
       roleIds: assignments
         .filter((r) => r.saiId === a.saiId)
         .map((r) => r.roleId),
@@ -223,8 +230,8 @@ export async function manageSaiAccess(profile, body) {
           item.features.some((f) => !Object.hasOwn(adminPermissions, f))
         )
           throw problem(400, 'Select at least one supported permission.')
-        const translates = item.features.includes('translate')
-        let locales = translates ? item.translationLanguages : []
+        if (item.translationLanguages?.length)
+          throw problem(400, 'Choose translation languages on the admin profile. Refresh to use the current role editor.')
         objectId = item.id
         if (objectId) {
           updated(
@@ -233,10 +240,8 @@ export async function manageSaiAccess(profile, body) {
               [name, objectId, item.revision],
             ),
           )
-          // Older editors can change other permissions while retaining an existing scope.
-          if (translates && locales === undefined)
-            locales = (await q('SELECT locale_code FROM role_translation_language WHERE role_id=?', [objectId])).map((row) => row.locale_code)
-          await q('DELETE FROM role_translation_language WHERE role_id=?', [objectId])
+          if (!item.features.includes('translate'))
+            await q('DELETE FROM admin_role_translation_language WHERE role_id=?', [objectId])
           await q('DELETE FROM role_permission WHERE role_id=?', [objectId])
         } else
           objectId = (
@@ -245,11 +250,6 @@ export async function manageSaiAccess(profile, body) {
               name,
             ])
           ).insertId
-        if (translates && (!Array.isArray(locales) || !locales.length ||
-          locales.some((locale) => !questionLanguages.some(({ id }) => id === locale))))
-          throw problem(400, 'Select at least one supported regional language for Edit translations.')
-        for (const locale of new Set(locales))
-          await q('INSERT INTO role_translation_language(role_id,locale_code) VALUES (?,?)', [objectId, locale])
         for (const feature of new Set(item.features))
           await q(
             'INSERT INTO role_permission(role_id,permission_code) VALUES (?,?)',
@@ -288,13 +288,21 @@ export async function manageSaiAccess(profile, body) {
             'INSERT INTO sai_admin_profile(sai_id,name,mobile,active) VALUES (?,?,?,?)',
             [objectId, name, mobile, item.active],
           )
-        for (const id of new Set(item.roleIds)) {
+        for (const id of [...new Set(item.roleIds)].sort((a,b) => a-b)) {
           const result = await q(
             'INSERT INTO sai_admin_role(sai_id,role_id) SELECT ?,id FROM app_role WHERE id=? AND portal_name IS NOT NULL',
             [objectId, id],
           )
           if (!result.affectedRows)
             throw problem(400, 'Select an existing portal role.')
+          const translating = await q("SELECT role_id FROM role_permission WHERE role_id=? AND permission_code='translate'", [id])
+          if (!translating.length) continue
+          const locales = item.languagesByRole?.[id] ?? []
+          if (!Array.isArray(locales) || (item.active && !locales.length) ||
+              locales.some((locale) => !questionLanguages.some(({id}) => id === locale)))
+            throw problem(400, 'Choose one or more supported regional languages for each assigned translation role.')
+          for (const locale of new Set(locales))
+            await q('INSERT INTO admin_role_translation_language(sai_id,role_id,locale_code) VALUES (?,?,?)', [objectId,id,locale])
         }
       } else throw problem(400, 'Unknown access configuration action.')
       await q(
@@ -385,8 +393,8 @@ export async function memberAdminAccess(member) {
     `SELECT DISTINCT p.permission_code AS feature, l.locale_code AS locale
      FROM sai_admin_profile a JOIN sai_admin_role ar ON ar.sai_id=a.sai_id
      JOIN role_permission p ON p.role_id=ar.role_id
-     LEFT JOIN role_translation_language l ON l.role_id=p.role_id AND p.permission_code='translate'
-     WHERE a.sai_id=? AND a.active=1`,
+     LEFT JOIN admin_role_translation_language l ON l.sai_id=a.sai_id AND l.role_id=p.role_id AND p.permission_code='translate'
+     WHERE a.sai_id=? AND a.active=1 AND (p.permission_code<>'translate' OR l.locale_code IS NOT NULL)`,
     [member.saiId],
   )
   return {
