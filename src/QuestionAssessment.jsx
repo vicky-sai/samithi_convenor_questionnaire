@@ -853,6 +853,7 @@ export function QuestionAssessment({
               <summary>
                 Applicability and additional conditions
                 {extraCount ? ' · ' + extraCount : ''}
+                <small className="qa-condition-help">Use these optional rules to mark a question Not applicable, flag conflicting evidence as Unable to assess, or require an additional condition for fulfilment.</small>
               </summary>
               <div className="fa-stack">
                 {['applies', 'conflict', 'gate'].map((name) => (

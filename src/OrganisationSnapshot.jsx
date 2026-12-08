@@ -1,4 +1,3 @@
-import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -639,7 +638,7 @@ function CaptureReview({ id, api, onDone, busy, setBusy }) {
 export function OrganisationSnapshots({
   cycles,
   initialCycle,
-  initialReview,
+  embedded = false,
   configure,
   publish,
   api,
@@ -648,9 +647,9 @@ export function OrganisationSnapshots({
 }) {
   const ask = useConfirmation()
   const [screen, setScreen] = useState(
-    initialReview ? 'review' : initialCycle ? 'detail' : 'list',
+    initialCycle ? 'detail' : 'list',
   )
-  const [reviewId, setReviewId] = useState(initialReview)
+  const [reviewId, setReviewId] = useState(null)
   const [drafts, setDrafts] = useState([])
   const initial = cycles.find((c) => c.id === initialCycle)
   const [captures, setCaptures] = useState(null),
@@ -668,20 +667,21 @@ export function OrganisationSnapshots({
   const selectionEdited = useRef(false)
   const cycle = cycles.find((c) => c.id === cycleId)
   const capture = captures?.find((c) => c.id === captureId)
-  const linked = !!review && review.cycle.captureId === captureId
+  const linked = !!captureId && !!review && review.cycle.captureId === captureId
+  const useCycleRows = linked || (embedded && !captureId && !!review?.rows.length)
   const compatible =
     !capture || !review || capture.sourceMode === review.sourceMode
   const draft = review?.cycle.status === 'DRAFT'
   const editable = configure && compatible && (!cycleId || draft)
   const rows = useMemo(
     () =>
-      linked
+      useCycleRows
         ? review.rows
         : libraryRows.map((r) => ({
             ...r,
             binding: cycle ? cycle.bindings[r.category] : 1,
           })),
-    [linked, review, libraryRows, cycle],
+    [useCycleRows, review, libraryRows, cycle],
   )
   const saved = useMemo(
     () =>
@@ -697,12 +697,12 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
-  const pending = screen === 'detail' && editable && !!capture && dirty
+  const pending = screen === 'detail' && editable && !!capture && (dirty || (embedded && !linked))
   const frozen = !!cycleId && !!review && !draft
   useEffect(() => {
-    guard(pending && !busy)
+    guard(busy ? 'busy' : pending || screen === 'review')
     return () => guard(false)
-  }, [pending, busy, guard])
+  }, [pending, busy, guard, screen])
   useEffect(() => {
     let live = true
     setBusy(true)
@@ -790,7 +790,7 @@ export function OrganisationSnapshots({
       !pending ||
       ask(
         'Discard coverage changes?',
-        'Your unsaved unit selections for this snapshot will be discarded.',
+        'Your unsaved snapshot and coverage choices will be discarded.',
         'Discard changes',
       )
     )
@@ -844,7 +844,10 @@ export function OrganisationSnapshots({
     setScreen('detail')
   }
   async function create(forCycle = false) {
-    if (!(await mayLeave())) return
+    const target = forCycle ? ' for ' + cycle.name : ''
+    const source = review?.sourceMode === 'sample' && forCycle ? 'the sample hierarchy' : 'the configured organisation source'
+    if (!(await ask('Capture a new snapshot?', 'Capture the hierarchy from ' + source + target +
+      '? You can review the units before finalising.' + (pending ? ' Unsaved snapshot and coverage choices will be discarded.' : ''), 'Capture snapshot'))) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -876,13 +879,14 @@ export function OrganisationSnapshots({
     setCaptures(list.captures)
     setDrafts(list.drafts)
     if (result.captureId) {
-      openDetail(result.captureId, result.cycleId || '')
+      openDetail(result.captureId, embedded ? initialCycle : result.cycleId || '')
       setNotice(
         (list.captures.find((c) => c.id === result.captureId)?.name ||
           'Snapshot ' + result.captureId) + ' saved.',
       )
     } else {
-      setScreen('list')
+      if (embedded) openDetail(cycle?.captureId || 0, initialCycle)
+      else setScreen('list')
       setError('')
       setNotice('Capture discarded.')
     }
@@ -993,11 +997,12 @@ export function OrganisationSnapshots({
       c.id === cycleId ||
       (captureId && c.captureId === captureId),
   )
+  const availableCaptures = captures?.filter(c => !embedded || !review || c.id === captureId || c.sourceMode === review.sourceMode) || []
+  const snapshotLabel = embedded && configure && !frozen ? 'Select an existing snapshot' : 'Captured snapshot'
   const selectedUnits = rows.filter((r) => selected.has(r.unitId))
   return (
     <section className="org-page" aria-label="Organisational snapshots">
-      {cycleId && screen !== 'list' && <CycleSetupProgress current={screen === 'review' || !linked ? 2 : 3} complete={linked && Boolean(review?.cycle.confirmed)} />}
-      {screen !== 'list' && (
+      {!embedded && screen !== 'list' && (
         <button
           className="fa-action org-back"
           onClick={backToList}
@@ -1006,7 +1011,7 @@ export function OrganisationSnapshots({
           <ArrowLeft size={16} aria-hidden="true" /> Back to snapshots
         </button>
       )}
-      <header className="org-page-header">
+      {(!embedded || screen === 'review') && <header className="org-page-header">
         <div>
           <h2>
             {screen === 'list'
@@ -1024,7 +1029,7 @@ export function OrganisationSnapshots({
             </p>
           )}
         </div>
-      </header>
+      </header>}
       {error && (
         <div className="fa-error" role="alert">
           {error}{' '}
@@ -1075,30 +1080,36 @@ export function OrganisationSnapshots({
       )}
       {screen === 'detail' && captures && (
         <>
-          <div className="org-capture">
-            {configure && draft && !review?.cycle.generation && <button className="fa-action" disabled={busy} onClick={() => create(true)}>Generate a new snapshot</button>}
+          <div className={embedded ? 'org-cycle-source' : 'org-capture'}>
+            {embedded && <h3>Organisational snapshot</h3>}
             <label className="fa-field">
-              Captured snapshot
+              {snapshotLabel}
               <select
-                disabled={busy || !captures.length}
-                aria-label="Captured snapshot"
+                aria-label={snapshotLabel}
+                disabled={busy || !availableCaptures.length || (embedded && (!configure || !draft))}
                 value={captureId || ''}
                 onChange={(e) => chooseCapture(Number(e.target.value))}
               >
                 {!captureId && (
                   <option value="">
-                    {captures.length
-                      ? 'Choose a captured snapshot'
-                      : 'No snapshots captured'}
+                    {availableCaptures.length ? 'Choose a captured snapshot' : 'No snapshots available'}
                   </option>
                 )}
-                {captures.map((c) => (
+                {availableCaptures.map((c) => (
                   <option key={c.id} value={c.id}>
                     {captureLabel(c)}
                   </option>
                 ))}
               </select>
             </label>
+            {configure && draft && (embedded || !review.cycle.generation) &&
+              <button type="button" className={embedded ? 'primary' : 'fa-action'} disabled={busy} onClick={() => create(true)}>
+                <Camera size={16} aria-hidden="true" /> Capture a new snapshot
+              </button>}
+            {embedded && configure && draft && drafts.filter(d => d.cycleId === cycleId).map(d =>
+              <button type="button" className="org-link" key={d.id} disabled={busy} onClick={async () => {
+                if (await mayLeave()) { setReviewId(d.id); setScreen('review') }
+              }}>Resume capture · {captureTime(d)}</button>)}
             {capture && (
               <p>
                 <span className="org-source">
@@ -1113,7 +1124,7 @@ export function OrganisationSnapshots({
           {capture?.description && (
             <p className="org-description">{capture.description}</p>
           )}
-          {configure && capture && (
+          {!embedded && configure && capture && (
             <EditSnapshotDetails
               key={capture.id + '-' + capture.detailsRevision}
               capture={capture}
@@ -1121,14 +1132,14 @@ export function OrganisationSnapshots({
               busy={busy}
             />
           )}
-          <div className="org-layout">
-            {capture && rows.length ? (
+          {(!embedded || capture || useCycleRows) && <div className="org-layout">
+            {(capture || useCycleRows) && rows.length ? (
               <Hierarchy
                 key={captureId}
                 rows={rows}
                 selected={selected}
                 toggle={toggle}
-                editable={editable}
+                editable={editable && !!capture}
                 busy={busy}
               />
             ) : (
@@ -1172,7 +1183,7 @@ export function OrganisationSnapshots({
                     </div>
                   ))}
                 </div>
-                {editable && !!rows.length && (
+                {editable && capture && !!rows.length && (
                   <details>
                     <summary>Select by category</summary>
                     {Object.entries(categories).map(([id, name]) => {
@@ -1289,7 +1300,12 @@ export function OrganisationSnapshots({
                   )
                 )}
               </section>
-              <section
+              {embedded ? (
+                configure && draft && capture && !linked && <button type="button" className="primary"
+                  disabled={busy || !compatible || !selected.size} onClick={apply}>
+                  {review.cycle.captureId ? 'Replace linked snapshot' : 'Link snapshot and save coverage'}
+                </button>
+              ) : <section
                 className="org-cycle-link-panel"
                 aria-label="Assessment cycle linkage"
               >
@@ -1364,10 +1380,10 @@ export function OrganisationSnapshots({
                       : 'Select coverage above, then choose a draft cycle.'}
                   </p>
                 )}
-              </section>
+              </section>}
             </aside>
-          </div>
-          {cycle && review && (linked || !capture) && (
+          </div>}
+          {cycle && review && (useCycleRows || (!capture && !embedded)) && (
             <SnapshotTools
               key={cycleId}
               data={review}
@@ -1378,7 +1394,7 @@ export function OrganisationSnapshots({
               busy={busy}
               dirty={dirty}
               run={run}
-              prepare={() => create(true)}
+              prepare={embedded ? undefined : () => create(true)}
             />
           )}
         </>
@@ -1412,7 +1428,7 @@ function SnapshotTools({
         {data.readiness.warnings.map((m) => (
           <p key={m}>{m}</p>
         ))}
-        {editable && (
+        {editable && prepare && (
           <button
             className="fa-action"
             disabled={busy || dirty}

@@ -760,11 +760,11 @@ export async function snapshotAction(b, actor) {
         COUNT(CASE WHEN n.kind='district' THEN 1 END) AS districts,
         COUNT(CASE WHEN n.category_code='samithi' THEN 1 END) AS samithis,
         COUNT(CASE WHEN n.category_code='bhajan-mandali' THEN 1 END) AS mandalis
-        FROM (SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.name AS cycleName
+        FROM (SELECT r.id,r.captured_at AS captured,r.source_mode AS sourceMode,r.unit_count AS units,c.source_code AS cycleId,c.name AS cycleName
           FROM organisation_capture_review r JOIN app_user u ON u.id=r.created_by LEFT JOIN assessment_cycle c ON c.AssessmentCycleID=r.cycle_id
           WHERE u.external_subject=? AND r.capture_id IS NULL) d
         LEFT JOIN organisation_capture_review_unit n ON n.review_id=d.id
-        GROUP BY d.id,d.captured,d.sourceMode,d.units,d.cycleName ORDER BY d.id DESC`,
+        GROUP BY d.id,d.captured,d.sourceMode,d.units,d.cycleId,d.cycleName ORDER BY d.id DESC`,
         [actor],
       )
       return {

@@ -5,15 +5,14 @@ import {
   cycleStatusLabel,
   firstFutureDate,
 } from './data/cycle-dates.js'
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   compatibleCycleRules,
   masterFrameworkId,
 } from './data/cycle-questionnaire.js'
 import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { CycleQuestions } from './CycleQuestions.jsx'
-import { EditorTabs } from './EditorTabs.jsx'
-import { SidePanel } from './SidePanel.jsx'
+import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 
 function unitCount(count, singular, plural) {
   return count + ' ' + (count === 1 ? singular : plural)
@@ -58,27 +57,48 @@ export function CycleAdmin({
   api,
   refresh,
   onSaved,
-  onSnapshot,
+  guard,
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
-  const formId = useId()
+  const form = useRef(null)
+  const setupHeading = useRef(null)
+  const returnButton = useRef(null)
+  const original = useRef(null)
+  const [coverageGuard, setCoverageGuard] = useState(false)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [category, setCategory] = useState('')
   const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
   const [draft, setDraft] = useState(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('')
+  const changed = draft && draft !== original.current
+  const editing = Boolean(draft)
+  useEffect(() => {
+    if (editing) setupHeading.current?.focus()
+    else if (returnButton.current) {
+      document.getElementById(returnButton.current)?.focus()
+      returnButton.current = null
+    }
+  }, [editing, step])
+  const navigationGuard = busy ? 'busy' : coverageGuard || (changed ? 'cycle' : false)
+  useEffect(() => {
+    guard(navigationGuard)
+    return () => guard(false)
+  }, [navigationGuard, guard])
   function set(k, v) {
     setError('')
     setDraft((prev) => ({ ...prev, [k]: v }))
   }
-  function edit(c) {
-    setStep(0)
-    setDraft(
-      c || {
+  function edit(c, start = 0) {
+    if (!draft) returnButton.current = document.activeElement?.id
+    setStep(start)
+    original.current = c || {
         name: '',
         dateFrom: '',
         dateTo: '',
@@ -90,16 +110,20 @@ export function CycleAdmin({
             ? frameworks.map((f) => [f.id, master.published])
             : [],
         ),
-      },
-    )
+      }
+    setDraft(original.current)
     setError('')
     setMessage('')
   }
-  const close = () => {
-    if (!busy) {
-      setDraft(null)
-      setError('')
-    }
+  async function canLeave() {
+    if (navigationGuard === 'busy') return false
+    if (!navigationGuard) return true
+    return ask('Leave without saving?', 'Unsaved changes on this screen will be discarded.', 'Discard and leave')
+  }
+  async function close() {
+    if (!(await canLeave())) return
+    setDraft(null)
+    setError('')
   }
   const previous = draft?.id ? cycles.find((c) => c.id === draft.id) : undefined
   const frozen = previous && previous.status !== 'draft'
@@ -171,27 +195,41 @@ export function CycleAdmin({
     }
     setDraft({ ...draft, bindings, bindingSources, questionnaire })
   }
-  async function save(e) {
-    e.preventDefault()
-    if (saving.current) return
-    const issue = cycleDateIssue(draft, previous, cycles)
+  function validDetails() {
+    const issue = !draft.name.trim() ? 'Enter a cycle name.' : cycleDateIssue(draft, previous, cycles) ||
+      (!Object.keys(draft.bindings).length && draft.id !== 'initial' ? 'Choose a participating category and version.' : '')
     if (issue) {
       setError(issue)
+      setStep(0)
+      return false
+    }
+    return true
+  }
+  async function navigate(next) {
+    if (step === next || busy) return
+    if (step === 2) {
+      if (!(await canLeave())) return
+      // Coverage operations can change the revision, confirmation and status.
+      edit(previous, next)
       return
     }
+    if (next > step && (changed || !draft.id) &&
+      (!form.current?.reportValidity() || !validDetails())) return
+    if (next === 2 && (changed || !draft.id)) return save(true)
+    setError('')
+    setStep(next)
+  }
+  async function save(continueToCoverage) {
+    if (saving.current || !form.current?.reportValidity() || !validDetails()) return
     saving.current = true
     setBusy(true)
     setError('')
     try {
       const result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true } })
       onSaved(result)
-      setDraft(null)
-      setMessage(
-        result.snapshotIssue
-          ? 'Draft saved. ' + result.snapshotIssue
-          : 'Assessment cycle saved.',
-      )
-      if (!draft.id) onSnapshot(result.id,result.reviewId)
+      if (continueToCoverage) edit(result.cycles.find(c => c.id === result.id), 2)
+      else setDraft(null)
+      setMessage('Assessment cycle saved.')
     } catch (e) {
       setError(e.message)
       if (e.status === 409) {
@@ -218,11 +256,195 @@ export function CycleAdmin({
     } catch(e) {setError(e.message)} finally {setBusy(false)}
   }
   if(tracking) return <CycleTracker cycle={tracking} canRead={canRead} canReopen={canReopen} onChanged={refresh} onBack={()=>setTracking(null)}/>
+  if (draft) return (
+    <section className="fa-panel fa-stack">
+      <button type="button" className="st-link" disabled={navigationGuard === 'busy'} onClick={close}>← Assessment cycles</button>
+      <div className="fa-heading-line"><h2 ref={setupHeading} tabIndex={-1}>{draft.id ? previous?.name || draft.name : 'Add assessment cycle'}</h2></div>
+      <CycleSetupProgress current={step} onSelect={navigate} disabled={navigationGuard === 'busy'} />
+      {step === 2 ? (
+        <OrganisationSnapshots key={draft.id} embedded cycles={cycles} initialCycle={draft.id}
+          configure={configure} publish={publish} api={api} refresh={refresh} guard={setCoverageGuard} />
+      ) : (
+        <form ref={form} className="fa-stack" onSubmit={e => { e.preventDefault(); navigate(step + 1) }}>
+          <fieldset className="fa-unset fa-stack" disabled={busy || (step === 0 && !configure)}>
+            {step === 0 ? (
+              <div className="fa-stack">
+                <label className="fa-field">
+                  Cycle name
+                  <input
+                    required
+                    maxLength={160}
+                    value={draft.name}
+                    onChange={(e) => set('name', e.target.value)}
+                  />
+                </label>
+                <fieldset className="fa-cycle-dates">
+                  <legend>Period covered by the answers</legend>
+                  <div className="fa-cols">
+                    {[
+                      ['dateFrom', 'Date from'],
+                      ['dateTo', 'Date to'],
+                    ].map(([k, l]) => (
+                      <label key={k} className="fa-field">
+                        {l}
+                        <input
+                          type="date"
+                          required
+                          disabled={frozen}
+                          min={minimum(
+                            k,
+                            k === 'dateTo' && draft.dateFrom,
+                          )}
+                          value={draft[k]}
+                          onChange={(e) => set(k, e.target.value)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="fa-cycle-dates">
+                  <legend>
+                    When forms can be submitted (India time)
+                  </legend>
+                  <div className="fa-cols">
+                    {[
+                      ['opensOn', 'Opens on'],
+                      ['closesOn', 'Closes on'],
+                    ].map(([k, l]) => (
+                      <label key={k} className="fa-field">
+                        {l}
+                        <input
+                          type="date"
+                          min={minimum(
+                            k,
+                            k === 'closesOn' && draft.opensOn,
+                          )}
+                          value={draft[k] || ''}
+                          onChange={(e) => set(k, e.target.value)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <small>
+                    Leave either date empty if there is no opening or
+                    closing date.
+                  </small>
+                </fieldset>
+                <fieldset className="fa-checks">
+                  <legend>
+                    Participating units and master versions
+                  </legend>
+                  {frameworks.map((f) => {
+                    const version = draft.bindings[f.id]
+                    const legacy =
+                      version &&
+                      draft.bindingSources?.[f.id] &&
+                      draft.bindingSources[f.id] !== masterFrameworkId
+                    return (
+                      <div className="fa-stack" key={f.id}>
+                        <label className="fa-tick">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(version)}
+                            disabled={frozen || !master?.published}
+                            onChange={(e) =>
+                              bindCategory(
+                                f,
+                                e.target.checked
+                                  ? master.published
+                                  : '',
+                              )
+                            }
+                          />
+                          {f.label}
+                        </label>
+                        {version && (
+                          <label className="fa-field">
+                            {f.label} questionnaire version
+                            <select
+                              disabled={frozen}
+                              value={legacy ? 'legacy' : version}
+                              onChange={(e) =>
+                                bindCategory(f, e.target.value)
+                              }
+                            >
+                              {legacy && (
+                                <option value="legacy">
+                                  Original category version {version}
+                                </option>
+                              )}
+                              {master?.versions.map((v) => (
+                                <option key={v} value={v}>
+                                  Master version {v}
+                                  {v === master.published
+                                    ? ' · Active'
+                                    : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </div>
+                    )
+                  })}
+                </fieldset>
+                <label className="fa-field">
+                  Status
+                  <select
+                    aria-label="Status"
+                    value={draft.status}
+                    onChange={(e) => set('status', e.target.value)}
+                  >
+                    {!frozen && <option value="draft">Draft</option>}
+                    {frozen && !['closed','open'].includes(previous.status) && <option value={previous.status}>{cycleStatusLabel(previous.status)}</option>}
+                    {frozen && (
+                      <option
+                        disabled={previous.status === 'closed'}
+                        value="open"
+                      >
+                        In progress
+                      </option>
+                    )}
+                    {frozen && (
+                      <option value="closed">Completed</option>
+                    )}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <CycleQuestions
+                draft={draft}
+                frameworks={frameworks}
+                api={api}
+                change={(value) => set('questionnaire', value)}
+                frozen={frozen || !configure}
+                renderSettings={renderSettings}
+              />
+            )}
+          </fieldset>
+          {(error || dateError) && <p className="fa-error" role="alert">{error || dateError}</p>}
+        </form>
+      )}
+      <div className="fa-actions fa-cycle-navigation">
+        {step > 0 && <button type="button" className="fa-action" disabled={navigationGuard === 'busy'} onClick={() => navigate(step - 1)}>Previous</button>}
+        {step < 2 && configure && (changed || !draft.id) && <button type="button" className="fa-action" disabled={busy} onClick={() => save(false)}>Save and close</button>}
+        {step < 2
+          ? <button type="button" className="primary" disabled={busy} onClick={() => navigate(step + 1)}>
+              {step === 0 ? 'Next: Questions and settings' : changed || !draft.id ? 'Save and continue to unit coverage' : 'Next: Unit coverage'}
+            </button>
+          : <button type="button" className="fa-action" disabled={navigationGuard === 'busy'} onClick={close}>Back to assessment cycles</button>}
+      </div>
+    </section>
+  )
+  const term = search.trim().toLowerCase()
+  const filtered = cycles.filter(c => (!status || c.status === status) && (!category || c.bindings[category]) &&
+    (!term || [c.name, c.organisationCoverage?.captureName].some(text => text?.toLowerCase().includes(term))))
   return (
     <section className="fa-panel fa-stack">
       <div className="fa-heading-line">
         <h2>Assessment cycles</h2>
         <button
+          id="add-assessment-cycle"
           className="fa-action"
           hidden={!configure}
           disabled={busy || !!draft}
@@ -237,202 +459,20 @@ export function CycleAdmin({
           {error}
         </p>
       )}
-      {draft && (
-        <SidePanel
-          title={draft.id ? 'Edit cycle' : 'Add cycle'}
-          onClose={close}
-          action={
-            <button
-              type="submit"
-              form={formId}
-              className="primary"
-              disabled={busy || Boolean(dateError)}
-            >
-              {busy ? 'Saving…' : 'Save cycle'}
-            </button>
-          }
-        >
-          <form id={formId} onSubmit={save} aria-busy={busy}>
-            <fieldset
-              className="fa-dialog-body fa-stack fa-unset"
-              disabled={busy}
-            >
-              <CycleSetupProgress current={step} completedThrough={step > 0 && draft.name.trim() && !dateError ? 0 : -1} />
-              <EditorTabs onSelect={setStep}
-                label="Assessment cycle setup"
-                tabs={[
-                  {
-                    label: 'Cycle details',
-                    content: (
-                      <div className="fa-stack">
-                        <label className="fa-field">
-                          Cycle name
-                          <input
-                            required
-                            maxLength={160}
-                            value={draft.name}
-                            onChange={(e) => set('name', e.target.value)}
-                          />
-                        </label>
-                        <fieldset className="fa-cycle-dates">
-                          <legend>Period covered by the answers</legend>
-                          <div className="fa-cols">
-                            {[
-                              ['dateFrom', 'Date from'],
-                              ['dateTo', 'Date to'],
-                            ].map(([k, l]) => (
-                              <label key={k} className="fa-field">
-                                {l}
-                                <input
-                                  type="date"
-                                  required
-                                  disabled={frozen}
-                                  min={minimum(
-                                    k,
-                                    k === 'dateTo' && draft.dateFrom,
-                                  )}
-                                  value={draft[k]}
-                                  onChange={(e) => set(k, e.target.value)}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
-                        <fieldset className="fa-cycle-dates">
-                          <legend>
-                            When forms can be submitted (India time)
-                          </legend>
-                          <div className="fa-cols">
-                            {[
-                              ['opensOn', 'Opens on'],
-                              ['closesOn', 'Closes on'],
-                            ].map(([k, l]) => (
-                              <label key={k} className="fa-field">
-                                {l}
-                                <input
-                                  type="date"
-                                  min={minimum(
-                                    k,
-                                    k === 'closesOn' && draft.opensOn,
-                                  )}
-                                  value={draft[k] || ''}
-                                  onChange={(e) => set(k, e.target.value)}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                          <small>
-                            Leave either date empty if there is no opening or
-                            closing date.
-                          </small>
-                        </fieldset>
-                        <fieldset className="fa-checks">
-                          <legend>
-                            Participating units and master versions
-                          </legend>
-                          {frameworks.map((f) => {
-                            const version = draft.bindings[f.id]
-                            const legacy =
-                              version &&
-                              draft.bindingSources?.[f.id] &&
-                              draft.bindingSources[f.id] !== masterFrameworkId
-                            return (
-                              <div className="fa-stack" key={f.id}>
-                                <label className="fa-tick">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(version)}
-                                    disabled={frozen || !master?.published}
-                                    onChange={(e) =>
-                                      bindCategory(
-                                        f,
-                                        e.target.checked
-                                          ? master.published
-                                          : '',
-                                      )
-                                    }
-                                  />
-                                  {f.label}
-                                </label>
-                                {version && (
-                                  <label className="fa-field">
-                                    {f.label} questionnaire version
-                                    <select
-                                      disabled={frozen}
-                                      value={legacy ? 'legacy' : version}
-                                      onChange={(e) =>
-                                        bindCategory(f, e.target.value)
-                                      }
-                                    >
-                                      {legacy && (
-                                        <option value="legacy">
-                                          Original category version {version}
-                                        </option>
-                                      )}
-                                      {master?.versions.map((v) => (
-                                        <option key={v} value={v}>
-                                          Master version {v}
-                                          {v === master.published
-                                            ? ' · Active'
-                                            : ''}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </label>
-                                )}
-                              </div>
-                            )
-                          })}
-                        </fieldset>
-                        <label className="fa-field">
-                          Status
-                          <select
-                            aria-label="Status"
-                            value={draft.status}
-                            onChange={(e) => set('status', e.target.value)}
-                          >
-                            {!frozen && <option value="draft">Draft</option>}
-                            {frozen && (
-                              <option
-                                disabled={previous.status === 'closed'}
-                                value="open"
-                              >
-                                In progress
-                              </option>
-                            )}
-                            {frozen && (
-                              <option value="closed">Completed</option>
-                            )}
-                          </select>
-                        </label>
-                      </div>
-                    ),
-                  },
-                  {
-                    label: 'Questions and responses',
-                    content: (
-                      <CycleQuestions
-                        draft={draft}
-                        frameworks={frameworks}
-                        api={api}
-                        change={(value) => set('questionnaire', value)}
-                        frozen={frozen}
-                        renderSettings={renderSettings}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </fieldset>
-            {(dateError || error) && (
-              <p className="fa-error fa-cycle-error" role="alert">
-                {dateError || error}
-              </p>
-            )}
-          </form>
-        </SidePanel>
-      )}
-      {cycles.map((c) => (
+      <div className="fa-cycle-filters">
+        <label className="fa-field">Search cycles<input type="search" placeholder="Cycle or snapshot name" value={search} onChange={e => setSearch(e.target.value)} /></label>
+        <label className="fa-field">Status<select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">All statuses</option>
+          {[...new Set(cycles.map(c => c.status))].sort().map(s => <option key={s} value={s}>{cycleStatusLabel(s)}</option>)}
+        </select></label>
+        <label className="fa-field">Participating category<select aria-label="Participating category" value={category} onChange={e => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {frameworks.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+        </select></label>
+        {(search || status || category) && <button className="st-link" onClick={() => { setSearch(''); setStatus(''); setCategory('') }}>Clear filters</button>}
+      </div>
+      {!filtered.length && <p role="status">{cycles.length ? 'No cycles match these filters.' : 'No assessment cycles yet.'}</p>}
+      {filtered.map((c) => (
         <article className="fa-record fa-cycle-card st-cycle" key={c.id}>
           <div className="fa-record-info">
             <h3>{c.name}</h3>
@@ -470,10 +510,11 @@ export function CycleAdmin({
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           {publish && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
             <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
-          <button className="fa-action" onClick={() => onSnapshot(c.id)}>
-            Organisational snapshot
+          <button id={'cycle-coverage-' + c.id} className="fa-action" onClick={() => edit(c, 2)}>
+            Unit coverage
           </button>
           <button
+            id={'cycle-edit-' + c.id}
             hidden={!configure}
             className="fa-action"
             aria-label={'Edit ' + c.name}

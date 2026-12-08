@@ -1,25 +1,20 @@
 import React from 'react'
 
-const stages = [
-  'Cycle details',
-  'Questions and settings',
-  'Organisational snapshot',
-  'Unit coverage',
-]
-export function CycleSetupProgress({ current, completedThrough = current - 1, complete = false }) {
+const stages = ['Cycle details', 'Questions and settings', 'Unit coverage']
+
+export function CycleSetupProgress({ current, onSelect, disabled }) {
   return (
-    <ol
-      className="fa-cycle-progress"
-      aria-label="Assessment cycle setup progress"
-    >
-      {stages.map((name, index) => (
-        <li
-          key={name}
-          aria-current={index === current && !complete ? 'step' : undefined}
-        >
-          <span>{index <= completedThrough || complete ? '✓' : index + 1}</span> {name}
-        </li>
-      ))}
-    </ol>
+    <nav aria-label="Assessment cycle setup">
+      <ol className="fa-cycle-progress">
+        {stages.map((name, index) => (
+          <li key={name}>
+            <button type="button" aria-current={index === current ? 'step' : undefined}
+              disabled={disabled} onClick={() => onSelect(index)}>
+              <span aria-hidden="true">{index < current ? '✓' : index + 1}</span>{name}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
   )
 }

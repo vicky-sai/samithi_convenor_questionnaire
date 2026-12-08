@@ -1553,6 +1553,10 @@ function DefinitionEditor({ editor, setEditor }) {
   }
   const answers = (
     <div className="fa-stack fa-answer-settings">
+      <div className="fa-answer-question" lang="en">
+        <small>Question in English</small>
+        <p>{title(item.label) || 'Enter the English question in Details.'}</p>
+      </div>
       <ValueEditor
         item={item}
         change={change}
@@ -2324,8 +2328,6 @@ export function FrameworkAdmin({
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
-  const [snapshotReview, setSnapshotReview] = useState(null)
-  const [snapshotCycle, setSnapshotCycle] = useState('')
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
   const [legacySubmissions, setLegacySubmissions] = useState(false)
@@ -2418,19 +2420,16 @@ export function FrameworkAdmin({
   }
   const base = () => ({ catalog, revision: frame.draftRevision, id: frame.id })
   const changeTab = async (id) => {
-    if (tab === 'snapshots' && id !== tab && snapshotGuard) {
+    if (id !== tab && snapshotGuard === 'busy') return
+    if (id !== tab && snapshotGuard) {
       const discard = await ask(
-        'Discard unit selections?',
-        'Leaving this page will discard your unsaved coverage changes.',
+        'Leave without saving?',
+        'Unsaved changes on this screen will be discarded.',
         'Discard and leave',
       )
       if (!discard) return
     }
     if (tab !== id) setSnapshotGuard(false)
-    if (id === 'snapshots' && tab !== id) {
-      setSnapshotCycle('')
-      setSnapshotReview(null)
-    }
     setTab(id)
     setTerm('')
     setFilter('all')
@@ -2891,7 +2890,7 @@ export function FrameworkAdmin({
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
       {tab === 'snapshots' && (
-        <OrganisationSnapshots cycles={state.cycles} initialCycle={snapshotCycle} initialReview={snapshotReview} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
+        <OrganisationSnapshots cycles={state.cycles} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
       {tab === 'submissions' && (legacySubmissions ? (
         <button className="st-link" onClick={() => setLegacySubmissions(false)}>Back to submission tracker</button>
@@ -2910,11 +2909,7 @@ export function FrameworkAdmin({
               <IndicatorSettings {...props} includeEvidence={false} />
             </>
           )}
-          onSnapshot={(id, reviewId) => {
-            changeTab('snapshots')
-            setSnapshotCycle(id)
-            setSnapshotReview(reviewId || null)
-          }}
+          guard={setSnapshotGuard}
           onSaved={onCycleSaved}
           canRead={state.canReadSubmissions || can('responses')}
           canReopen={can('reopen')}
