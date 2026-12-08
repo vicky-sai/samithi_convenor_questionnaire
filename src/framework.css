@@ -244,6 +244,44 @@ main.convenor-workspace {
   color: var(--muted);
   line-height: 1.5;
 }
+.cycle-period p {
+  margin: 0;
+  color: var(--ink);
+}
+.cycle-period strong { margin-inline-end: .35rem; }
+.portal-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1.25rem;
+  margin: .65rem 0;
+}
+.portal-identity dt { font-size: .76rem; color: var(--muted); }
+.portal-identity dd {
+  margin: .1rem 0 0;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.signin-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .8rem;
+}
+.signin-tools .back { margin: 0; }
+.receipt > p { max-width: 64ch; margin: .65rem auto; }
+.receipt-actions {
+  display: grid;
+  justify-items: center;
+  gap: .65rem;
+  margin: 1.2rem auto 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.receipt-actions .sdf-cycle-switch { width: min(100%, 25rem); margin: 0; text-align: start; }
+.receipt-actions p { font-size: .88rem; max-width: 50ch; }
+
 .cycle-period time {
   white-space: nowrap;
 }

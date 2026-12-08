@@ -1,3 +1,4 @@
+import { unitProfileConfirmed, unitProfileFields } from '../src/framework.js'
 import { once } from './idempotency.js'
 import {runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
@@ -1280,6 +1281,7 @@ export async function workspace(p, b) {
         samithi: unit.samithi,
         category: unit.category,
         ...f?.unit,
+        signedInName: p.name,
         role: 'convenor',
       },
       cycle,
@@ -1319,18 +1321,14 @@ export async function workspace(p, b) {
     if (b.revision !== f.revision) conflict()
     if (b.action === 'confirm') {
       if (
-        !['state', 'district', 'samithi'].includes(b.field) ||
+        !unitProfileFields.includes(b.field) ||
         typeof b.value !== 'boolean'
       )
         reject(400, 'Select a listed detail and confirm Yes or No.')
       f.confirmations[b.field] = b.value
     } else {
-      if (
-        !['state', 'district', 'samithi'].every(
-          (k) => typeof f.confirmations[k] === 'boolean',
-        )
-      )
-        reject(400, 'Verify all three unit details first.')
+      if (!unitProfileConfirmed(f.confirmations))
+        reject(400, 'Confirm Yes for all three unit details before continuing.')
       if (['answer', 'skip', 'clear'].includes(b.action)) {
         const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)
         if (!q) reject(400, 'This question is unavailable.')

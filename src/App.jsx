@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
 import { copy } from './copy.js'
-import { assessmentSummary } from './framework.js'
+import { assessmentSummary, unitProfileConfirmed } from './framework.js'
 import { Assessment, ResponseList, ReviewCounts } from './Assessment.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { FrameworkAdmin } from './FrameworkAdmin.jsx'
@@ -30,6 +30,7 @@ import {
   Guide,
   Header,
   Journey,
+  PortalIdentity,
   LanguageChooser,
   Receipt,
   Verification,
@@ -49,15 +50,14 @@ function CyclePeriod({ cycle, lang }) {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   })
   const date = (value) => <time dateTime={value}>{format.format(new Date(value))}</time>
-  if (cycle.opensOn || cycle.closesOn)
-    return <p className="cycle-period">
+  return <div className="cycle-period">
+    {cycle.dateFrom && cycle.dateTo && <p><strong>Reporting period</strong> {date(cycle.dateFrom)} – {date(cycle.dateTo)}</p>}
+    {(cycle.opensOn || cycle.closesOn) && <small>
       {cycle.opensOn && <>Opens {date(cycle.opensOn)}</>}
       {cycle.opensOn && cycle.closesOn && ' · '}
       {cycle.closesOn && <>Closes {date(cycle.closesOn)}</>}
-    </p>
-  return cycle.dateFrom && cycle.dateTo && (
-    <p className="cycle-period">Reporting period · {date(cycle.dateFrom)} – {date(cycle.dateTo)}</p>
-  )
+    </small>}
+  </div>
 }
 
 export default function App() {
@@ -76,7 +76,6 @@ export default function App() {
     [busy, setBusy] = useState(false)
   const [liveLogin,setLiveLogin]=useState(null),[saiReview,setSaiReview]=useState(false)
   useEffect(()=>{ api('loginOptions').then(r=>setLiveLogin(r.live)).catch(e=>setError(e.message)) },[])
-  const [returned, setReturned] = useState(false)
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
@@ -120,7 +119,6 @@ export default function App() {
     }
     const record = state.assessment
     setSavedAssessment(record)
-    setReturned(!!record?.has_submitted)
     if (!record || (!state.cycle.writable && !record.has_submitted)) {
       setPage('cycleReview')
       return
@@ -128,7 +126,7 @@ export default function App() {
     setPage(
       record.has_submitted
         ? 'receipt'
-        : Object.keys(record.confirmations).length < 3
+        : !unitProfileConfirmed(record.confirmations)
           ? 'details'
           : 'form',
     )
@@ -359,8 +357,13 @@ export default function App() {
       </select>
     </label>
   )
-  const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your role' : page === 'admin' ? 'Administration' : page === 'report' ? 'Assessment cycles' : t('newTitle')
+  const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your role' : page === 'admin' ? 'Administration' : page === 'report' ? (workspace?.rights.includes('responses') ? 'Submissions' : 'Assessment cycles') : t('newTitle')
   const convenor = profile?.role === 'convenor'
+  const isViewer = page === 'viewer' || page === 'report'
+  const languageButton = <button type="button" className="secondary locale-switch"
+    aria-label={t('choose')} onClick={() => setModal('languages')}>
+    <Globe2 size={16} />{languages.find(l => l.id === lang)?.name}
+  </button>
   const cardPage = ['welcome', 'phone', 'otp', 'details', 'receipt'].includes(
     page,
   )
@@ -380,7 +383,10 @@ export default function App() {
           <div className="convenor-heading">
             <div>
               <h1>{title}</h1>
+              <PortalIdentity profile={profile} workspace={workspace} />
               <CyclePeriod cycle={workspace.cycle} lang={lang} />
+              {page !== 'receipt' && workspace.cycles.length > 1 &&
+                <button className="text-button" onClick={() => setModal('formOptions')}>Change assessment cycle</button>}
             </div>
             <button className="secondary convenor-options" aria-label="Form options" title="Form options"
               aria-haspopup="dialog" onClick={() => setModal('formOptions')}>
@@ -389,32 +395,17 @@ export default function App() {
           </div>
         ) : <div className="page-heading">
           <div>
-            <div className="eyebrow">
-              <span />
-              {page === 'admin'
-                ? 'Samithi Development Framework'
-                : ['report','viewer'].includes(page)
-                  ? 'Office bearer portal'
-                  : 'Member portal'}
-            </div>
+            {page === 'admin' && <div className="eyebrow"><span />Samithi Development Framework</div>}
             <h1>{title}</h1>
-            <p>
+            {isViewer ? <PortalIdentity profile={profile} workspace={workspace} /> : <p>
               {page === 'welcome'
-                ? 'A guided reflection on your Samithi’s journey of service.'
+                ? 'Reflect on how your Samithi or Bhajan Mandali serves Bhagawan’s vision of self-realisation through self-transformation.'
                 : profile
                   ? [profile.name, profile.samithi].filter(Boolean).join(' · ')
                   : t('greeting')}
-            </p>
+            </p>}
           </div>
-          {page !== 'welcome' && (
-            <button
-              className="secondary locale-switch"
-              onClick={() => setModal('languages')}
-            >
-              <Globe2 size={16} />
-              {languages.find((l) => l.id === lang)?.name}
-            </button>
-          )}
+          {profile && languageButton}
         </div>}
         {!convenor && !['admin','viewer'].includes(page) && !(page==='report' && workspace?.rights.includes('responses')) && cycleSelector}
         {!convenor && unitSelector}
@@ -454,14 +445,12 @@ export default function App() {
                     (page === 'phone' ? requestOtp : verifyCredential)()
                 }}
               >
-                <button
-                  type="button"
-                  className="back"
-                  onClick={() => go(page === 'otp' ? 'phone' : 'welcome')}
-                >
-                  <ChevronLeft size={15} />
-                  {t('back')}
-                </button>
+                <div className="signin-tools">
+                  <button type="button" className="back" onClick={() => go(page === 'otp' ? 'phone' : 'welcome')}>
+                    <ChevronLeft size={15} />{t('back')}
+                  </button>
+                  {languageButton}
+                </div>
                 <FlowTitle
                   icon={page === 'phone' ? Smartphone : KeyRound}
                   title={
@@ -595,11 +584,12 @@ export default function App() {
             {page === 'details' && (
               <Verification
                 {...{ profile, a, busy, t }}
+                saving={savingAnswers || Boolean(failure)}
                 onSave={(field, value) => enqueue('confirm', field, value)}
-                onContinue={() => go('form')}
+                onContinue={() => unitProfileConfirmed(savedAssessment.confirmations) && go('form')}
               />
             )}
-            {page === 'receipt' && <Receipt {...{ a, t, returned }} onView={() => setModal('submittedResponses')} />}
+            {page === 'receipt' && <Receipt {...{ a, t, lang }} cycleName={workspace.cycle.name} cycleSelector={workspace.cycles.length > 1 && cycleSelector} onView={() => setModal('submittedResponses')} />}
           </div>
         )}
         {workspace?.accessModes?.length>1 && <label className="sdf-unit-switch">Role and jurisdiction
@@ -655,6 +645,7 @@ export default function App() {
         <SidePanel dismissOnBackdrop title="Submitted responses" onClose={() => setModal('')}>
           <div className="fa-dialog-body">
             <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
+            <CyclePeriod cycle={workspace.cycle} lang={lang} />
             <ResponseList catalog={submitted.catalog} record={submitted.record} lang={lang}/>
           </div>
         </SidePanel>
@@ -726,6 +717,7 @@ export default function App() {
           }}
         >
           <div className="fa-dialog-body">
+            <CyclePeriod cycle={workspace.cycle} lang={lang} />
             <ReviewCounts summary={assessmentSummary(workspace.catalog, a)} />
             <p>
               Submitting will save this version of your responses for authorised
@@ -746,10 +738,7 @@ export default function App() {
               onClick={async () => {
                 const ok = await submitAssessment()
                 setModal('')
-                if (ok) {
-                  setReturned(false)
-                  go('receipt')
-                }
+                if (ok) go('receipt')
               }}
             >
               {t('submit')}

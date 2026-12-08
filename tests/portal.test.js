@@ -288,6 +288,15 @@ test('role workflows, scope, versions, immutable submission and resume', async (
     assert.equal(r.statusCode, 200)
     revision++
   }
+  const paused = (await (await login('9000000101'))('state')).body.assessment
+  assert.equal(paused.confirmations.district, false)
+  for (const action of ['answer', 'skip', 'clear', 'submit']) {
+    const denied = await convenor(action, { id: 'PR-ESTABLISHED', value: 22, revision })
+    assert.equal(denied.statusCode, 400)
+    assert.match(denied.body.error, /Confirm Yes for all three/)
+  }
+  assert.equal((await convenor('confirm', {field:'district', value:true, revision})).statusCode, 200)
+  revision++
   const at = await convenor('answer', {
     id: 'PR-ESTABLISHED',
     value: 22,
@@ -2580,7 +2589,11 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
   const chooser=await state()
   assert.equal(chooser.body.profile.role,'access')
   const [district,province]=chooser.body.accessModes
-  assert.equal((await state(district.id)).body.scopeLabel,'District A')
+  const districtView = (await state(district.id)).body
+  assert.deepEqual(districtView.jurisdictions, [
+    {level:'district', locale:'District A', scope:'District A', designations:['President']},
+  ])
+  assert.equal(districtView.scopeLabel,'District A')
   assert.equal((await state(province.id)).body.groupLevels[0],'district')
   assert.equal((await state('viewer')).statusCode,403)
   assert.equal((await state('admin')).statusCode,403)
@@ -2598,6 +2611,9 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
   assert.equal(hierarchyReads,previousReads)
   assert.equal(questionnaire.statusCode,200,questionnaire.body.error)
   assert.equal(questionnaire.body.profile.role,'convenor')
+  assert.equal(questionnaire.body.profile.signedInName,member.MemberName)
+  assert.equal(questionnaire.body.designation,'Convenor')
+  assert.equal(questionnaire.body.localeName,'Samithi A')
   assert.equal((await call('trackerCycles',{accessMode:unit.id},cookie)).statusCode,403)
   assert.equal((await call('answer',{accessMode:province.id},cookie)).statusCode,403)
 })

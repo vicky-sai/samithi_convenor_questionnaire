@@ -1,3 +1,7 @@
+export const unitProfileFields = ['state', 'district', 'samithi']
+export const unitProfileConfirmed = confirmations =>
+  unitProfileFields.every(field => confirmations?.[field] === true)
+
 import { selectionInstruction } from './data/selection-instruction.js'
 
 export function label(value, lang = 'en', dictionary = {}) {

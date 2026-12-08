@@ -16,6 +16,9 @@ import {
   X,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
+import { categoryName } from './data/tracker-category.js'
+import { scopeNames } from './data/sai-access.js'
+import { unitProfileConfirmed, unitProfileFields } from './framework.js'
 import { copy } from './copy.js'
 
 export function Header({ onGuide, lang, profile, onLogout }) {
@@ -278,7 +281,31 @@ export function FlowTitle({ icon: Icon = ClipboardList, title, description }) {
     </>
   )
 }
-export function Verification({ profile, a, onSave, busy, t, onContinue }) {
+export function PortalIdentity({ profile, workspace }) {
+  const convenor = profile.role === 'convenor'
+  const level = profile.role === 'dp' ? 'district' : profile.role
+  const localRole = {district: 'District President', state: 'State viewer', national: 'National viewer'}
+  const jurisdictions = workspace.jurisdictions || (localRole[level] ? [{
+    level, locale: level === 'national' ? profile.samithi : profile[level], designations: [localRole[level]],
+  }] : [])
+  const detail = (label, value) => value && <div><dt>{label}</dt><dd>{value}</dd></div>
+  return <dl className="portal-identity">
+    {detail('Signed in as', profile.signedInName || profile.name)}
+    {convenor ? <>
+      {detail('Designation', workspace.designation || 'Convenor')}
+      {detail(categoryName(profile.category) || 'Unit', profile.samithi)}
+      {workspace.localeName !== profile.samithi && detail('Assigned locale', workspace.localeName)}
+      {detail('District', profile.district)}
+      {detail('State', profile.state)}
+    </> : jurisdictions.map(jurisdiction => <React.Fragment key={[jurisdiction.level, jurisdiction.scope || jurisdiction.locale].join('/')}>
+      {detail('Designation', jurisdiction.designations.join(' · '))}
+      {detail(scopeNames[jurisdiction.level] + ' jurisdiction', jurisdiction.scope || jurisdiction.locale)}
+      {jurisdiction.scope && jurisdiction.locale !== jurisdiction.scope && detail('Assigned locale', jurisdiction.locale)}
+    </React.Fragment>)}
+  </dl>
+}
+
+export function Verification({ profile, a, onSave, busy, saving, t, onContinue }) {
   return (
     <div className="card form-card">
       <FlowTitle
@@ -287,10 +314,10 @@ export function Verification({ profile, a, onSave, busy, t, onContinue }) {
         description={t('detailsHelp')}
       />
       <div className="verify-list">
-        {['state', 'district', 'samithi'].map((f) => (
+        {unitProfileFields.map((f) => (
           <div key={f}>
             <div>
-              <small>{t(f)}</small>
+              <small>{f === 'samithi' && profile.category === 'bhajan-mandali' ? 'Bhajan Mandali' : t(f)}</small>
               <strong>{profile[f]}</strong>
             </div>
             <div className="binary">
@@ -310,10 +337,10 @@ export function Verification({ profile, a, onSave, busy, t, onContinue }) {
         ))}
       </div>
       {Object.values(a.confirmations).includes(false) && (
-        <p className="notice">{t('corrections')}</p>
+        <p className="notice" role="status">{t('corrections')}</p>
       )}
       <button
-        disabled={busy || Object.keys(a.confirmations).length < 3}
+        disabled={busy || saving || !unitProfileConfirmed(a.confirmations)}
         className="primary wide"
         onClick={onContinue}
       >
@@ -322,28 +349,28 @@ export function Verification({ profile, a, onSave, busy, t, onContinue }) {
     </div>
   )
 }
-export function Receipt({ a, t, returned, onView }) {
+export function Receipt({ a, t, lang, cycleName, cycleSelector, onView }) {
   return (
     <div className="card form-card receipt">
       <span className="receipt-icon">
         <Sprout size={38} />
       </span>
       <h2>{t('thanks')}!</h2>
-      <h3>{t('complete')}</h3>
-      <p>
-        {returned
-          ? t('already')
-          : 'Your responses have been saved for your District President.'}
-      </p>
+      <h3>{t('complete')} · {cycleName}</h3>
+      <p>Thank you for taking the time to complete this reflection. Your responses will help you strengthen your {categoryName(a.unit.category) || 'unit'}. The outcome will be shared with you directly or through your District President.</p>
+      <p>May Swami guide your {categoryName(a.unit.category) || 'unit'} in putting His message into practice. Through service and self-transformation, may each of us realise our own innate divinity.</p>
       <p className="fine">
         <CircleCheck size={16} />
-        {new Date(a.submitted_at).toLocaleDateString(undefined, {
+        {new Date(a.submitted_at).toLocaleDateString(lang, {
           day: 'numeric',
           month: 'long',
           year: 'numeric',
         })}
       </p>
-      <button className="secondary" onClick={onView}>View submitted responses</button>
+      <div className="receipt-actions">
+        {cycleSelector && <>{cycleSelector}<p>Choose an assessment cycle to revisit an earlier form. For a submitted cycle, open the responses below.</p></>}
+        <button className="secondary" onClick={onView}>View submitted responses</button>
+      </div>
     </div>
   )
 }

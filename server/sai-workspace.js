@@ -199,7 +199,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     if (body.action === 'questionLanguage') return workspace(admin, body)
     const { key, locale, localeName } = selected.assignment
     const result = await convenorWorkspace(member, actor, body, { unit: { key, locale, name: localeName } }, false)
-    if (body.action === 'state') Object.assign(result, { accessMode: selected.id, accessModes: choices })
+    if (body.action === 'state') Object.assign(result, { accessMode: selected.id, accessModes: choices, designation: selected.designation, localeName })
     return result
   }
   const adminMode = rights.length > 0
@@ -261,6 +261,9 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
           : scope === 'state'
             ? ['district', 'unit']
             : ['state', 'district', 'unit']
+      result.jurisdictions = scopes.viewer.map(s => ({
+        level: s.kind, locale: selected?.assignment.localeName || s.name, scope: s.name, designations: s.designations || [],
+      }))
       result.scopeLabel = scopes.viewer.map((s) => s.name).join(' · ')
     }
   } else if (mode === 'admin') {
@@ -284,6 +287,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     result = await workspace(admin, body)
   } else {
     result = await convenorWorkspace(member, actor, body, respondents.get(mode), review)
+    if (body.action === 'state') result.designation = scopes.respondent.find(s => s.key === mode)?.designations?.join(' · ')
   }
   if (body.action === 'state')
     Object.assign(result, { accessMode: selected?.id || mode, accessModes: choices || modes })

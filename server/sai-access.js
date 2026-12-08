@@ -389,7 +389,7 @@ export function memberRoleChoices(member, rules) {
         a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
       if (!entry) continue
       const id = [assignment.sourceType, assignment.sourceId, assignment.key].join('/')
-      choices.set(id, { id, assignment, scopeKind: rule.scopeKind,
+      choices.set(id, { id, assignment, designation: assignment.name || entry.name, scopeKind: rule.scopeKind,
         name: [assignment.name || entry.name, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ') })
     }
   }
@@ -414,10 +414,16 @@ export function matchedScopes(member, rules, hierarchy, includeInactiveViewers =
             a.sourceId === assignment.sourceId,
         ),
     )
-    if (node.kind === 'unit') {
-      if (matching.some((rule) => rule.canFill && !rule.canView))
-        respondent.set(node.key, node)
-    } else if (matching.some((rule) => rule.canView)) viewer.set(node.key, node)
+    const grants = matching.filter(rule => node.kind === 'unit' ? rule.canFill && !rule.canView : rule.canView)
+    if (!grants.length) continue
+    const scopes = node.kind === 'unit' ? respondent : viewer
+    const entry = grants[0].assignments.find(a =>
+      a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
+    const designation = assignment.name || entry.name
+    const names = scopes.get(node.key)?.designations || []
+    scopes.set(node.key, designation
+      ? { ...node, designations: [...new Set([...names, designation])] }
+      : scopes.get(node.key) || node)
   }
   return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
 }
