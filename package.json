@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
     "access:code": "node scripts/access-code.js",
+    "db:translation-scope": "node --env-file-if-exists=.env scripts/install-translation-scope.js",
     "db:question-assessment": "node --env-file-if-exists=.env scripts/install-question-assessment.js",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.js"
   },

@@ -20,7 +20,7 @@ export const permissions = {
     group: 'Frameworks and assessment cycles',
     label: 'Edit translations',
     action: 'Enter regional wording for questionnaire content and mark a translation as reviewed. Final approval requires publishing permission.',
-    scope: 'Supported regional languages in working framework drafts.',
+    scope: 'Working framework drafts in the regional languages selected for this role.',
     localScope: 'Working framework drafts in the languages assigned to this translator.',
   },
   reopen: {

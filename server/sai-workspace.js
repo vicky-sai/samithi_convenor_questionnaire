@@ -4,7 +4,7 @@ import { query } from './database.js'
 import {
   accessRules,
   matchedScopes,
-  memberRights,
+  memberAdminAccess,
   saiMember,
 } from './sai-access.js'
 import {
@@ -131,7 +131,9 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       !publicNumbers.has(member.phone))
   )
     throw problem(403, 'This review account is inactive.')
-  const rights = review ? [] : await memberRights(member)
+  const { rights, translationLanguages } = review
+    ? { rights: [], translationLanguages: [] }
+    : await memberAdminAccess(member)
   const actor = review ? member.phone : (reviewAdmin ? 'review-admin-' : 'sai-') + member.saiId
   const admin = {
     role: 'delegated',
@@ -139,6 +141,7 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     name: member.name,
     phone: actor,
     rights,
+    translationLanguages,
   }
   if (!review)
     await query(

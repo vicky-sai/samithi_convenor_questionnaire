@@ -38,6 +38,7 @@ import {
   Users,
   Languages,
 } from 'lucide-react'
+import { TranslationLanguages } from './TranslationLanguages.jsx'
 import { languages } from './data/catalog.js'
 import {
   label as title,
@@ -2139,31 +2140,8 @@ function AccountEditor({ item, change, isNew, frameworks }) {
         </div>
       )}
       {item.role === 'translator' && (
-        <fieldset className="fa-checks">
-          <legend>
-            Languages this person can translate (choose at least one)
-          </legend>
-          {languages
-            .filter((l) => l.id !== 'en')
-            .map((l) => {
-              const assigned = item.translationLanguages || []
-              return (
-                <Tick
-                  key={l.id}
-                  label={l.english}
-                  checked={assigned.includes(l.id)}
-                  onChange={(yes) =>
-                    update(
-                      'translationLanguages',
-                      yes
-                        ? [...assigned, l.id]
-                        : assigned.filter((id) => id !== l.id),
-                    )
-                  }
-                />
-              )
-            })}
-        </fieldset>
+        <TranslationLanguages selected={item.translationLanguages}
+          onChange={(value) => update('translationLanguages', value)} />
       )}
       {item.role === 'convenor' && (
         <Field
@@ -2792,6 +2770,7 @@ export function FrameworkAdmin({
                 onEditingChange={setTranslationEditing}
                 frame={frame.id}
                 editable={isDraft && canEditTranslations(state.profile)}
+                editableLanguages={state.profile.role === 'delegated' ? state.profile.translationLanguages || [] : undefined}
                 canApprove={isDraft && can('publish')}
                 onSaved={refresh}
               />
@@ -2928,7 +2907,7 @@ export function FrameworkAdmin({
             editionId={edition?.id}
             onEditingChange={setTranslationEditing}
             frame={frame?.id}
-            assignedLanguages={state.profile.role==='translator' ? state.profile.translationLanguages || [] : undefined}
+            assignedLanguages={state.profile.translationLanguages || []}
             editable={isDraft && canEditTranslations(state.profile)}
           />
         </>

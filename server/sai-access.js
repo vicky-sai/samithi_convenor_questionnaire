@@ -10,6 +10,7 @@ import {
   normaliseSaiId,
   validRulePermission,
 } from '../src/data/sai-access.js'
+import { questionLanguages } from './question-languages.js'
 import { adminPermissions } from '../src/data/permissions.js'
 
 const positiveId = (v) => checkedId(v, 9007199254740991n)
@@ -41,6 +42,7 @@ async function configuration(q) {
   const features = await q(
     'SELECT p.role_id AS id,p.permission_code AS code FROM role_permission p JOIN app_role r ON r.id=p.role_id WHERE r.portal_name IS NOT NULL',
   )
+  const roleLanguages = await q('SELECT role_id AS id, locale_code AS locale FROM role_translation_language ORDER BY locale_code')
   const admins = await q(
     'SELECT sai_id AS saiId,name,mobile,active,revision FROM sai_admin_profile ORDER BY name,sai_id',
   )
@@ -53,6 +55,7 @@ async function configuration(q) {
     defaultReview: !liveRoleCatalogue(),
     roles: roles.map((r) => ({
       ...r,
+      translationLanguages: roleLanguages.filter((row) => row.id === r.id).map((row) => row.locale),
       features: features
         .filter((f) => f.id === r.id && Object.hasOwn(adminPermissions, f.code))
         .map((f) => f.code),
@@ -220,6 +223,8 @@ export async function manageSaiAccess(profile, body) {
           item.features.some((f) => !Object.hasOwn(adminPermissions, f))
         )
           throw problem(400, 'Select at least one supported permission.')
+        const translates = item.features.includes('translate')
+        let locales = translates ? item.translationLanguages : []
         objectId = item.id
         if (objectId) {
           updated(
@@ -228,6 +233,10 @@ export async function manageSaiAccess(profile, body) {
               [name, objectId, item.revision],
             ),
           )
+          // Older editors can change other permissions while retaining an existing scope.
+          if (translates && locales === undefined)
+            locales = (await q('SELECT locale_code FROM role_translation_language WHERE role_id=?', [objectId])).map((row) => row.locale_code)
+          await q('DELETE FROM role_translation_language WHERE role_id=?', [objectId])
           await q('DELETE FROM role_permission WHERE role_id=?', [objectId])
         } else
           objectId = (
@@ -236,6 +245,11 @@ export async function manageSaiAccess(profile, body) {
               name,
             ])
           ).insertId
+        if (translates && (!Array.isArray(locales) || !locales.length ||
+          locales.some((locale) => !questionLanguages.some(({ id }) => id === locale))))
+          throw problem(400, 'Select at least one supported regional language for Edit translations.')
+        for (const locale of new Set(locales))
+          await q('INSERT INTO role_translation_language(role_id,locale_code) VALUES (?,?)', [objectId, locale])
         for (const feature of new Set(item.features))
           await q(
             'INSERT INTO role_permission(role_id,permission_code) VALUES (?,?)',
@@ -366,15 +380,19 @@ export function matchedScopes(member, rules, hierarchy) {
   return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
 }
 
-export async function memberRights(member) {
+export async function memberAdminAccess(member) {
   const rows = await query(
-    `SELECT DISTINCT p.permission_code AS feature FROM sai_admin_profile a JOIN sai_admin_role ar ON ar.sai_id=a.sai_id
-    JOIN role_permission p ON p.role_id=ar.role_id WHERE a.sai_id=? AND a.active=1`,
+    `SELECT DISTINCT p.permission_code AS feature, l.locale_code AS locale
+     FROM sai_admin_profile a JOIN sai_admin_role ar ON ar.sai_id=a.sai_id
+     JOIN role_permission p ON p.role_id=ar.role_id
+     LEFT JOIN role_translation_language l ON l.role_id=p.role_id AND p.permission_code='translate'
+     WHERE a.sai_id=? AND a.active=1`,
     [member.saiId],
   )
-  return rows
-    .map((r) => r.feature)
-    .filter((f) => Object.hasOwn(adminPermissions, f))
+  return {
+    rights: [...new Set(rows.map((r) => r.feature).filter((f) => Object.hasOwn(adminPermissions, f)))],
+    translationLanguages: rows.map((r) => r.locale).filter(Boolean),
+  }
 }
 
 export const accessRules = async (review) =>

@@ -7,6 +7,14 @@ import {
 import { adminPermissions } from './data/permissions.js'
 import { PermissionList } from './PermissionList.jsx'
 
+import { TranslationLanguages, translationLanguageNames } from './TranslationLanguages.jsx'
+
+function describeFeatures(role) {
+  return role.features.map((code) => code === 'translate'
+    ? adminPermissions[code].label + ' (' + translationLanguageNames(role.translationLanguages) + ')'
+    : adminPermissions[code].label).join(' · ')
+}
+
 const lists = {
   rules: ['Sai Connect access rules', 'Add access rule', 'saveAccessRule'],
   roles: ['Admin roles', 'Create admin role', 'saveAccessRole'],
@@ -21,7 +29,7 @@ const defaults = {
     scopeKind: 'unit',
     active: true,
   },
-  roles: { name: '', features: [] },
+  roles: { name: '', features: [], translationLanguages: [] },
   admins: { name: '', saiId: '', mobile: '', active: true, roleIds: [] },
 }
 
@@ -186,7 +194,7 @@ export function SaiAccessAdmin({ api }) {
           .join(', '),
       ].filter(Boolean).join(' · ')
     if (tab === 'roles')
-      return row.features.map((f) => adminPermissions[f].label).join(' · ')
+      return describeFeatures(row)
     return [
       row.canFill && 'Fill and submit',
       row.canView && 'View submissions and tracker',
@@ -207,9 +215,9 @@ export function SaiAccessAdmin({ api }) {
       .filter(Boolean)
       .join(' · ')
   }
-  const assignedPermissions = tab === 'admins' && item
-    ? [...new Set(data.roles.filter((role) => item.roleIds.includes(role.id)).flatMap((role) => role.features))]
-    : []
+  const assignedRoles = tab === 'admins' && item ? data.roles.filter((role) => item.roleIds.includes(role.id)) : []
+  const assignedPermissions = [...new Set(assignedRoles.flatMap((role) => role.features))]
+  const assignedLanguages = assignedRoles.flatMap((role) => role.translationLanguages)
   return (
     <section className="fa-panel fa-stack" aria-label="User access">
       <nav className="fa-tabs" aria-label="Access configuration">
@@ -356,7 +364,10 @@ export function SaiAccessAdmin({ api }) {
                 <section className="fa-stack" aria-label="Permitted features">
                   <h3>Permitted features</h3>
                   <PermissionList codes={Object.keys(adminPermissions)} checked={item.features}
-                    onChange={(key, yes) => toggle('features', key, yes)} />
+                    onChange={(key, yes) => toggle('features', key, yes)}
+                    permissionDetail={(code) => code === 'translate' && item.features.includes(code) && (
+                      <TranslationLanguages selected={item.translationLanguages} onChange={(value) => field('translationLanguages', value)} />
+                    )} />
                 </section>
               )}
               {tab === 'admins' && (
@@ -399,7 +410,7 @@ export function SaiAccessAdmin({ api }) {
                         />
                         <span>
                           {r.name}<br />
-                          <small>{r.features.map((f) => adminPermissions[f].label).join(' · ')}</small>
+                          <small>{describeFeatures(r)}</small>
                         </span>
                       </label>
                     ))}
@@ -409,7 +420,8 @@ export function SaiAccessAdmin({ api }) {
                     {assignedPermissions.length ? (
                       <>
                         {!item.active && <p className="fa-note">These permissions take effect when this profile is active.</p>}
-                        <PermissionList codes={assignedPermissions} />
+                        <PermissionList codes={assignedPermissions} permissionDetail={(code) => code === 'translate' &&
+                          <p className="fa-note">Translation languages · {translationLanguageNames(assignedLanguages)}</p>} />
                       </>
                     ) : <p className="fa-note">Select a role to see the actions and scope it grants.</p>}
                   </section>
@@ -444,6 +456,7 @@ export function SaiAccessAdmin({ api }) {
                 className="primary"
                 disabled={
                   busy ||
+                  (tab === 'roles' && item.features.includes('translate') && !item.translationLanguages.length) ||
                   (tab === 'rules' && (!item.assignments.length || !validRulePermission(item)))
                 }
               >

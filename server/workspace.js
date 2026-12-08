@@ -351,7 +351,9 @@ async function manage(p, b, cycle) {
   }
   if (action === 'translationList' || action === 'saveTranslation') {
     const editing = action === 'saveTranslation'
-    const translating = canEditTranslations(p)
+    if (!questionLanguages.some((l) => l.id === b.locale))
+      reject(400, 'Choose a regional language.')
+    const translating = canEditTranslations(p, b.locale)
     const approvalOnly =
       permits(p, 'publish') &&
       Array.isArray(b.reviews) &&
@@ -372,9 +374,7 @@ async function manage(p, b, cycle) {
           (editing ? 'edit' : 'view') +
           ' translations.',
       )
-    if (!questionLanguages.some((l) => l.id === b.locale))
-      reject(400, 'Choose a regional language.')
-    if (p.role === 'translator' && !p.translationLanguages?.includes(b.locale))
+    if (!translating && !permits(p, 'configure') && !permits(p, 'publish'))
       reject(403, 'This language is not assigned to your translator account.')
     const frame = await loadFrame(!editing)
     if (!frame) reject(404, 'Framework was not found.')

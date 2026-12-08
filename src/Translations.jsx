@@ -128,7 +128,8 @@ export function Translations({
   editionId,
   onEditingChange,
   frame,
-  editable = false,
+  editable: canEdit = false,
+  editableLanguages,
   canApprove = false,
   onSaved,
 }) {
@@ -139,6 +140,7 @@ export function Translations({
   const [preferred, setLocale] = useState('')
   const language = available.find((l) => l.id === preferred) || available[0]
   const locale = language?.id
+  const editable = canEdit && (!editableLanguages || editableLanguages.includes(locale))
   const editorHeading = useRef(null)
   const [selected, setSelected] = useState('')
   const [search, setSearch] = useState('')
