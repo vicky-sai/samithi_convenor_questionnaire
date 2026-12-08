@@ -303,15 +303,15 @@ export default function App() {
         value={legacyOnly && workspace.cycle.captureId ? '' : workspace.cycle.id}
         onChange={(e) => {
           const cycleId = e.target.value
-          run(async () =>
-            enter(
-              await api('state', {
-                unit: workspace.selectedUnit,
-                editionId: workspace.selectedEditionId,
-                cycleId,
-              }),
-            ),
-          )
+          run(async () => {
+            const state = await api('state', {
+              unit: workspace.selectedUnit,
+              editionId: workspace.selectedEditionId,
+              cycleId,
+            })
+            enter(state)
+            if (modal === 'formOptions') setModal('')
+          })
         }}
       >
         {legacyOnly && workspace.cycle.captureId && <option value="" disabled>Select an earlier cycle</option>}

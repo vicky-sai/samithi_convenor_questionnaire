@@ -368,7 +368,10 @@ export function Receipt({ a, t, lang, cycleName, cycleSelector, onView }) {
         })}
       </p>
       <div className="receipt-actions">
-        {cycleSelector && <>{cycleSelector}<p>Choose an assessment cycle to revisit an earlier form. For a submitted cycle, open the responses below.</p></>}
+        {cycleSelector}
+        <p>{cycleSelector
+          ? 'Choose an assessment cycle to revisit an earlier form. For a submitted cycle, open the responses below.'
+          : 'You can return here to read the answers you submitted for this cycle.'}</p>
         <button className="secondary" onClick={onView}>View submitted responses</button>
       </div>
     </div>
