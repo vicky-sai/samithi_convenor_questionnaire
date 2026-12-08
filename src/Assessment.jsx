@@ -20,7 +20,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
-import { assessmentSummary, fields, matches, materialize, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
+import { assessmentSummary, clearedValue, fieldPage, fields, matches, materialize, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
 
 const icons = [
   FileText,
@@ -82,7 +82,8 @@ export function Assessment({
   )
   const q = items.find((item) => item.id === current)
   const idx = items.indexOf(q)
-  const [fieldIndex, setFieldIndex] = useState(0)
+  const [fieldId, setFieldId] = useState(null)
+  const [clearedRows, setClearedRows] = useState(null)
   const [invalidEdit, setInvalidEdit] = useState(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
   const [editingReview, setEditingReview] = useState(false)
@@ -93,17 +94,19 @@ export function Assessment({
   const grouped = q?.type === 'group' && !q.allowAddRecords
   const specialAnswer = value?.unknown || value?.notApplicable
   const row = grouped ? materialize(q, specialAnswer ? undefined : value, a.source) || {} : {}
-  const cards = grouped ? fields(q).filter(f => matches(f.when, row, a.source)) : []
-  const position = Math.min(fieldIndex, Math.max(0, cards.length - 1))
+  const orderedFields = grouped ? fields(q) : []
+  const cards = orderedFields.filter(f => matches(f.when, row, a.source))
+  const position = fieldPage(orderedFields, cards, fieldId)
   const currentField = cards[position]
   const L = text => label(text, lang, dictionary)
   function step(index) {
-    setFieldIndex(index)
+    setFieldId(cards[index]?.id)
     setAttemptedNext(false)
     heading.current?.focus({ preventScroll: true })
   }
 
   function update(next) {
+    setClearedRows(null)
     const message = issue(q, next, a.source, a.answers, false)
     if (message) {
       setInvalidEdit({ value: next, message })
@@ -129,7 +132,8 @@ export function Assessment({
   function go(id) {
     moved.current = id !== current
     setCurrent(id)
-    setFieldIndex(0)
+    setFieldId(null)
+    setClearedRows(null)
     setAttemptedNext(false)
     setEditingReview(false)
     setInvalidEdit(null)
@@ -222,14 +226,17 @@ export function Assessment({
           <h2 lang={lang} className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           <QuestionGuidance q={q} lang={lang} />
           {currentField && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}', position + 1).replace('{total}', cards.length)}</p>}
-          <FieldEditor {...{ q, value, source: a.source, lang }} change={update}
+          <FieldEditor {...{ q, source: a.source, lang }} value={clearedRows ?? value} change={update}
             pageField={currentField?.id} siblings={a.answers} definitions={catalog.questions}
             validate complete={attemptedNext} />
           {!sourceLocked(q, a.source) && (hasAnswer(value) || invalidEdit || a.edits[q.id]) &&
             <button type="button" className="text-button" disabled={busy} onClick={() => {
+              if (q.type === 'records' || q.type === 'group') {
+                setClearedRows(clearedValue(q, a.source, clearedRows ?? value))
+              }
               enqueue('clear', q.id)
               setInvalidEdit(null)
-              step(0)
+              setAttemptedNext(false)
             }}>{L('Clear response')}</button>}
           {invalidEdit && (
             <button className="text-button" onClick={() => setInvalidEdit(null)}>{L('Discard invalid edit')}</button>
@@ -261,7 +268,7 @@ export function Assessment({
                 }
                 if (completeIssue) {
                   const bad = cards.findIndex(f => issue(f, row[f.id], a.source, row))
-                  if (bad >= 0) setFieldIndex(bad)
+                  if (bad >= 0) setFieldId(cards[bad].id)
                   setAttemptedNext(true)
                 }
                 else {

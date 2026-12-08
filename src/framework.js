@@ -23,6 +23,12 @@ export const fields = (q) =>
   (q.fields || []).filter(
     (f) => f.active !== false && f.sourceMode !== 'backend',
   )
+// A card keeps its place in the configured order even when earlier conditional fields disappear.
+export function fieldPage(ordered, applicable, selectedId) {
+  const start = ordered.findIndex(field => field.id === selectedId)
+  const next = ordered.slice(Math.max(0, start)).find(field => applicable.includes(field))
+  return next ? applicable.indexOf(next) : Math.max(0, applicable.length - 1)
+}
 export const number = (v) =>
   (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) &&
   Number.isFinite(Number(v))
@@ -391,14 +397,21 @@ export function progress(catalog, answers, source) {
   }
 }
 
-// Clear manual answers while retaining the structure and immutable values of a configured roster.
-function clearedValue(q, source) {
+// The editor may keep blank row slots on screen. A saved clear uses only the configured roster.
+export function clearedValue(q, source, previous) {
   if (sourceLocked(q, source)) return materialize(q, undefined, source)
   if (!['group','records'].includes(q.type)) return null
-  const emptyRow = (row = {}) => Object.fromEntries(fields(q).map(f => [
-    f.id, q.fixedRowsBy === f.id ? row[f.id] : clearedValue(f,source),
-  ]))
-  const rows = q.type === 'records' ? startingRecords(q,source).map(emptyRow) : emptyRow()
+  const roster = q.type === 'records' ? startingRecords(q,source) : []
+  function emptyRow(row) {
+    const listed = q.fixedRowsBy && roster.some(r => r[q.fixedRowsBy] === row?.[q.fixedRowsBy])
+    return Object.fromEntries(fields(q).map(f => [
+      f.id, listed && f.id === q.fixedRowsBy ? row?.[f.id] : clearedValue(f, source, row?.[f.id]),
+    ]))
+  }
+  let rows
+  if (q.type === 'records') rows = (Array.isArray(previous) ? previous : roster).map(emptyRow)
+  else if (q.allowAddRecords && Array.isArray(previous)) rows = previous.map(emptyRow)
+  else rows = emptyRow(previous)
   return materialize(q,rows,source)
 }
 

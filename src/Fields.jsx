@@ -4,6 +4,7 @@ import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useId, useState } from 'react'
 import {
   choiceLayout,
+  fieldPage,
   fields,
   issue,
   label,
@@ -78,18 +79,19 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
   const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
   const [rowPage, setRowPage] = useState(0)
-  const [partPage, setPartPage] = useState(0)
+  const [partId, setPartId] = useState(null)
   const original = sourceValue(q, source)
   const repeating = q.type === 'group' && q.allowAddRecords === true
   const pages = repeating && Array.isArray(value) ? value : [value || {}]
   const rowIndex = Math.max(0,Math.min(rowPage,pages.length-1))
-  const parts = repeating ? fields(q).filter(f => matches(f.when,pages[rowIndex],source)) : []
-  const partIndex = Math.max(0,Math.min(partPage,parts.length-1))
+  const orderedFields = repeating ? fields(q) : []
+  const parts = orderedFields.filter(f => matches(f.when,pages[rowIndex],source))
+  const partIndex = fieldPage(orderedFields, parts, partId)
   useEffect(() => {
     if (!complete || !repeating) return
     for (const [i,row] of pages.entries()) {
-      const bad = fields(q).filter(f => matches(f.when,row,source)).findIndex(f => issue(f,row?.[f.id],source,row))
-      if (bad >= 0) {setRowPage(i); setPartPage(bad); return}
+      const bad = fields(q).find(f => matches(f.when,row,source) && issue(f,row?.[f.id],source,row))
+      if (bad) {setRowPage(i); setPartId(bad.id); return}
     }
   }, [complete, value, q.id])
   const displayed = pageField && q.type === 'group' ? {...q, fields:fields(q).filter(f => f.id === pageField)} : q
@@ -220,7 +222,10 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                   )
                 const headline = fields(q).find((f) => present(row[f.id]))
                 return (
-                  <details className="sdf-record" key={i} open={repeatingGroup || (complete && Boolean(issue({...q,type:'group',allowAddRecords:false},row,source))) || undefined}>
+                  <details className="sdf-record" key={i} open={repeatingGroup || undefined}
+                    ref={node => {
+                      if (node && complete && issue({...q,type:'group',allowAddRecords:false},row,source)) node.open = true
+                    }}>
                     <summary>
                       {L('Record')} {i + 1}
                       {headline && (
@@ -245,12 +250,15 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                     )}
                     {repeating && <div className="sdf-actions">
                       <button type="button" disabled={!partIndex && !rowIndex} onClick={() => {
-                        if (partIndex) setPartPage(partIndex-1)
-                        else { setRowPage(rowIndex-1); setPartPage(fields(q).length-1) }
+                        if (partIndex) setPartId(parts[partIndex-1].id)
+                        else {
+                          setRowPage(rowIndex-1)
+                          setPartId(orderedFields.filter(f => matches(f.when,pages[rowIndex-1],source)).at(-1)?.id)
+                        }
                       }}>{copy(lang,'previous')}</button>
                       <button type="button" disabled={partIndex === parts.length-1 && rowIndex === pages.length-1} onClick={() => {
-                        if (partIndex < parts.length-1) setPartPage(partIndex+1)
-                        else {setRowPage(rowIndex+1); setPartPage(0)}
+                        if (partIndex < parts.length-1) setPartId(parts[partIndex+1].id)
+                        else {setRowPage(rowIndex+1); setPartId(null)}
                       }}>{copy(lang,'next')}</button>
                     </div>}
                     {!locked && q.allowAddRecords !== false && (!repeatingGroup || records.length > 1) && (
@@ -272,7 +280,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                   type="button"
                   className="secondary"
                   disabled={records.length >= 500}
-                  onClick={() => {change([...records, {}]); if (repeating) {setRowPage(records.length); setPartPage(0)} }}
+                  onClick={() => {change([...records, {}]); if (repeating) {setRowPage(records.length); setPartId(null)} }}
                 >
                   {L('Add record')}
                 </button>

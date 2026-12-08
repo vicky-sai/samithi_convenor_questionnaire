@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { isolatedDatabase } from './mysql.js'
 import { query, transaction } from '../server/database.js'
 import { once, expireReceipts } from '../server/idempotency.js'
-import { issue, applyCardEdit } from '../src/framework.js'
+import { issue, applyCardEdit, clearedValue, fieldPage, matches } from '../src/framework.js'
 import { applyCycleQuestions } from '../src/data/cycle-questionnaire.js'
 import {
   appendSubmission,
@@ -146,6 +146,28 @@ test('cycle answer overrides, linked limits and clearing share one validation pa
       Object.keys(questionnaireUI[id]),
       Object.keys(questionnaireUI.en),
     )
+})
+
+test('clear keeps applicable field identities and blank editor rows without saving extra records', () => {
+  const source = { data: {} }
+  const fields = [
+    { id: 'conducted', type: 'text' },
+    { id: 'frequency', type: 'number', when: { id: 'conducted', values: ['yes'] } },
+    { id: 'notes', type: 'text' },
+  ]
+  const entered = { conducted: 'yes', frequency: 4, notes: 'Weekly meeting' }
+  const grouped = { id: 'activities', section: 'p', type: 'group', fields }
+  const cleared = clearedValue(grouped, source, entered)
+  const shown = fields.filter(field => matches(field.when, cleared, source))
+  assert.equal(shown[fieldPage(fields, shown, 'notes')].id, 'notes')
+  assert.equal(shown[fieldPage(fields, shown, 'frequency')].id, 'notes')
+  for (const question of [{ ...grouped, allowAddRecords: true }, { ...grouped, type: 'records' }]) {
+    const rows = [entered, entered]
+    assert.deepEqual(clearedValue(question, source, rows), [cleared, cleared])
+    const form = { answers: { activities: rows }, edits: { activities: true }, source }
+    applyCardEdit(form, { ...catalog, questions: [question] }, question, { action: 'clear' })
+    assert.deepEqual(form.answers.activities, question.type === 'records' ? [] : cleared)
+  }
 })
 
 test('Excel includes recorded responses and grade explanations for each revision as text', () => {
