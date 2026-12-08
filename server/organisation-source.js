@@ -17,7 +17,7 @@ export function servicePath(value) {
   return value
 }
 
-async function fetchPage(url, key) {
+export async function fetchSaiConnectPage(url, key) {
   for (let attempt = 0; attempt < 2; attempt++) {
     let response
     try {
@@ -61,7 +61,7 @@ export async function retrieveOrganisation(path) {
     )
       throw problem(422, 'Invalid Sai Connect pagination link.')
     seen.add(url.href)
-    const response = await fetchPage(url, key)
+    const response = await fetchSaiConnectPage(url, key)
     const page = await response.json().catch(() => {
       throw problem(422, 'Invalid Sai Connect response.')
     })
@@ -139,7 +139,7 @@ export function normaliseOrganisation(body) {
       locale = String(item.LocaleID)
     const key = 'sc:' + level + ':' + locale
     const label = item.AdminLevelName?.toLowerCase?.().trim()
-    const kind = label === 'functional unit' ? 'unit' : label
+    const kind = ['functional unit', 'samithi', 'samiti'].includes(label) ? 'unit' : label
     if (
       !levels.includes(kind) ||
       (kindForLevel.has(level) && kindForLevel.get(level) !== kind)

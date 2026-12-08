@@ -1,3 +1,5 @@
+export const saiAdminLevelIds = { unit: 1, district: 2, state: 3, national: 4 }
+
 export const scopeNames = {
   national: 'National',
   state: 'State',

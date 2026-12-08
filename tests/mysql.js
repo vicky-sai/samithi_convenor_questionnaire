@@ -40,6 +40,7 @@ export async function isolatedDatabase() {
     }
   })
   Object.assign(process.env, {
+    SAICONNECT_ROLES_LIVE: 'false',
     MYSQL_DATABASE: name,
     MYSQL_HOST: host,
     MYSQL_PORT: port,

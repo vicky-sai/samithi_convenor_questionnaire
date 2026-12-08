@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { SidePanel } from './SidePanel.jsx'
 import {
   scopeNames,
+  saiAdminLevelIds,
   validRulePermission,
 } from './data/sai-access.js'
 import { adminPermissions } from './data/permissions.js'
@@ -83,7 +84,7 @@ function RuleFields({ item, edit, api }) {
         >
           {Object.entries(scopeNames).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {v}{!item.reviewOnly && ' · ID ' + saiAdminLevelIds[k]}
             </option>
           ))}
         </select>

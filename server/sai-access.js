@@ -7,6 +7,7 @@ import { json, query, transaction } from './database.js'
 import { checkedId, problem } from './organisation-source.js'
 import {
   scopeNames,
+  saiAdminLevelIds,
   normaliseSaiId,
   validRulePermission,
 } from '../src/data/sai-access.js'
@@ -380,6 +381,7 @@ export function matchedScopes(member, rules, hierarchy) {
       (rule) =>
         rule.active &&
         rule.scopeKind === node.kind &&
+        (rule.reviewOnly || node.level === saiAdminLevelIds[rule.scopeKind]) &&
         rule.assignments.some(
           (a) =>
             a.sourceType === assignment.sourceType &&

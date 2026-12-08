@@ -1,15 +1,14 @@
-import { query } from './database.js'
 import {
   checkedId,
   normaliseOrganisation,
   problem,
-  retrieveOrganisation,
+  fetchSaiConnectPage,
 } from './organisation-source.js'
 import {
   sampleRoleCatalogue,
   sampleOrganisation,
 } from './organisation-sample.js'
-import { scopeNames } from '../src/data/sai-access.js'
+import { scopeNames, saiAdminLevelIds } from '../src/data/sai-access.js'
 
 export function catalogueEntries(data) {
   const entries = []
@@ -48,34 +47,20 @@ export function catalogueEntries(data) {
 }
 
 export const liveRoleCatalogue = () =>
-  process.env.SAICONNECT_ROLES_LIVE === 'true'
+  process.env.VERCEL_ENV === 'production' || process.env.SAICONNECT_ROLES_LIVE !== 'false'
 
 export async function assignmentCatalogue(scopeKind, review) {
   if (!Object.hasOwn(scopeNames, scopeKind))
     throw problem(400, 'Choose an administrative level.')
-  if (review && liveRoleCatalogue())
-    throw problem(400, 'Use the Sai Connect assignment catalogue.')
-  let tree
-  if (review) tree = sampleOrganisation()
-  else {
-    if (!liveRoleCatalogue())
-      throw problem(
-        503,
-        'The live assignment catalogue is not enabled. Use the review sample to test rules.',
-      )
-    const [service] = await query(
-      "SELECT endpoint_path AS path FROM organisation_service WHERE service_code='hierarchy'",
-    )
-    tree = await retrieveOrganisation(service?.path)
+  if (review === liveRoleCatalogue())
+    throw problem(400, 'Reload User access to use the configured assignment catalogue.')
+
+  let level = saiAdminLevelIds[scopeKind]
+  if (review) {
+    // Historical demo assignments have their own hierarchy and identifiers.
+    const { rows } = normaliseOrganisation(sampleOrganisation())
+    level = rows.find((row) => row.kind === scopeKind).level
   }
-  const { rows } = normaliseOrganisation(tree)
-  const levels = new Set(
-    rows.filter((r) => r.kind === scopeKind).map((r) => r.level),
-  )
-  if (!levels.size) return []
-  if (levels.size !== 1)
-    throw problem(502, 'Sai Connect returned ambiguous administrative levels.')
-  const [level] = levels
   const payload = review ? sampleRoleCatalogue(level) : await fetchRoles(level)
   if (
     payload?.success !== true ||
@@ -86,20 +71,13 @@ export async function assignmentCatalogue(scopeKind, review) {
 }
 
 async function fetchRoles(level) {
-  const origin = new URL(process.env.SAICONNECT_BASE_URL).origin
-  const url = new URL('/api/v1/access/roles', origin)
-  if (url.protocol !== 'https:' || url.origin !== origin)
+  const { SAICONNECT_API_KEY: key, SAICONNECT_BASE_URL: base } = process.env
+  if (!key || !URL.canParse(base))
+    throw problem(503, 'Configure the Sai Connect service address and credential.')
+  const url = new URL('/api/v1/access/roles', base)
+  if (url.protocol !== 'https:' || url.username || url.password)
     throw problem(503, 'Configure a secure Sai Connect catalogue endpoint.')
-  url.searchParams.set('AdminLevelID', String(level))
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: 'Bearer ' + process.env.SAICONNECT_API_KEY,
-    },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000),
-  }).catch(() => null)
-  if (!response?.ok)
-    throw problem(503, 'Sai Connect could not supply the assignment catalogue.')
+  url.searchParams.set('adminLevelID', String(level))
+  const response = await fetchSaiConnectPage(url, key)
   return response.json().catch(() => null)
 }

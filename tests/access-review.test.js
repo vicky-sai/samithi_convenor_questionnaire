@@ -255,7 +255,7 @@ test('older grants cannot authorize broad questionnaire entry or both permission
     key: 'test-node',
   }
   for (const kind of ['national', 'state', 'district', 'unit']) {
-    const node = { kind, key: assignment.key }
+    const node = { kind, key: assignment.key, level: { national: 4, state: 3, district: 2, unit: 1 }[kind] }
     const rule = {
       active: true,
       scopeKind: kind,
@@ -295,23 +295,26 @@ test('live catalogue uses provider level IDs and keeps designation and custom-ro
   })
   process.env.SAICONNECT_ROLES_LIVE = 'true'
   const tree = sourceFixture()
+  const levelNames = ['Samithi', 'District', 'State', 'National']
   for (const row of tree.data) {
-    if (row.AdminLevelName === 'District') row.AdminLevelID = 37
-    if (row.ParentAdminLevelName === 'District') row.ParentAdminLevelID = 37
+    row.AdminLevelID = 5 - row.AdminLevelID
+    row.AdminLevelName = levelNames[row.AdminLevelID - 1]
+    if (row.ParentAdminLevelID !== null) row.ParentAdminLevelID = 5 - row.ParentAdminLevelID
   }
-  let level = 37
+  let responseLevel
+  const requested = []
   useSource(t, async (url, options) => {
-    if (url.pathname === '/api/v1/organisation/snapshot')
-      return Response.json(tree)
     assert.equal(url.pathname, '/api/v1/access/roles')
-    assert.equal(url.search, '?AdminLevelID=37')
+    const level = Number(url.searchParams.get('adminLevelID'))
+    assert.ok(level >= 1 && level <= 4)
+    requested.push(level)
     assert.equal(options.method ?? 'GET', 'GET')
     assert.equal(options.headers.Authorization, 'Bearer fixture-only')
     return Response.json({
       success: true,
       data: {
-        AdminLevelID: level,
-        AdminLevelName: 'District',
+        AdminLevelID: responseLevel ?? level,
+        AdminLevelName: levelNames[level - 1],
         Designations: [
           { DesignationID: 101, DesignationName: 'District President' },
         ],
@@ -322,10 +325,10 @@ test('live catalogue uses provider level IDs and keeps designation and custom-ro
     })
   })
   const admin = { phone: '9000000109', rights: ['users'] }
-  const read = () =>
+  const read = (scopeKind = 'district') =>
     manageSaiAccess(admin, {
       action: 'accessCatalogue',
-      scopeKind: 'district',
+      scopeKind,
       reviewOnly: false,
     })
   await assert.rejects(
@@ -336,6 +339,8 @@ test('live catalogue uses provider level IDs and keeps designation and custom-ro
     }),
     { status: 400 },
   )
+  for (const scope of ['unit', 'district', 'state', 'national']) await read(scope)
+  assert.deepEqual(requested, [1, 2, 3, 4])
   const { entries } = await read()
   assert.equal(entries.length, 2)
   const body = {
@@ -362,11 +367,17 @@ test('live catalogue uses provider level IDs and keeps designation and custom-ro
   assert.equal(match(entries[1]).viewer.length, 0)
   assert.equal(match(entries[0]).viewer[0].key, district.key)
   assert.equal(match(entries[0]).respondent.length, 0)
-  level = 38
+  const edited = await manageSaiAccess(admin, {action: 'saveAccessRule', item: {
+    ...rule, active: true, scopeKind: 'state', assignments: [entries[1]],
+  }})
+  const changed = edited.rules.find((row) => row.id === rule.id)
+  assert.equal(requested.at(-1), 3)
+  assert.equal(changed.assignments[0].sourceType, 'customRole')
+  responseLevel = 4
   await assert.rejects(read(), { status: 502 })
   await manageSaiAccess(admin, {
     action: 'deactivateAccessRule',
-    item: { id: rule.id, revision: rule.revision, active: false },
+    item: { id: changed.id, revision: changed.revision, active: false },
   })
 })
 
