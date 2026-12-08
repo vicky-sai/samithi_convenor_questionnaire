@@ -361,6 +361,23 @@
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
   gap: 12px;
 }
+.access-rule-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: .65rem 1.25rem;
+}
+.access-rule-choices .fa-tick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  line-height: 1.4;
+}
+.access-rule-choices .fa-tick input { margin: .15em 0 0; }
+.access-rule-choices .fa-tick span,
+.access-rule-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.access-rule-summary { display: grid; gap: .25rem; line-height: 1.45; }
 .fa-scroll {
   max-height: 250px;
   overflow: auto;

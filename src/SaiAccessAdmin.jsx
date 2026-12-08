@@ -3,7 +3,6 @@ import { X } from 'lucide-react'
 import { SidePanel } from './SidePanel.jsx'
 import {
   scopeNames,
-  saiAdminLevelIds,
   validRulePermission,
 } from './data/sai-access.js'
 import { adminPermissions } from './data/permissions.js'
@@ -33,6 +32,7 @@ const defaults = {
   admins: { name: '', saiId: '', mobile: '', active: true, roleIds: [], languagesByRole: {} },
 }
 
+const assignmentGroups = { designation: 'Designations', customRole: 'Other Roles' }
 const assignmentKey = (a) => a.sourceType + ':' + a.sourceId
 
 function RuleFields({ item, edit, api }) {
@@ -84,7 +84,7 @@ function RuleFields({ item, edit, api }) {
         >
           {Object.entries(scopeNames).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}{!item.reviewOnly && ' · ID ' + saiAdminLevelIds[k]}
+              {v}
             </option>
           ))}
         </select>
@@ -103,7 +103,7 @@ function RuleFields({ item, edit, api }) {
         </p>
       )}
       {result?.entries &&
-        ['designation', 'customRole'].map((type) => {
+        Object.entries(assignmentGroups).map(([type, heading]) => {
           const available = result.entries.filter((a) => a.sourceType === type)
           const missing = item.assignments.filter(
             (a) =>
@@ -111,10 +111,8 @@ function RuleFields({ item, edit, api }) {
               !available.some((entry) => entry.sourceId === a.sourceId),
           )
           return (
-            <fieldset key={type} className="fa-checks">
-              <legend>
-                {type === 'designation' ? 'Designations' : 'Custom roles'}
-              </legend>
+            <fieldset key={type} className="fa-checks access-rule-choices">
+              <legend>{heading}</legend>
               {available.concat(missing).map((a) => (
                 <label className="fa-tick" key={assignmentKey(a)}>
                   <input
@@ -122,8 +120,7 @@ function RuleFields({ item, edit, api }) {
                     checked={selected.has(assignmentKey(a))}
                     onChange={(e) => setAssignment(a, e.target.checked)}
                   />
-                  {a.name} · ID {a.sourceId}
-                  {missing.includes(a) ? ' · Unavailable' : ''}
+                  <span>{a.name}{missing.includes(a) && ' · Unavailable'}</span>
                 </label>
               ))}
               {!available.length && (
@@ -195,25 +192,20 @@ export function SaiAccessAdmin({ api }) {
       ].filter(Boolean).join(' · ')
     if (tab === 'roles')
       return describeFeatures(row)
-    return [
-      row.canFill && 'Fill and submit',
-      row.canView && 'View submissions and tracker',
-      row.assignments
-        .map(
-          (a) =>
-            a.name +
-            ' (' +
-            (a.sourceType === 'designation' ? 'designation' : 'custom role') +
-            ' ' +
-            a.sourceId +
-            ')',
-        )
-        .join(', '),
-      scopeNames[row.scopeKind],
-      row.reviewOnly ? 'Review only' : null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
+    return (
+      <span className="access-rule-summary">
+        <span>{[
+          scopeNames[row.scopeKind],
+          row.canFill && 'Fill and submit',
+          row.canView && 'View submissions and tracker',
+          row.reviewOnly && 'Review only',
+        ].filter(Boolean).join(' · ')}</span>
+        {Object.entries(assignmentGroups).map(([type, heading]) => {
+          const names = row.assignments.filter((a) => a.sourceType === type).map((a) => a.name)
+          return names.length > 0 && <span key={type}><strong>{heading}</strong> · {names.join(', ')}</span>
+        })}
+      </span>
+    )
   }
   const assignedRoles = tab === 'admins' && item ? data.roles.filter((role) => item.roleIds.includes(role.id)) : []
   const assignedPermissions = [...new Set(assignedRoles.flatMap((role) => role.features))]
