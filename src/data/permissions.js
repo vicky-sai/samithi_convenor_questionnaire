@@ -67,7 +67,7 @@ export const permissions = {
     adminRole: true,
     group: 'Administration',
     label: 'Manage accounts and access',
-    action: 'Create and edit local accounts, Sai Connect access rules, admin roles and admin profiles. Assign roles and activate or deactivate access.',
+    action: 'Create and edit local accounts, Sai Connect access rules, admin roles and admin profiles. Assign roles, activate or deactivate access and issue temporary member sign-in codes.',
     scope: 'Portal-wide. This person can grant administrative permissions to others. Editing a shared role changes access for every profile assigned to it.',
   },
   integrations: {

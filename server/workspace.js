@@ -1,6 +1,7 @@
 import { once } from './idempotency.js'
 import {runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
+import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
@@ -1044,6 +1045,11 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  if (b.action === 'issueMemberCode') {
+    requireRight(p,'users')
+    if (!['admin','delegated'].includes(p.role)) reject(403,'An authorised administrator is required.')
+    return issueMemberCode(b.identifier,p.phone)
+  }
   if (b.action === 'runQuestionAssessment') {
     requireRight(p,'publish')
     if (typeof b.cycleId !== 'string') reject(400,'Choose an assessment cycle.')

@@ -1,24 +1,15 @@
 import { saiWorkspace, reviewMember } from './sai-workspace.js'
 import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
-import { liveSignIn, validateMember, sendCode, verifyCode } from './sai-login.js'
+import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode } from './sai-login.js'
 import { receiptActions, canonicalRequest, versionedIntent } from '../src/data/request-identity.js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
-import { PortalConfigurationError } from './config.js'
+import { PortalConfigurationError, sessionSecret as key, memberCodesEnabled } from './config.js'
 import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
 import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
-function key() {
-  if (process.env.SESSION_SECRET?.length >= 32)
-    return process.env.SESSION_SECRET
-  throw new PortalConfigurationError(
-    process.env.SESSION_SECRET
-      ? 'SESSION_SECRET must contain at least 32 characters.'
-      : 'SESSION_SECRET is missing from this deployment.',
-  )
-}
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
 }
@@ -107,6 +98,14 @@ async function handle(req, res, body) {
     res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
     return {ok:true}
   }
+  if (action === 'verifyOtp' && memberCodesEnabled()) {
+    const identifier = verify(body.challenge, 'member-sign-in-code')
+    if (identifier) {
+      const subject = await redeemMemberCode(identifier, body.otp)
+      res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
+      return {ok:true}
+    }
+  }
   if (action === 'verifyPassword') {
     const subject = verify(body.challenge, 'review-admin-password')
     if (subject) {
@@ -143,8 +142,13 @@ async function handle(req, res, body) {
     }
     const localOperator = account?.active && ['config','approver'].includes(account.role)
     if (isolatedReview && !account?.active) reject(403, 'No active review account matches this identifier.')
-    if (!localOperator && !isolatedReview)
+    if (!localOperator && !isolatedReview) {
+      if (memberCodesEnabled()) {
+        await manualCodeMember(phone)
+        return {method:'memberCode', challenge:token(phone, 'member-sign-in-code', 600)}
+      }
       return sendCode(phone)
+    }
     return {
       challenge: token(phone, 'otp', 300),
       operator: !publicNumbers.has(phone),

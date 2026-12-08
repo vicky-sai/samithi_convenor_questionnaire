@@ -1,5 +1,9 @@
-import { randomBytes, createHash } from 'node:crypto'
-import { query } from './database.js'
+import { memberCodesEnabled, sessionSecret } from './config.js'
+import { get } from './store.js'
+import { systemAdminPhone } from './access.js'
+import { reviewAdminProfile } from './review-admin-login.js'
+import { randomBytes, createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { query, transaction } from './database.js'
 import { accessRules, memberRoleChoices, saiMember } from './sai-access.js'
 import { problem, servicePath } from './organisation-source.js'
 import { normaliseSaiId, memberIdentifier } from '../src/data/sai-access.js'
@@ -60,11 +64,71 @@ export async function validateMember(identifier) {
   return member
 }
 
-// An explicitly configured provider must issue a challenge and attest the verified identity.
-export async function sendCode(identifier) {
+async function eligibleMember(identifier) {
   const member = await validateMember(identifier)
   if (!memberRoleChoices(member, await accessRules(false)).length)
     throw problem(403, 'No active access rule matches your Sai Connect assignments.')
+  return member
+}
+
+export async function manualCodeMember(identifier) {
+  if (!memberCodesEnabled()) throw problem(403, 'Member sign-in codes are disabled.')
+  const member = await eligibleMember(identifier)
+  const local = await get('account', member.phone)
+  if (member.phone === systemAdminPhone ||
+      (local?.active && ['admin','translator','config','approver'].includes(local.role)) ||
+      await reviewAdminProfile(member.saiId, true) || await reviewAdminProfile(member.phone, false))
+    throw problem(403, 'Use the admin sign-in for this account.')
+  return member
+}
+
+const manualReference = 'sdf:member-code:v1'
+function memberCodeHash(member, code) {
+  return createHmac('sha256', sessionSecret())
+    .update(JSON.stringify([manualReference, member.saiId, member.memberId, member.phone, code]))
+    .digest()
+}
+
+export async function issueMemberCode(identifier, actor) {
+  const member = await manualCodeMember(identifier)
+  const code = String(randomInt(1000000)).padStart(6,'0')
+  await transaction(async q => {
+    await q(`INSERT INTO sai_login_challenge(sai_id,member_id,token_hash,provider_reference,attempts,sent_at,expires_at)
+      VALUES (?,?,?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 10 MINUTE)
+      ON DUPLICATE KEY UPDATE member_id=VALUES(member_id),token_hash=VALUES(token_hash),
+      provider_reference=VALUES(provider_reference),attempts=0,sent_at=VALUES(sent_at),expires_at=VALUES(expires_at)`,
+      [member.saiId,member.memberId ?? '',memberCodeHash(member,code),manualReference])
+    const audit = await q(`INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+      SELECT id,'MEMBER_SIGN_IN',?,'Issue member sign-in code','Issued a single-use code for 10 minutes.'
+      FROM app_user WHERE external_subject=?`, [member.saiId,actor])
+    if (!audit.affectedRows) throw problem(403, 'An authorised administrator is required.')
+  })
+  return {code, name:member.name}
+}
+
+export async function redeemMemberCode(identifier, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  const member = await manualCodeMember(identifier)
+  const hash = memberCodeHash(member, code)
+  const accepted = await transaction(async q => {
+    const [row] = await q(`SELECT token_hash FROM sai_login_challenge WHERE sai_id=?
+      AND provider_reference=? AND expires_at>UTC_TIMESTAMP(6) AND attempts<5 FOR UPDATE`,
+      [member.saiId,manualReference])
+    if (!row) return false
+    if (!timingSafeEqual(hash,row.token_hash)) {
+      await q('UPDATE sai_login_challenge SET attempts=attempts+1 WHERE sai_id=?',[member.saiId])
+      return false
+    }
+    await q('DELETE FROM sai_login_challenge WHERE sai_id=?',[member.saiId])
+    return true
+  })
+  if (!accepted) throw denied()
+  return {saiId:member.saiId, memberId:member.memberId}
+}
+
+// An explicitly configured provider must issue a challenge and attest the verified identity.
+export async function sendCode(identifier) {
+  const member = await eligibleMember(identifier)
   if (
     !process.env.SAICONNECT_OTP_SEND_PATH ||
     !process.env.SAICONNECT_OTP_VERIFY_PATH

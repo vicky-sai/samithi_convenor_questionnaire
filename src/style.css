@@ -1210,3 +1210,5 @@ summary small {
   margin-top: 1.5rem;
 }
 dialog[role="alertdialog"] .modal-inner { overflow-wrap: anywhere; }
+
+.member-signin-code { font-size: 2rem; font-weight: 700; letter-spacing: .15em; font-variant-numeric: tabular-nums; }

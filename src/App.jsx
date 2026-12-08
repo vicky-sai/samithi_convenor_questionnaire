@@ -207,6 +207,7 @@ export default function App() {
     })
   const passwordLogin = method === 'password'
   const operator = method === 'operator'
+  const memberCode = method === 'memberCode'
   const verifyCredential = () =>
     run(async () => {
       const verified = passwordLogin
@@ -468,7 +469,7 @@ export default function App() {
                       ? t('login')
                       : passwordLogin
                         ? 'Admin sign-in'
-                        : t('otp')
+                        : memberCode ? 'Member sign-in code' : t('otp')
                   }
                   description={
                     page === 'phone'
@@ -477,6 +478,7 @@ export default function App() {
                         ? 'Enter your admin password.'
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
+                          : memberCode ? 'Enter the six-digit sign-in code shared privately by your portal administrator.'
                           : method === 'saiOtp' ? 'Enter the code sent to your registered mobile.' : 'Enter the demo code below.'
                   }
                 />
@@ -524,7 +526,7 @@ export default function App() {
                   <>
                     <p className="phone-hint">{phone}</p>
                     <label className="input-label" htmlFor="otp">
-                      {t('otp')}
+                      {memberCode ? 'Sign-in code' : t('otp')}
                     </label>
                     <input
                       id="otp"
@@ -544,7 +546,7 @@ export default function App() {
                         )
                       }
                     />
-                    {!operator && method !== 'saiOtp' && (
+                    {!operator && !memberCode && method !== 'saiOtp' && (
                       <p className="fine">Demo OTP <b>123456</b> · Valid for 5 minutes</p>
                     )}
                   </>

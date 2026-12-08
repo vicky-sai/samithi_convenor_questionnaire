@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { SidePanel } from './SidePanel.jsx'
 import {
+  memberIdentifier,
   scopeNames,
   validRulePermission,
 } from './data/sai-access.js'
@@ -144,7 +145,51 @@ function RuleFields({ item, edit, api }) {
   )
 }
 
+function MemberCodePanel({ api, onClose }) {
+  const [identifier, setIdentifier] = useState('')
+  const [issued, setIssued] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function issue(event) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      setIssued(await api('issueMemberCode', {identifier}))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <SidePanel title="Issue member sign-in code" onClose={() => !busy && onClose()}>
+    {issued ? <>
+      <div className="fa-dialog-body fa-stack" role="status">
+        <p>Share this code privately with <strong>{issued.name}</strong>.</p>
+        <output className="member-signin-code">{issued.code}</output>
+        <small>Valid for one sign-in within 10 minutes.</small>
+      </div>
+      <div className="fa-dialog-foot"><button className="primary" onClick={onClose}>Done</button></div>
+    </> : <form onSubmit={issue}>
+      <div className="fa-dialog-body fa-stack">
+        <label className="fa-field">Member’s Sai Connect ID or registered mobile number
+          <input autoComplete="off" type="tel" required value={identifier} disabled={busy}
+            onChange={e=>{setIdentifier(e.target.value);setError('')}}/>
+        </label>
+        <small>For convenors and viewers with an active access rule. Issuing a code replaces the member’s previous code.</small>
+        {error && <p role="alert" className="fa-error">{error}</p>}
+      </div>
+      <div className="fa-dialog-foot">
+        <button type="button" className="fa-action" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="primary" disabled={busy || !memberIdentifier(identifier)}>{busy ? 'Checking member…' : 'Issue code'}</button>
+      </div>
+    </form>}
+  </SidePanel>
+}
+
 export function SaiAccessAdmin({ api }) {
+  const [codePanel, setCodePanel] = useState(false)
   const [tab, setTab] = useState('rules'),
     [data, setData] = useState(null),
     [item, edit] = useState(null)
@@ -255,20 +300,25 @@ export function SaiAccessAdmin({ api }) {
         <>
           <div className="fa-heading-line">
             <h3>{lists[tab][0]}</h3>
-            <button
-              className="fa-action"
-              disabled={tab === 'admins' && !data.roles.length}
-              onClick={() => {
-                setError('')
-                edit(
-                  tab === 'rules'
-                    ? { ...defaults.rules, reviewOnly: data.defaultReview }
-                    : defaults[tab],
-                )
-              }}
-            >
-              {lists[tab][1]}
-            </button>
+            <div className="fa-actions">
+              {tab === 'rules' && data.memberCodesEnabled && (
+                <button className="fa-action" onClick={() => setCodePanel(true)}>Issue member sign-in code</button>
+              )}
+              <button
+                className="fa-action"
+                disabled={tab === 'admins' && !data.roles.length}
+                onClick={() => {
+                  setError('')
+                  edit(
+                    tab === 'rules'
+                      ? { ...defaults.rules, reviewOnly: data.defaultReview }
+                      : defaults[tab],
+                  )
+                }}
+              >
+                {lists[tab][1]}
+              </button>
+            </div>
           </div>
           {tab === 'admins' && (
             <p className="fa-note">Assign roles to an existing Sai Connect member. An active profile grants the combined permissions of its assigned roles.</p>
@@ -350,6 +400,7 @@ export function SaiAccessAdmin({ api }) {
           )}
         </>
       )}
+      {codePanel && <MemberCodePanel api={api} onClose={() => setCodePanel(false)} />}
       {item && (
         <SidePanel
           title={item.revision != null ? 'Edit ' + item.name : lists[tab][1]}

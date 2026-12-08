@@ -2602,6 +2602,55 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
   assert.equal((await call('answer',{accessMode:province.id},cookie)).statusCode,403)
 })
 
+test('an administrator can issue a private single-use member code before SMS is enabled', async t => {
+  const admin = await login('9000000109')
+  const deniedUser = await login('9000000101')
+  const { useSource } = await import('./organisation-fixture.js')
+  const person = {SaiConnectID:'003420', RegisteredMobile:'9876503420', MemberName:'Test convenor',
+    Designations:[{DesignationID:73420,DesignationName:'Convenor',Scope:{AdminLevelID:1,LocaleID:3912,LocaleName:'Test unit'}}], CustomRoles:[]}
+  useSource(t, async url => {
+    assert.equal(url.pathname,'/api/v1/validate-user')
+    assert.ok([person.SaiConnectID,person.RegisteredMobile].includes(url.searchParams.get('userId')))
+    return Response.json({Success:true,Data:person})
+  })
+  const original = process.env.SAICONNECT_ROLES_LIVE
+  process.env.SAICONNECT_ROLES_LIVE='true'
+  t.after(()=>{process.env.SAICONNECT_ROLES_LIVE=original})
+  const issue = () => admin('issueMemberCode',{identifier:person.SaiConnectID})
+  assert.equal((await deniedUser('issueMemberCode',{identifier:person.SaiConnectID})).statusCode,401)
+  assert.equal((await issue()).statusCode,403)
+  await query("INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES ('Private code unit','unit',?,1,0,1,0)",
+    [JSON.stringify([{sourceType:'designation',sourceId:73420,name:'Convenor'}])])
+  const start = await call('requestOtp',{phone:'+91 '+person.RegisteredMobile})
+  assert.equal(start.body.method,'memberCode',start.body.error)
+  const attempt = otp => call('verifyOtp',{challenge:start.body.challenge,otp})
+  const fresh = async () => {
+    const issued = await issue()
+    assert.equal(issued.statusCode,200,issued.body.error)
+    assert.match(issued.body.code,/^\d{6}$/)
+    return issued.body.code
+  }
+  const code = await fresh()
+  const wrong = code === '000000' ? '111111' : '000000'
+  for(let i=0;i<5;i++) assert.equal((await attempt(wrong)).statusCode,401)
+  assert.equal((await attempt(code)).statusCode,401)
+  const expired = await fresh()
+  await query('UPDATE sai_login_challenge SET expires_at=UTC_TIMESTAMP() WHERE sai_id=?',[person.SaiConnectID])
+  assert.equal((await attempt(expired)).statusCode,401)
+  const valid = await fresh()
+  const results=await Promise.all([attempt(valid),attempt(valid)])
+  assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,401])
+  const cookie=results.find(r=>r.statusCode===200).headers['Set-Cookie'].split(';')[0]
+  assert.equal((await call('state',{},cookie)).body.profile.role,'convenor')
+  assert.equal((await call('issueMemberCode',{identifier:person.SaiConnectID},cookie)).statusCode,403)
+  const events=await query("SELECT operation_detail FROM audit_event WHERE object_type='MEMBER_SIGN_IN' AND object_id=?",[person.SaiConnectID])
+  assert.equal(events.length,3)
+  assert.ok(events.every(e=>!/[0-9]{6}/.test(e.operation_detail)))
+  person.RegisteredMobile='9000000109'
+  assert.equal((await issue()).statusCode,403)
+  assert.equal((await call('requestOtp',{phone:person.RegisteredMobile})).body.method,'password')
+})
+
 test('review admin profiles sign in by mobile or ID with the shared review password and current role grants', async () => {
   const admin = await login('9000000109')
   const role = await admin('saveAccessRole', {item:{name:'Review sign-in editor', features:['configure']}})

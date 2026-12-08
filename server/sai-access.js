@@ -1,3 +1,4 @@
+import { memberCodesEnabled } from './config.js'
 import { randomUUID } from 'node:crypto'
 import {
   assignmentCatalogue,
@@ -62,6 +63,7 @@ async function configuration(q) {
     rules,
     ruleHistory,
     defaultReview: !liveRoleCatalogue(),
+    memberCodesEnabled: memberCodesEnabled() && liveRoleCatalogue(),
     roles: roles.map((r) => ({
       ...r,
       features: features
