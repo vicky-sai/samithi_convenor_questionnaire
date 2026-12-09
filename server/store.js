@@ -171,7 +171,7 @@ async function saveFrame(q, code, data, revision, publishing = false) {
   if (publishing) {
     const [latest] = await q("SELECT MAX(version_no) AS number FROM framework_version WHERE framework_id=? AND status IN ('PUBLISHED','ARCHIVED')", [frameId])
     if (data.published !== (latest.number || 0) + 1)
-      throw Object.assign(Error('Another version was published. Reload and try again.'), { status: 409 })
+      throw Object.assign(Error('Another version was published. Reload and try again.'), { status: 409, stale: true })
     await q(
       "UPDATE framework_version SET status='ARCHIVED' WHERE framework_id=? AND status='PUBLISHED'",
       [frameId],
@@ -366,7 +366,7 @@ export async function saveDrafts(frames, definitions = []) {
       if (!(await saveFrame(q, f.id, f, f.revision)))
         throw Object.assign(
           Error('Another editor changed a category. Refresh and retry.'),
-          { status: 409 },
+          { status: 409, stale: true },
         )
   })
 }

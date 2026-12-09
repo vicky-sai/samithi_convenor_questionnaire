@@ -3,8 +3,9 @@ import { transaction } from './database.js'
 import { clearDraft } from './catalog-store.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status })
+// A stale failure tells the editor to reload the editions it chose from.
+function fail(status, message, stale = false) {
+  throw Object.assign(new Error(message), { status, ...(stale && { stale: true }) })
 }
 
 // Copy the stored definitions directly so source bindings, rules and translation
@@ -72,12 +73,13 @@ export function manageMasterDraft(b, actor) {
       fail(
         409,
         'The source edition changed. Reload the versions and try again.',
+        true,
       )
     const target = b.mode === 'replace'
       ? versions.find((v) => v.id === b.targetId)
       : source
     if (b.mode === 'discard' && source.status !== 'DRAFT')
-      fail(409, 'Only a working draft can be discarded.')
+      fail(409, 'Only a working draft can be discarded.', true)
     if (
       b.mode !== 'create' &&
       (target?.status !== 'DRAFT' ||
@@ -88,6 +90,7 @@ export function manageMasterDraft(b, actor) {
       fail(
         409,
         'Choose a different working draft and check its latest revision.',
+        true,
       )
     if (
       (b.mode === 'rename' || b.mode === 'create') &&

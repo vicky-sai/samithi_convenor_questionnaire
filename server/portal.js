@@ -264,6 +264,7 @@ export async function portal(req, res) {
         error: error.status
           ? error.message
           : 'Storage is unavailable. Check the database connection and session configuration, then try again.',
+        ...(error.status === 409 && error.stale === true && { stale: true }),
       }),
     )
   }
