@@ -715,7 +715,10 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
-  const pending = screen === 'detail' && editable && !!capture && (dirty || (embedded && !linked))
+  // An in-progress cycle can only gain units from its linked snapshot.
+  const extending = publish && linked && review?.cycle.status === 'OPEN'
+  const added = extending ? [...selected].filter((id) => !saved.has(id)) : []
+  const pending = screen === 'detail' && ((editable && !!capture && (dirty || (embedded && !linked))) || added.length > 0)
   const frozen = !!cycleId && !!review && !draft
   useEffect(() => {
     guard(busy ? 'busy' : pending || screen === 'review')
@@ -1177,8 +1180,8 @@ export function OrganisationSnapshots({
                 key={captureId}
                 rows={rows}
                 selected={selected}
-                toggle={toggle}
-                editable={editable && !!capture}
+                toggle={extending ? (ids, on) => toggle(ids.filter((id) => !saved.has(id)), on) : toggle}
+                editable={(editable && !!capture) || extending}
                 busy={busy}
               />
             ) : (
@@ -1250,6 +1253,28 @@ export function OrganisationSnapshots({
                       ? 'Select individual units or a branch to set coverage.'
                       : 'Choose a linked cycle to see its coverage.'}
                   </p>
+                ) : frozen && extending ? (
+                  <>
+                    <p>
+                      Units already in this cycle stay included. Select units
+                      that are not yet covered to add them. Each added unit gets
+                      a new questionnaire.
+                    </p>
+                    {added.length > 0 && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={async () => {
+                          const count = added.length + (added.length === 1 ? ' unit' : ' units')
+                          if (!(await ask('Add units to this cycle?', 'Add ' + count + ' to ' + review.cycle.name +
+                            '? Units cannot be removed from an in-progress cycle.', 'Add ' + count))) return
+                          run('extendCoverage', { units: added }, count + ' added. Their questionnaires are ready to start.')
+                        }}
+                      >
+                        Add {added.length} {added.length === 1 ? 'unit' : 'units'} to this cycle
+                      </button>
+                    )}
+                  </>
                 ) : frozen ? (
                   <p>Coverage is frozen for this cycle.</p>
                 ) : (

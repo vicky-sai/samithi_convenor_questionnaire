@@ -796,6 +796,51 @@ export async function prepareCapture(actor, code, revision) {
   })
 }
 
+// An in-progress cycle may add units from its linked snapshot. Units already
+// covered and their questionnaires are never changed, and nothing is removed.
+async function extendCoverage(q, c, b, actor) {
+  if (c.status !== 'OPEN' || !c.generation)
+    throw problem(409, 'Only an in-progress cycle can add units this way.')
+  current(c, b.revision)
+  if (!Array.isArray(b.units) || !b.units.length)
+    throw problem(400, 'Choose at least one unit to add.')
+  const rows = await q(rowsSql, [c.id])
+  const addable = new Set(rows.filter((r) => r.kind === 'unit' && r.active !== 0 && r.binding && !r.selected).map((r) => r.unitId))
+  const ids = [...new Set(b.units)]
+  if (ids.some((id) => !addable.has(id)))
+    throw problem(400, 'Choose units from the linked snapshot that are not yet covered.')
+  let created = 0
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = ids.slice(i, i + 500)
+    const slots = part.map(() => '?').join(',')
+    try {
+      await q(
+        'UPDATE organisation_snapshot SET selected=1 WHERE AssessmentCycleID=? AND selected=0 AND unit_id IN (' + slots + ')',
+        [c.id, ...part],
+      )
+    } catch (error) {
+      if (error.sqlState === '45000')
+        throw problem(409, 'Apply database migration 021 before adding units to an in-progress cycle.')
+      throw error
+    }
+    created += (
+      await q(
+        `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status)
+        SELECT s.AssessmentCycleID,s.unit_id,b.version_id,s.category_id,'NOT_STARTED' FROM organisation_snapshot s
+        JOIN cycle_framework b ON b.cycle_id=s.AssessmentCycleID AND b.category_id=s.category_id
+        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind='unit' AND s.unit_id IN (${slots})
+        AND NOT EXISTS (SELECT 1 FROM assessment a WHERE a.cycle_id=s.AssessmentCycleID AND a.unit_id=s.unit_id)`,
+        [c.id, ...part],
+      )
+    ).affectedRows
+  }
+  const log = await receipt(q, c, actor, 'Extend coverage', ids.length, 'Applied',
+    ids.length + ' units added to the in-progress cycle, ' + created + ' assessments created.')
+  await insertRows(q, 'snapshot_change', ['import_id', 'unit_id', 'attribute', 'before_value', 'after_value'],
+    ids.map((id) => [log, id, 'Coverage', 0, 1]))
+  await q('UPDATE assessment_cycle SET lock_version=lock_version+1 WHERE AssessmentCycleID=?', [c.id])
+}
+
 export const snapshotActions = [
   'captureLibrary',
   'viewCaptureReview',
@@ -810,6 +855,7 @@ export const snapshotActions = [
   'generateSnapshot',
   'regenerateSnapshot',
   'saveCoverage',
+  'extendCoverage',
   'confirmCoverage',
   'validateSnapshot',
   'openCycle',
@@ -1092,6 +1138,7 @@ async function snapshotStep(b, actor) {
         )
         return
       }
+      if (action === 'extendCoverage') return extendCoverage(q, c, b, actor)
       draft(c)
       current(c, b.revision)
       if (action === 'applyCapture') {

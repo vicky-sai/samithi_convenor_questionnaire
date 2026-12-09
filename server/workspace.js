@@ -1177,7 +1177,7 @@ export async function workspace(p, b) {
     const read = ['organisationSnapshot', 'validateSnapshot', 'captureLibrary', 'viewCapture'].includes(b.action)
     requireRight(
       p,
-      b.action === 'openCycle' || (read && permits(p, 'publish'))
+      b.action === 'openCycle' || b.action === 'extendCoverage' || (read && permits(p, 'publish'))
         ? 'publish'
         : 'configure',
     )

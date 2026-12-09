@@ -2493,6 +2493,60 @@ test('an open cycle close date can only be extended to a later date', async (t) 
   assert.equal((await extend(admin, year + '-08-01', completed.revision)).statusCode, 409)
 })
 
+test('an in-progress cycle can add units from its linked snapshot without touching existing ones', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const year = nextYear + 8
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Coverage extension', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  const unitAt = (rows, locale) => rows.find((r) => r.kind === 'unit' && Number(r.locale) === locale).unitId
+  const extra = unitAt(ready.rows, 3914), covered = unitAt(ready.rows, 3912)
+  const extend = (user, units, revision) => user('extendCoverage', { cycleId: id, revision, units })
+  assert.equal((await extend(admin, [extra], ready.cycle.revision)).statusCode, 409)
+  const opened = await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const [cycleRow] = await query('SELECT AssessmentCycleID AS id FROM assessment_cycle WHERE source_code=?', [id])
+  const assessments = () => query('SELECT id,unit_id,status,version_id FROM assessment WHERE cycle_id=? ORDER BY unit_id', [cycleRow.id])
+  const before = await assessments()
+  assert.deepEqual(before.map((a) => a.unit_id), [covered])
+  const view = (await admin('organisationSnapshot', { cycleId: id })).body
+  assert.equal((await extend(convenor, [extra], view.cycle.revision)).statusCode, 403)
+  for (const units of [[], [covered], [extra, covered], [999999]])
+    assert.equal((await extend(admin, units, view.cycle.revision)).statusCode, 400, JSON.stringify(units))
+  assert.equal((await extend(admin, [extra], view.cycle.revision - 1)).statusCode, 409)
+  const added = await extend(admin, [extra], view.cycle.revision)
+  assert.equal(added.statusCode, 200, added.body.error)
+  assert.equal(added.body.cycle.revision, view.cycle.revision + 1)
+  assert.equal(added.body.cycle.status, 'OPEN')
+  assert.deepEqual(added.body.rows.filter((r) => r.selected).map((r) => r.unitId).sort(), [covered, extra].sort())
+  const after = await assessments()
+  assert.deepEqual(after.find((a) => a.unit_id === covered), before[0])
+  const fresh = after.find((a) => a.unit_id === extra)
+  assert.equal(fresh.status, 'NOT_STARTED')
+  assert.equal(fresh.version_id, before[0].version_id)
+  assert.equal((await extend(admin, [extra], added.body.cycle.revision)).statusCode, 400)
+  const [change] = await query(
+    "SELECT c.before_value,c.after_value,i.operation FROM snapshot_change c JOIN snapshot_import i ON i.id=c.import_id WHERE i.cycle_id=? AND c.unit_id=? AND c.attribute='Coverage' ORDER BY c.import_id DESC LIMIT 1",
+    [cycleRow.id, extra],
+  )
+  assert.deepEqual({ ...change }, { before_value: '0', after_value: '1', operation: 'Extend coverage' })
+  for (const sql of [
+    'UPDATE organisation_snapshot SET selected=0 WHERE AssessmentCycleID=? AND unit_id=?',
+    "UPDATE organisation_snapshot SET name='Renamed' WHERE AssessmentCycleID=? AND unit_id=?",
+    'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND unit_id=?',
+  ])
+    await assert.rejects(query(sql, [cycleRow.id, extra]), /frozen/, sql)
+  await assert.rejects(
+    query("UPDATE organisation_snapshot SET selected=1,name='Renamed' WHERE AssessmentCycleID=? AND selected=0 LIMIT 1", [cycleRow.id]),
+    /frozen/,
+  )
+})
+
 test('a blank master draft starts empty and leaves every other edition unchanged', async () => {
   const admin = await login('9000000109', true)
   const approver = await login('9000000108', true)
