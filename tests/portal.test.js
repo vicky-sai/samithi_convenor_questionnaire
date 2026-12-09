@@ -2453,6 +2453,46 @@ test('discard removes only the selected working draft and rejects stale requests
   assert.deepEqual(json(event.details).detail, { name: 'Renamed test', draftId: draft.id, sourceId: draft.id })
 })
 
+test('an open cycle close date can only be extended to a later date', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const approver = await login('9000000108', true)
+  const year = nextYear + 7
+  const created = await admin('saveCycle', {
+    cycle: {
+      name: 'Extension check', dateFrom: year + '-05-01', dateTo: year + '-05-31',
+      opensOn: year + '-06-01', closesOn: year + '-06-30', status: 'draft', bindings: { samithi: 1 },
+    },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const extend = (user, closesOn, revision) => user('extendCycleClose', { id, revision, closesOn })
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await extend(admin, year + '-07-15', ready.cycle.revision)).statusCode, 409)
+  const opened = await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const cycle = (await admin('state', { cycleId: id })).body.cycle
+  assert.equal(cycle.closesOn, year + '-06-30')
+  assert.equal((await extend(approver, year + '-07-15', cycle.revision)).statusCode, 403)
+  for (const date of [year + '-06-30', year + '-06-10', '2000-01-01', 'soon', ''])
+    assert.equal((await extend(admin, date, cycle.revision)).statusCode, 400, date)
+  assert.equal((await extend(admin, year + '-07-15', cycle.revision - 1)).statusCode, 409)
+  const done = await extend(admin, year + '-07-15', cycle.revision)
+  assert.equal(done.statusCode, 200, done.body.error)
+  const after = done.body.cycles.find((c) => c.id === id)
+  assert.equal(after.closesOn, year + '-07-15')
+  for (const key of ['name', 'dateFrom', 'dateTo', 'opensOn', 'status', 'bindings', 'captureId'])
+    assert.deepEqual(after[key], cycle[key], key)
+  assert.equal(after.revision, cycle.revision + 1)
+  assert.equal(done.body.auditEvent.action, 'Extended close date')
+  assert.equal(done.body.auditEvent.detail, 'Extension check · ' + year + '-06-30 → ' + year + '-07-15')
+  assert.equal((await extend(admin, year + '-08-01', cycle.revision)).statusCode, 409)
+  const latest = (await admin('state', { cycleId: id })).body.cycle
+  assert.equal((await admin('saveCycle', { cycle: { ...latest, status: 'closed' } })).statusCode, 200)
+  const completed = (await admin('state', { cycleId: id })).body.cycle
+  assert.equal((await extend(admin, year + '-08-01', completed.revision)).statusCode, 409)
+})
+
 test('a blank master draft starts empty and leaves every other edition unchanged', async () => {
   const admin = await login('9000000109', true)
   const approver = await login('9000000108', true)
