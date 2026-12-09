@@ -1606,11 +1606,21 @@ function DefinitionEditor({ editor, setEditor }) {
     />
   )
 }
-function AnswerPreview({ question, catalog, preceding }) {
+// Sample answers persist while the editor stays open; the preview is computed
+// only while its panel is shown, so many closed previews in a list cost nothing.
+function AnswerPreview({ question, catalog, preceding, label = 'Preview answer', ariaLabel, icon }) {
   const [answers, setAnswers] = useState({})
   const [source, setSource] = useState({ data: {} })
   const [open, setOpen] = useState(false)
   const [check, setCheck] = useState(false)
+  return <>
+    <Action icon={icon} aria-label={ariaLabel} onClick={() => setOpen(true)}>{label}</Action>
+    {open && createPortal(<AnswerPreviewPanel question={question} catalog={catalog} preceding={preceding}
+      answers={answers} setAnswers={setAnswers} source={source} setSource={setSource}
+      check={check} setCheck={setCheck} onClose={() => setOpen(false)} />, document.body)}
+  </>
+}
+function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers, source, setSource, check, setCheck, onClose }) {
   const bound = bindSources({ ...catalog, questions: [...preceding, question] }, source)
   const q = bound.questions.find(f => f.id === question.id) || question
   const references = new Set([q.maxField, ...(q.maxFields || [])])
@@ -1624,9 +1634,7 @@ function AnswerPreview({ question, catalog, preceding }) {
   const sampleValue = f => materialize(f, answers[f.id], source, answers)
   const values = Object.fromEntries(dependencies.map(f => [f.id,sampleValue(f)]))
   const shown = matches(q.when, values, source)
-  return <>
-    <Action onClick={() => setOpen(true)}>Preview answer</Action>
-    {open && createPortal(<SidePanel title="Preview answer" onClose={() => setOpen(false)}>
+  return <SidePanel title="Preview answer" onClose={onClose}>
       <div className="fa-dialog-body fa-stack">
         {catalog.dataPoints?.length > 0 && <details><summary>Sample Sai Connect data</summary>
           <SampleData catalog={catalog} source={source} change={setSource} /></details>}
@@ -1642,8 +1650,7 @@ function AnswerPreview({ question, catalog, preceding }) {
         </> : <small role="status">This question is hidden for these sample answers.</small>}
         <Action onClick={() => { setAnswers({}); setSource({data:{}}); setCheck(false) }}>Reset preview</Action>
       </div>
-    </SidePanel>, document.body)}
-  </>
+    </SidePanel>
 }
 function Preview({ catalog, loadLive }) {
   const [locale, setLocale] = useState('en')
@@ -1863,6 +1870,27 @@ function Definitions({
   const [expanded, setExpanded] = useState({})
   const filtering = Boolean(section || search.trim() || filter !== 'all')
   const all = definitionList(catalog, kind)
+  // Questions in form order, so a question's preview can show the answers it depends on.
+  const ordered = (catalog.sections || []).flatMap((s) =>
+    (catalog.questions || []).filter((q) => q.section === s.id),
+  )
+  function preview(item, rowKind) {
+    const name = 'Preview ' + displayCode(item)
+    if (rowKind === 'indicator')
+      return (
+        <React.Suspense fallback={null}>
+          <IndicatorPreview indicator={item} catalog={catalog} SampleData={SampleData}
+            label="Preview" ariaLabel={name} icon={Eye} />
+        </React.Suspense>
+      )
+    if (rowKind !== 'question') return null
+    const position = ordered.findIndex((q) => q.id === item.id)
+    return (
+      <AnswerPreview question={item} catalog={catalog}
+        preceding={position < 0 ? ordered : ordered.slice(0, position)}
+        label="Preview" ariaLabel={name} icon={Eye} />
+    )
+  }
   let group = all
   if (!['section', 'point'].includes(kind) && section)
     group = all.filter((x) => x.section === section)
@@ -1995,9 +2023,12 @@ function Definitions({
                                 : title(item.label)}
                             </b>
                             {!editable && (
-                              <Action icon={Eye} onClick={() => edit(item, rowKind)}>
-                                View details
-                              </Action>
+                              <div className="fa-line">
+                                <Action icon={Eye} onClick={() => edit(item, rowKind)}>
+                                  View details
+                                </Action>
+                                {preview(item, rowKind)}
+                              </div>
                             )}
                             {rowKind === 'indicator' && (
                               <small>Evidence only</small>
@@ -2041,6 +2072,7 @@ function Definitions({
                                     }
                                   />
                                 )}
+                                {preview(item, rowKind)}
                                 <Action
                                   icon={Pencil}
                                   aria-label={'Edit ' + displayCode(item)}
