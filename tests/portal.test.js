@@ -1508,7 +1508,10 @@ test('section abbreviations and indicator numbers use a stable namespace across 
   )
   const { body } = await admin('state')
   assert.ok(body.indicatorCodes.includes(question.id))
-  assert.equal((await request('question', question)).statusCode, 409)
+  const reused = await request('question', question)
+  assert.equal(reused.statusCode, 409)
+  // A number in use is corrected in the open editor, not by reloading the draft.
+  assert.equal(reused.body.stale, undefined)
 })
 
 test('cycle questionnaires link published questions and enforce category-specific options', async (t) => {
@@ -1922,7 +1925,9 @@ test('both categories can use different versions of the master and keep their ow
   }
   const edit = await admin('saveMasterDefinition', params)
   assert.equal(edit.statusCode, 200, edit.body.error)
-  assert.equal((await admin('saveMasterDefinition', params)).statusCode, 409)
+  const repeated = await admin('saveMasterDefinition', params)
+  assert.equal(repeated.statusCode, 409)
+  assert.equal(repeated.body.stale, true)
   const saved = await state()
   assert.equal(
     saved.draft.questions.find((q) => q.id === question.id).required,
@@ -2355,7 +2360,9 @@ test('named master drafts isolate edits, replacement, translations and publicati
   const [first, second] = await Promise.all([create('Outreach'), create('Pilot')])
   for (const r of [first, second]) assert.equal(r.statusCode, 200, r.body.error)
   const a = first.body.editionId, b = second.body.editionId
-  assert.equal((await create('pilot')).statusCode, 409)
+  const duplicateName = await create('pilot')
+  assert.equal(duplicateName.statusCode, 409)
+  assert.equal(duplicateName.body.stale, undefined)
   const load = async (id) => (await state(id)).frameworks.find((f) => f.id === 'samithi')
   const frame = await load(a)
   const original = frame.draft.questions.find((q) => q.id === 'PR-ESTABLISHED')
@@ -2369,15 +2376,19 @@ test('named master drafts isolate edits, replacement, translations and publicati
   ])
   assert.equal(update.statusCode, 200, update.body.error)
   assert.equal(rename.statusCode, 200, rename.body.error)
-  assert.equal((await edit(a, 0)).statusCode, 409)
-  assert.equal((await edit(live.id, live.revision)).statusCode, 409)
+  for (const stale of [await edit(a, 0), await edit(live.id, live.revision)]) {
+    assert.equal(stale.statusCode, 409)
+    assert.equal(stale.body.stale, true)
+  }
   const value = async (id) => (await load(id)).draft.questions.find((q) => q.id === changed.id).required
   assert.equal(await value(a), changed.required)
   assert.equal(await value(b), original.required)
   const replace = (revision) => admin('manageMasterDraft', {
     mode: 'replace', sourceId: a, sourceRevision: 1, targetId: b, targetRevision: revision,
   })
-  assert.equal((await replace(0)).statusCode, 409)
+  const staleTarget = await replace(0)
+  assert.equal(staleTarget.statusCode, 409)
+  assert.equal(staleTarget.body.stale, true)
   const copied = await replace(1)
   assert.equal(copied.statusCode, 200, copied.body.error)
   assert.equal(copied.body.editionId, b)

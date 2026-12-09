@@ -17,7 +17,7 @@ export async function api(action, data = {}) {
   if (!result.ok)
     throw Object.assign(
       Error(body.error || 'The request failed. Please retry.'),
-      { status: result.status },
+      { status: result.status, stale: body.stale === true },
     )
   intent?.finish()
   return body

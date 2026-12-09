@@ -2390,7 +2390,21 @@ export function FrameworkAdmin({
         onQuestionSaved(result.edit)
       else await refresh(result.editionId)
     } catch (e) {
-      setError(e?.message || 'The request could not be completed.')
+      if (e?.stale) {
+        // The editor keeps the revisions and catalogue it was opened with, so a
+        // retry would conflict again. Load the latest copy before another edit.
+        setEditor(null)
+        try {
+          // A discarded edition can no longer be loaded. Fall back to the default.
+          await refresh().catch(() => refresh(null))
+          setError(
+            'Your change was not saved because this information changed in another session. ' +
+              'The latest version is now shown. Review it and make your change again.',
+          )
+        } catch {
+          setError(e.message)
+        }
+      } else setError(e?.message || 'The request could not be completed.')
     } finally {
       lock.current = false
       setBusy(false)

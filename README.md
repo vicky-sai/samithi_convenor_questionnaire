@@ -1,122 +1,350 @@
 # Samithi Development Framework
 
-Sri Sathya Sai Seva Organisations, India · National IT demonstration
+Sri Sathya Sai Seva Organisations, India
 
 [Open the portal](https://samithiconvenorquestionnaire.vercel.app/)
 
-## Team update · 5 December 2026
+The portal helps each Samithi and Bhajan Mandali reflect on its development. Administrators publish a versioned questionnaire and set up assessment cycles. Convenors confirm their unit's details and submit answers for a reporting period. District, state and national office bearers follow progress across the units in their jurisdiction. After the submission window closes, an authorised administrator can run question-level assessment.
 
-- Convenors and Bhajana Mandali convenors can use the V1.3 questionnaire on a phone. Each card saves to the database and a returning convenor can resume or view a submission receipt.
-- The questionnaire contains 32 profile cards, 92 questions across nine developmental pillars and four reflections. The visible count depends on earlier responses. OD-06 covers advance notice and OD-13 covers reporting timeliness.
-- District, state and national office users can select an assessment cycle to see its reporting dates and status.
-- Administrators can prepare changes, preview the form, publish a version and restore a previous version into a new draft. Each form keeps its original published content and source snapshot. An authorised reviewer can reopen a submission with a reason and inspect its previous revision.
-- Pillars use a numbered heading such as **P1: Functional Vibrancy**. Administrators can assign questions and pillars to either unit category or both, switch them on or off, and delete questions from a category draft. Publish each changed category to apply it to new forms.
-- Questions / Indicators is one inventory. Each response-bearing indicator has one stable ID for its wording, answer choices, responses and configuration. Additional evidence inputs have independent source and activation settings.
-- Public demonstration accounts use synthetic unit data and demo sign-in. Managed convenors use their assigned Sai Connect unit. Questionnaire text, answer choices, grouped fields, help text and pillar names are available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali. Regional wording starts as a machine-translated draft for review.
+The framework is developmental. It uses no numerical scores and no ranking. **Completion** measures how much of a form, or how many covered units, have been completed. **Fulfilment** describes the evidence for an individual indicator. A grade in one unit category is not equivalent to the same grade in another.
 
-## Questionnaire languages
+## Who uses the portal
 
-- Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers. The same translated wording is available in the administrator preview.
-- Administrators write sections, questions, answer choices and help in English. In **Translation**, filter by language and choose **Missing translation** or **English changed**. System administrators with configuration access can edit every regional language in Translation. Translators can edit and mark phrases reviewed in their assigned languages. An account with publication permission approves the reviewed phrase under **Frameworks → Translation**. Editing the English original sends that phrase back for review across all regional languages.
-- **Translation** displays a searchable list beside the phrase editor. Search the item list by wording, code or pillar and select an item to see its English original and regional wording. **Needs attention** groups missing translations and changed English, including section labels, answer choices and data points.
-- MySQL stores each translation under its key, locale and release in `translation_entry`. The application fetches one language at a time. Framework-specific translations take precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
-- Drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
+| Person | Workspace | What they do |
+| --- | --- | --- |
+| Samithi or Bhajan Mandali convenor | Questionnaire | Confirm the state, district and unit, answer the cycle's questionnaire on a phone with automatic saving, submit, and view the submitted responses |
+| District, state or national office bearer | Submissions | Open each cycle's tracker for their jurisdiction, including units that have not started, and read submitted revisions |
+| System or delegated administrator | Administration | Use the tabs and actions their permissions allow: frameworks, assessment cycles, organisational snapshots, submissions, accounts, user access, integration settings and change history |
+| Translator | Translation | Enter and review regional wording in their assigned languages |
 
 ## Questionnaire and scope
 
-The Word questionnaire provides the content. Sections 01–10 of Developer Specification V1.1 inform the implementation, subject to National IT’s explicit scope. The release covers convenor capture, configuration and review. Level 1 question assessment runs separately after submissions close. Pillar and overall gradation and periodic support are outside this release. A completion percentage measures form completion. Each published configuration has one reference period.
+Questionnaire V1.3 provides the content. Sections 01–10 of Developer Specification V1.1 inform the implementation, subject to National IT's explicit scope. This release covers convenor capture, configuration, monitoring and Level 1 question assessment. Pillar and overall gradation and periodic support are outside this release.
 
-| Section | What the convenor records |
+| Section | What the convenor records | V1.3 import |
+| --- | --- | --- |
+| Unit profile | Identity, membership, Sevadal, Bal Vikas, office bearers, villages, schools, service centres, growth and continuity, premises, regular and occasional wing activities | 32 cards |
+| Nine pillars | P1 Functional Vibrancy (9) · P2 Member Participation and Engagement (17) · P3 Spiritual Orientation and Samithi Culture (7) · P4 Leadership and Collective Functioning (11) · P5 Youth Engagement and Sustainability (9) · P6 Societal Connect and Impact (5) · P7 Planning and Organisational Discipline (17) · P8 Planning Autonomy and Local Initiative (9) · P9 Financial Discipline (8) | 92 questions |
+| Reflections | Strength, challenge, support needed and an optional practice worth sharing | 4 questions |
+
+The counts describe the imported definitions in `src/data/v13-profile.json` and `src/data/v13-pillars.json`, which include OD-06 (advance notice) and OD-13 (reporting timeliness). Each convenor receives the edition published in MariaDB and bound to their cycle. The questions they see depend on that edition, the cycle's question selection and their earlier answers. Questionnaire wording, frequency and coverage questions recorded in the handover still need content-owner approval.
+
+Some document items share a card. For example, YS-07a contains six youth counts, and MP-09 preserves the two Centenary years. Office positions and other fixed rows retain their identities. Blank counts, unknown counts and zero have distinct meanings.
+
+| Answer type | Behaviour |
 | --- | --- |
-| Unit profile | Identity, membership, Sevadal, Bal Vikas, office bearers, villages, schools, service centres, growth and continuity, premises, regular and occasional wing activities |
-| Nine pillars | Functional Vibrancy; Member Participation and Engagement; Spiritual Orientation and Samithi Culture; Leadership and Collective Functioning; Youth Engagement and Sustainability; Societal Connect and Impact; Planning and Organisational Discipline; Planning Autonomy and Local Initiative; Financial Discipline |
-| Reflections | Strength, challenge, support needed and an optional practice worth sharing |
+| Single select | Choices side by side or in a stack. More than eight choices default to a dropdown. |
+| Dropdown | A compact list of choices |
+| Multi select | Optional minimum and maximum. A maximum of 2 allows up to two choices. A minimum and maximum of 3 requires exactly three. Blank limits allow any number of applicable choices. Exclusive choices cannot be combined with others. |
+| Whole number, decimal | Minimum (0 by default) and maximum. Another answer can cap the value, for example a subset cannot exceed its total. |
+| Text, date | Text up to 6,000 characters. Dates can have a range and a limit taken from another answer. |
+| Grouped fields | Several subfields on one card, each with its own display condition |
+| Repeatable records | Rows the convenor adds, or fixed rows such as office positions that keep their identity |
 
-Some document items share a card. For example, YS-07a contains six youth counts, and MP-09 preserves the two Centenary years. Office positions and other fixed rows retain their identities. Configurable questions support multi-select limits, exclusive answers, extra details, repeatable records, conditional subfields, explicit unknowns, calculated totals and subset validation. Blank counts, unknown counts and zero have distinct meanings.
+Questions can also offer "I don't know" and "Not applicable", ask for extra detail on a choice, show calculated totals and depend on earlier answers. Format and upper limits are checked during entry and on the server when an answer is saved. **Next** checks the current field or question. **Previous** allows returning to earlier fields with required responses outstanding. Submission checks every applicable question again. Clearing an answer removes the manual response and its edit provenance while preserving read-only source data and configured roster positions. A returning convenor resumes at the next unanswered card. After submitting, the receipt offers **View submitted responses**.
 
-## Sai Connect user access
+## Questionnaire languages
 
-Under **Administration → User access → Add access rule**, choose the administrative level and select one or more assignments. National, state and district assignments can view submissions and the tracker. Samithi / Bhajan Mandali assignments grant questionnaire entry and submission. After submitting, members can select **View submitted responses** on their receipt, including when they return to a submitted cycle. A convenor who also holds a district viewing role can fill for their own unit and track submissions in their district. Review rules apply only to sample identities. Administrators can edit or deactivate rules and inspect the rule history.
+The questionnaire is available in English, Hindi, Tamil, Telugu, Kannada, Malayalam, Odia, Marathi, Gujarati, Bengali, Punjabi and Nepali.
 
-In **Add access rule** and **Edit**, the portal fetches designations and custom roles directly from Sai Connect using `GET /api/v1/access/roles?adminLevelID=…`. The IDs are 1 for Samithi / Bhajan Mandali, 2 for District, 3 for State and 4 for National. Saving validates each selected ID and assignment type against that level’s current catalogue. Production uses the live catalogue. An isolated demo environment can explicitly select its sample catalogue with `SAICONNECT_ROLES_LIVE=false`. SDF matches the typed assignment ID and level against the validated member, then follows the current hierarchy to eligible units. The tracker includes unfinished assessments. History shows frozen submissions by cycle with their original locations. When a unit moves, its history follows its current jurisdiction.
+- Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers, so switching keeps them. The administrator preview uses the same wording.
+- Administrators write sections, questions, answer choices and help in English. In **Translation**, filter by language and choose **Missing translation** or **English changed**. The searchable item list shows each item's English original and regional wording. **Needs attention** groups missing translations and changed English, including section labels, answer choices and data points.
+- Imported shared wording is stored in `translation_entry` by key, locale and release. The portal fetches one language at a time. Wording edited in the portal is stored with the versioned framework definition and takes precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
+- The initial regional drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
 
-Create an admin role with the required features, then assign one or more roles to a profile identified by a digits-only Sai Connect ID. The role editor shows the actions and scope of each permission. The profile editor combines the permissions of all selected roles and lists each permission once. Access changes apply to the next request. A person with several assignments can switch workspaces or questionnaire units.
+| Phrase status | Meaning | Set by |
+| --- | --- | --- |
+| Missing | No regional wording yet | — |
+| Draft | Wording entered or edited and not yet reviewed | Translator, or a system administrator with configuration access |
+| Reviewed | Checked and sent for approval | Translator |
+| Approved | Accepted for publication | An account with publishing permission, under **Frameworks → Translation** |
+| English changed | The English original was edited, so the phrase returns for review in every regional language | Automatic |
 
-Admin profiles sign in by registered mobile or six-digit Sai Connect ID using the configured admin password. Admin profile authentication and permissions are managed within SDF. Member validation and OTP apply to questionnaire and submission-viewer access.
+Publishing a framework is blocked while active questionnaire wording lacks a translation, or while a phrase with a review status is not yet approved.
 
-When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue. Local account choices follow the role restrictions in `src/data/roles.js`.
+## Sign-in and access
 
-In review mode, tick **Test Sai Connect access with a demo account** and use the existing demo code. Use **9000000101** for the convenor, **9000000104** for the district, **9000000105** for the state and **9000000106** for national access. Their numeric review IDs are **101**, **104**, **105** and **106**. These accounts use sample snapshots. Open a sample cycle covering the unit and submit its questionnaire to see history. Use the existing super-admin login to manage rules and create the first real admin profile.
+Sessions last eight hours in an HttpOnly, SameSite=Strict cookie, which is marked Secure on Vercel.
 
-The shared review portal includes **Access review · 2024** and **Access review · 2025**, two synthetic reporting rounds with five published questions each. Use **106** to compare both states, **105** for West Bengal and **104** for Kolkata. **102** can switch between the Malleswaram questionnaire and the Bengaluru Urban submission list. **103** can complete the open Shibpur draft. The **Demo guide** offers these IDs at sign-in.
+| Who | Identifier | Credential | Available when |
+| --- | --- | --- | --- |
+| System administrator, local admin and translator accounts | Registered mobile | The server's `ADMIN_PASSWORD` | `ADMIN_PASSWORD` is set |
+| Delegated admin profile | Registered mobile or six-digit Sai Connect ID | The server's `ADMIN_PASSWORD` | The profile is active, has a recorded mobile and at least one admin role |
+| Local configuration editor or approver | Registered mobile | An account-specific code from `npm run access:code -- <mobile>`, valid for the current and previous five-minute window | Always |
+| Sai Connect member, pre-production | Six-digit Sai Connect ID or ten-digit registered mobile (+91 accepted) | A six-digit single-use code issued by an administrator, valid for 10 minutes and five attempts | Review sign-in mode with the live assignment catalogue and no SMS paths |
+| Sai Connect member, SMS | As above | An OTP delivered by the Sai Connect SMS provider | `SAICONNECT_AUTH_MODE=otp` with both OTP paths |
+| Demo and review accounts | Demo number or three-digit review ID | Demo code **123456** | Review sign-in mode. The local demo accounts also need an isolated demo with `SAICONNECT_ROLES_LIVE=false` outside Vercel production. |
 
-To populate these examples on a database already provisioned for sample organisational captures, run `node --env-file=.env scripts/seed-access-review.js`. It uses the published V1 framework, creates dedicated historical cycles and preserves existing reviewer edits on rerun.
+### Sai Connect levels and access rules
 
-### Live OTP integration
+| AdminLevelID | Level | A matching access rule grants |
+| --- | --- | --- |
+| 1 | Samithi / Bhajan Mandali | Fill and submit the unit's questionnaire, then view its submitted responses |
+| 2 | District | View submissions and the tracker for the district |
+| 3 | State | View submissions and the tracker for the state |
+| 4 | National | View submissions and the tracker across India |
 
-For a real member, the portal calls `GET /api/v1/validate-user?userId=…` with the service credential. It accepts six-digit Sai Connect IDs and ten-digit mobile numbers, including a leading +91. The returned identifier must match the lookup. Only a designation or other role with an active matching SDF rule and administrative level can start OTP verification.
+Under **Administration → User access → Add access rule**, choose the administrative level and select one or more assignments. In **Add access rule** and **Edit**, the portal fetches designations and custom roles from Sai Connect with `GET /api/v1/access/roles?adminLevelID=…`. Saving validates each selected ID and assignment type against that level's current catalogue. Production uses the live catalogue. An isolated demo environment can select its sample catalogue with `SAICONNECT_ROLES_LIVE=false`. Review rules apply only to sample identities. Administrators can edit or deactivate rules and inspect the rule history.
 
-In pre-production review mode with the live assignment catalogue and no SMS paths, an administrator with **Manage accounts and access** can use **User access → Sai Connect access rules → Issue member sign-in code**. Enter the member’s ID or registered mobile and share the six-digit code privately with that member. They enter their identifier and the code at sign-in. Each code lasts 10 minutes and works once. Five unsuccessful attempts exhaust it. Reissuing replaces the previous code. Issuance is audited. Admins use their existing sign-in.
+The portal matches the typed assignment ID and level of the validated member, then follows the current hierarchy to eligible units. A member with several eligible assignments chooses a role and jurisdiction after sign-in, and the server re-checks the selected assignment on every request. A convenor who also holds a district viewing role can fill in their own unit's questionnaire and track submissions in their district. The tracker includes unfinished assessments. History shows frozen submissions by cycle with their original locations. When a unit moves, its history follows its current jurisdiction.
 
-Configure `SAICONNECT_OTP_SEND_PATH` and `SAICONNECT_OTP_VERIFY_PATH` for the SMS provider. The adapter sends the verified Sai Connect ID and registered mobile, plus MemberID when supplied. It expects a challenge reference from the send endpoint and a positive verification for the same challenge and Sai Connect ID. SMS sign-in requires both endpoints. Set `SAICONNECT_AUTH_MODE=otp` to disable the sample login routes.
+### Admin roles and profiles
 
-After OTP, members with several eligible assignments choose a role and jurisdiction. The portal revalidates the member and checks the selected assignment on each scoped request. Viewers resolve their assigned jurisdiction through `/api/v1/organisation/orgsnapshot` with both active and inactive organisations. The tracker shows units covered by each cycle. Convenors go directly to the questionnaire using their validated unit assignment and the confirmed cycle coverage. New live captures use `?status=1`.
+Create an admin role with the required permissions, then assign one or more roles to a profile identified by a digits-only Sai Connect ID and a ten-digit registered mobile. The role editor shows the actions and scope of each permission. The profile editor combines the permissions of all selected roles and lists each permission once. Access changes apply to the next request. Admin profile authentication and permissions are managed within SDF. Member validation and OTP apply to questionnaire and submission-viewer access.
 
-## Try the demo
+For **Edit translations**, select translation languages once for the person in **Admin profiles**, even if several roles grant the permission. Each person can have different languages for the same role. Translation access combines their active grants and is checked on each request.
 
-In a database provisioned with the demonstration roster, these synthetic accounts use **123456** at the OTP prompt. They retain changes between visits. The sign-in screen includes a demo guide.
+| Permission | Code | Delegated admin roles | Allows |
+| --- | --- | --- | --- |
+| Edit framework and assessment cycles | `configure` | Yes | Edit framework drafts, questions, answer settings and question assessment rules. Set up cycles, capture the hierarchy and select participating units. |
+| Publish frameworks and open cycles | `publish` | Yes | Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed and run question assessment |
+| Edit translations | `translate` | Yes | Enter regional wording and mark it reviewed, in the languages assigned to the person |
+| Review and reopen submissions | `reopen` | Yes | Reopen submitted assessments with a recorded reason, within the person's viewer jurisdiction |
+| View dashboards | `dashboard` | No | Completion figures, submission status and progress |
+| View responses | `responses` | No | The submission tracker and submitted answers |
+| Export records | `export` | No | Assessment records for the selected cycle |
+| Download submission workbooks | `exportSubmissions` | Yes | One submitted revision or a workbook of all submitted units, within the person's Sai Connect viewing jurisdiction |
+| View change history | `audit` | Yes | Recorded changes to frameworks, accounts, cycles and accessible submissions |
+| Manage accounts and access | `users` | Yes | Local accounts, access rules, admin roles and profiles, and member sign-in codes |
+| Manage Sai Connect integration settings | `integrations` | Yes | The Sai Connect endpoint used to capture the organisational hierarchy |
 
-| Contact | Initial scenario |
+When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue.
+
+Local accounts under **Administration → Accounts** use the role restrictions in `src/data/roles.js`:
+
+| Local role | Permissions |
 | --- | --- |
-| 9000000100 | Unregistered |
-| 9000000101 | New Samithi convenor |
-| 9000000102 | Partially filled Samithi form |
-| 9000000103 | Submitted form and receipt |
-| 9000000104 | District President |
-| 9000000105 | State office |
-| 9000000106 | National office |
-| 9000000110 | Bhajana Mandali convenor |
+| `convenor` | None. Questionnaire access for the assigned unit and any additional authorised units. |
+| `dp`, `state` | `dashboard`, `responses`, optionally `export` |
+| `national` | `dashboard`, `responses`, `export` |
+| `config` | `configure`, `audit` |
+| `translator` | `translate`, in one or more assigned regional languages |
+| `approver` | `publish`, `reopen`, `audit` |
+| `admin` | `configure`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
 
-### Administrator demonstration
+To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator** and select one or more regional languages. They sign in with that number and the existing `ADMIN_PASSWORD`. Publishing, English authoring and account management stay with their respective roles. Run `npm run db:translation-scope` before deployment to preserve existing language assignments in MariaDB.
 
-For system administration, set `ADMIN_PASSWORD` in the ignored local `.env` file and in the Vercel project environments that need administrator sign-in. Start the local portal with `npm run dev:local` and open the address printed by Vite. Choose your language, enter **9000000109**, select **Continue**, then enter the password and select **Sign in**. Restart the local server after changing the password.
+### Member sign-in codes and live OTP
 
-The configuration editor (**9000000107**), approver (**9000000108**) and other managed accounts except translators use an account-specific temporary code. For example, generate an editor code with `npm run access:code -- 9000000107`. This command reads the server-side SESSION_SECRET from the environment or local .env file. Public demo office accounts see synthetic demo units. An operator can create accounts with a role, permissions, jurisdiction, unit category and additional authorised units. A convenor can switch among assigned units.
+For a real member, the portal calls `GET /api/v1/validate-user?userId=…` with the service credential. The returned identifier must match the lookup. Only a designation or custom role with an active matching SDF rule and administrative level can continue to verification.
 
-In **User access → Admin roles**, grant **Edit translations** once. In **Admin profiles**, use **Add a role** to assign one or more roles. Select translation languages once for the person, even if several roles grant **Edit translations**. Expand **Combined permissions** to review the actions and scope. Each person can have different languages for the same role. Translation access combines their active grants and is checked on each request. Run `npm run db:translation-scope` before deployment to preserve existing assignments in MariaDB.
+In pre-production review mode with the live assignment catalogue and no SMS paths, an administrator with **Manage accounts and access** can use **User access → Sai Connect access rules → Issue member sign-in code**. Enter the member's ID or registered mobile and share the six-digit code privately with that member. They enter their identifier and the code at sign-in. Each code lasts 10 minutes and works once. Five unsuccessful attempts exhaust it, and reissuing replaces the previous code. Issuance is audited. Admins use their existing sign-in.
 
-To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator**, and select one or more regional languages. Translation uses these language assignments immediately. They sign in with that number and the existing `ADMIN_PASSWORD`. Their account can edit regional wording and review status. Publishing, English authoring and account management stay with their respective roles. The shared password also works with the system administrator’s number.
+Configure `SAICONNECT_OTP_SEND_PATH` and `SAICONNECT_OTP_VERIFY_PATH` for the SMS provider. The adapter sends the verified Sai Connect ID and registered mobile, plus MemberID when supplied. It expects a challenge reference from the send endpoint and a positive verification for the same challenge and Sai Connect ID. SMS sign-in requires both endpoints. Set `SAICONNECT_AUTH_MODE=otp` to disable the sample sign-in routes.
+
+### Demo and review accounts
+
+In review mode, tick **Test Sai Connect access with a demo account** and use the demo code. These accounts use sample snapshots and retain changes between visits, so use fictional answers. The sign-in screen includes a demo guide.
+
+| Contact | Review ID | Initial scenario |
+| --- | --- | --- |
+| 9000000100 | — | Unregistered |
+| 9000000101 | 101 | New Samithi convenor |
+| 9000000102 | 102 | Partially filled Samithi form. Can switch between the Malleswaram questionnaire and the Bengaluru Urban submission list. |
+| 9000000103 | 103 | Submitted form and receipt. Can complete the open Shibpur draft. |
+| 9000000104 | 104 | District President (Kolkata) |
+| 9000000105 | 105 | State office (West Bengal) |
+| 9000000106 | 106 | National office, comparing both states |
+| 9000000110 | — | Bhajan Mandali convenor |
+
+The shared review portal includes **Access review · 2024** and **Access review · 2025**, two synthetic reporting rounds with five published questions each. To populate them on a database already provisioned for sample organisational captures, run `node --env-file=.env scripts/seed-access-review.js`. It uses the published framework, creates dedicated historical cycles and preserves existing reviewer edits on rerun.
+
+For system administration, set `ADMIN_PASSWORD` in the ignored local `.env` file and in the Vercel environments that need administrator sign-in. Start the local portal with `npm run dev:local`, choose your language, enter **9000000109**, select **Continue**, then enter the password and select **Sign in**. Restart the local server after changing the password. The configuration editor (**9000000107**) and approver (**9000000108**) use an operator code, for example `npm run access:code -- 9000000107`. The command reads `SESSION_SECRET` from the environment or the local `.env` file.
+
+## Framework administration
 
 1. Open **Frameworks** to edit the shared master. **Framework version or draft** switches between named working drafts, the active publication and earlier editions. Published editions open read-only. **Version summary** shows the counts for each edition.
-2. Add, edit, reorder or deactivate questions, options, subfields, pillars, data points and indicator metadata. In **Questions / Indicators**, **Use existing** opens a copy of an item from the working master. Choose a destination with the section filter before copying, or keep the source section. Choose **Review item**, check the suggested indicator number and copied English wording, answers and settings, then choose **Save draft**. The copy has its own identity and translation review history. Use **Translation** to read the regional wording. Expand a pillar or section in Questions / Indicators to see its items. Search and filters open matching groups. For a new section or pillar, enter its **Section abbreviation** (for example, OD). Choose a section or pillar before adding an indicator. In its editor, the prefix is fixed and the **Indicator number** can be edited. For example, enter **04** beside **OD-**. MySQL reserves each assigned number across frameworks. Renumbering a draft keeps its responses and evidence linked to the same entity. Published editions retain their original numbering. The Questions column in Sections and pillars counts the questions assigned to each one.
-3. Choose **Use for a draft** on a published edition or working draft. **Create a new working draft** asks for a name and opens a separate copy. **Replace an existing working draft** asks which draft to overwrite and retains its name. Use **Rename draft** to change the selected working copy’s name. **Discard draft** permanently removes the selected working copy after you confirm the discard and returns you to the active published version. Saves and translation reviews apply to the selected draft. Publishing makes that draft the next active version and keeps the other drafts available. Existing forms and assessment cycles keep their assigned versions.
-4. Open **View Submissions** for a cycle under **Assessment cycles** or **Submissions**. During the submission window, authorised admins can choose **Reopen submissions**, select individual units or all matching submissions, and confirm one reason for the selection. Previous submitted revisions remain available in the unit’s response history. Administrative changes are recorded under **Change history**.
+2. Add, edit, reorder or deactivate questions, options, subfields, pillars, data points and indicator metadata. In **Questions / Indicators**, **Use existing** opens a copy of an item from the working master. Choose a destination with the section filter before copying, or keep the source section. Choose **Review item**, check the suggested indicator number and copied English wording, answers and settings, then choose **Save draft**. The copy has its own identity and translation review history. For a new section or pillar, enter its **Section abbreviation** (for example, OD). Choose a section or pillar before adding an indicator. In its editor, the prefix is fixed and the **Indicator number** can be edited, for example **04** beside **OD-**. MariaDB reserves each assigned number across frameworks. Renumbering a draft keeps its responses and evidence linked to the same entity. Published editions retain their original numbering.
+3. Choose **Use for a draft** on a published edition or working draft. **Create a new working draft** asks for a name and opens a separate copy. **Replace an existing working draft** overwrites the chosen draft and keeps its name. **Rename draft** changes the selected working copy's name. **Discard draft** permanently removes the selected working copy after confirmation and returns to the active published version. Saves and translation reviews apply to the selected draft. Publishing makes that draft the next active version and keeps the other drafts. Existing forms and assessment cycles keep their assigned versions.
+4. If another session saved a change first, your change is not saved. The editor reloads the latest version and asks you to make the change again. Other problems, such as an indicator number that is already in use, keep the editor open for correction.
 
 ### Indicator and question controls
 
-Under **Administration → Frameworks → Questions / Indicators**, choose **Add indicator** or edit an existing item. Use **Details** for wording and question status, **Answers** for response choices and display rules, and **Assessment** for scoring and linked evidence. For indicators based only on existing evidence, the tabs are **Details**, **Assessment** and **Evidence**. Turning on **Use in the pillar grade** also selects **Use directly in the overall grade**. An editor can then clear direct overall inclusion independently. Developmental findings have a separate inclusion flag. New indicator settings enable assessment, grading, support needs and results by default. Critical indicator starts off. Saving a draft preserves the choices for that framework version.
+Under **Questions / Indicators**, choose **Add indicator** or edit an existing item.
 
-In **Details**, edit the English question, explanatory notes and answer instructions. Use **Active in this framework** to control visibility. In **Answers**, set **Required**, edit or add answer choices, and use **Choice settings → Active** to retire a single choice. Use the arrow buttons next to a question or choice to set its display order. Publish the draft when ready. Existing cycles and historical responses use their pinned wording, translations, choices and order.
+| Tab | Purpose |
+| --- | --- |
+| Details | English question, explanatory notes, answer instructions, **Active in this framework**, **Assess this indicator**, classification and reporting settings |
+| Answers | **Required**, answer type, choices and **Choice settings → Active**, limits, subfields, rows, display conditions, Sai Connect answer source and **Preview answer** |
+| Assessment | Available after **Assess this indicator** is on. Fulfilment rules, linked evidence and **Test this question**. |
+| Evidence | For indicators based only on existing evidence, which use the tabs Details, Assessment and Evidence |
 
-Publish a master question once. In **Assessment cycles**, each participating category can use its own master version, indicator settings and enabled answer choices.
+Turning on **Use in the pillar grade** also selects **Use directly in the overall grade**, which an editor can then clear independently. Developmental findings have a separate inclusion flag. New indicator settings enable assessment, grading, support needs and results by default. Critical indicator starts off. Use the arrow buttons next to a question or choice to set its display order. Publish the draft when ready. Existing cycles and historical responses keep their pinned wording, translations, choices and order. Publish a master question once. In **Assessment cycles**, each participating category can use its own master version, indicator settings and enabled answer choices.
 
-Under **Questions / Indicators → Edit → Answers → How should people answer?**, choose **Single select** to show choices side by side or in a stack, **Dropdown** for a compact list, or **Multi select** to allow several answers. For **Multi select**, set the minimum, the maximum, or both. A maximum of 2 allows up to two choices. A minimum and maximum of 3 requires exactly three. A minimum of 2 requires at least two. Leave both blank to allow all applicable choices. Preview the draft and publish it to make its controls available to forms using that version.
+## Assessment cycles
 
-### Level 1 question assessment
+In **Administration → Assessment cycles**, choose **Add cycle** and work through three steps on the same screen: cycle details, **Questions and settings**, then **Unit coverage**. A cycle can cover Samithi, Bhajana Mandali or both. The cycle list shows each category's version and included questions by section.
 
-Install or update the assessment tables on the intended MariaDB database with `npm run db:question-assessment` before deploying this feature. The installer is repeatable and uses the configured MariaDB connection.
+| Status | Shown as | Meaning |
+| --- | --- | --- |
+| `draft` | Draft | Dates, versions, questions and coverage can change |
+| `open` | In progress | Opened by an account with publishing permission. Coverage, reporting period, versions and questions are fixed. Convenors enter answers within the submission window. |
+| `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. |
+| `archived` | Archived | Historical cycle |
 
-In a working framework draft, open **Edit indicator → Assessment**, enable **Assess this indicator** and use **Fulfilment rules**. Choose the evidence to assess. Map each single-choice answer to an outcome, configure qualifying option sets for multiple selections, or compare a value with a threshold or range. For multi-select and value rules, define **Fulfilled**, optionally define **Partially fulfilled**, and choose an explicit **Not fulfilled** condition or a fallback for known evidence. New rules flag overlapping matches unless the administrator selects first-match order. **Test this question** runs sample evidence through the same evaluator as the manual assessment. Applicability exclusions and insufficient evidence have separate outcomes. Publish the reviewed edition and select it for the cycle. Under **Questions and settings → Settings**, a draft cycle can customise the rules for its category. Opening the cycle freezes the effective settings.
+| Date | Purpose | Rule |
+| --- | --- | --- |
+| Reporting period (from, to) | The period the answers describe | Required and inclusive. Must not overlap any in-progress, completed or archived cycle. Fixed once the cycle opens. |
+| Opens on, closes on | The submission window | Optional inclusive calendar days in India time. A blank boundary imposes no limit on that side. |
 
-In the question editor, **Details → Assess this indicator** enables the Assessment tab. **Answers → Preview answer** opens a separate working copy of the answer controls with sample inputs. In a draft cycle, **Questions and settings → Settings** overrides “I don’t know” and “Not applicable” for that question and category. The master supplies the defaults.
+New dates must be tomorrow or later in India time. The server uses the same date checks as the editor.
 
-Format and upper limits are checked during entry and on the server when saving an answer. Next checks completeness of the current field or question. Previous allows returning to earlier fields with required responses outstanding. Submission checks every applicable question again. Clearing an answer removes the manual response and its edit provenance while preserving read-only source data and configured roster positions.
+In **Questions and settings**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Each question shows **Default** while it inherits the master settings and **Custom** when it has changes for that category. Restoring the master settings clears the override. Open **Settings** to adjust response options, "I don't know" and "Not applicable", indicator settings and the question's assessment rule for that category. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. To add new questions, add them in the master, publish the framework, then select its new version in the draft cycle.
 
-Administrative **Download Excel** exports the selected frozen revision. **Download all submissions (Excel)** exports the latest submitted revision for every authorised unit in the cycle, including a unit with a subsequently reopened draft. The questionnaire, pillar and overall sheets use recorded outcomes and explanations. A delegated role can grant **Download submission workbooks** within the user’s Sai Connect viewing jurisdiction.
+Each unit has a separate form in each cycle, starting with its own source snapshot. Answers, progress and submission status stay with the cycle in which they were recorded. Closing a cycle preserves the responses for review. The cycle selector also scopes submissions and audit history. Publishing a new master edition archives the previous one, and existing cycles keep their selected versions.
 
-The portal records idempotency keys for submission, publication, manual assessment and snapshot captures, links and generations. Each receipt is keyed by actor, operation and intent, hashes the request contents and references the committed MariaDB record. The browser retains a pending key across refreshes. Failed transactions roll back their receipt and business writes together. Completed receipts are eligible for bounded cleanup after 90 days during subsequent writes. Deleting a disposable capture leaves its receipt until expiry and replay reports that the result was removed. Assessment revisions and published framework versions retain their own uniqueness constraints.
+### Organisational snapshot and coverage
 
-Submitting a questionnaire freezes the answers. After the cycle closes or its submission deadline passes, an admin with publishing permission can select **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on subsequent runs.
+1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with configuration access, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
+2. Review the capture time, counts, hierarchy, comparison and import history. **Regenerate draft snapshot** captures a fresh hierarchy for review. Finalizing it retains eligible selections by permanent unit ID and clears confirmation.
+3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. New live snapshots contain active organisations. Units in categories without a cycle binding remain visible. To apply a capture, choose the draft under **Link this snapshot to an assessment cycle** and select **Link snapshot to selected cycle**. If the draft already has a snapshot, choose **Replace linked snapshot** and confirm. For the cycle's current capture, choose **Save coverage** after editing. Confirm the displayed totals before opening.
+4. An administrator with publishing permission chooses **Open cycle**. This freezes coverage, checks the reporting period for overlaps and creates one **NOT_STARTED** assessment per selected unit using its category's pinned framework version. Each assessment is pinned to its captured unit, and its submitted and reopened revisions keep that snapshot. The submission window still controls when a convenor can enter answers.
+5. In **Accounts**, assign each local convenor their verified functional-unit Locale ID. Monitoring uses the selected cycle's names, category, districts and states. Current assignments determine access.
+
+| Sai Connect field | Relational mapping |
+| --- | --- |
+| AdminLevelID and LocaleID | Cycle-specific composite key. The namespaced pair resolves through `unit_crosswalk` to `stable_unit.id`. |
+| AdminLevelName | National, state, district or functional unit in `organisation_snapshot.level_kind` |
+| ParentAdminLevelID and ParentLocaleID | Composite parent within the same cycle. Both are null for the national record. |
+| Name | `organisation_snapshot.name` |
+| CategoryName | Samithi or Bhajan/Bhajana Mandali, mapped to `category.code`. The Sai Connect CategoryID is external to the SDF category master. |
+| IsActive and EstablishmentDate | Nullable `operational` and `established_on` columns |
+| snapshotAt | `captured_at` in UTC |
+| success, totalRecords and summary | Validated against all retrieved records before import |
+| SDF coverage | `selected` defaults to false. Administrative parents never receive assessments. |
+
+When Sai Connect verifies an identifier change, a system administrator with both configuration and publishing rights can use **Reconcile a changed source identifier** in a draft. Supply the previous and new pairs and the evidence, then regenerate to validate the mapping. A collision between established identities requires investigation. The portal does not merge existing assessments. Corrections to a frozen cycle require a separate authorised change with a recorded reason and preserved historical evidence.
+
+The authenticated portal API accepts these actions with the cycle's external ID in `cycleId`. Draft mutations also require the revision returned by the snapshot review.
+
+| Operation | Portal action |
+| --- | --- |
+| Create or edit a draft, read cycle details | `saveCycle`, `state` |
+| Review hierarchy, validation, comparison and generation history | `organisationSnapshot`, optionally with `compareCycleId` |
+| Browse and retrieve standalone captures, create a capture, apply it to a draft with selected unit IDs | `captureLibrary`, `viewCapture`, `captureOrganisation`, `viewCaptureReview`, `finalizeCapture`, `discardCapture`, `applyCapture`, `updateCaptureDetails`, `deleteCapture` |
+| Generate or refresh directly from the source | `generateSnapshot`, `regenerateSnapshot` |
+| Read or update the hierarchy endpoint | `getOrganisationEndpoint`, `saveOrganisationEndpoint` |
+| Reconcile a verified identity | `reconcileSourceIdentifier` |
+| Set coverage by permanent unit IDs, confirm, record a readiness check | `saveCoverage`, `confirmCoverage`, `validateSnapshot` |
+| Freeze and create assessments atomically | `openCycle` |
+
+Sai Connect has confirmed the hierarchy path and response format. For paged responses the adapter follows same-origin HTTP Link headers with `rel=next`, checking the capture timestamp and total across pages. Missing records are reported as absent, and explicit changes in IsActive are reported separately. The development fixture is `tests/fixtures/organisation-snapshot.json`.
+
+### Shared review environment
+
+Run `npm run db:migrate`, then `node --env-file-if-exists=.env scripts/seed-review-cycle.js` in the review database. The seed switches the hierarchy source to sample data and prepares **Assessment cycles → Organisation snapshot review → Organisational snapshot**. Rerunning it preserves the reviewer's coverage choices and cycle status. New drafts in this environment receive the example organisations. Do not run it against a live database. At live cutover, set `organisation_service.source_mode` to `live` for `service_code='hierarchy'` before creating the first live cycle. Each existing snapshot retains its source, and sample identities are stored separately from live Sai Connect identities.
+
+For an end-to-end test, include a unit, save and confirm coverage, then open the cycle. The demo convenor accounts for **Samithi A**, **Bhajan Mandali B** and **Samithi C** are **9000000101**, **9000000110** and **9000000103**. Select the review cycle in the convenor portal. Its reference dates describe the reporting period, and it has no submission window restriction.
+
+## Submissions and exports
+
+Open **View submissions** for a cycle under **Assessment cycles**, or open **Submissions**. Office bearers reach the same tracker from their cycle cards.
+
+- The tracker counts every unit covered by the cycle, including units that have never started, so required, submitted, pending and completion figures follow coverage. The tree starts at the viewer's jurisdiction. Search, filter by state, district, category or status, or expand by level to find a unit.
+- The reader opens an authorised submitted revision with its frozen questionnaire, recorded responses and any recorded outcomes. Earlier submitted revisions remain available as history.
+- During the submission window, authorised admins can choose **Reopen submissions**, select individual units or all matching submissions, and confirm one reason. The convenor can then correct the form. Administrative changes appear under **Change history**.
+- **Download Excel** exports the selected frozen revision. **Download all submissions (Excel)** exports the latest submitted revision for every authorised unit in the cycle, including a unit with a subsequently reopened draft. The workbook has the sheets **Question responses**, **Pillar gradation** and **Overall gradation**, and marks unavailable or restricted outcomes.
+
+## Level 1 question assessment
+
+Install or update the assessment tables with `npm run db:question-assessment` before deploying. In a working framework draft, open **Edit indicator → Assessment**, enable **Assess this indicator** and use **Fulfilment rules**. Choose the evidence to assess. Map each single-choice answer to an outcome, configure qualifying option sets for multiple selections, or compare a value with a threshold or range. For multi-select and value rules, define **Fulfilled**, optionally define **Partially fulfilled**, and choose an explicit **Not fulfilled** condition or a fallback for known evidence. New rules flag overlapping matches unless the administrator selects first-match order. **Test this question** runs sample evidence through the same evaluator as the manual assessment. Publish the reviewed edition and select it for the cycle. A draft cycle can customise the rules for its category. Opening the cycle freezes the effective settings.
+
+| Outcome | Meaning |
+| --- | --- |
+| Fulfilled | The configured expectation is satisfied |
+| Partially fulfilled | The intermediate expectation is met |
+| Not fulfilled | Known evidence fails the expectation |
+| Not applicable | An applicability exclusion applies |
+| Unable to assess | Evidence needed for a decision is missing, unknown or conflicting |
+
+Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall rule builders are future work.
+
+## Sai Connect integration
+
+The server supplies the credentials. Paths are relative to `SAICONNECT_BASE_URL`, and requests go only to that HTTPS origin.
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/v1/validate-user?userId=…` | Validate a member by Sai Connect ID or registered mobile, with their assignment scopes |
+| `GET /api/v1/access/roles?adminLevelID=…` | Designation and custom-role choices for access rules |
+| `GET /api/v1/organisation/orgsnapshot?status=1` | Active hierarchy for a new capture |
+| `GET /api/v1/organisation/orgsnapshot` | Hierarchy, including inactive organisations, to resolve a viewer's jurisdiction |
+| `GET /api/v1/samithis/{id}/profile?fromDate=…&toDate=…` | Unit profile for the reporting period, frozen into the form's source snapshot |
+| `GET /api/v1/masters/activities` | Activity choices, when a question uses the activity master |
+| Configured OTP send and verify paths | SMS sign-in |
+
+The server requests the unit profile using the cycle's reporting dates and checks the returned unit and dates. Under **Accounts**, assign the numeric **Sai Connect Samithi ID** to each local convenor. In **Frameworks → Preview**, administrators can load Samithi **3912** to check a mapping without starting an assessment.
+
+To import the schema 1.0 profile mappings into the master draft, run `node --env-file-if-exists=.env scripts/map-sai-connect.js`. The import removes draft data points outside the profile contract and unlinks their answer mappings. Review the catalogue under **Frameworks → Sai Connect Data Points** and use the usual publishing workflow. Paths such as `officeBearers[].designationName` select that field from each row in API order.
+
+Choose a Sai Connect data point as the **Answer source** on a question or a nested answer, for example `membershipProfile.gentsYouth`. The portal displays the value read-only and marks an absent value as unavailable. The source snapshot is saved with the assessment, and submitted revisions retain their original values.
+
+## Architecture
+
+The React application sends every request as JSON to `POST /api/portal`, with an `action` property. Vite mounts the same handler locally that Vercel runs in production. The handler resolves the session, then delegates to the local and admin workspace or to the Sai Connect member workspace. The server checks permissions and scope on every request and derives the permitted units itself. A selected `accessMode` identifies the grant the user chose.
+
+| Area | Actions |
+| --- | --- |
+| Sign-in and workspace | `loginOptions`, `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout`, `questionLanguage` |
+| Questionnaire | `confirm`, `answer`, `skip`, `clear`, `submit` |
+| Submissions | `trackerCycles`, `cycleTracker`, `submissionDetail`, `workbookRevisions`, `reopenSubmissions`, `reopenForm`, `viewResponse`, `exportReport` |
+| Framework | `saveMasterDefinition`, `deleteMasterQuestion`, `deleteMasterDataPoint`, `saveConfig`, `restoreConfig`, `cloneFramework`, `publishConfig`, `manageMasterDraft`, `masterVersions`, `cycleMaster`, `translationList`, `saveTranslation`, `previewSaiConnect` |
+| Cycles and assessment | `saveCycle`, `runQuestionAssessment` and the snapshot actions listed under [Assessment cycles](#assessment-cycles) |
+| Accounts and access | `saveAccount`, `accessConfiguration`, `accessCatalogue`, `saveAccessRule`, `deactivateAccessRule`, `saveAccessRole`, `saveAccessAdmin`, `issueMemberCode` |
+
+A failed request returns an HTTP status and `{"error": "<message>"}`. A 409 that means the caller's copy is out of date, because another session saved first or the edition changed, also carries `"stale": true`. The framework editor reloads the latest state when it receives one. Other 409 responses, such as an indicator number already in use, leave the edit open for correction.
+
+Retried writes are safe. The portal records idempotency keys for submission, publication, manual assessment and snapshot captures, links and generations. Each receipt is keyed by actor, operation and intent, hashes the request contents and references the committed MariaDB record. The browser retains a pending key across refreshes. Failed transactions roll back their receipt and business writes together. Completed receipts are eligible for bounded cleanup after 90 days during subsequent writes. Assessment revisions and published framework versions keep their own uniqueness constraints. Draft saves use revision checks, so simultaneous edits cannot overwrite one another.
+
+| Path | Contents |
+| --- | --- |
+| `api/portal.js` | Vercel function entry |
+| `server/portal.js` | HTTP handling, sessions and sign-in |
+| `server/workspace.js` | Local and admin dispatcher: permissions, frameworks, translations, accounts, questionnaire saves, submission and reopening |
+| `server/sai-workspace.js`, `sai-access.js`, `sai-login.js`, `review-admin-login.js` | Sai Connect member workspaces, access rules, admin roles and profiles, member and admin sign-in |
+| `server/store.js`, `catalog-store.js`, `form-store.js`, `framework-editions.js` | MariaDB persistence for accounts, framework editions, forms and named drafts |
+| `server/cycles.js`, `cycle-window.js`, `cycle-questionnaire.js` | Cycle setup, submission window and per-cycle question settings |
+| `server/organisation-snapshot.js`, `organisation-source.js`, `organisation-sample.js` | Hierarchy capture, coverage and opening, the Sai Connect hierarchy adapter and the synthetic sample |
+| `server/sai-connect.js`, `sai-connect-catalog.js`, `sai-assignment-catalogue.js` | Unit profile and activity master, profile data-point catalogue, assignment catalogue |
+| `server/submission-tracker.js` | Coverage-based tracker, cycle cards and submission reader queries |
+| `server/question-assessment-job.js`, `question-assessment-store.js` | Level 1 runs and rule storage |
+| `server/definitions.js`, `question-languages.js`, `presentation.js`, `fixtures.js` | Catalogue validation, translation status, browser projections and the demo roster |
+| `server/idempotency.js`, `database.js`, `config.js`, `request-timing.js` | Request receipts, connection pool and transactions, configuration and `Server-Timing` |
+| `src/App.jsx` | Sign-in, workspace selection and convenor pages |
+| `src/Assessment.jsx`, `Fields.jsx`, `useAnswerQueue.js`, `framework.js` | Questionnaire, answer inputs, save queue and the validation, conditions and progress shared with the server |
+| `src/FrameworkAdmin.jsx` | Administration workspace and framework editor |
+| `src/CycleAdmin.jsx`, `CycleQuestions.jsx`, `OrganisationSnapshot.jsx` | Cycle setup, questions and settings, snapshots and coverage |
+| `src/SubmissionHistory.jsx`, `SubmissionReader.jsx`, `submission-workbook.js`, `submission-export.js` | Tracker, reader, Excel workbook and print or PDF export |
+| `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
+| `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
+| `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–020 and repeatable installers |
+| `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
+| `tests/` | `node:test` suites |
+| `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
+
+## Storage
+
+The portal reconstructs questionnaires from the database rows for each published edition. A unit needs a selected snapshot entry for its cycle and a matching category binding to start an assessment. Response keys are stable question, option and field IDs. Final submission freezes the responses, and reopening keeps the prior answers and source snapshot.
+
+| Entities | Contents |
+| --- | --- |
+| `framework`, `category`, `framework_version` | Category identity, working drafts and published editions |
+| `master_entity`, `version_definition`, `definition_source` | Stable entity IDs, versioned definitions with display order, and source bindings |
+| `translation_key`, `translation_entry`, `translation_release`, `translation_release_locale` | Imported shared wording by key, locale and release |
+| `indicator_classification`, `indicator_setting`, `indicator_input` | Indicator settings and individual input links |
+| `question_assessment_rule` and its child tables, `cycle_answer_options` | Level 1 rules for the master and cycle overrides, and cycle answer-option settings |
+| `evaluation_run`, `evaluation_job`, `question_assessment_result`, `question_assessment_trace`, `question_assessment_batch` | Assessment runs, outcomes and traces |
+| `assessment_cycle`, `cycle_framework` | Cycle dates, status, questionnaire settings and category bindings |
+| `organisation_capture`, `organisation_capture_review`, `snapshot_import`, `organisation_snapshot`, `snapshot_change`, `organisation_service` | Captured hierarchies, reviews, cycle snapshot generations and coverage, and the hierarchy endpoint |
+| `stable_unit`, `unit_crosswalk` | Permanent unit identity and source-key aliases |
+| `assessment`, `assessment_revision`, `response`, `source_snapshot` | Pinned version, revisions, answers and original source data |
+| `app_user`, `app_role`, `role_permission` | Portal identities, admin roles and their permissions |
+| `sai_permission_rule`, `sai_admin_profile`, `sai_admin_role`, `admin_role_translation_language`, `sai_login_challenge` | Sai Connect access rules, delegated admins, translation languages, OTP challenges and member codes |
+| `audit_event`, `idempotency_record`, `sdf_schema_migration` | Change history, request receipts and migration receipts |
+| `questionnaire_archive` | Original convenor, assessment and prior-result records from the pre-V1.3 questionnaire |
+
+The views `cycle_participant` and `convenor_organisation` link a cycle's selected units to their districts and states, and local convenor accounts to their units.
 
 ## Run and deploy
 
@@ -127,19 +355,33 @@ npm ci
 npm run dev:local
 ```
 
-Local development and preview use the remote MariaDB connection configured in the ignored root `.env`. Vercel reads the same server variable names from its deployment environment. Local development requires only the application server and access to the configured database host.
+Local development and preview use the MariaDB connection configured in the ignored root `.env`. **That database may be shared, and a local session writes to it.** Check the target before testing a change that saves data. Vercel reads the same variable names from its deployment environment.
 
-| Server variable | Purpose |
-| --- | --- |
-| MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER | Database host, schema and login |
-| MYSQL_PORT, MYSQL_PASSWORD | TCP port (default 3306) and password |
-| MYSQL_SSL_CA | Optional PEM certificate authority for a verified TLS connection |
-| ADMIN_PASSWORD | Shared review password for active admin profiles, the system administrator and translators |
-| SESSION_SECRET | Signs HttpOnly sessions, sign-in challenges and operator codes |
+| Server variable | Required | Purpose |
+| --- | --- | --- |
+| `MYSQL_HOST`, `MYSQL_DATABASE`, `MYSQL_USER` | Yes | Database host, schema and login |
+| `MYSQL_PORT`, `MYSQL_PASSWORD` | | TCP port (default 3306) and password |
+| `MYSQL_SSL_CA` | | PEM certificate authority for a verified TLS connection |
+| `SESSION_SECRET` | Yes | At least 32 characters. Signs sessions, sign-in challenges, operator codes and member codes. |
+| `ADMIN_PASSWORD` | For password sign-in | Shared password for active admin profiles, the system administrator and translators |
+| `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY` | For Sai Connect | HTTPS origin and service credential |
+| `SAICONNECT_AUTH_MODE` | | `review` (default) or `otp` |
+| `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH` | For SMS sign-in | Provider paths. Setting either turns off member sign-in codes. |
+| `SAICONNECT_ROLES_LIVE` | | `false` selects the sample assignment catalogue and the isolated demo. Vercel production always uses the live catalogue. |
 
-Apply the relevant schema changes when provisioning or upgrading the configured database. The migration runner verifies the hashes of applied scripts and records each completed statement in `sdf_schema_migration`. The first three scripts are the handover migrations. Migration 004 adds portal metadata to existing entities. Requests use DML permissions. Account provisioning, catalogue imports and unit selection in the cycle snapshot are separate from schema migration. On an unprovisioned database, sign-in is unavailable.
+Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
 
-For the integration suite, explicitly set `MYSQL_TEST_HOST` to a disposable MariaDB test server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The test login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
+Apply schema changes when provisioning or upgrading a database. Each command uses the database configured in `.env`. Requests at runtime need only data permissions. The historical V1.3 SQL seed in the local handover is for reference. The portal loads published questionnaire editions from MariaDB, and sign-in is unavailable on an unprovisioned database.
+
+| Step | Command | Notes |
+| --- | --- | --- |
+| 1 | `npm run db:migrate` | Applies migrations 001–020 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
+| 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
+
+Account provisioning, catalogue imports and unit selection are separate from schema changes.
+
+For the database tests, set `MYSQL_TEST_HOST` to a disposable MariaDB server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
 
 ```sh
 npm test
@@ -147,91 +389,26 @@ npm run build
 npm run preview
 ```
 
-The Vercel build command is `npm run build`, with output in `dist` and the API in `api/portal.js`. The function runs in Mumbai (`bom1`) alongside the MySQL host in AWS Mumbai (`ap-south-1`). If the database moves, update `regions` in `vercel.json` to keep database round trips local.
+| Suite | Covers | Needs MariaDB |
+| --- | --- | --- |
+| `organisation-source` | Hierarchy validation, pagination and shared downloads | No |
+| `permissions` | Permission catalogue entries | No |
+| `question-assessment` | Evaluator, evidence sources and calculations, plus one run test | One test |
+| `question-workflow` | Cycle answer overrides, clearing, workbook and request keys, plus one receipt test | One test |
+| `access-review` | Sai Connect grants, scopes, tracker, detail, exports and reopening | Yes |
+| `organisation` | Snapshots, coverage, opening, review seeds and unit transfers | Yes |
+| `portal` | Sign-in, roles, versions, submissions, translations, cycles and named drafts | Yes |
+| `migration` | Language migration and imported catalogue | Yes |
 
-## Storage and source provenance
+Vercel builds with `npm run build`, serves `dist` and runs `api/portal.js` in Mumbai (`bom1`) alongside the MariaDB host in AWS Mumbai (`ap-south-1`). If the database moves, update `regions` in `vercel.json`. The build does not change the database schema. The `main` branch is connected to the Vercel deployment, so make changes on a feature branch and merge only when they are ready for release.
 
-| Entities | Contents |
+## Handover documentation
+
+The local handover folder `CONTEXT_SDF_Codex_Handover/` is not committed to this repository.
+
+| Location | Contents |
 | --- | --- |
-| `framework`, `category`, `framework_version` | Category identity, editable draft and published versions |
-| `master_entity`, `version_definition`, `definition_source` | Stable entity IDs, versioned parent/child definitions, display order and source bindings |
-| `translation_key`, `translation_entry`, `translation_release` | Versioned questionnaire wording and shared translations |
-| `indicator_classification`, `indicator_setting`, `indicator_input` | Indicator settings and individual input links |
-| `app_user`, `stable_unit`, `organisation_snapshot` | Portal accounts, unit identity and cycle membership |
-| `assessment`, `assessment_revision`, `response`, `source_snapshot` | Pinned version, frozen revisions, answers and original source data |
-| `assessment_cycle`, `cycle_framework`, `audit_event` | Cycle windows, category/version bindings and administration history |
-| `questionnaire_archive` | Original convenor, assessment and prior-result records from the pre-V1.3 questionnaire |
-
-The portal reconstructs questionnaires from the database rows for each published edition. A unit needs a selected snapshot entry for its cycle and a matching category binding to start an assessment.
-
-Response keys are stable question, option and field IDs. The API checks role, unit scope, display conditions and revision numbers before saving. A revision conflict prevents simultaneous edits from overwriting one another. Final submission freezes the responses. Reopening archives the prior answers and original source snapshot.
-
-Set `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` in the server environment, including Vercel Production. The server requests the unit profile using the assessment cycle dates and loads the activity master when a field uses it. Under **Accounts**, assign the numeric **Sai Connect Samithi ID** to each managed convenor. In **Frameworks → Preview**, administrators can load Samithi **3912** to check a mapping without starting an assessment.
-
-To import the schema 1.0 profile mappings into the master draft, run `node --env-file-if-exists=.env scripts/map-sai-connect.js`. The import removes draft data points outside the profile contract and unlinks their answer mappings. Review the catalogue under **Frameworks → Sai Connect Data Points** and use the usual framework publishing workflow. Paths such as `officeBearers[].designationName` select that field from each row in API order.
-
-Choose a Sai Connect data point as the **Answer source** on a question or a nested answer. Its configured location can be a profile response path such as `membershipProfile.gentsYouth`. The portal displays a disabled value and marks an absent value as unavailable. The source snapshot is saved with the assessment. Submitted revisions retain their original values.
-
-## Implementation
-
-- src/data/v13-profile.json and src/data/v13-pillars.json contain the imported definitions. src/framework.js implements input validation, display conditions and progress.
-- src/Assessment.jsx and src/Fields.jsx render the convenor flow. src/RegionalReport.jsx contains office-bearer cards. src/FrameworkAdmin.jsx contains the configuration and administration workspace.
-- server/portal.js handles sign-in. server/workspace.js enforces permissions, versions, submissions and scope. server/store.js and server/catalog-store.js persist data in MySQL.
-- public/media/SOURCES.md records the centenary greeting artwork sources.
-
-## Assessment cycles
-
-In **Administration → Assessment cycles**, choose **Add cycle**, enter a name and the reference dates, and select the published questionnaire version for each participating category. A cycle can cover Samithi, Bhajana Mandali or both. The cycle list shows each category’s version and included questions by section. Enter new dates from tomorrow onwards in India time. Reporting periods include both boundary dates and must be clear of every in-progress or completed cycle. Continue through **Questions and settings** to **Unit coverage** on the same screen. Select an existing organisational snapshot or confirm a new capture, review the participating units, then confirm coverage and choose **Open cycle**. Optional opening and closing dates limit data entry to those calendar days, inclusive, in India time.
-
-In **Questions and settings**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Each question shows **Default** while it inherits the master settings. **Custom** lists what changed for that category. Restoring the master settings clears the indicator override. Section counts highlight exclusions. Open **Settings** to adjust response options and indicator settings. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. Add new questions in the master, publish the framework, then select its new version in the draft cycle. Once the cycle opens, its questionnaire is fixed for entry and review.
-
-Each unit has a separate form in each cycle. A new cycle starts with its own source snapshot. Convenor answers, progress and submission status stay with the cycle in which they were recorded. After opening a cycle, its reference dates and questionnaire versions are fixed. Closing it preserves the responses for review. The cycle selector also scopes submissions and audit history.
-
-Cycle bindings in `cycle_framework` apply to the initial cycle as well. Publishing a new master edition archives the previous one. Existing cycles keep their selected versions.
-
-### Organisational snapshot and coverage
-
-Run the numbered migrations through 015 with the existing migration runner. It extends the shared relational hierarchy, stable identity crosswalk, import history and audit tables. The migration login needs permission to create views and triggers. Existing assessments stay associated with their original cycles.
-
-1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots are marked **Finalized**. The register shows captured hierarchy counts and lists each linked cycle separately with its status. Previous links are labeled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description from the detail view. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin with the existing server-side bearer credential. System administrators with configuration access manage the endpoint under **Administration → Integration settings**. The service returns the hierarchy at capture time. The separate unit profile request continues to use the cycle’s reporting dates.
-2. Review the capture time, counts, hierarchy, comparison and import history. An unsuccessful initial request leaves the draft available for retry. **Regenerate draft snapshot** prepares a fresh hierarchy. Finalizing it retains eligible selections by permanent unit ID and clears confirmation. Failed imports preserve the last valid tree and record the error. Resolve a failed import and regenerate before opening.
-3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. New live snapshots contain active organisations. Units in categories without a cycle binding remain visible. Choose the draft under **Link this snapshot to an assessment cycle** and select **Link snapshot to selected cycle** to apply the capture and selection. If the draft already has a snapshot, choose **Replace linked snapshot** and confirm the new selection. For the cycle’s current capture, choose **Save coverage** after editing. Confirm the displayed totals before opening.
-4. An administrator with publishing permission chooses **Open cycle**. This freezes coverage, checks the reporting period for overlaps and creates one **NOT_STARTED** assessment per selected unit using its category’s pinned framework version. Each assessment is pinned to its captured unit. Its submitted and reopened revisions retain that snapshot ID, visible under **Submissions**. The submission window still controls when a convenor can enter answers.
-5. In **Accounts**, assign each convenor their verified functional-unit Locale ID. Monitoring uses the selected cycle’s names, category and parent districts and states. Current account assignments determine access. National administrators can count selected units that are still awaiting a convenor assignment.
-
-| Sai Connect field | Relational mapping |
-| --- | --- |
-| AdminLevelID and LocaleID | Cycle-specific composite key; the namespaced pair resolves through unit_crosswalk to stable_unit.id. Numeric level values come from the response. |
-| AdminLevelName | National, state, district or functional unit in organisation_snapshot.level_kind |
-| ParentAdminLevelID and ParentLocaleID | Composite parent reference within the same cycle; both null for national records |
-| Name | organisation_snapshot.name |
-| CategoryName | Samithi or Bhajan/Bhajana Mandali mapped to category.code and stored as category_id. Sai Connect CategoryID is external to the SDF category master. |
-| IsActive and EstablishmentDate | Nullable operational and established_on columns |
-| snapshotAt | captured_at in UTC |
-| success, totalRecords and summary | Validated against all retrieved records before import |
-| SDF coverage | selected defaults to false. Administrative parents never receive assessments. |
-
-When Sai Connect verifies an identifier change, a system administrator with both configuration and publishing rights can use **Reconcile a changed source identifier** in a draft. Supply the previous and new pairs and the evidence. Regenerate to validate the mapping. A collision between established identities requires investigation. The portal does not merge existing assessments. Corrections to a frozen cycle require a separate authorised change with a recorded reason and preserved historical evidence.
-
-The authenticated portal API accepts the actions below with the cycle’s external ID in `cycleId`. Draft mutations also require the revision returned by the snapshot review.
-
-| Operation | Portal action |
-| --- | --- |
-| Create/edit a draft, read cycle details | saveCycle, state |
-| Review hierarchy, validation, comparison and generation history | organisationSnapshot, optionally with compareCycleId |
-| Browse and retrieve standalone captures, create a capture, apply it to a draft with selected unit IDs | captureLibrary, viewCapture, captureOrganisation, viewCaptureReview, finalizeCapture, discardCapture, applyCapture, updateCaptureDetails, deleteCapture |
-| Generate or refresh from the source | generateSnapshot, regenerateSnapshot |
-| Read or update the hierarchy endpoint (system administrator with configuration access) | getOrganisationEndpoint, saveOrganisationEndpoint |
-| Reconcile a verified identity | reconcileSourceIdentifier |
-| Set absolute coverage by permanent unit IDs, confirm, record a readiness check | saveCoverage, confirmCoverage, validateSnapshot |
-| Freeze and create assessments atomically | openCycle |
-
-Sai Connect has confirmed the path and full-response format. Live verification depends on release of the upstream endpoint. The development fixture is in `tests/fixtures/organisation-snapshot.json`. For paged responses the adapter follows same-origin HTTP Link headers with rel=next, checking the capture timestamp and total across pages. Future upstream pagination conventions require confirmation. Missing records are reported as absent, while explicit changes in IsActive are reported separately.
-
-### Shared review environment
-
-Run `npm run db:migrate`, then `node --env-file-if-exists=.env scripts/seed-review-cycle.js` in the review database. The seed enables sample generation and prepares **Assessment cycles → Organisation snapshot review → Organisational snapshot**. Rerunning it preserves the reviewer’s coverage choices and cycle status. New drafts in this environment also receive the seven example organisations. Live imports remain the default for a fresh installation.
-
-For an end-to-end test, include a unit, save and confirm coverage, then open the cycle. The demo convenor accounts for **Samithi A**, **Bhajan Mandali B** and **Samithi C** are respectively **9000000101**, **9000000110** and **9000000103**. In the convenor portal, select the review cycle. Its reference dates describe the reporting period. It has no submission window restriction.
-
-At live cutover, set `organisation_service.source_mode` to `live` for `service_code='hierarchy'` before creating the first live cycle. Each existing snapshot retains its source. Sample identities and account aliases are stored separately from live Sai Connect identities.
+| `AGENTS.md` | Mandatory working rules for anyone changing the project |
+| `context_dum/` | The current portal handover: workflows, API and access, MariaDB, questionnaire and assessment, operations. Start with its README. |
+| `docs/` | Earlier functional requirements, lifecycle, rules, translation, integration and delivery notes, and the scope decisions in `08-decisions.md` |
+| `SDF_Relational_Database_V2/` | The original relational design, V1.3 seed and translation matrix, kept for reference |

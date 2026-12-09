@@ -61,9 +61,13 @@ export function reject(status, message) {
   throw Object.assign(new Error(message), { status })
 }
 const now = () => new Date().toISOString()
+// A stale conflict means the caller's copy is out of date and must be reloaded.
+// Other 409 responses, such as an indicator number in use, keep the edit open.
+function staleConflict(message) {
+  throw Object.assign(new Error(message), { status: 409, stale: true })
+}
 const conflict = () =>
-  reject(
-    409,
+  staleConflict(
     'Another session saved a change. Refresh the latest version and try again.',
   )
 const event = (actor, action, detail) => ({
@@ -348,7 +352,7 @@ async function manage(p, b, cycle) {
       reject(400, 'Select an edition of the master framework.')
     const frame = await get('framework', id, b.editionId)
     if (frame && b.editionId != null && !readOnly && !frame.draft)
-      reject(409, 'This edition is published. Choose a working draft to edit.')
+      staleConflict('This edition is published. Choose a working draft to edit.')
     return frame
   }
   if (action === 'translationList' || action === 'saveTranslation') {
