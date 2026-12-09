@@ -1171,7 +1171,10 @@ test('publish reports a missing translation on an active answer choice and keeps
     403,
   )
   assert.equal((await translator('saveTranslation', args)).statusCode, 200)
-  assert.equal((await translator('saveTranslation', args)).statusCode, 409)
+  // The editor recognises an out-of-date revision and keeps the translator's work.
+  const repeated = await translator('saveTranslation', args)
+  assert.equal(repeated.statusCode, 409)
+  assert.equal(repeated.body.stale, true)
   const saved = await getFrame()
   const translated = saved.draft.questions
     .find((i) => i.id === row.id)

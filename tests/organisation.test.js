@@ -133,7 +133,7 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
   await ddl.query(
     "CREATE TRIGGER fixture_reject BEFORE INSERT ON organisation_snapshot FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture insertion failure'",
   )
-  await assert.rejects(regen(), /rolled back/)
+  await assert.rejects(regen(), /failed unexpectedly\. Existing snapshots and cycle links are unchanged\. Please try again\./)
   await ddl.query('DROP TRIGGER fixture_reject')
   a = await act('organisationSnapshot', first.id)
   assert.equal(a.cycle.generation, generation)
@@ -894,4 +894,156 @@ test('a transfer moves both cycles of submission history to the new district whi
   assert.deepEqual([hidden.states, hidden.districts, hidden.tree], [[], [], []])
   assert.ok(!(await state(origin)).submissions.some(r=>cycles.includes(r.cycleId)))
   await assert.rejects(saiWorkspace(member(origin),{action:'submissionDetail',assessmentId:history[1].assessmentId}),{status:404})
+})
+
+test('a failed hierarchy import is recorded, leaves existing records unchanged and can be retried', async (t) => {
+  const body = sourceFixture()
+  // Use source IDs independent of the other suites in this file.
+  for (const row of body.data) {
+    row.LocaleID += 20000
+    if (row.ParentLocaleID !== null) row.ParentLocaleID += 20000
+  }
+  let source = 'down'
+  useSource(t, async () => {
+    if (source === 'down') throw Error('Unavailable')
+    if (source === 'incomplete')
+      return Response.json({ ...body, totalRecords: body.totalRecords + 1 })
+    return Response.json(body)
+  })
+  const admin = { phone: actor, role: 'admin', rights: ['configure'] }
+  const library = () => workspace(admin, { action: 'captureLibrary' })
+  const retry = /unchanged\. Please try again\.$/
+  const latest = async () => {
+    const [f] = (await library()).failures
+    return [f.cycleName, f.explanation, f.actor]
+  }
+
+  // A capture outside any cycle.
+  const before = await library()
+  const capture = { action: 'captureOrganisation', requestKey: 'failed-import' }
+  await assert.rejects(
+    workspace(admin, capture),
+    (e) => e.status === 503 && /could not be reached/.test(e.message) && retry.test(e.message),
+  )
+  const after = await library()
+  assert.deepEqual([after.captures, after.drafts], [before.captures, before.drafts])
+  assert.deepEqual(await latest(), [
+    null,
+    'Sai Connect timed out or could not be reached.',
+    actor,
+  ])
+  // The failed attempt kept no receipt, so the same request can be retried.
+  source = 'ok'
+  const recovered = await workspace(admin, capture)
+  assert.ok(recovered.reviewId)
+  await snapshotAction({ action: 'discardCapture', ...recovered }, actor)
+
+  // A cycle with a linked snapshot and confirmed coverage.
+  const year = new Date().getFullYear() + 12
+  const name = 'Failed import ' + year
+  const { id: cycleId } = await saveCycle(
+    {
+      name,
+      status: 'draft',
+      dateFrom: year + '-01-01',
+      dateTo: year + '-02-28',
+      bindings: { samithi: 1 },
+      deferSnapshot: true,
+    },
+    actor,
+  )
+  const act = (action, params = {}) =>
+    snapshotAction({ action, cycleId, ...params }, actor)
+  const targeted = async (key, revision) =>
+    workspace(admin, {
+      action: 'captureOrganisation',
+      requestKey: key,
+      targetCycleId: cycleId,
+      revision,
+    })
+  let view = await act('organisationSnapshot')
+  const link = await targeted('link-' + year, view.cycle.revision)
+  const units = (await act('viewCaptureReview', link)).rows
+    .filter((r) => r.kind === 'unit' && r.binding && r.active !== 0)
+    .map((r) => r.unitId)
+  assert.ok(units.length)
+  await workspace(admin, {
+    action: 'finalizeCapture',
+    requestKey: 'link-final-' + year,
+    ...link,
+    unitKeys: units,
+  })
+  view = await act('organisationSnapshot')
+  view = await act('confirmCoverage', { revision: view.cycle.revision })
+  assert.ok(view.cycle.confirmed)
+  const history = view.history.length
+
+  // A refusal is reported but is not an import failure.
+  await assert.rejects(targeted('stale-' + year, view.cycle.revision - 1), {
+    status: 409,
+  })
+  // Sai Connect is unavailable for a new capture.
+  source = 'down'
+  await assert.rejects(targeted('retarget-' + year, view.cycle.revision), (e) =>
+    retry.test(e.message),
+  )
+  // Sai Connect returns an incomplete hierarchy during regeneration.
+  source = 'incomplete'
+  await assert.rejects(
+    workspace(admin, {
+      action: 'regenerateSnapshot',
+      requestKey: 'regenerate-' + year,
+      cycleId,
+      revision: view.cycle.revision,
+    }),
+    (e) => e.status === 422 && retry.test(e.message),
+  )
+  // Storing a reviewed capture fails. The review remains available.
+  source = 'ok'
+  const pending = await targeted('pending-' + year, view.cycle.revision)
+  const ddl = await connect()
+  t.after(() => ddl.end())
+  await ddl.query(
+    "CREATE TRIGGER fixture_reject_capture BEFORE INSERT ON organisation_capture_unit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture insertion failure'",
+  )
+  try {
+    await assert.rejects(
+      workspace(admin, {
+        action: 'finalizeCapture',
+        requestKey: 'pending-final-' + year,
+        ...pending,
+        unitKeys: units,
+      }),
+      (e) => e.status === 500 && /failed unexpectedly/.test(e.message) && retry.test(e.message),
+    )
+  } finally {
+    await ddl.query('DROP TRIGGER fixture_reject_capture')
+  }
+  assert.ok((await library()).drafts.some((d) => d.id === pending.reviewId))
+  assert.deepEqual(await latest(), [
+    name,
+    'The hierarchy import failed unexpectedly.',
+    actor,
+  ])
+  await act('discardCapture', pending)
+
+  const unchanged = await act('organisationSnapshot')
+  for (const field of ['generation', 'captureId', 'revision', 'confirmed'])
+    assert.equal(unchanged.cycle[field], view.cycle[field], field)
+  assert.deepEqual(unchanged.rows, view.rows)
+  assert.deepEqual(
+    unchanged.history
+      .slice(0, unchanged.history.length - history)
+      .map((h) => [h.operation, h.outcome, h.explanation]),
+    [
+      ['Regenerate snapshot', 'Failed', 'The hierarchy import failed unexpectedly.'],
+      ['Regenerate snapshot', 'Failed', 'The reported record count does not match the complete dataset.'],
+      ['Capture snapshot', 'Failed', 'Sai Connect timed out or could not be reached.'],
+    ],
+  )
+  // A failed attempt does not stop the cycle from opening with its linked snapshot.
+  assert.deepEqual(unchanged.readiness.errors, [])
+  const opened = await act('openCycle', { revision: unchanged.cycle.revision })
+  assert.equal(opened.cycle.status, 'OPEN')
+  assert.equal(opened.cycle.generation, view.cycle.generation)
 })

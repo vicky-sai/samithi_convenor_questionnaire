@@ -2,7 +2,7 @@
 
 ## Browser to portal
 
-The browser sends JSON by `POST /api/portal`. The `action` property selects the operation. Authenticated calls carry the HTTP-only session cookie. A selected `accessMode` identifies the grant the user chose. The server verifies the grant and derives the permitted units. Client-side filtering alone cannot enforce access. Failures carry an HTTP status and an `error` message. A 409 caused by an out-of-date revision also carries `stale: true`; the framework editor then closes the edit, reloads the latest editions and asks the user to make the change again. A 409 without `stale`, such as an indicator number already in use, keeps the edit open for correction. [Browser client](../../src/api.js) · [HTTP and session handling](../../server/portal.js)
+The browser sends JSON by `POST /api/portal`. The `action` property selects the operation. Authenticated calls carry the HTTP-only session cookie. A selected `accessMode` identifies the grant the user chose. The server verifies the grant and derives the permitted units. Client-side filtering alone cannot enforce access. Failures carry an HTTP status and an `error` message. A 409 caused by an out-of-date revision also carries `stale: true`; the framework editor then closes the edit, reloads the latest editions and asks the user to make the change again. The Translation editor reloads the latest wording, keeps the translator's unsaved text and marks phrases another session changed. A 409 without `stale`, such as an indicator number already in use, keeps the edit open for correction. [Browser client](../../src/api.js) · [HTTP and session handling](../../server/portal.js)
 
 | Flow | Representative action names |
 | --- | --- |

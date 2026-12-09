@@ -1,0 +1,26 @@
+# Disposable MariaDB server for the database-backed tests.
+#
+#   npm run db:test:up     start it and wait until it accepts connections
+#   npm run test:docker    run every test against it
+#   npm run db:test:down   stop it and delete its data
+#
+# The data lives in memory and is lost when the container stops. The port is
+# bound to this machine only. Never point this file at a shared database.
+services:
+  mariadb-test:
+    image: mariadb:${MARIADB_TEST_VERSION:-11.4}
+    container_name: sdf-mariadb-test
+    environment:
+      MARIADB_ROOT_PASSWORD: sdf-test
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_bin
+    ports:
+      - 127.0.0.1:3307:3306
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      timeout: 5s
+      retries: 30

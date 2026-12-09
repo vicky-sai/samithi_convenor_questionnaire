@@ -1188,6 +1188,16 @@ html:has(.fa-drawer[open]) {
   border-radius: .5rem;
   padding: .75rem 1rem;
 }
+.translation-conflict {
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+  background: #fbedec;
+  color: #843a35;
+}
+.translation-conflict p { margin: 0; }
+.translation-conflict dl { display: grid; gap: .75rem; margin: .75rem 0 0; }
+.translation-conflict dt { font-size: .8rem; font-weight: 600; }
+.translation-conflict dd { margin: .25rem 0 0; line-height: 1.65; white-space: pre-line; }
 .translation-history summary { color: var(--fa-muted); cursor: pointer; }
 .translation-history dl { display: grid; gap: 1rem; margin: .875rem 0 .25rem; }
 .translation-history dt { font-size: .8rem; font-weight: 600; color: var(--fa-muted); }

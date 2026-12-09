@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { api } from './api.js'
 import { languages } from './data/catalog.js'
+import { keepUnsavedWork } from './data/translation-conflicts.js'
 
 const groups = {
   sections: 'Sections and pillars',
@@ -147,6 +148,8 @@ export function Translations({
   const [data, setData] = useState(null)
   const [changes, setChanges] = useState({})
   const [reviews, setReviews] = useState({})
+  // Phrases another session saved while this translator had unsaved work.
+  const [conflicts, setConflicts] = useState({})
   const [filter, setFilter] = useState('')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -184,6 +187,9 @@ export function Translations({
   }, [frame, locale, editionId, reload])
   const matches = (f) =>
     filter === 'all' ||
+    // Unsaved and conflicting phrases stay visible whichever filter is chosen.
+    Object.hasOwn(changes, f.key) ||
+    Object.hasOwn(conflicts, f.key) ||
     (filter === 'attention' && (!f.text.trim() || f.status === 'changed')) ||
     (filter === 'missing' ? !f.text.trim() : f.status === filter)
   const term = search.trim().toLowerCase()
@@ -230,8 +236,50 @@ export function Translations({
   const reset = () => {
     setChanges({})
     setReviews({})
+    setConflicts({})
     setError('')
     setNotice('')
+  }
+  // Another session saved this edition. Load its latest wording and keep this
+  // translator's unsaved work, marking each phrase the other session changed.
+  async function keepWorkAfterConflict(error) {
+    const latest = await api('translationList', { id: frame, locale, editionId })
+    // An unchanged revision means the conflict has another cause, such as publication.
+    if (latest.revision === data.revision) return setError(error.message)
+    const kept = keepUnsavedWork({ before: data, after: latest, changes, reviews })
+    const marked = kept.conflicts,
+      removed = kept.removed
+    setData(latest)
+    setChanges(kept.changes)
+    setReviews(kept.reviews)
+    setConflicts(marked)
+    const gone = !removed
+      ? ''
+      : removed === 1
+        ? ' One edited phrase no longer exists in this edition.'
+        : ' ' + removed + ' edited phrases no longer exist in this edition.'
+    const count = Object.keys(marked).length
+    const remaining =
+      Object.keys(kept.changes).length + Object.keys(kept.reviews).length
+    if (count)
+      setError(
+        'Another session saved changes while you were editing. ' +
+          (count === 1 ? 'One phrase you worked on was' : count + ' phrases you worked on were') +
+          ' also changed and ' + (count === 1 ? 'is' : 'are') +
+          ' marked below. Your unsaved wording is kept, and review marks on changed phrases were cleared. ' +
+          'Check the marked phrases, then save again.' +
+          gone,
+      )
+    else
+      setNotice(
+        'Another session saved changes to this edition. The latest wording is shown. ' +
+          (remaining
+            ? 'Your unsaved changes are kept. Save again to apply them.'
+            : removed
+              ? 'Nothing remains to save.'
+              : 'It already includes your changes, so nothing remains to save.') +
+          gone,
+      )
   }
   function setReview(key, status) {
     setReviews((previous) => {
@@ -276,7 +324,8 @@ export function Translations({
       setReload((v) => v + 1)
       await onSaved?.()
     } catch (e) {
-      setError(e.message)
+      if (e?.stale) await keepWorkAfterConflict(e).catch(() => setError(e.message))
+      else setError(e.message)
     } finally {
       setBusy(false)
     }
@@ -363,7 +412,13 @@ export function Translations({
       {notice && <p role="status">{notice}</p>}
       {!data && !error && frame && <p role="status">Loading wording…</p>}
       {error && !dirty && (
-        <button className="fa-action" onClick={() => setReload((v) => v + 1)}>
+        <button
+          className="fa-action"
+          onClick={() => {
+            setConflicts({})
+            setReload((v) => v + 1)
+          }}
+        >
           Reload wording
         </button>
       )}
@@ -435,6 +490,28 @@ export function Translations({
                       )}
                     </span>
                   </div>
+                  {conflicts[f.key] && (
+                    <div className="translation-conflict" role="note">
+                      <p>
+                        Another session saved this phrase while you were
+                        editing. Check your wording before saving.
+                      </p>
+                      <dl>
+                        <div>
+                          <dt>Saved {language.english} translation</dt>
+                          <dd lang={locale} dir="auto">
+                            {conflicts[f.key].text.trim() || 'No translation'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Saved status</dt>
+                          <dd>
+                            <PhraseStatus status={conflicts[f.key].status} />
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  )}
                   <div className="translation-source">
                     <small>English original</small>
                     <p lang="en">{f.english}</p>
