@@ -70,6 +70,7 @@ const actionNames = {
   publishConfig: 'Published a framework',
   restoreConfig: 'Restored a previous version',
   createMasterDraft: 'Created a working draft',
+  blankMasterDraft: 'Created a blank working draft',
   replaceMasterDraft: 'Replaced a working draft',
   renameMasterDraft: 'Renamed a working draft',
   discardMasterDraft: 'Discarded a working draft',
@@ -2589,6 +2590,9 @@ export function FrameworkAdmin({
           mode: 'discard', sourceId: editor.source.id, sourceRevision: editor.source.revision,
         }, 'Working draft discarded.', () => setSection(''))
         break
+      case 'blank':
+        run('manageMasterDraft', { mode: 'blank', name: editor.name }, 'Blank working draft created.')
+        break
       case 'rename':
       case 'restore': {
         const rename = editor.mode === 'rename'
@@ -2683,6 +2687,7 @@ export function FrameworkAdmin({
     publish: 'Publish framework version',
     versions: 'Version summary',
     restore: 'Use for a draft',
+    blank: 'New blank draft',
     rename: 'Rename draft',
     discard: 'Discard working draft?',
     import: 'Copy an existing item',
@@ -2747,6 +2752,11 @@ export function FrameworkAdmin({
               {edition && can('configure') && (
                 <Action icon={Copy} disabled={busy || translationEditing} onClick={() => useForDraft(edition)}>
                   Use for a draft
+                </Action>
+              )}
+              {can('configure') && (
+                <Action icon={Plus} disabled={busy || translationEditing} onClick={() => open({ mode: 'blank', name: '' })}>
+                  New blank draft
                 </Action>
               )}
               {configurable && (
@@ -3113,6 +3123,9 @@ export function FrameworkAdmin({
           ) : (
             <form onSubmit={submit}>
               <div className="fa-dialog-body fa-stack">
+                {editor.mode === 'chooseSection' && !catalog.sections.length && (
+                  <p className="fa-note">Add a section or pillar under Sections and pillars first.</p>
+                )}
                 {editor.mode === 'chooseSection' && (
                   <Field label="Section / pillar">
                     <select
@@ -3171,7 +3184,10 @@ export function FrameworkAdmin({
                     )}
                   </>
                 )}
-                {(editor.mode === 'rename' || (editor.mode === 'restore' && editor.destination === 'create')) && (
+                {editor.mode === 'blank' && (
+                  <p>Start a working draft with no sections, pillars, questions, indicators or Sai Connect data points. Published versions and other drafts are unchanged.</p>
+                )}
+                {(editor.mode === 'rename' || editor.mode === 'blank' || (editor.mode === 'restore' && editor.destination === 'create')) && (
                   <Field label="Draft name">
                     <input required maxLength={100} value={editor.name} onChange={(e) => updateEditor('name', e.target.value)} />
                   </Field>
@@ -3263,6 +3279,7 @@ export function FrameworkAdmin({
                         deletePoint: 'Delete from draft',
                         definition: 'Save draft',
                         restore: editor.destination === 'replace' ? 'Replace selected draft' : 'Create draft',
+                        blank: 'Create draft',
                         rename: 'Save name',
                         discard: 'Discard draft',
                         publish: 'Publish version',

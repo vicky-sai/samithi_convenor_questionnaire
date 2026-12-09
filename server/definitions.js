@@ -26,7 +26,6 @@ export function validateCatalog(c, old, publish = false) {
   if (
     !c ||
     !Array.isArray(c.sections) ||
-    !c.sections.length ||
     !Array.isArray(c.questions) ||
     !Array.isArray(c.indicators)
   )

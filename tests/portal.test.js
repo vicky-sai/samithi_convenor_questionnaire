@@ -2453,6 +2453,57 @@ test('discard removes only the selected working draft and rejects stale requests
   assert.deepEqual(json(event.details).detail, { name: 'Renamed test', draftId: draft.id, sourceId: draft.id })
 })
 
+test('a blank master draft starts empty and leaves every other edition unchanged', async () => {
+  const admin = await login('9000000109', true)
+  const approver = await login('9000000108', true)
+  const editions = async () => (await admin('masterVersions')).body.versions
+  const load = async (editionId) =>
+    (await admin('state', { masterWorkspace: true, editionId })).body.frameworks.find((f) => f.id === 'samithi')
+  const before = await editions()
+  const live = before.find((v) => v.status === 'PUBLISHED')
+  const original = (await load(live.id)).inspection
+  const blank = (user, name) => user('manageMasterDraft', { mode: 'blank', name })
+  assert.equal((await blank(approver, 'Fresh start')).statusCode, 403)
+  assert.equal((await blank(admin, '  ')).statusCode, 400)
+  const created = await blank(admin, 'Fresh start')
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.editionId
+  assert.equal((await blank(admin, 'fresh START')).statusCode, 409)
+  let frame = await load(id)
+  for (const key of ['sections', 'questions', 'indicators', 'dataPoints'])
+    assert.deepEqual(frame.draft[key], [], key)
+  const revision = async () => (await editions()).find((v) => v.id === id).revision
+  assert.equal(await revision(), 0)
+  const point = { id: 'point-blank-start', path: 'membership.count', label: { en: 'Members' }, active: true }
+  const saved = await admin('saveConfig', {
+    id: 'samithi', editionId: id, revision: 0, catalog: { ...frame.draft, dataPoints: [point] },
+  })
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  const pillar = await admin('saveMasterDefinition', {
+    editionId: id, kind: 'section', isNew: true, revisions: { samithi: 1 },
+    item: { id: 'BX', kind: 'pillar', label: { en: 'Blank pillar' }, active: true },
+  })
+  assert.equal(pillar.statusCode, 200, pillar.body.error)
+  frame = await load(id)
+  assert.deepEqual(frame.draft.sections.map((s) => s.id), ['BX'])
+  assert.deepEqual(frame.draft.dataPoints.map((p) => p.id), [point.id])
+  assert.deepEqual(frame.draft.questions, [])
+  assert.equal(await revision(), 2)
+  const publish = await admin('publishConfig', { id: 'samithi', editionId: id, revision: 2 })
+  assert.equal(publish.statusCode, 400)
+  assert.equal(publish.body.error, 'Publish at least one visible question.')
+  assert.deepEqual((await load(live.id)).inspection, original)
+  const after = await editions()
+  assert.deepEqual(after.filter((v) => v.id !== id), before)
+  const [event] = await query("SELECT details FROM audit_event WHERE action_code='blankMasterDraft' ORDER BY id DESC LIMIT 1")
+  assert.deepEqual(json(event.details).detail, { name: 'Fresh start', sourceId: null, draftId: id })
+  const removed = await admin('manageMasterDraft', {
+    mode: 'discard', sourceId: id, sourceRevision: after.find((v) => v.id === id).revision,
+  })
+  assert.equal(removed.statusCode, 200, removed.body.error)
+  assert.deepEqual(await editions(), before)
+})
+
 test('Sai Connect review sign-in applies editable rules and keeps admin grants private', async () => {
   const admin=await login('9000000109')
   const {body:config}=await admin('accessConfiguration')
