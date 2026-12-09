@@ -49,6 +49,7 @@ The questionnaire is available in English, Hindi, Tamil, Telugu, Kannada, Malaya
 
 - Choose the form language at sign-in or switch languages while completing a card. Saved answers use stable identifiers, so switching keeps them. The administrator preview uses the same wording.
 - Administrators write sections, questions, answer choices and help in English. In **Translation**, filter by language and choose **Missing translation** or **English changed**. The searchable item list shows each item's English original and regional wording. **Needs attention** groups missing translations and changed English, including section labels, answer choices and data points.
+- If another session saves the same edition while a translator has unsaved wording, the editor loads the latest wording and keeps what the translator typed. Any phrase the other session also changed is marked with its saved wording and status, and its review or approval mark is cleared. The translator checks the marked phrases and saves again.
 - Imported shared wording is stored in `translation_entry` by key, locale and release. The portal fetches one language at a time. Wording edited in the portal is stored with the versioned framework definition and takes precedence. Existing V1.3 forms can use the shared translations without changing their question IDs or submitted responses.
 - The initial regional drafts were generated offline with the English-to-Indic IndicTrans2 model. National IT can coordinate native-speaker review, particularly for Sai Organisation terminology and response scales. [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2) · [Model checkpoint](https://huggingface.co/adalat-ai/ct2-rotary-indictrans2-en-indic-dist-200M)
 
@@ -197,6 +198,15 @@ Each unit has a separate form in each cycle, starting with its own source snapsh
 
 1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with configuration access, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
 2. Review the capture time, counts, hierarchy, comparison and import history. **Regenerate draft snapshot** captures a fresh hierarchy for review. Finalizing it retains eligible selections by permanent unit ID and clears confirmation.
+
+   If an import fails, the portal shows the reason and asks you to try again. Failures include Sai Connect being unreachable or refusing the request, returning an incomplete or inconsistent hierarchy, or storage failing. Nothing already saved changes: snapshots, unfinished reviews, cycle links, coverage and coverage confirmation stay as they were. Linking a snapshot is always a separate, deliberate step, so a failed attempt does not stop a cycle from opening with the snapshot already linked. Each failed attempt is recorded:
+
+   | Attempt | Where the failure is listed |
+   | --- | --- |
+   | Capture for a cycle, or finalize a cycle capture | The cycle's **Snapshot history** and **Change history**, and **Recent failed capture attempts** in the snapshot register |
+   | Capture outside a cycle | **Recent failed capture attempts** in the snapshot register |
+
+   Refusals such as an out-of-date revision, missing permission or invalid input are reported but not recorded as failed imports.
 3. Select a national, state or district branch, individual units, or a category across India. A partially selected branch shows a mixed checkbox. A branch selection covers all eligible descendants, including those hidden by a search. New live snapshots contain active organisations. Units in categories without a cycle binding remain visible. To apply a capture, choose the draft under **Link this snapshot to an assessment cycle** and select **Link snapshot to selected cycle**. If the draft already has a snapshot, choose **Replace linked snapshot** and confirm. For the cycle's current capture, choose **Save coverage** after editing. Confirm the displayed totals before opening.
 4. An administrator with publishing permission chooses **Open cycle**. This freezes coverage, checks the reporting period for overlaps and creates one **NOT_STARTED** assessment per selected unit using its category's pinned framework version. Each assessment is pinned to its captured unit, and its submitted and reopened revisions keep that snapshot. The submission window still controls when a convenor can enter answers.
 5. In **Accounts**, assign each local convenor their verified functional-unit Locale ID. Monitoring uses the selected cycle's names, category, districts and states. Current assignments determine access.
@@ -292,7 +302,9 @@ The React application sends every request as JSON to `POST /api/portal`, with an
 | Cycles and assessment | `saveCycle`, `runQuestionAssessment` and the snapshot actions listed under [Assessment cycles](#assessment-cycles) |
 | Accounts and access | `saveAccount`, `accessConfiguration`, `accessCatalogue`, `saveAccessRule`, `deactivateAccessRule`, `saveAccessRole`, `saveAccessAdmin`, `issueMemberCode` |
 
-A failed request returns an HTTP status and `{"error": "<message>"}`. A 409 that means the caller's copy is out of date, because another session saved first or the edition changed, also carries `"stale": true`. The framework editor reloads the latest state when it receives one. Other 409 responses, such as an indicator number already in use, leave the edit open for correction.
+A failed request returns an HTTP status and `{"error": "<message>"}`. A 409 that means the caller's copy is out of date, because another session saved first or the edition changed, also carries `"stale": true`. The framework editor reloads the latest state when it receives one. The Translation editor also reloads, but keeps the translator's unsaved wording and marks any phrase that changed. Other 409 responses, such as an indicator number already in use, leave the edit open for correction.
+
+A failed hierarchy import from `captureOrganisation`, `finalizeCapture`, `generateSnapshot` or `regenerateSnapshot` returns 422, 500 or 503 with a message ending "Existing snapshots and cycle links are unchanged. Please try again." The failure is recorded after the request's transaction rolls back, so its receipt is not kept. A retry with the same request key runs again. For a cycle, the record is a `snapshot_import` row with outcome `Failed` plus a `CYCLE` audit event. Outside a cycle, it is an `ORGANISATION_CAPTURE` audit event with object ID `hierarchy-import`. `captureLibrary` returns the five most recent failures as `failures`.
 
 Retried writes are safe. The portal records idempotency keys for submission, publication, manual assessment and snapshot captures, links and generations. Each receipt is keyed by actor, operation and intent, hashes the request contents and references the committed MariaDB record. The browser retains a pending key across refreshes. Failed transactions roll back their receipt and business writes together. Completed receipts are eligible for bounded cleanup after 90 days during subsequent writes. Assessment revisions and published framework versions keep their own uniqueness constraints. Draft saves use revision checks, so simultaneous edits cannot overwrite one another.
 
@@ -371,7 +383,7 @@ Local development and preview use the MariaDB connection configured in the ignor
 
 Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
 
-Apply schema changes when provisioning or upgrading a database. Each command uses the database configured in `.env`. Requests at runtime need only data permissions. The historical V1.3 SQL seed in the local handover is for reference. The portal loads published questionnaire editions from MariaDB, and sign-in is unavailable on an unprovisioned database.
+Apply schema changes when provisioning or upgrading a database. Each command uses the database configured in `.env`. Requests at runtime need only data permissions. The historical V1.3 SQL seed in [`SDF_Relational_Database_V2/`](CONTEXT_SDF_Codex_Handover/SDF_Relational_Database_V2/README.md) is for reference only. The portal loads published questionnaire editions from MariaDB, and sign-in is unavailable on an unprovisioned database.
 
 | Step | Command | Notes |
 | --- | --- | --- |
@@ -381,10 +393,15 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 Account provisioning, catalogue imports and unit selection are separate from schema changes.
 
-For the database tests, set `MYSQL_TEST_HOST` to a disposable MariaDB server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The login must be able to create and drop databases. Each test file creates a randomly named database, migrates it and removes it on completion.
+For the database tests, set `MYSQL_TEST_HOST` to a disposable MariaDB server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The login must be able to create and drop databases. Each database test creates a randomly named `sdf_test_*` database, migrates it and removes it on completion. Without `MYSQL_TEST_HOST`, those tests fail and the others still run.
+
+| Command | Database used |
+| --- | --- |
+| `npm test` | The server named by `MYSQL_TEST_HOST` in the shell |
+| `npm run db:test:up`, then `npm run test:docker` | A local MariaDB 11.4 container from `docker-compose.test.yml`, on `127.0.0.1:3307`. Its data is held in memory. `npm run db:test:down` removes it. Requires a running Docker engine, for example `colima start`. |
+| `npm run test:env-db` | The MariaDB server in `.env`. Use it only when that server is a test server. The tests receive only its `MYSQL_*` settings, never the Sai Connect key, and leave the `MYSQL_DATABASE` schema untouched. |
 
 ```sh
-npm test
 npm run build
 npm run preview
 ```
@@ -393,10 +410,11 @@ npm run preview
 | --- | --- | --- |
 | `organisation-source` | Hierarchy validation, pagination and shared downloads | No |
 | `permissions` | Permission catalogue entries | No |
+| `translation-conflicts` | Keeping unsaved translation work after another session saves | No |
 | `question-assessment` | Evaluator, evidence sources and calculations, plus one run test | One test |
 | `question-workflow` | Cycle answer overrides, clearing, workbook and request keys, plus one receipt test | One test |
 | `access-review` | Sai Connect grants, scopes, tracker, detail, exports and reopening | Yes |
-| `organisation` | Snapshots, coverage, opening, review seeds and unit transfers | Yes |
+| `organisation` | Snapshots, coverage, opening, failed imports, review seeds and unit transfers | Yes |
 | `portal` | Sign-in, roles, versions, submissions, translations, cycles and named drafts | Yes |
 | `migration` | Language migration and imported catalogue | Yes |
 
@@ -404,11 +422,11 @@ Vercel builds with `npm run build`, serves `dist` and runs `api/portal.js` in Mu
 
 ## Handover documentation
 
-The local handover folder `CONTEXT_SDF_Codex_Handover/` is not committed to this repository.
+The handover material is in [`CONTEXT_SDF_Codex_Handover/`](CONTEXT_SDF_Codex_Handover/).
 
 | Location | Contents |
 | --- | --- |
-| `AGENTS.md` | Mandatory working rules for anyone changing the project |
-| `context_dum/` | The current portal handover: workflows, API and access, MariaDB, questionnaire and assessment, operations. Start with its README. |
-| `docs/` | Earlier functional requirements, lifecycle, rules, translation, integration and delivery notes, and the scope decisions in `08-decisions.md` |
-| `SDF_Relational_Database_V2/` | The original relational design, V1.3 seed and translation matrix, kept for reference |
+| [`AGENTS.md`](CONTEXT_SDF_Codex_Handover/AGENTS.md) | Mandatory working rules for anyone changing the project |
+| [`context_dum/`](CONTEXT_SDF_Codex_Handover/context_dum/README.md) | The current portal handover: workflows, API and access, MariaDB, questionnaire and assessment, operations. Start with its README. |
+| [`docs/`](CONTEXT_SDF_Codex_Handover/docs/01-functional.md) | Earlier functional requirements, lifecycle, rules, translation, integration and delivery notes, and the [scope decisions](CONTEXT_SDF_Codex_Handover/docs/08-decisions.md) |
+| [`SDF_Relational_Database_V2/`](CONTEXT_SDF_Codex_Handover/SDF_Relational_Database_V2/README.md) | The original relational design, V1.3 seed and translation matrix, kept for reference |

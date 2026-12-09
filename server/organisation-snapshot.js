@@ -1,6 +1,6 @@
 import {cycleQuestionRules} from './question-assessment-store.js'
 import { sampleOrganisation, reviewConvenors } from './organisation-sample.js'
-import { connect, query, transaction, json } from './database.js'
+import { connect, query, transaction, json, inOperation } from './database.js'
 import { insertRows, readCatalog } from './catalog-store.js'
 import { validateCycleQuestions } from './cycle-questionnaire.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
@@ -57,6 +57,95 @@ async function receipt(
     throw problem(403, 'An authorised administrator is required.')
   await audit(q, c, actor, operation, outcome + ' · ' + explanation)
   return res.insertId
+}
+
+// Imports that read the hierarchy from its source or store it. A failure is
+// recorded when Sai Connect, its data or the import itself failed. Refusals such
+// as a stale revision, a missing permission or invalid input are not recorded.
+const importActions = [
+  'captureOrganisation',
+  'finalizeCapture',
+  'generateSnapshot',
+  'regenerateSnapshot',
+]
+const importFailed = (error) =>
+  !error.status || [422, 500, 502, 503].includes(error.status)
+const unchanged =
+  ' Existing snapshots and cycle links are unchanged. Please try again.'
+
+async function failedImportTarget(q, b, actor) {
+  if (b.action !== 'finalizeCapture')
+    return {
+      code: b.action === 'captureOrganisation' ? b.targetCycleId : b.cycleId,
+      revision: b.revision,
+    }
+  if (!Number.isSafeInteger(b.reviewId)) return null
+  const [r] = await q(reviewSelect() + ' AND r.id=?', [actor, b.reviewId])
+  return r && { code: r.cycleId, revision: r.revision, mode: r.sourceMode }
+}
+
+// Call after the failed request has rolled back, so the record is kept. The
+// failure changes no snapshot, capture or cycle link; the user is asked to retry.
+export async function recordImportFailure(b, actor, error) {
+  if (!importActions.includes(b.action) || !importFailed(error)) return error
+  let failure = error
+  if (!error.importFailure) {
+    if (!error.status)
+      console.error('Hierarchy import failed', error.code || error.name)
+    const reason = (
+      error.status && error.status !== 500
+        ? error.message
+        : 'The hierarchy import failed unexpectedly.'
+    ).slice(0, 480)
+    failure = Object.assign(problem(error.status || 500, reason + unchanged), {
+      importFailure: reason,
+    })
+  }
+  // Inside a request receipt this write would roll back with the request.
+  // The caller records the failure once the receipt has rolled back.
+  if (failure.recorded || inOperation()) return failure
+  try {
+    await transaction(async (q) => {
+      const target = await failedImportTarget(q, b, actor)
+      const [c] =
+        typeof target?.code === 'string' && target.code
+          ? await q(cycleSql + ' FOR UPDATE', [target.code])
+          : []
+      if (!c) {
+        await q(
+          `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+          SELECT id,'ORGANISATION_CAPTURE','hierarchy-import','Hierarchy import failed',? FROM app_user WHERE external_subject=?`,
+          [failure.importFailure, actor],
+        )
+        return
+      }
+      const operation =
+        b.action === 'captureOrganisation'
+          ? 'Capture snapshot'
+          : b.action === 'finalizeCapture'
+            ? c.generation
+              ? 'Regenerate snapshot'
+              : 'Generate snapshot'
+            : b.action === 'regenerateSnapshot'
+              ? 'Regenerate snapshot'
+              : 'Generate snapshot'
+      const mode =
+        target.mode ||
+        c.capturedSource ||
+        (await organisationService(q).catch(() => null))?.mode ||
+        null
+      const outcome =
+        c.status === 'DRAFT' &&
+        (target.revision === undefined || target.revision === c.revision)
+          ? 'Failed'
+          : 'Superseded'
+      await receipt(q, c, actor, operation, 0, outcome, failure.importFailure, mode)
+    })
+    failure.recorded = true
+  } catch (e) {
+    console.error('The failed hierarchy import was not recorded', e.code || e.name)
+  }
+  return failure
 }
 async function identityMap(q, rows, sample) {
   const prefix = sample ? 'review' : 'sc'
@@ -525,25 +614,15 @@ export async function generateOrganisationSnapshot(
         )
       })
     } catch (error) {
-      const message = error.status
-        ? error.message
-        : 'Snapshot import failed. The database transaction was rolled back.'
-      await transaction(async (q) => {
-        const latest = await cycleRow(q, code, true)
-        await receipt(
-          q,
-          c,
-          actor,
-          operation,
-          0,
-          latest.revision === c.revision && latest.status === 'DRAFT'
-            ? 'Failed'
-            : 'Superseded',
-          message,
-          mode,
-        )
-      })
-      throw problem(error.status || 500, message)
+      throw await recordImportFailure(
+        {
+          action: regenerate ? 'regenerateSnapshot' : 'generateSnapshot',
+          cycleId: code,
+          revision: c.revision,
+        },
+        actor,
+        error,
+      )
     }
   } finally {
     await connection.end()
@@ -560,13 +639,13 @@ async function ready(q, c, rows) {
     errors.push(
       'Every selected unit needs an eligible category and published framework binding.',
     )
+  // A failed import changed nothing, so the linked snapshot remains usable.
   const [last] = await q(
-    "SELECT outcome,explanation FROM snapshot_import WHERE cycle_id=? AND operation IN ('Generate snapshot','Regenerate snapshot','Apply captured snapshot','Reconcile source identifier') AND outcome<>'Superseded' ORDER BY id DESC LIMIT 1",
+    "SELECT outcome FROM snapshot_import WHERE cycle_id=? AND operation IN ('Generate snapshot','Regenerate snapshot','Apply captured snapshot','Reconcile source identifier') AND outcome NOT IN ('Superseded','Failed') ORDER BY id DESC LIMIT 1",
     [c.id],
   )
   if (last?.outcome === 'Pending')
     errors.push('Regenerate the snapshot to verify the reconciled identifier.')
-  if (last?.outcome === 'Failed') errors.push(last.explanation)
   const unknown = rows.filter((r) => r.active === null).length
   if (unknown)
     warnings.push(
@@ -737,6 +816,13 @@ export const snapshotActions = [
   'reconcileSourceIdentifier',
 ]
 export async function snapshotAction(b, actor) {
+  try {
+    return await snapshotStep(b, actor)
+  } catch (error) {
+    throw await recordImportFailure(b, actor, error)
+  }
+}
+async function snapshotStep(b, actor) {
   const { action, cycleId: code } = b
   if (action === 'captureLibrary')
     return transaction(async (q) => {
@@ -767,9 +853,21 @@ export async function snapshotAction(b, actor) {
         GROUP BY d.id,d.captured,d.sourceMode,d.units,d.cycleId,d.cycleName ORDER BY d.id DESC`,
         [actor],
       )
+      const failures = await q(
+        `SELECT * FROM (
+          SELECT CONCAT('capture-',e.id) AS id,e.created_at AS at,e.operation_detail AS explanation,u.external_subject AS actor,NULL AS cycleName
+          FROM audit_event e JOIN app_user u ON u.id=e.actor_id
+          WHERE e.object_type='ORGANISATION_CAPTURE' AND e.object_id='hierarchy-import'
+          UNION ALL
+          SELECT CONCAT('cycle-',i.id),i.created_at,i.explanation,u.external_subject,c.name
+          FROM snapshot_import i JOIN app_user u ON u.id=i.created_by JOIN assessment_cycle c ON c.AssessmentCycleID=i.cycle_id
+          WHERE i.outcome='Failed' AND i.operation IN ('Capture snapshot','Generate snapshot','Regenerate snapshot')
+        ) f ORDER BY at DESC,id DESC LIMIT 5`,
+      )
       return {
         captures: captures.map((c) => ({ ...c, cycles: grouped.get(c.id) })),
         drafts,
+        failures,
       }
     }, true)
   if (action === 'deleteCapture' || action === 'updateCaptureDetails')

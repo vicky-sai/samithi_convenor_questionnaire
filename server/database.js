@@ -16,6 +16,8 @@ export const query = (sql, args = []) => operation.getStore()?.(sql, args) ?? ex
 
 // Business writes and their idempotency receipt must commit on the same connection.
 export const atomicOperation = fn => transaction(q => operation.run(q, () => fn(q)))
+// True inside atomicOperation, where every write rolls back with the operation.
+export const inOperation = () => operation.getStore() !== undefined
 
 export async function transaction(fn, readOnly = false) {
   const current = operation.getStore()

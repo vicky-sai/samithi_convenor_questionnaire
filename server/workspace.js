@@ -12,6 +12,7 @@ import {
   snapshotActions,
   snapshotAction,
   organisationEndpointSettings,
+  recordImportFailure,
 } from './organisation-snapshot.js'
 import { formSummaries, readForms, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
@@ -1194,6 +1195,9 @@ export async function workspace(p, b) {
           return {captureId:id,cycleId:row?.cycleId ?? null}
         }
         return {generation:id}
+      }).catch(async (error) => {
+        // The receipt and the request's writes have rolled back. Keep a record of a failed import.
+        throw await recordImportFailure(b, p.phone, error)
       })
     }
     return snapshotAction(b, p.phone)

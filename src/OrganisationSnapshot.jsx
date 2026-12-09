@@ -331,6 +331,7 @@ function captureLabel(c) {
 function SnapshotList({
   captures,
   drafts,
+  failures,
   open,
   resume,
   busy,
@@ -470,6 +471,20 @@ function SnapshotList({
         </div>
       ) : (
         <p>No snapshots yet.</p>
+      )}
+      {failures?.length > 0 && (
+        <details className="org-tools">
+          <summary>Recent failed capture attempts</summary>
+          <p>These attempts changed no snapshot or cycle link.</p>
+          <ul>
+            {failures.map((f) => (
+              <li key={f.id}>
+                {f.at} UTC · {f.cycleName ? f.cycleName + ' · ' : ''}
+                {f.explanation} · {f.actor}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   )
@@ -651,6 +666,9 @@ export function OrganisationSnapshots({
   )
   const [reviewId, setReviewId] = useState(null)
   const [drafts, setDrafts] = useState([])
+  const [failures, setFailures] = useState([])
+  // The capture that produced the current error, so it can be tried again.
+  const [retry, setRetry] = useState(null)
   const initial = cycles.find((c) => c.id === initialCycle)
   const [captures, setCaptures] = useState(null),
     [captureId, setCaptureId] = useState(initial?.captureId || 0)
@@ -708,10 +726,11 @@ export function OrganisationSnapshots({
     setBusy(true)
     setError('')
     api('captureLibrary')
-      .then(({ captures: list, drafts }) => {
+      .then(({ captures: list, drafts, failures }) => {
         if (!live) return
         setCaptures(list)
         setDrafts(drafts)
+        setFailures(failures || [])
         setBusy(false)
         setCaptureId((id) => id || (initialCycle ? 0 : list[0]?.id || 0))
       })
@@ -851,6 +870,7 @@ export function OrganisationSnapshots({
     setBusy(true)
     setError('')
     setNotice('')
+    setRetry(null)
     try {
       const result = await api(
         'captureOrganisation',
@@ -862,6 +882,14 @@ export function OrganisationSnapshots({
       setScreen('review')
     } catch (e) {
       setError(e.message)
+      // Sai Connect, its data or storage failed: nothing changed, so offer a retry
+      // and show the recorded attempt. A refusal, such as a stale revision, needs a reload.
+      if ([422, 500, 502, 503].includes(e.status)) {
+        setRetry({ message: e.message, forCycle })
+        api('captureLibrary')
+          .then((list) => setFailures(list.failures || []))
+          .catch(() => {})
+      }
     } finally {
       setBusy(false)
     }
@@ -878,6 +906,7 @@ export function OrganisationSnapshots({
     if (result.cycleId) await refresh()
     setCaptures(list.captures)
     setDrafts(list.drafts)
+    setFailures(list.failures || [])
     if (result.captureId) {
       openDetail(result.captureId, embedded ? initialCycle : result.cycleId || '')
       setNotice(
@@ -1033,6 +1062,15 @@ export function OrganisationSnapshots({
       {error && (
         <div className="fa-error" role="alert">
           {error}{' '}
+          {retry?.message === error && (
+            <button
+              className="org-link"
+              disabled={busy}
+              onClick={() => create(retry.forCycle)}
+            >
+              Try again
+            </button>
+          )}{' '}
           <button
             className="org-link"
             disabled={busy}
@@ -1066,6 +1104,7 @@ export function OrganisationSnapshots({
         <SnapshotList
           captures={captures}
           drafts={drafts}
+          failures={failures}
           create={configure ? () => create() : null}
           remove={configure ? removeCapture : null}
           open={openDetail}
