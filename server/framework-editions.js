@@ -47,14 +47,17 @@ async function copyContents(q, source, target) {
   for (const {entity,rule} of await readQuestionRules(q,source)) await writeQuestionRule(q,target,entity,rule)
 }
 
+// A blank draft starts with no pillars, questions, indicators, data points or
+// rules. It shares only the languages and indicator classes of every edition.
 export function manageMasterDraft(b, actor) {
   const name = typeof b.name === 'string' ? b.name.trim() : ''
+  const blank = b.mode === 'blank'
   if (
-    (b.mode === 'create' || b.mode === 'rename') &&
+    (b.mode === 'create' || b.mode === 'rename' || blank) &&
     (!name || name.length > 100)
   )
     fail(400, 'Enter a draft name of up to 100 characters.')
-  if (!['create', 'replace', 'rename', 'discard'].includes(b.mode))
+  if (!['create', 'blank', 'replace', 'rename', 'discard'].includes(b.mode))
     fail(400, 'Choose a draft action.')
   return transaction(async (q) => {
     const [frame] = await q(
@@ -66,10 +69,10 @@ export function manageMasterDraft(b, actor) {
       'SELECT * FROM framework_version WHERE framework_id=?',
       [frame.id],
     )
-    const source = versions.find((v) => v.id === b.sourceId)
-    if (!source || !['PUBLISHED', 'ARCHIVED', 'DRAFT'].includes(source.status))
+    const source = blank ? null : versions.find((v) => v.id === b.sourceId)
+    if (!blank && (!source || !['PUBLISHED', 'ARCHIVED', 'DRAFT'].includes(source.status)))
       fail(404, 'The source edition is unavailable.')
-    if (source.lock_version !== b.sourceRevision)
+    if (!blank && source.lock_version !== b.sourceRevision)
       fail(
         409,
         'The source edition changed. Reload the versions and try again.',
@@ -81,7 +84,7 @@ export function manageMasterDraft(b, actor) {
     if (b.mode === 'discard' && source.status !== 'DRAFT')
       fail(409, 'Only a working draft can be discarded.', true)
     if (
-      b.mode !== 'create' &&
+      b.mode !== 'create' && !blank &&
       (target?.status !== 'DRAFT' ||
         (b.mode === 'replace' &&
           (source.id === target.id ||
@@ -93,7 +96,7 @@ export function manageMasterDraft(b, actor) {
         true,
       )
     if (
-      (b.mode === 'rename' || b.mode === 'create') &&
+      (b.mode === 'rename' || b.mode === 'create' || blank) &&
       versions.some(
         (v) =>
           v.status === 'DRAFT' &&
@@ -113,6 +116,20 @@ export function manageMasterDraft(b, actor) {
       await clearDraft(q, id)
       await q('DELETE FROM rule_definition WHERE version_id=?', [id])
       await q("DELETE FROM framework_version WHERE id=? AND status='DRAFT'", [id])
+    } else if (blank) {
+      // Use the release a first-ever draft gets, so every language is available.
+      const [release] = await q(
+        "SELECT MAX(id) AS id FROM translation_release WHERE status='PUBLISHED'",
+      )
+      if (release?.id == null)
+        fail(409, 'No published translation release is available for a new draft.')
+      id = (
+        await q(
+          `INSERT INTO framework_version(framework_id,version_no,edition_name,status,translation_release_id)
+          VALUES (?,?,?,'DRAFT',?)`,
+          [frame.id, versions.some((v) => v.version_no === 0) ? null : 0, name, release.id],
+        )
+      ).insertId
     } else {
       if (b.mode === 'create') {
         id = (
@@ -159,7 +176,7 @@ export function manageMasterDraft(b, actor) {
               b.mode === 'replace' || b.mode === 'discard'
                 ? target.edition_name || 'Working draft'
                 : name,
-            sourceId: source.id,
+            sourceId: source?.id ?? null,
             draftId: id,
           },
         }),

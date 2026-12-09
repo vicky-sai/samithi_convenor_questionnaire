@@ -1,5 +1,5 @@
 import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule} from './question-assessment-store.js'
-import { cycleDateIssue, cycleStatusLabel } from '../src/data/cycle-dates.js'
+import { cycleDateIssue, cycleStatusLabel, firstFutureDate } from '../src/data/cycle-dates.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -332,6 +332,41 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
     }
   }
   return result
+}
+
+// A later close date keeps every submission already made valid, so an open
+// cycle can be extended on its own, without reopening the full cycle editor.
+export async function extendCycleClose(value, actor) {
+  const { id, revision, closesOn } = value || {}
+  if (typeof id !== 'string' || !id) fail(400, 'Choose an assessment cycle.')
+  if (typeof closesOn !== 'string' || !closesOn) fail(400, 'Enter the new close date.')
+  const issue = cycleDateIssue({ closesOn }, null, [], firstFutureDate(), true)
+  if (issue) fail(400, issue)
+  return transaction(async (q) => {
+    // Match the cycle editor's lock order.
+    await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
+    const [old] = await q(cycleSelect() + ' WHERE source_code=? FOR UPDATE', [id])
+    if (!old) fail(404, 'Cycle was not found.')
+    if (old.revision !== revision)
+      fail(409, 'The cycle was edited in another session. Refresh and try again.')
+    if (old.status !== 'open')
+      fail(409, 'Only an open assessment cycle can have its close date extended.')
+    if (!old.closesOn) fail(409, 'This cycle has no close date to extend.')
+    if (closesOn <= old.closesOn)
+      fail(400, 'Choose a close date after ' + old.closesOn + '.')
+    await q(
+      'UPDATE assessment_cycle SET closes_at=DATE_ADD(CAST(? AS DATE),INTERVAL 1110 MINUTE),lock_version=lock_version+1 WHERE AssessmentCycleID=?',
+      [closesOn, old.AssessmentCycleID],
+    )
+    await q(
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+      SELECT id,'Extended close date','CYCLE',?,? FROM app_user WHERE external_subject=?`,
+      [id, old.name + ' · ' + old.closesOn + ' → ' + closesOn, actor],
+    )
+    const cycles = await readCycles(q, true)
+    const [auditEvent] = await q(cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1', [id])
+    return { id, cycles, auditEvent }
+  })
 }
 
 const cycleAuditSelect = `SELECT u.external_subject AS actor,e.action_code AS action,

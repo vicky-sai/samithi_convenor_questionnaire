@@ -13,6 +13,7 @@ import {
 import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
+import { SidePanel } from './SidePanel.jsx'
 
 function unitCount(count, singular, plural) {
   return count + ' ' + (count === 1 ? singular : plural)
@@ -61,6 +62,7 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
+  const [extending, setExtending] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
   const form = useRef(null)
@@ -254,6 +256,34 @@ export function CycleAdmin({
       setMessage(cycle.name + ' · ' + (processed ? processed + ' submitted revisions assessed.' : 'No new submitted revisions with configured rules to assess.') +
         (pending ? ' '+pending+' queued. Run again to continue.' : ''))
     } catch(e) {setError(e.message)} finally {setBusy(false)}
+  }
+  // The new close date must be after the current one and not in the past.
+  function laterCloseDate(cycle) {
+    const next = new Date(cycle.closesOn + 'T00:00:00Z')
+    next.setUTCDate(next.getUTCDate() + 1)
+    const day = next.toISOString().slice(0, 10)
+    const first = firstFutureDate()
+    return day > first ? day : first
+  }
+  async function extendClose(e) {
+    e.preventDefault()
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    setExtending((x) => ({ ...x, error: '' }))
+    const { cycle, closesOn } = extending
+    try {
+      const result = await api('extendCycleClose', { id: cycle.id, revision: cycle.revision, closesOn })
+      onSaved(result)
+      setExtending(null)
+      setMessage(cycle.name + ' · Close date extended to ' + closesOn + '.')
+    } catch (err) {
+      setExtending((x) => ({ ...x, error: err.message }))
+      if (err.status === 409) await refresh().catch(() => {})
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
   }
   if(tracking) return <CycleTracker cycle={tracking} canRead={canRead} canReopen={canReopen} onChanged={refresh} onBack={()=>setTracking(null)}/>
   if (draft) return (
@@ -510,6 +540,12 @@ export function CycleAdmin({
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           {publish && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
             <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
+          {configure && c.status === 'open' && c.closesOn && (
+            <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
+              onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>
+              Extend close date
+            </button>
+          )}
           <button id={'cycle-coverage-' + c.id} className="fa-action" onClick={() => edit(c, 2)}>
             Unit coverage
           </button>
@@ -524,6 +560,26 @@ export function CycleAdmin({
           </button></div>
         </article>
       ))}
+      {extending && (
+        <SidePanel title="Extend close date" onClose={() => !busy && setExtending(null)}>
+          <form className="fa-dialog-body fa-stack" onSubmit={extendClose}>
+            <p>
+              <strong>{extending.cycle.name}</strong> currently closes on {extending.cycle.closesOn}.
+              Convenors can keep submitting until the new date. Submissions already made are unchanged.
+            </p>
+            <label className="fa-field">
+              New close date (India time)
+              <input type="date" required min={laterCloseDate(extending.cycle)} value={extending.closesOn}
+                onChange={(e) => setExtending((x) => ({ ...x, closesOn: e.target.value, error: '' }))} />
+            </label>
+            {extending.error && <p className="fa-error" role="alert">{extending.error}</p>}
+            <div className="fa-line">
+              <button type="button" className="fa-action" disabled={busy} onClick={() => setExtending(null)}>Cancel</button>
+              <button type="submit" className="fa-action accent" disabled={busy}>{busy ? 'Saving…' : 'Extend close date'}</button>
+            </div>
+          </form>
+        </SidePanel>
+      )}
     </section>
   )
 }
