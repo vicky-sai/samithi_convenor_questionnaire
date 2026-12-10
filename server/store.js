@@ -7,6 +7,7 @@ import {
 } from '../src/data/definition-codes.js'
 import { query, transaction, json } from './database.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { currentRights } from '../src/data/permissions.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { readCatalog, writeCatalog, clearDraft } from './catalog-store.js'
 import { readForms, saveForm } from './form-store.js'
@@ -76,8 +77,10 @@ async function readFrames(q, id, draftFor, editionId, selectMaster = false) {
   return frames
 }
 function account(r) {
+  const profile = json(r.portal_profile)
   return {
-    ...json(r.portal_profile),
+    ...profile,
+    ...(Array.isArray(profile?.rights) && { rights: currentRights(profile.rights) }),
     phone: r.id,
     id: r.id,
     active: !!r.active,

@@ -136,6 +136,35 @@ export async function writeQuestionRule(
       rule.measure?.denominator ?? null,
     ],
   )
+  await writeRuleParts(q, id, rule)
+}
+
+// Replace a stored rule's criteria but keep its id, so results that refer to it stay valid.
+export async function replaceQuestionRule(q, id, rule) {
+  await q(
+    'UPDATE question_assessment_rule SET method=?,primary_input=?,gate_failure=?,match_resolution=?,measure_kind=?,denominator_input=? WHERE id=?',
+    [
+      rule.method,
+      rule.primary,
+      rule.gateFailure || 'NF',
+      rule.resolution ?? null,
+      rule.measure?.kind ?? null,
+      rule.measure?.denominator ?? null,
+      id,
+    ],
+  )
+  // Conditions and operands are removed with their groups.
+  for (const table of [
+    'question_assessment_option_value',
+    'question_assessment_mapping',
+    'question_assessment_group',
+    'question_assessment_guidance',
+  ])
+    await q('DELETE FROM ' + table + ' WHERE rule_id=?', [id])
+  await writeRuleParts(q, id, rule)
+}
+
+async function writeRuleParts(q, id, rule) {
   for (const v of rule.measure?.values || [])
     await q(
       'INSERT INTO question_assessment_option_value(rule_id,option_code,numeric_value) VALUES(?,?,?)',

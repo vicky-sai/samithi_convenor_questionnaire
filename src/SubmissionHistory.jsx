@@ -354,6 +354,7 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
               new Date(cycle.dateTo),
             )}
           </p>
+          {cycle.deactivated && <p role="note">This cycle is deactivated. Its submissions are read-only and are left out of question assessment and progress figures.</p>}
         </header>
         {data && !error && (
           <dl
@@ -637,9 +638,9 @@ export function SubmissionHistory({ state, lang, onChanged, onLegacy, onViewerSc
             <article className="st-card" key={c.id}>
               <h3>{c.name}</h3>
               <small>
-                {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}
+                {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}{c.deactivated && ' · Deactivated'}
               </small>
-              <CycleStats categories={c.categories} />
+              {c.deactivated ? <small>Submissions are read-only and are not counted.</small> : <CycleStats categories={c.categories} />}
               <button className="st-action" onClick={() => setCycle(c)}>
                 <FileText size={15} />
                 View Submissions

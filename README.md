@@ -97,8 +97,11 @@ For **Edit translations**, select translation languages once for the person in *
 
 | Permission | Code | Delegated admin roles | Allows |
 | --- | --- | --- | --- |
-| Edit framework and assessment cycles | `configure` | Yes | Edit framework drafts, questions, answer settings and question assessment rules. Set up cycles, capture the hierarchy and select participating units. |
-| Publish frameworks and open cycles | `publish` | Yes | Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed and run question assessment |
+| Edit frameworks | `frameworks` | Yes | Create, rename and discard framework drafts. Edit sections and pillars, questions, answer settings, indicator classification and whether an indicator is assessed. |
+| Edit assessment criteria and run assessments | `assessment` | Yes | Edit the evidence, rules, findings and notes used to assess each indicator, in framework drafts and for a cycle, and run question assessment |
+| Edit assessment cycles | `cycles` | Yes | Set up cycles and their questions and settings, capture the hierarchy, select participating units, add units to an in-progress cycle and extend close dates |
+| Edit Sai Connect data points | `dataPoints` | Yes | Add, edit and remove the master data points |
+| Publish frameworks and open cycles | `publish` | Yes | Publish a framework version, approve reviewed translations, open, deactivate and reactivate cycles, and run question assessment |
 | Edit translations | `translate` | Yes | Enter regional wording and mark it reviewed, in the languages assigned to the person |
 | Review and reopen submissions | `reopen` | Yes | Reopen submitted assessments with a recorded reason, within the person's viewer jurisdiction |
 | View dashboards | `dashboard` | No | Completion figures, submission status and progress |
@@ -109,6 +112,8 @@ For **Edit translations**, select translation languages once for the person in *
 | Manage accounts and access | `users` | Yes | Local accounts, access rules, admin roles and profiles, and member sign-in codes |
 | Manage Sai Connect integration settings | `integrations` | Yes | The Sai Connect endpoint used to capture the organisational hierarchy |
 
+The four editing permissions replace the former **Edit framework and assessment cycles** (`configure`). Grants that still name `configure`, in local accounts or admin roles, are read as all four, so nobody loses access; saving the account or role stores the new codes. One editor can change several parts at once, so the server compares each save with the stored version and asks for the permission of every part that changed. For example, an account with only **Edit assessment criteria** can open a question and change its rule and notes, but not its wording, and a cycle's criteria but not its dates or questions. Without a permission, that part of the editor stays visible but read-only.
+
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue.
 
 Local accounts under **Administration → Accounts** use the role restrictions in `src/data/roles.js`:
@@ -118,10 +123,10 @@ Local accounts under **Administration → Accounts** use the role restrictions i
 | `convenor` | None. Questionnaire access for the assigned unit and any additional authorised units. |
 | `dp`, `state` | `dashboard`, `responses`, optionally `export` |
 | `national` | `dashboard`, `responses`, `export` |
-| `config` | `configure`, `audit` |
+| `config` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `audit` |
 | `translator` | `translate`, in one or more assigned regional languages |
 | `approver` | `publish`, `reopen`, `audit` |
-| `admin` | `configure`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
+| `admin` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
 
 To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator** and select one or more regional languages. They sign in with that number and the existing `ADMIN_PASSWORD`. Publishing, English authoring and account management stay with their respective roles. Run `npm run db:translation-scope` before deployment to preserve existing language assignments in MariaDB.
 
@@ -179,7 +184,7 @@ In **Administration → Assessment cycles**, choose **Add cycle** and work throu
 | Status | Shown as | Meaning |
 | --- | --- | --- |
 | `draft` | Draft | Dates, versions, questions and coverage can change |
-| `open` | In progress | Opened by an account with publishing permission. Coverage, reporting period, versions and questions are fixed. Convenors enter answers within the submission window. |
+| `open` | In progress | Opened by an account with publishing permission. The reporting period and versions are fixed. Questions and settings can still change within those versions. Coverage can only grow with units from the linked snapshot. Convenors enter answers within the submission window. |
 | `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. |
 | `archived` | Archived | Historical cycle |
 
@@ -192,13 +197,19 @@ New dates must be tomorrow or later in India time. The server uses the same date
 
 To give convenors more time, choose **Extend close date** on an in-progress cycle that has a close date. The new date must be later than the current one, and tomorrow or later in India time. Only the close date changes. Submissions already made stay as they are, and the extension is recorded in the cycle's audit history as **Extended close date**. Completed cycles cannot be extended.
 
+An account with publishing permission can choose **Deactivate** on an in-progress, completed or archived cycle, and confirm. A deactivated cycle keeps its status, dates, questions and coverage. It accepts no new or changed submissions, and question assessment cannot be queued or run for it. Its submissions stay viewable, read-only. The cycle list, the submission tracker and the convenor's cycle selector show it as **Deactivated**, and progress figures leave it out. Choose **Reactivate** to restore the cycle as it was. Both changes are recorded in the cycle's audit history.
+
 In **Questions and settings**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Each question shows **Default** while it inherits the master settings and **Custom** when it has changes for that category. Restoring the master settings clears the override. Open **Settings** to adjust response options, "I don't know" and "Not applicable", indicator settings and the question's assessment rule for that category. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. To add new questions, add them in the master, publish the framework, then select its new version in the draft cycle.
 
-Each unit has a separate form in each cycle, starting with its own source snapshot. Answers, progress and submission status stay with the cycle in which they were recorded. Closing a cycle preserves the responses for review. The cycle selector also scopes submissions and audit history. Publishing a new master edition archives the previous one, and existing cycles keep their selected versions.
+After a cycle opens, its questions and settings can still change within its versions, including the assessment criteria. Admins can switch questions or pillars on or off, change answer options and indicator settings, and turn **Assess this indicator** on or off. Saving asks for confirmation. A submitted questionnaire whose unit now has to answer a question that was hidden before is reopened for its convenor. Outside the submission window, those submissions are counted instead; extend the close date, then reopen them from **View Submissions**. If question assessment has already run, the confirmation warns that its results will be replaced. Those runs are kept but marked as superseded, and the question assessment must be run again. Each change is recorded in the cycle's audit history as **Changed questions and settings**.
+
+Each unit has a separate form in each cycle, starting with its own source snapshot. Answers, progress and submission status stay with the cycle in which they were recorded. Closing a cycle preserves the responses for review. The cycle selector also scopes submissions and audit history. A convenor first sees the newest cycle that accepts answers for their unit. If other cycles also accept answers, a notice above the questionnaire names the cycle being answered and offers **Switch to …** for each of the others, so the convenor can submit against the right cycle. **Change assessment cycle** lists every applicable cycle, including closed ones. Publishing a new master edition archives the previous one, and existing cycles keep their selected versions.
 
 ### Organisational snapshot and coverage
 
-1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with configuration access, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
+1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with the cycle editing permission, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
+
+   To tidy the register, an account with the cycle editing permission can choose **Archive** on a saved snapshot and confirm. The snapshot moves to the **Archive** list. Its cycle links, units and history are unchanged, and it can still be selected for a cycle, where it is labelled **Archived**. **Restore** returns it to the main list. Both are recorded in the change history. Apply migration 022 (`npm run db:migrate`) before archiving. Until then, the register shows no archived snapshots and asks for the migration.
 2. Review the capture time, counts, hierarchy, comparison and import history. **Regenerate draft snapshot** captures a fresh hierarchy for review. Finalizing it retains eligible selections by permanent unit ID and clears confirmation.
 
    If an import fails, the portal shows the reason and asks you to try again. Failures include Sai Connect being unreachable or refusing the request, returning an incomplete or inconsistent hierarchy, or storage failing. Nothing already saved changes: snapshots, unfinished reviews, cycle links, coverage and coverage confirmation stay as they were. Linking a snapshot is always a separate, deliberate step, so a failed attempt does not stop a cycle from opening with the snapshot already linked. Each failed attempt is recorded:
@@ -242,6 +253,8 @@ The authenticated portal API accepts these actions with the cycle's external ID 
 
 Sai Connect has confirmed the hierarchy path and response format. For paged responses the adapter follows same-origin HTTP Link headers with `rel=next`, checking the capture timestamp and total across pages. Missing records are reported as absent, and explicit changes in IsActive are reported separately. The development fixture is `tests/fixtures/organisation-snapshot.json`.
 
+An account with publishing permission can add units to an in-progress cycle. In **Unit coverage**, units already in the cycle stay selected and cannot be removed. Select units from the linked snapshot that are not yet covered, choose **Add N units to this cycle**, and confirm. Each added unit gets a new questionnaire that has not been started. Existing questionnaires and submissions are unchanged. The rest of the snapshot stays frozen, and each addition is recorded in the snapshot history as **Extend coverage**. Apply migration 021 (`npm run db:migrate`) before using this. Until then, the portal asks for the migration.
+
 ### Shared review environment
 
 Run `npm run db:migrate`, then `node --env-file-if-exists=.env scripts/seed-review-cycle.js` in the review database. The seed switches the hierarchy source to sample data and prepares **Assessment cycles → Organisation snapshot review → Organisational snapshot**. Rerunning it preserves the reviewer's coverage choices and cycle status. New drafts in this environment receive the example organisations. Do not run it against a live database. At live cutover, set `organisation_service.source_mode` to `live` for `service_code='hierarchy'` before creating the first live cycle. Each existing snapshot retains its source, and sample identities are stored separately from live Sai Connect identities.
@@ -269,7 +282,7 @@ Install or update the assessment tables with `npm run db:question-assessment` be
 | Not applicable | An applicability exclusion applies |
 | Unable to assess | Evidence needed for a decision is missing, unknown or conflicting |
 
-Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall rule builders are future work.
+Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with the assessment criteria or publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall rule builders are future work.
 
 ## Sai Connect integration
 
@@ -332,7 +345,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–020 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–022 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -389,7 +402,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–020 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–022 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

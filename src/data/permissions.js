@@ -1,19 +1,41 @@
 // Each entry describes a server-enforced permission. Opt in explicitly to delegated admin roles.
 export const permissions = {
-  configure: {
+  frameworks: {
     adminRole: true,
     group: 'Frameworks and assessment cycles',
-    label: 'Edit framework and assessment cycles',
-    action: 'Create and edit framework drafts, questions, answer settings and question assessment rules. Set up cycles, capture the organisational hierarchy and select participating units.',
-    scope: 'Shared framework and cycle configuration across the portal. Publishing a version and opening a cycle require the publishing permission.',
-    localScope: 'Shared framework and cycle configuration. System administrators with this permission can also edit translations and manage the hierarchy endpoint.',
+    label: 'Edit frameworks',
+    action: 'Create, rename and discard framework drafts. Edit sections and pillars, questions, answer settings, indicator classification and whether an indicator is assessed.',
+    scope: 'The shared master framework across the portal. Assessment criteria, Sai Connect data points and publishing each need their own permission.',
+    localScope: 'The shared master framework. System administrators with this permission can also edit translations.',
+  },
+  assessment: {
+    adminRole: true,
+    group: 'Frameworks and assessment cycles',
+    label: 'Edit assessment criteria and run assessments',
+    action: 'Edit the evidence, rules, findings and notes used to assess each indicator, in framework drafts and for a cycle, and run question assessments after submissions close.',
+    scope: 'Assessment criteria and question assessment runs across the portal.',
+  },
+  cycles: {
+    adminRole: true,
+    group: 'Frameworks and assessment cycles',
+    label: 'Edit assessment cycles',
+    action: 'Set up assessment cycles and their questions and settings, capture the organisational hierarchy, select participating units, add units to in-progress cycles and extend close dates.',
+    scope: 'Assessment cycles and organisational snapshots across the portal. Opening, deactivating and reactivating a cycle require the publishing permission. Assessment criteria for a cycle need the assessment criteria permission.',
+    localScope: 'Assessment cycles and organisational snapshots. System administrators with this permission can also manage the hierarchy endpoint.',
+  },
+  dataPoints: {
+    adminRole: true,
+    group: 'Frameworks and assessment cycles',
+    label: 'Edit Sai Connect data points',
+    action: 'Add, edit and remove the Sai Connect data points that questions and assessment criteria use.',
+    scope: 'Data points in the shared master framework drafts.',
   },
   publish: {
     adminRole: true,
     group: 'Frameworks and assessment cycles',
     label: 'Publish frameworks and open cycles',
-    action: 'Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed and run question assessments after submissions close.',
-    scope: 'Framework releases and assessment cycles across the portal. Changing draft content or coverage requires the editing permission.',
+    action: 'Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed, deactivate and reactivate cycles, and run question assessments after submissions close.',
+    scope: 'Framework releases and assessment cycles across the portal. Changing draft content or coverage requires the editing permissions.',
   },
   translate: {
     adminRole: true,
@@ -78,6 +100,16 @@ export const permissions = {
     scope: 'The shared hierarchy service used for future live snapshot captures across the portal.',
   },
 }
+
+// The former 'configure' permission was split. Stored grants and requests that
+// still name it keep working and are read as every permission it was split into.
+export const splitPermissions = {
+  configure: ['frameworks', 'assessment', 'cycles', 'dataPoints'],
+}
+export const currentRights = (codes) =>
+  Array.isArray(codes)
+    ? [...new Set(codes.flatMap((code) => splitPermissions[code] || [code]))]
+    : codes
 
 export const adminPermissions = Object.fromEntries(
   Object.entries(permissions).filter(([, permission]) => permission.adminRole === true),

@@ -233,6 +233,9 @@ main.convenor-workspace {
   gap: .65rem;
   margin-bottom: .85rem;
 }
+.sdf-other-cycles { margin: 10px 0 0; }
+.sdf-other-cycles p { margin: 0; }
+.sdf-other-cycle-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .convenor-heading h1 {
   font: 600 clamp(1.55rem, 4.2vw, 2.25rem)/1.15 var(--serif);
   color: var(--ink);

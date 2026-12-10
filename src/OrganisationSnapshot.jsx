@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   Link2,
   Trash2,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react'
 
 import { cycleStatusLabel } from './data/cycle-dates.js'
@@ -324,7 +326,8 @@ function captureTime(c) {
 }
 function captureLabel(c) {
   return (
-    (c.name ? c.name + ' · ' : '') + 'Snapshot ' + c.id + ' · ' + captureTime(c)
+    (c.name ? c.name + ' · ' : '') + 'Snapshot ' + c.id + ' · ' + captureTime(c) +
+    (c.archivedAt ? ' · Archived' : '')
   )
 }
 
@@ -337,12 +340,17 @@ function SnapshotList({
   busy,
   create,
   remove,
+  archive,
 }) {
-  const entries = [...drafts.map((s) => ({ ...s, pending: true })), ...captures]
-  const showActions = remove && captures.some((s) => !s.cycles.length)
+  // Archived snapshots are listed separately. They stay linkable and keep their history.
+  const [archived, setArchived] = useState(false)
+  const shown = captures.filter((s) => Boolean(s.archivedAt) === archived)
+  const archivedCount = captures.filter((s) => s.archivedAt).length
+  const entries = archived ? shown : [...drafts.map((s) => ({ ...s, pending: true })), ...shown]
+  const showActions = (remove && shown.some((s) => !s.cycles.length)) || (archive && shown.length > 0)
   return (
     <section className="org-card" aria-label="Snapshot register">
-      {create && (
+      {create && !archived && (
         <div className="org-register-actions">
           <button className="primary" disabled={busy} onClick={create}>
             <Camera size={17} aria-hidden="true" />
@@ -350,6 +358,15 @@ function SnapshotList({
           </button>
         </div>
       )}
+      <div className="fa-line" role="group" aria-label="Snapshot lists">
+        <button type="button" className="fa-action" aria-pressed={!archived} onClick={() => setArchived(false)}>
+          Snapshots
+        </button>
+        <button type="button" className="fa-action" aria-pressed={archived} onClick={() => setArchived(true)}>
+          Archive ({archivedCount})
+        </button>
+      </div>
+      {archived && <p>Archived snapshots keep their links and history, and can still be selected for a cycle.</p>}
       {entries.length ? (
         <div className="org-register">
           <table>
@@ -395,7 +412,7 @@ function SnapshotList({
                         (s.pending ? 'org-pending' : 'org-final')
                       }
                     >
-                      {s.pending ? 'Awaiting review' : 'Finalized'}
+                      {s.pending ? 'Awaiting review' : s.archivedAt ? 'Archived' : 'Finalized'}
                     </span>
                   </td>
                   <td data-label="Captured hierarchy">
@@ -448,7 +465,19 @@ function SnapshotList({
                   </td>
                   {showActions && (
                     <td className="org-register-action">
-                      {!s.pending && !s.cycles.length && (
+                      {archive && !s.pending && (
+                        <button
+                          type="button"
+                          className="org-link"
+                          disabled={busy}
+                          onClick={() => archive(s, !s.archivedAt)}
+                          aria-label={(s.archivedAt ? 'Restore ' : 'Archive ') + (s.name || 'Snapshot ' + s.id)}
+                        >
+                          {s.archivedAt ? <ArchiveRestore size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />}
+                          {s.archivedAt ? 'Restore' : 'Archive'}
+                        </button>
+                      )}
+                      {remove && !s.pending && !s.cycles.length && (
                         <button
                           type="button"
                           className="org-link org-delete"
@@ -470,7 +499,7 @@ function SnapshotList({
           </table>
         </div>
       ) : (
-        <p>No snapshots yet.</p>
+        <p>{archived ? 'No archived snapshots.' : 'No snapshots yet.'}</p>
       )}
       {failures?.length > 0 && (
         <details className="org-tools">
@@ -715,7 +744,10 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
-  const pending = screen === 'detail' && editable && !!capture && (dirty || (embedded && !linked))
+  // An in-progress cycle can only gain units from its linked snapshot.
+  const extending = publish && linked && review?.cycle.status === 'OPEN'
+  const added = extending ? [...selected].filter((id) => !saved.has(id)) : []
+  const pending = screen === 'detail' && ((editable && !!capture && (dirty || (embedded && !linked))) || added.length > 0)
   const frozen = !!cycleId && !!review && !draft
   useEffect(() => {
     guard(busy ? 'busy' : pending || screen === 'review')
@@ -953,6 +985,30 @@ export function OrganisationSnapshots({
       setBusy(false)
     }
   }
+  async function archiveCapture(item, archiving) {
+    const name = item.name || 'Snapshot ' + item.id
+    if (
+      archiving &&
+      !(await ask(
+        'Archive snapshot?',
+        name + ' moves to the Archive list. Its cycle links, units and history are unchanged, and it can still be selected for a cycle. You can restore it at any time.',
+        'Archive snapshot',
+      ))
+    )
+      return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const { archivedAt } = await api(archiving ? 'archiveCapture' : 'restoreCapture', { captureId: item.id })
+      setCaptures((list) => list.map((c) => (c.id === item.id ? { ...c, archivedAt } : c)))
+      setNotice(archiving ? name + ' archived.' : name + ' restored.')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   async function removeCapture(item) {
     if (
       !(await ask(
@@ -1107,6 +1163,7 @@ export function OrganisationSnapshots({
           failures={failures}
           create={configure ? () => create() : null}
           remove={configure ? removeCapture : null}
+          archive={configure ? archiveCapture : null}
           open={openDetail}
           busy={busy}
           resume={(id) => {
@@ -1177,8 +1234,8 @@ export function OrganisationSnapshots({
                 key={captureId}
                 rows={rows}
                 selected={selected}
-                toggle={toggle}
-                editable={editable && !!capture}
+                toggle={extending ? (ids, on) => toggle(ids.filter((id) => !saved.has(id)), on) : toggle}
+                editable={(editable && !!capture) || extending}
                 busy={busy}
               />
             ) : (
@@ -1250,6 +1307,28 @@ export function OrganisationSnapshots({
                       ? 'Select individual units or a branch to set coverage.'
                       : 'Choose a linked cycle to see its coverage.'}
                   </p>
+                ) : frozen && extending ? (
+                  <>
+                    <p>
+                      Units already in this cycle stay included. Select units
+                      that are not yet covered to add them. Each added unit gets
+                      a new questionnaire.
+                    </p>
+                    {added.length > 0 && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={async () => {
+                          const count = added.length + (added.length === 1 ? ' unit' : ' units')
+                          if (!(await ask('Add units to this cycle?', 'Add ' + count + ' to ' + review.cycle.name +
+                            '? Units cannot be removed from an in-progress cycle.', 'Add ' + count))) return
+                          run('extendCoverage', { units: added }, count + ' added. Their questionnaires are ready to start.')
+                        }}
+                      >
+                        Add {added.length} {added.length === 1 ? 'unit' : 'units'} to this cycle
+                      </button>
+                    )}
+                  </>
                 ) : frozen ? (
                   <p>Coverage is frozen for this cycle.</p>
                 ) : (

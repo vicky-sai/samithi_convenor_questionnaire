@@ -3,11 +3,14 @@ export const grants = {
   dp: ['dashboard', 'responses'],
   state: ['dashboard', 'responses'],
   national: ['dashboard', 'responses', 'export'],
-  config: ['configure', 'audit'],
+  config: ['frameworks', 'assessment', 'cycles', 'dataPoints', 'audit'],
   translator: ['translate'],
   approver: ['publish', 'reopen', 'audit'],
   admin: [
-    'configure',
+    'frameworks',
+    'assessment',
+    'cycles',
+    'dataPoints',
     'publish',
     'reopen',
     'users',
@@ -24,7 +27,7 @@ export function allowedRights(role) {
 }
 export function canEditTranslations(profile, locale) {
   return (
-    (profile.role === 'admin' && profile.rights.includes('configure')) ||
+    (profile.role === 'admin' && profile.rights.includes('frameworks')) ||
     (['translator','delegated'].includes(profile.role) && profile.rights.includes('translate') &&
       (locale === undefined || profile.translationLanguages?.includes(locale)))
   )

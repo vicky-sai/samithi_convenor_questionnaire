@@ -796,6 +796,51 @@ export async function prepareCapture(actor, code, revision) {
   })
 }
 
+// An in-progress cycle may add units from its linked snapshot. Units already
+// covered and their questionnaires are never changed, and nothing is removed.
+async function extendCoverage(q, c, b, actor) {
+  if (c.status !== 'OPEN' || !c.generation)
+    throw problem(409, 'Only an in-progress cycle can add units this way.')
+  current(c, b.revision)
+  if (!Array.isArray(b.units) || !b.units.length)
+    throw problem(400, 'Choose at least one unit to add.')
+  const rows = await q(rowsSql, [c.id])
+  const addable = new Set(rows.filter((r) => r.kind === 'unit' && r.active !== 0 && r.binding && !r.selected).map((r) => r.unitId))
+  const ids = [...new Set(b.units)]
+  if (ids.some((id) => !addable.has(id)))
+    throw problem(400, 'Choose units from the linked snapshot that are not yet covered.')
+  let created = 0
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = ids.slice(i, i + 500)
+    const slots = part.map(() => '?').join(',')
+    try {
+      await q(
+        'UPDATE organisation_snapshot SET selected=1 WHERE AssessmentCycleID=? AND selected=0 AND unit_id IN (' + slots + ')',
+        [c.id, ...part],
+      )
+    } catch (error) {
+      if (error.sqlState === '45000')
+        throw problem(409, 'Apply database migration 021 before adding units to an in-progress cycle.')
+      throw error
+    }
+    created += (
+      await q(
+        `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status)
+        SELECT s.AssessmentCycleID,s.unit_id,b.version_id,s.category_id,'NOT_STARTED' FROM organisation_snapshot s
+        JOIN cycle_framework b ON b.cycle_id=s.AssessmentCycleID AND b.category_id=s.category_id
+        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind='unit' AND s.unit_id IN (${slots})
+        AND NOT EXISTS (SELECT 1 FROM assessment a WHERE a.cycle_id=s.AssessmentCycleID AND a.unit_id=s.unit_id)`,
+        [c.id, ...part],
+      )
+    ).affectedRows
+  }
+  const log = await receipt(q, c, actor, 'Extend coverage', ids.length, 'Applied',
+    ids.length + ' units added to the in-progress cycle, ' + created + ' assessments created.')
+  await insertRows(q, 'snapshot_change', ['import_id', 'unit_id', 'attribute', 'before_value', 'after_value'],
+    ids.map((id) => [log, id, 'Coverage', 0, 1]))
+  await q('UPDATE assessment_cycle SET lock_version=lock_version+1 WHERE AssessmentCycleID=?', [c.id])
+}
+
 export const snapshotActions = [
   'captureLibrary',
   'viewCaptureReview',
@@ -803,6 +848,8 @@ export const snapshotActions = [
   'discardCapture',
   'updateCaptureDetails',
   'deleteCapture',
+  'archiveCapture',
+  'restoreCapture',
   'viewCapture',
   'captureOrganisation',
   'applyCapture',
@@ -810,6 +857,7 @@ export const snapshotActions = [
   'generateSnapshot',
   'regenerateSnapshot',
   'saveCoverage',
+  'extendCoverage',
   'confirmCoverage',
   'validateSnapshot',
   'openCycle',
@@ -822,18 +870,31 @@ export async function snapshotAction(b, actor) {
     throw await recordImportFailure(b, actor, error)
   }
 }
+// Migration 022 adds the archive column. Until it is applied, nothing is archived.
+let archiveReady = false
+async function archiveColumn(q) {
+  if (!archiveReady)
+    archiveReady = (
+      await q(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='organisation_capture' AND COLUMN_NAME='archived_at'",
+      )
+    ).length > 0
+  return archiveReady
+}
 async function snapshotStep(b, actor) {
   const { action, cycleId: code } = b
   if (action === 'captureLibrary')
     return transaction(async (q) => {
+      const archived = (await archiveColumn(q)) ? 'h.archived_at' : 'NULL'
       const captures =
         await q(`SELECT h.id,h.name,h.description,h.details_revision AS detailsRevision,h.captured_at AS captured,h.source_mode AS sourceMode,h.unit_count AS units,
+        ${archived} AS archivedAt,
         COUNT(CASE WHEN n.kind='state' THEN 1 END) AS states,
         COUNT(CASE WHEN n.kind='district' THEN 1 END) AS districts,
         COUNT(CASE WHEN cat.code='samithi' THEN 1 END) AS samithis,
         COUNT(CASE WHEN cat.code='bhajan-mandali' THEN 1 END) AS mandalis
         FROM organisation_capture h LEFT JOIN organisation_capture_unit n ON n.capture_id=h.id LEFT JOIN category cat ON cat.id=n.category_id
-        GROUP BY h.id,h.name,h.description,h.details_revision,h.captured_at,h.source_mode,h.unit_count ORDER BY h.id DESC`)
+        GROUP BY h.id,h.name,h.description,h.details_revision,h.captured_at,h.source_mode,h.unit_count,${archived} ORDER BY h.id DESC`)
       const links =
         await q(`SELECT i.capture_id AS captureId,c.source_code AS id,c.name,LOWER(c.status) AS status,
       MAX(i.id=c.snapshot_generation) AS currentLink FROM snapshot_import i JOIN assessment_cycle c ON c.AssessmentCycleID=i.cycle_id
@@ -922,6 +983,33 @@ async function snapshotStep(b, actor) {
         ],
       )
       return { deleted: true }
+    })
+  // Archiving only moves a snapshot to the Archive list. Links, units and history are unchanged.
+  if (action === 'archiveCapture' || action === 'restoreCapture')
+    return transaction(async (q) => {
+      if (!Number.isSafeInteger(b.captureId) || b.captureId < 1)
+        throw problem(400, 'Choose a captured snapshot.')
+      if (!(await archiveColumn(q)))
+        throw problem(409, 'Apply database migration 022 before archiving snapshots.')
+      const [capture] = await q(
+        'SELECT id,name,archived_at AS archivedAt FROM organisation_capture WHERE id=? FOR UPDATE',
+        [b.captureId],
+      )
+      if (!capture) throw problem(404, 'Captured snapshot not found.')
+      const archive = action === 'archiveCapture'
+      if (Boolean(capture.archivedAt) === archive)
+        throw problem(409, archive ? 'This snapshot is already archived.' : 'This snapshot is not archived.')
+      await q(
+        'UPDATE organisation_capture SET archived_at=' + (archive ? 'UTC_TIMESTAMP(6)' : 'NULL') + ' WHERE id=?',
+        [capture.id],
+      )
+      await q(
+        `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+        SELECT id,'ORGANISATION_CAPTURE',?,?,? FROM app_user WHERE external_subject=?`,
+        ['snapshot-' + capture.id, archive ? 'Archive snapshot' : 'Restore snapshot', capture.name || 'Snapshot ' + capture.id, actor],
+      )
+      const [{ archivedAt }] = await q('SELECT archived_at AS archivedAt FROM organisation_capture WHERE id=?', [capture.id])
+      return { id: capture.id, archivedAt }
     })
   if (action === 'viewCapture')
     return transaction((q) => capturedSnapshot(q, b.captureId), true)
@@ -1092,6 +1180,7 @@ async function snapshotStep(b, actor) {
         )
         return
       }
+      if (action === 'extendCoverage') return extendCoverage(q, c, b, actor)
       draft(c)
       current(c, b.revision)
       if (action === 'applyCapture') {

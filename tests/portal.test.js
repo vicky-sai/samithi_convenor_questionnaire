@@ -1597,7 +1597,7 @@ test('cycle questionnaires link published questions and enforce category-specifi
   assert.equal(opened.statusCode, 200, opened.body.error)
   const locked = (await admin('state', { cycleId })).body.cycle
   assert.equal(
-    (await admin('saveCycle', { cycle: { ...locked, questionnaire: {} } }))
+    (await admin('saveCycle', { cycle: { ...locked, questionnaire: { samithi: impossible } } }))
       .statusCode,
     400,
   )
@@ -2493,6 +2493,310 @@ test('an open cycle close date can only be extended to a later date', async (t) 
   assert.equal((await extend(admin, year + '-08-01', completed.revision)).statusCode, 409)
 })
 
+test('an in-progress cycle can add units from its linked snapshot without touching existing ones', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const year = nextYear + 8
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Coverage extension', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  const unitAt = (rows, locale) => rows.find((r) => r.kind === 'unit' && Number(r.locale) === locale).unitId
+  const extra = unitAt(ready.rows, 3914), covered = unitAt(ready.rows, 3912)
+  const extend = (user, units, revision) => user('extendCoverage', { cycleId: id, revision, units })
+  assert.equal((await extend(admin, [extra], ready.cycle.revision)).statusCode, 409)
+  const opened = await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const [cycleRow] = await query('SELECT AssessmentCycleID AS id FROM assessment_cycle WHERE source_code=?', [id])
+  const assessments = () => query('SELECT id,unit_id,status,version_id FROM assessment WHERE cycle_id=? ORDER BY unit_id', [cycleRow.id])
+  const before = await assessments()
+  assert.deepEqual(before.map((a) => a.unit_id), [covered])
+  const view = (await admin('organisationSnapshot', { cycleId: id })).body
+  assert.equal((await extend(convenor, [extra], view.cycle.revision)).statusCode, 403)
+  for (const units of [[], [covered], [extra, covered], [999999]])
+    assert.equal((await extend(admin, units, view.cycle.revision)).statusCode, 400, JSON.stringify(units))
+  assert.equal((await extend(admin, [extra], view.cycle.revision - 1)).statusCode, 409)
+  const added = await extend(admin, [extra], view.cycle.revision)
+  assert.equal(added.statusCode, 200, added.body.error)
+  assert.equal(added.body.cycle.revision, view.cycle.revision + 1)
+  assert.equal(added.body.cycle.status, 'OPEN')
+  assert.deepEqual(added.body.rows.filter((r) => r.selected).map((r) => r.unitId).sort(), [covered, extra].sort())
+  const after = await assessments()
+  assert.deepEqual(after.find((a) => a.unit_id === covered), before[0])
+  const fresh = after.find((a) => a.unit_id === extra)
+  assert.equal(fresh.status, 'NOT_STARTED')
+  assert.equal(fresh.version_id, before[0].version_id)
+  assert.equal((await extend(admin, [extra], added.body.cycle.revision)).statusCode, 400)
+  const [change] = await query(
+    "SELECT c.before_value,c.after_value,i.operation FROM snapshot_change c JOIN snapshot_import i ON i.id=c.import_id WHERE i.cycle_id=? AND c.unit_id=? AND c.attribute='Coverage' ORDER BY c.import_id DESC LIMIT 1",
+    [cycleRow.id, extra],
+  )
+  assert.deepEqual({ ...change }, { before_value: '0', after_value: '1', operation: 'Extend coverage' })
+  for (const sql of [
+    'UPDATE organisation_snapshot SET selected=0 WHERE AssessmentCycleID=? AND unit_id=?',
+    "UPDATE organisation_snapshot SET name='Renamed' WHERE AssessmentCycleID=? AND unit_id=?",
+    'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND unit_id=?',
+  ])
+    await assert.rejects(query(sql, [cycleRow.id, extra]), /frozen/, sql)
+  await assert.rejects(
+    query("UPDATE organisation_snapshot SET selected=1,name='Renamed' WHERE AssessmentCycleID=? AND selected=0 LIMIT 1", [cycleRow.id]),
+    /frozen/,
+  )
+})
+
+test('an opened cycle can change its questions, reopening affected submissions and replacing results after confirmation', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = nextYear + 10
+  const created = await admin('saveCycle', {
+    cycle: {
+      name: 'Live questions', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null,
+      status: 'draft', bindings: { samithi: 1 }, questionnaire: { samithi: { 'PA-01': { excluded: true } } },
+    },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const first = await convenor('state', { cycleId: id })
+  assert.equal(first.statusCode, 200, first.body.error)
+  assert.equal(first.body.catalog.questions.some((q) => q.id === 'PA-01'), false)
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  const answers = { ...completed.answers }
+  delete answers['PA-01']
+  assert.equal(await put('form', form.id, { ...form, answers, confirmations: completed.confirmations }, form.revision), true)
+  const submitted = await convenor('submit', { cycleId: id, revision: form.revision + 1 })
+  assert.equal(submitted.statusCode, 200, submitted.body.error)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  let cycle = await cycleOf()
+  assert.equal(cycle.assessmentStarted, false)
+  const included = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
+  assert.equal(included.statusCode, 200, included.body.error)
+  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0 })
+  const reopened = (await convenor('state', { cycleId: id })).body
+  assert.equal(reopened.assessment.has_submitted, false)
+  assert.ok(reopened.catalog.questions.some((q) => q.id === 'PA-01'))
+  assert.equal(reopened.previousSubmission.record.has_submitted, true)
+  const [event] = await query(
+    "SELECT operation_detail FROM audit_event WHERE object_type='CYCLE' AND object_id=? AND action_code='Changed questions and settings' ORDER BY id DESC LIMIT 1",
+    [id],
+  )
+  assert.equal(event.operation_detail, 'Assessment not started · 1 submissions reopened')
+  const [frozen] = await query(
+    `SELECT r.id,a.version_id FROM assessment a JOIN assessment_revision r ON r.assessment_id=a.id
+    JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id WHERE c.source_code=? AND r.status='FROZEN'`,
+    [id],
+  )
+  await query(
+    "INSERT INTO evaluation_run(revision_id,version_id,engine_version,status,authoritative,reason) VALUES (?,?,'question-assessment-v1','COMPLETE',1,'Test run')",
+    [frozen.id, frozen.version_id],
+  )
+  cycle = await cycleOf()
+  assert.equal(cycle.assessmentStarted, true)
+  const change = {
+    ...cycle,
+    questionnaire: { samithi: { 'PA-01': { excluded: true }, 'PA-04': { answerOptions: { unknown: true } } } },
+  }
+  const refused = await admin('saveCycle', { cycle: change })
+  assert.equal(refused.statusCode, 409)
+  assert.equal(refused.body.rerunRequired, true)
+  const [kept] = await query('SELECT engine_version FROM evaluation_run WHERE revision_id=?', [frozen.id])
+  assert.equal(kept.engine_version, 'question-assessment-v1')
+  const confirmed = await admin('saveCycle', { cycle: { ...change, confirmRerun: true } })
+  assert.equal(confirmed.statusCode, 200, confirmed.body.error)
+  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0 })
+  const [run] = await query('SELECT engine_version,authoritative FROM evaluation_run WHERE revision_id=?', [frozen.id])
+  assert.deepEqual({ ...run }, { engine_version: 'question-assessment-v1:superseded', authoritative: 0 })
+  assert.equal((await cycleOf()).assessmentStarted, false)
+  const [options] = await query(
+    'SELECT COUNT(*) AS n FROM cycle_answer_options o JOIN assessment_cycle c ON c.AssessmentCycleID=o.cycle_id WHERE c.source_code=?',
+    [id],
+  )
+  assert.equal(Number(options.n), 1)
+  const { writeQuestionRule, replaceQuestionRule } = await import('../server/question-assessment-store.js')
+  const { transaction } = await import('../server/database.js')
+  const [binding] = await query(
+    'SELECT b.cycle_id,b.version_id,b.category_id FROM cycle_framework b JOIN assessment_cycle c ON c.AssessmentCycleID=b.cycle_id WHERE c.source_code=?',
+    [id],
+  )
+  const [entity] = await query(
+    "SELECT m.id FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=? AND m.entity_type='QUESTION' ORDER BY m.id LIMIT 1",
+    [binding.version_id],
+  )
+  const full = { rows: [{ input: 'self', op: 'ge', values: ['8'], count: 1 }], join: 'all', min: 1 }
+  const criteria = (gateFailure, groups) => ({
+    primary: 'self', method: 'value', gateFailure, mapping: [], groups,
+    findings: [{ outcome: 'NF', text: 'Finding', action: 'Act', owner: 'Owner' }],
+  })
+  await transaction((q) => writeQuestionRule(q, binding.version_id, entity.id, criteria('NF', { full }), binding.cycle_id, binding.category_id))
+  const [stored] = await query('SELECT id FROM question_assessment_rule WHERE cycle_id=? AND question_id=?', [binding.cycle_id, entity.id])
+  await transaction((q) =>
+    replaceQuestionRule(q, stored.id, criteria('PF', { full, partial: { ...full, rows: [{ ...full.rows[0], values: ['3'] }] } })))
+  const rules = await query('SELECT id,gate_failure FROM question_assessment_rule WHERE cycle_id=? AND question_id=?', [binding.cycle_id, entity.id])
+  assert.deepEqual(rules.map((r) => ({ ...r })), [{ id: stored.id, gate_failure: 'PF' }])
+  const [groups] = await query('SELECT COUNT(*) AS n FROM question_assessment_group WHERE rule_id=?', [stored.id])
+  assert.equal(Number(groups.n), 2)
+  const [guidance] = await query('SELECT COUNT(*) AS n FROM question_assessment_guidance WHERE rule_id=?', [stored.id])
+  assert.equal(Number(guidance.n), 1)
+})
+
+test('a deactivated cycle refuses submissions and assessment, keeps its submissions read-only and can be reactivated', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = nextYear + 11
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Deactivation check', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const toggle = (user, active, revision) => user('setCycleActive', { id, revision, active })
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await toggle(admin, false, ready.cycle.revision)).statusCode, 409)
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  assert.equal((await convenor('state', { cycleId: id })).statusCode, 200)
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  assert.equal(await put('form', form.id, { ...form, answers: completed.answers, confirmations: completed.confirmations }, form.revision), true)
+  assert.equal((await convenor('submit', { cycleId: id, revision: form.revision + 1 })).statusCode, 200)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  const policy = async () => {
+    const [{ policy: stored }] = await query('SELECT policy FROM assessment_cycle WHERE source_code=?', [id])
+    return typeof stored === 'string' ? JSON.parse(stored) : stored
+  }
+  const before = await cycleOf()
+  const storedBefore = await policy()
+  assert.equal(before.deactivated, false)
+  assert.equal(before.writable, true)
+  assert.equal((await toggle(convenor, false, before.revision)).statusCode, 403)
+  assert.equal((await toggle(admin, 'no', before.revision)).statusCode, 400)
+  assert.equal((await toggle(admin, true, before.revision)).statusCode, 409)
+  assert.equal((await toggle(admin, false, before.revision - 1)).statusCode, 409)
+  const off = await toggle(admin, false, before.revision)
+  assert.equal(off.statusCode, 200, off.body.error)
+  assert.equal(off.body.auditEvent.action, 'Deactivated assessment cycle')
+  const deactivated = off.body.cycles.find((c) => c.id === id)
+  assert.equal(deactivated.deactivated, true)
+  assert.equal(deactivated.writable, false)
+  assert.equal(deactivated.revision, before.revision + 1)
+  for (const key of ['name', 'status', 'dateFrom', 'dateTo', 'bindings', 'captureId', 'questionnaire'])
+    assert.deepEqual(deactivated[key], before[key], key)
+  assert.equal((await toggle(admin, false, deactivated.revision)).statusCode, 409)
+  const view = (await convenor('state', { cycleId: id })).body
+  assert.equal(view.cycle.deactivated, true)
+  assert.equal(view.cycle.writable, false)
+  assert.equal(view.assessment.has_submitted, true)
+  const latest = await get('form', '9000000103:' + id)
+  await assert.rejects(put('form', latest.id, { ...latest, has_submitted: false }, latest.revision), /closed for submissions/)
+  const assessed = await admin('runQuestionAssessment', { cycleId: id, requestKey: 'deactivated-' + id })
+  assert.equal(assessed.statusCode, 409, assessed.body.error)
+  assert.match(assessed.body.error, /deactivated/)
+  const card = (await admin('trackerCycles')).body.cards.find((c) => c.id === id)
+  assert.equal(card.deactivated, true)
+  const on = await toggle(admin, true, deactivated.revision)
+  assert.equal(on.statusCode, 200, on.body.error)
+  assert.equal(on.body.auditEvent.action, 'Reactivated assessment cycle')
+  const reactivated = on.body.cycles.find((c) => c.id === id)
+  assert.equal(reactivated.deactivated, false)
+  assert.equal(reactivated.writable, true)
+  assert.deepEqual(await policy(), storedBefore)
+  assert.equal((await admin('trackerCycles')).body.cards.find((c) => c.id === id).deactivated, false)
+})
+
+test('the split editing permissions each allow only their own part of a change', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const account = async (phone, rights) => {
+    const saved = await admin('saveAccount', { account: { phone, name: 'Split ' + phone, role: 'admin', active: true, rights } })
+    assert.equal(saved.statusCode, 200, saved.body.error)
+    return login(phone, true)
+  }
+  const points = await account('9000000131', ['dataPoints'])
+  const criteria = await account('9000000132', ['assessment'])
+  const cycles = await account('9000000133', ['cycles'])
+  const legacy = await account('9000000134', ['configure', 'audit'])
+  assert.deepEqual((await legacy('state', { masterWorkspace: true })).body.rights, ['frameworks', 'assessment', 'cycles', 'dataPoints', 'audit'])
+  const versions = (await admin('masterVersions')).body.versions
+  const live = versions.find((v) => v.status === 'PUBLISHED')
+  const created = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Split permissions' })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const editionId = created.body.editionId
+  // A named draft's revision is the edition's own, as the editor uses it.
+  const frame = async () => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    const stored = body.frameworks.find((f) => f.id === 'samithi')
+    return { ...stored, draftRevision: body.masterEditions.find((v) => v.id === editionId).revision }
+  }
+  let draft = await frame()
+  // Data points: their own changes only.
+  const point = draft.draft.dataPoints[0]
+  const pointChange = (catalog) => ({ ...catalog, dataPoints: catalog.dataPoints.map((p) => p.id === point.id ? { ...p, label: { ...p.label, en: 'Renamed point' } } : p) })
+  const questionChange = (catalog) => ({ ...catalog, questions: catalog.questions.map((q, i) => i ? q : { ...q, label: { ...q.label, en: 'Renamed question' } }) })
+  const config = (user, catalog) => user('saveConfig', { id: 'samithi', editionId, revision: draft.draftRevision, catalog })
+  assert.equal((await config(cycles, pointChange(draft.draft))).statusCode, 403)
+  assert.equal((await config(points, questionChange(draft.draft))).statusCode, 403)
+  assert.equal((await config(points, questionChange(pointChange(draft.draft)))).statusCode, 403)
+  const savedPoint = await config(points, pointChange(draft.draft))
+  assert.equal(savedPoint.statusCode, 200, savedPoint.body.error)
+  draft = await frame()
+  assert.equal(draft.draft.dataPoints.find((p) => p.id === point.id).label.en, 'Renamed point')
+  assert.equal((await points('saveMasterDefinition', { editionId, kind: 'question', item: draft.draft.questions[0], revisions: { samithi: draft.draftRevision } })).statusCode, 403)
+  // Assessment criteria: the evidence, rule and notes of an indicator, and nothing else.
+  const define = (user, item) => user('saveMasterDefinition', { editionId, kind: 'question', item, revisions: { samithi: draft.draftRevision } })
+  const { defaultIndicatorSettings } = await import('../src/data/cycle-questionnaire.js')
+  const plainQuestion = draft.draft.questions.find((q) => q.type === 'choice' && !q.indicator)
+  assert.equal((await define(criteria, { ...plainQuestion, indicator: { ...defaultIndicatorSettings, questions: [] } })).statusCode, 403)
+  const indicated = await define(admin, { ...plainQuestion, indicator: { ...defaultIndicatorSettings, questions: [] } })
+  assert.equal(indicated.statusCode, 200, indicated.body.error)
+  draft = await frame()
+  const question = draft.draft.questions.find((q) => q.id === plainQuestion.id)
+  const noted = { ...question, indicator: { ...question.indicator, findings: 'Criteria note' } }
+  assert.equal((await define(cycles, noted)).statusCode, 403)
+  assert.equal((await define(criteria, { ...noted, required: !question.required })).statusCode, 403)
+  assert.equal((await define(criteria, { ...question, indicator: { ...question.indicator, critical: !question.indicator.critical } })).statusCode, 403)
+  const savedNote = await define(criteria, noted)
+  assert.equal(savedNote.statusCode, 200, savedNote.body.error)
+  draft = await frame()
+  assert.equal(draft.draft.questions.find((q) => q.id === question.id).indicator.findings, 'Criteria note')
+  assert.equal((await criteria('deleteMasterDataPoint', { editionId, pointId: point.id, revision: draft.draftRevision })).statusCode, 403)
+  assert.equal((await criteria('manageMasterDraft', { mode: 'rename', sourceId: editionId, sourceRevision: draft.draftRevision, name: 'Renamed' })).statusCode, 403)
+  // Cycles: details and settings need the cycle permission, cycle criteria the assessment one.
+  const year = nextYear + 12
+  const made = await cycles('saveCycle', {
+    cycle: { name: 'Split cycle', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 }, deferSnapshot: true },
+  })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const master = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const assessed = master.questions.find((q) => q.type === 'choice' && q.active !== false)
+  const current = async () => (await admin('state', { cycleId: made.body.id })).body.cycles.find((c) => c.id === made.body.id)
+  let cycle = await current()
+  const withNote = { samithi: { [assessed.id]: { settings: { findings: 'Cycle note' } } } }
+  assert.equal((await cycles('saveCycle', { cycle: { ...cycle, questionnaire: withNote } })).statusCode, 403)
+  assert.equal((await criteria('saveCycle', { cycle: { ...cycle, name: 'Renamed cycle' } })).statusCode, 403)
+  assert.equal((await criteria('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: { [assessed.id]: { excluded: true } } } } })).statusCode, 403)
+  const savedCriteria = await criteria('saveCycle', { cycle: { ...cycle, questionnaire: withNote } })
+  assert.equal(savedCriteria.statusCode, 200, savedCriteria.body.error)
+  cycle = await current()
+  assert.equal(cycle.questionnaire.samithi[assessed.id].settings.findings, 'Cycle note')
+  const renamed = await cycles('saveCycle', { cycle: { ...cycle, name: 'Renamed cycle' } })
+  assert.equal(renamed.statusCode, 200, renamed.body.error)
+  assert.equal((await cycles('runQuestionAssessment', { cycleId: made.body.id, requestKey: 'split-' + made.body.id })).statusCode, 403)
+  assert.equal((await criteria('runQuestionAssessment', { cycleId: made.body.id, requestKey: 'split-' + made.body.id })).statusCode, 409)
+  assert.equal((await points('saveCycle', { cycle: { ...cycle, name: 'Renamed again' } })).statusCode, 403)
+  draft = await frame()
+  const removed = await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: draft.draftRevision })
+  assert.equal(removed.statusCode, 200, removed.body.error)
+})
+
 test('a blank master draft starts empty and leaves every other edition unchanged', async () => {
   const admin = await login('9000000109', true)
   const approver = await login('9000000108', true)
@@ -2798,8 +3102,11 @@ test('an administrator can issue a private single-use member code before SMS is 
 
 test('review admin profiles sign in by mobile or ID with the shared review password and current role grants', async () => {
   const admin = await login('9000000109')
+  // A request that still names the former 'configure' permission is stored as its replacements.
   const role = await admin('saveAccessRole', {item:{name:'Review sign-in editor', features:['configure']}})
-  const roleId = role.body.roles.find(r => r.name === 'Review sign-in editor').id
+  const editor = role.body.roles.find(r => r.name === 'Review sign-in editor')
+  assert.deepEqual(editor.features.sort(), ['assessment', 'cycles', 'dataPoints', 'frameworks'])
+  const roleId = editor.id
   const profile = {saiId:'772697', mobile:'9876000001', name:'Profile reviewer', active:true, roleIds:[roleId]}
   const saved = await admin('saveAccessAdmin', {item:profile})
   assert.equal(saved.statusCode, 200)
@@ -2816,7 +3123,7 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
     cookie = signed.headers['Set-Cookie'].split(';')[0]
     const state = await call('state', {masterWorkspace:true}, cookie)
     assert.equal(state.body.profile.role, 'delegated')
-    assert.deepEqual(state.body.rights, ['configure'])
+    assert.deepEqual(state.body.rights.sort(), ['assessment', 'cycles', 'dataPoints', 'frameworks'])
     assert.equal((await call('accessConfiguration', {}, cookie)).statusCode, 403)
   }
   const current = saved.body.admins.find(a => a.saiId === profile.saiId)

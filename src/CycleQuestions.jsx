@@ -59,6 +59,7 @@ export function CycleQuestions({
   api,
   change,
   frozen,
+  criteriaLocked = frozen,
   renderSettings,
 }) {
   const included = frameworks.filter((f) => draft.bindings[f.id])
@@ -237,7 +238,7 @@ export function CycleQuestions({
             Indicator settings ·{' '}
             {indicatorOverrides(q, rule.settings) ? 'Custom' : 'Default'}
           </summary>
-          <fieldset disabled={frozen} className="fa-unset fa-stack">
+          <fieldset disabled={frozen && criteriaLocked} className="fa-unset fa-stack">
             {q.indicator || rule.settings ? (
               <>
                 {renderSettings({
@@ -245,11 +246,14 @@ export function CycleQuestions({
                   owner: effective.questions.find((item) => item.id === q.id),
                   catalog: effective,
                   change: (result) => setSettings(q, result),
+                  frozen,
+                  criteriaLocked,
                 })}
                 {rule.settings && (
                   <button
                     className="fa-action"
                     type="button"
+                    disabled={frozen}
                     onClick={() => setSettings(q, null)}
                   >
                     Restore master settings
@@ -260,6 +264,7 @@ export function CycleQuestions({
                     type="button"
                     className="fa-action"
                     key={f.id}
+                    disabled={frozen}
                     onClick={() => {
                       const target = cycleQuestions(catalogs[f.id]).find(
                         (other) => other.id === q.id,
@@ -280,6 +285,7 @@ export function CycleQuestions({
               <button
                 type="button"
                 className="fa-action"
+                disabled={frozen}
                 onClick={() => setSettings(q, settings)}
               >
                 Configure indicator for this cycle
@@ -318,9 +324,13 @@ export function CycleQuestions({
           : 'master'}{' '}
         version {draft.bindings[category]}. Add new questions in the master
         framework and publish them before linking them here.{' '}
-        {frozen
-          ? 'This questionnaire is locked because the cycle has opened.'
-          : 'Opening the cycle locks these choices.'}
+        {frozen && !criteriaLocked
+          ? 'Your permissions allow changes to the assessment criteria only.'
+          : frozen
+          ? 'This questionnaire cannot be changed.'
+          : draft.status === 'draft'
+            ? 'After the cycle opens, changes reopen submissions that need answers to added questions.'
+            : 'Changes reopen submitted questionnaires that need answers to added questions. Once question assessment has run, saving replaces its results.'}
       </small>
       <label className="fa-field">
         Find a question or pillar
