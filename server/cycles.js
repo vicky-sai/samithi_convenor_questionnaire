@@ -1,4 +1,5 @@
-import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule} from './question-assessment-store.js'
+import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule, replaceQuestionRule} from './question-assessment-store.js'
+import { cycleAssessmentStarted, supersedeCycleAssessment } from './question-assessment-job.js'
 import { cycleDateIssue, cycleStatusLabel, firstFutureDate } from '../src/data/cycle-dates.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
@@ -76,6 +77,15 @@ async function readCycles(q, withQuestions = false) {
       byVersion.get(row.version_id).push(row)
     }
   }
+  // Cycles whose question assessment has started need a confirmation to change.
+  const assessed = new Set(
+    withQuestions
+      ? (
+          await q(`SELECT DISTINCT a.cycle_id FROM evaluation_run e JOIN assessment_revision r ON r.id=e.revision_id
+          JOIN assessment a ON a.id=r.assessment_id WHERE e.engine_version='question-assessment-v1'`)
+        ).map((r) => r.cycle_id)
+      : [],
+  )
   return Promise.all(cycles.map(
     async ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
       const categories = bindings.filter(
@@ -93,6 +103,7 @@ async function readCycles(q, withQuestions = false) {
         ),
         ...(withQuestions && {
           questionnaire,
+          assessmentStarted: assessed.has(AssessmentCycleID),
           organisationCoverage: organisationByCycle.get(AssessmentCycleID),
           coverage: Object.fromEntries(
             categories.map((b) => {
@@ -120,7 +131,7 @@ export const listCycles = (withQuestions = false) =>
 function fail(status, msg) {
   throw Object.assign(Error(msg), { status })
 }
-export async function saveCycle(value, actor, creationId = randomUUID()) {
+export async function saveCycle(value, actor, creationId = randomUUID(), hooks = {}) {
   if (
     !value ||
     typeof value.name !== 'string' ||
@@ -207,14 +218,34 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
       Object.keys(rules).some((code) => !Object.hasOwn(bindings || {}, code))
     )
       fail(400, 'Cycle questions must belong to an included category.')
-    if (
-      (initial || (old && old.status !== 'draft')) &&
-      !isDeepStrictEqual(rules, previous)
-    )
-      fail(
-        400,
-        'Cycle questions and settings are fixed once the cycle has opened.',
+    const changedRules = !isDeepStrictEqual(rules, previous)
+    if (changedRules && (initial || old?.status === 'archived'))
+      fail(400, 'Cycle questions and settings are fixed for this cycle.')
+    // Questions, settings and criteria of an opened cycle may change within its
+    // pinned versions. Once assessment has run, the change must be confirmed.
+    const liveChange = changedRules && !initial && Boolean(old) && old.status !== 'draft'
+    let bound = [],
+      started = false
+    if (liveChange) {
+      bound = await q(
+        `SELECT v.*,c.code AS category_code,b.category_id AS bound_category FROM cycle_framework b
+        JOIN category c ON c.id=b.category_id JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=?`,
+        [old.AssessmentCycleID],
       )
+      for (const b of bound) {
+        b.master = await readCatalog(q, b)
+        if (Object.hasOwn(rules, b.category_code))
+          validateCycleQuestions(b.master, rules[b.category_code], true)
+      }
+      started = await cycleAssessmentStarted(q, old.AssessmentCycleID)
+      if (started && value.confirmRerun !== true)
+        throw Object.assign(
+          Error(
+            'Question assessment has already run for this cycle. Confirm that its results will be replaced and the assessment run again.',
+          ),
+          { status: 409, rerunRequired: true },
+        )
+    }
     const dates = [
       value.name.trim(),
       dateFrom,
@@ -242,6 +273,36 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
           [...dates, JSON.stringify({ questionnaire: withoutAssessmentRules(rules) }), id],
         )
       ).insertId
+    let questionChange
+    if (liveChange) {
+      const superseded = started
+        ? await supersedeCycleAssessment(q, old.AssessmentCycleID)
+        : 0
+      await syncCycleSettings(q, old.AssessmentCycleID, bound, rules)
+      const reopen = hooks.reopenAffected
+        ? await hooks.reopenAffected(q, {
+            cycleId: id,
+            writable: Boolean(old.writable),
+            bound,
+            before: previous,
+            after: rules,
+          })
+        : { reopened: 0, waiting: 0 }
+      questionChange = { superseded, ...reopen }
+      await q(
+        `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+        SELECT id,'Changed questions and settings','CYCLE',?,? FROM app_user WHERE external_subject=?`,
+        [
+          id,
+          [
+            started ? superseded + ' question assessment runs superseded; run the assessment again' : 'Assessment not started',
+            reopen.reopened + ' submissions reopened',
+            ...(reopen.waiting ? [reopen.waiting + ' submissions need answers after the close date is extended'] : []),
+          ].join(' · '),
+          actor,
+        ],
+      )
+    }
     if (!initial && (!old || old.status === 'draft')) {
       const existing = old
         ? await q(
@@ -314,7 +375,7 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
       cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1',
       [id],
     )
-    return { id, cycles, auditEvent }
+    return { id, cycles, auditEvent, ...(questionChange && { questionChange }) }
   })
   if (!value.id && value.deferSnapshot !== true) {
     try {
@@ -332,6 +393,45 @@ export async function saveCycle(value, actor, creationId = randomUUID()) {
     }
   }
   return result
+}
+
+const questionEntitySql = `SELECT m.id FROM master_entity m JOIN version_definition d ON d.entity_id=m.id
+  WHERE d.version_id=? AND m.entity_type='QUESTION' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code)=?`
+
+// Answer options and assessment rules of an opened cycle. Rules are replaced in
+// place, so stored results keep a valid link to the rule they were assessed with.
+async function syncCycleSettings(q, cycle, bound, rules) {
+  await q('DELETE FROM cycle_answer_options WHERE cycle_id=?', [cycle])
+  for (const b of bound) {
+    const desired = new Map()
+    for (const [question, entry] of Object.entries(rules[b.category_code] || {})) {
+      if (!entry.settings?.assessmentRule && !entry.answerOptions) continue
+      const [entity] = await q(questionEntitySql, [b.id, question])
+      if (!entity) fail(400, 'A cycle setting refers to a question outside its version.')
+      if (entry.answerOptions && Object.keys(entry.answerOptions).length)
+        await q(
+          'INSERT INTO cycle_answer_options(cycle_id,category_id,version_id,question_id,allow_unknown,allow_not_applicable) VALUES (?,?,?,?,?,?)',
+          [cycle, b.bound_category, b.id, entity.id, entry.answerOptions.unknown ?? null, entry.answerOptions.applicable ?? null],
+        )
+      if (entry.settings?.assessmentRule) desired.set(entity.id, entry.settings.assessmentRule)
+    }
+    const existing = await q(
+      'SELECT id,question_id FROM question_assessment_rule WHERE cycle_id=? AND category_id=? AND version_id=?',
+      [cycle, b.bound_category, b.id],
+    )
+    for (const row of existing) {
+      const rule = desired.get(row.question_id)
+      desired.delete(row.question_id)
+      if (rule) await replaceQuestionRule(q, row.id, rule)
+      else {
+        // Only results of superseded runs can still refer to a removed cycle rule.
+        await q('UPDATE question_assessment_result SET rule_id=NULL WHERE rule_id=?', [row.id])
+        await q('DELETE FROM question_assessment_rule WHERE id=?', [row.id])
+      }
+    }
+    for (const [entity, rule] of desired)
+      await writeQuestionRule(q, b.id, entity, rule, cycle, b.bound_category)
+  }
 }
 
 // A later close date keeps every submission already made valid, so an open

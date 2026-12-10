@@ -15,6 +15,15 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 
+// Structural equality for saved questionnaire settings, whatever the key order.
+function same(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = Object.keys(a).filter((k) => a[k] !== undefined)
+  const other = Object.keys(b).filter((k) => b[k] !== undefined)
+  return keys.length === other.length && keys.every((k) => same(a[k], b[k]))
+}
 function unitCount(count, singular, plural) {
   return count + ' ' + (count === 1 ? singular : plural)
 }
@@ -221,20 +230,48 @@ export function CycleAdmin({
     setError('')
     setStep(next)
   }
+  // Changing an opened cycle's questions can reopen submissions and, once
+  // assessment has run, replaces its results. Both need a confirmation.
+  async function confirmLiveChange(assessed) {
+    return ask(
+      assessed ? 'Replace the assessment results?' : 'Change an opened cycle?',
+      (assessed
+        ? 'Question assessment has already run for ' + previous.name + '. Saving marks its current results as superseded. They stay in the history, and the question assessment must be run again with the new settings. '
+        : '') +
+        'Submitted questionnaires that now need answers to added questions will be reopened for their convenors.',
+      assessed ? 'Save and replace results' : 'Save changes',
+    )
+  }
   async function save(continueToCoverage) {
     if (saving.current || !form.current?.reportValidity() || !validDetails()) return
+    const live = frozen && !same(draft.questionnaire, previous?.questionnaire)
+    let confirmRerun = live && previous.assessmentStarted
+    if (live && !(await confirmLiveChange(confirmRerun))) return
     saving.current = true
     setBusy(true)
     setError('')
     try {
-      const result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true } })
+      let result
+      try {
+        result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true, ...(confirmRerun && { confirmRerun: true }) } })
+      } catch (e) {
+        // Assessment started after this editor was opened.
+        if (!e.rerunRequired || confirmRerun || !(await confirmLiveChange(true))) throw e
+        confirmRerun = true
+        result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true, confirmRerun: true } })
+      }
       onSaved(result)
       if (continueToCoverage) edit(result.cycles.find(c => c.id === result.id), 2)
       else setDraft(null)
-      setMessage('Assessment cycle saved.')
+      const change = result.questionChange
+      setMessage(['Assessment cycle saved.',
+        ...(change?.reopened ? [change.reopened + (change.reopened === 1 ? ' submission was' : ' submissions were') + ' reopened for the added questions.'] : []),
+        ...(change?.waiting ? [change.waiting + (change.waiting === 1 ? ' submission needs' : ' submissions need') + ' answers to added questions. Extend the close date, then reopen them from View Submissions.'] : []),
+        ...(change?.superseded ? ['Earlier question assessment results were superseded. Run the question assessment again.'] : []),
+      ].join(' '))
     } catch (e) {
       setError(e.message)
-      if (e.status === 409) {
+      if (e.status === 409 && !e.rerunRequired) {
         try {
           await refresh()
           setDraft(null)
@@ -447,7 +484,7 @@ export function CycleAdmin({
                 frameworks={frameworks}
                 api={api}
                 change={(value) => set('questionnaire', value)}
-                frozen={frozen || !configure}
+                frozen={!configure || previous?.id === 'initial' || previous?.status === 'archived'}
                 renderSettings={renderSettings}
               />
             )}

@@ -179,7 +179,7 @@ In **Administration → Assessment cycles**, choose **Add cycle** and work throu
 | Status | Shown as | Meaning |
 | --- | --- | --- |
 | `draft` | Draft | Dates, versions, questions and coverage can change |
-| `open` | In progress | Opened by an account with publishing permission. The reporting period, versions and questions are fixed. Coverage can only grow with units from the linked snapshot. Convenors enter answers within the submission window. |
+| `open` | In progress | Opened by an account with publishing permission. The reporting period and versions are fixed. Questions and settings can still change within those versions. Coverage can only grow with units from the linked snapshot. Convenors enter answers within the submission window. |
 | `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. |
 | `archived` | Archived | Historical cycle |
 
@@ -193,6 +193,8 @@ New dates must be tomorrow or later in India time. The server uses the same date
 To give convenors more time, choose **Extend close date** on an in-progress cycle that has a close date. The new date must be later than the current one, and tomorrow or later in India time. Only the close date changes. Submissions already made stay as they are, and the extension is recorded in the cycle's audit history as **Extended close date**. Completed cycles cannot be extended.
 
 In **Questions and settings**, select a unit category. All active master questions and answer options start included. Select or clear a whole profile section or pillar, or individual questions. Each question shows **Default** while it inherits the master settings and **Custom** when it has changes for that category. Restoring the master settings clears the override. Open **Settings** to adjust response options, "I don't know" and "Not applicable", indicator settings and the question's assessment rule for that category. **Apply these indicator settings to … too** copies the current settings to the same question in the other category. Response choices remain independent. To add new questions, add them in the master, publish the framework, then select its new version in the draft cycle.
+
+After a cycle opens, its questions and settings can still change within its versions, including the assessment criteria. Admins can switch questions or pillars on or off, change answer options and indicator settings, and turn **Assess this indicator** on or off. Saving asks for confirmation. A submitted questionnaire whose unit now has to answer a question that was hidden before is reopened for its convenor. Outside the submission window, those submissions are counted instead; extend the close date, then reopen them from **View Submissions**. If question assessment has already run, the confirmation warns that its results will be replaced. Those runs are kept but marked as superseded, and the question assessment must be run again. Each change is recorded in the cycle's audit history as **Changed questions and settings**.
 
 Each unit has a separate form in each cycle, starting with its own source snapshot. Answers, progress and submission status stay with the cycle in which they were recorded. Closing a cycle preserves the responses for review. The cycle selector also scopes submissions and audit history. Publishing a new master edition archives the previous one, and existing cycles keep their selected versions.
 

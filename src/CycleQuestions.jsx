@@ -319,8 +319,10 @@ export function CycleQuestions({
         version {draft.bindings[category]}. Add new questions in the master
         framework and publish them before linking them here.{' '}
         {frozen
-          ? 'This questionnaire is locked because the cycle has opened.'
-          : 'Opening the cycle locks these choices.'}
+          ? 'This questionnaire cannot be changed.'
+          : draft.status === 'draft'
+            ? 'After the cycle opens, changes reopen submissions that need answers to added questions.'
+            : 'Changes reopen submitted questionnaires that need answers to added questions. Once question assessment has run, saving replaces its results.'}
       </small>
       <label className="fa-field">
         Find a question or pillar

@@ -6,6 +6,7 @@ import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
 import { saiConnectSnapshot } from './sai-connect.js'
 import {
@@ -232,6 +233,31 @@ function reopenSubmission(f, p, reason) {
   f.has_submitted = false
   f.submitted_at = null
   f.updated_at = now()
+}
+// A submitted questionnaire whose unit now has to answer a question that was hidden
+// before is reopened, so the convenor can answer it and submit again. Outside the
+// submission window it is only counted, until the close date is extended.
+async function reopenAffected(q, p, { cycleId, writable, bound, before, after }) {
+  let reopened = 0,
+    waiting = 0
+  for (const f of await readForms(q, { cycleId })) {
+    if (!f.has_submitted) continue
+    const b = bound.find((x) => x.category_code === f.unit?.category)
+    if (!b) continue
+    const view = (rules) =>
+      bindSources(applyCycleQuestions(structuredClone(b.master), rules[b.category_code]), f.source)
+    const shown = new Set(assessmentSummary(view(before), f).items.map((x) => x.id))
+    const added = assessmentSummary(view(after), f).remaining.filter((x) => !shown.has(x.id))
+    if (!added.length) continue
+    if (!writable) {
+      waiting++
+      continue
+    }
+    reopenSubmission(f, p, 'Questions added to the cycle: ' + added.map((x) => displayCode(x)).join(', '))
+    if (!(await saveForm(q, f, f.revision, false, f.unitId))) conflict()
+    reopened++
+  }
+  return { reopened, waiting }
 }
 async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
   const result = { profile: publicAccount(p), rights: p.rights }
@@ -1204,7 +1230,9 @@ export async function workspace(p, b) {
   }
   if (b.action === 'saveCycle') {
     requireRight(p, 'configure')
-    return saveCycle(b.cycle, p.phone)
+    return saveCycle(b.cycle, p.phone, undefined, {
+      reopenAffected: (q, change) => reopenAffected(q, p, change),
+    })
   }
   if (b.action === 'extendCycleClose') {
     requireRight(p, 'configure')

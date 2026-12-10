@@ -1597,7 +1597,7 @@ test('cycle questionnaires link published questions and enforce category-specifi
   assert.equal(opened.statusCode, 200, opened.body.error)
   const locked = (await admin('state', { cycleId })).body.cycle
   assert.equal(
-    (await admin('saveCycle', { cycle: { ...locked, questionnaire: {} } }))
+    (await admin('saveCycle', { cycle: { ...locked, questionnaire: { samithi: impossible } } }))
       .statusCode,
     400,
   )
@@ -2545,6 +2545,106 @@ test('an in-progress cycle can add units from its linked snapshot without touchi
     query("UPDATE organisation_snapshot SET selected=1,name='Renamed' WHERE AssessmentCycleID=? AND selected=0 LIMIT 1", [cycleRow.id]),
     /frozen/,
   )
+})
+
+test('an opened cycle can change its questions, reopening affected submissions and replacing results after confirmation', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = nextYear + 10
+  const created = await admin('saveCycle', {
+    cycle: {
+      name: 'Live questions', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null,
+      status: 'draft', bindings: { samithi: 1 }, questionnaire: { samithi: { 'PA-01': { excluded: true } } },
+    },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const first = await convenor('state', { cycleId: id })
+  assert.equal(first.statusCode, 200, first.body.error)
+  assert.equal(first.body.catalog.questions.some((q) => q.id === 'PA-01'), false)
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  const answers = { ...completed.answers }
+  delete answers['PA-01']
+  assert.equal(await put('form', form.id, { ...form, answers, confirmations: completed.confirmations }, form.revision), true)
+  const submitted = await convenor('submit', { cycleId: id, revision: form.revision + 1 })
+  assert.equal(submitted.statusCode, 200, submitted.body.error)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  let cycle = await cycleOf()
+  assert.equal(cycle.assessmentStarted, false)
+  const included = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
+  assert.equal(included.statusCode, 200, included.body.error)
+  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0 })
+  const reopened = (await convenor('state', { cycleId: id })).body
+  assert.equal(reopened.assessment.has_submitted, false)
+  assert.ok(reopened.catalog.questions.some((q) => q.id === 'PA-01'))
+  assert.equal(reopened.previousSubmission.record.has_submitted, true)
+  const [event] = await query(
+    "SELECT operation_detail FROM audit_event WHERE object_type='CYCLE' AND object_id=? AND action_code='Changed questions and settings' ORDER BY id DESC LIMIT 1",
+    [id],
+  )
+  assert.equal(event.operation_detail, 'Assessment not started · 1 submissions reopened')
+  const [frozen] = await query(
+    `SELECT r.id,a.version_id FROM assessment a JOIN assessment_revision r ON r.assessment_id=a.id
+    JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id WHERE c.source_code=? AND r.status='FROZEN'`,
+    [id],
+  )
+  await query(
+    "INSERT INTO evaluation_run(revision_id,version_id,engine_version,status,authoritative,reason) VALUES (?,?,'question-assessment-v1','COMPLETE',1,'Test run')",
+    [frozen.id, frozen.version_id],
+  )
+  cycle = await cycleOf()
+  assert.equal(cycle.assessmentStarted, true)
+  const change = {
+    ...cycle,
+    questionnaire: { samithi: { 'PA-01': { excluded: true }, 'PA-04': { answerOptions: { unknown: true } } } },
+  }
+  const refused = await admin('saveCycle', { cycle: change })
+  assert.equal(refused.statusCode, 409)
+  assert.equal(refused.body.rerunRequired, true)
+  const [kept] = await query('SELECT engine_version FROM evaluation_run WHERE revision_id=?', [frozen.id])
+  assert.equal(kept.engine_version, 'question-assessment-v1')
+  const confirmed = await admin('saveCycle', { cycle: { ...change, confirmRerun: true } })
+  assert.equal(confirmed.statusCode, 200, confirmed.body.error)
+  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0 })
+  const [run] = await query('SELECT engine_version,authoritative FROM evaluation_run WHERE revision_id=?', [frozen.id])
+  assert.deepEqual({ ...run }, { engine_version: 'question-assessment-v1:superseded', authoritative: 0 })
+  assert.equal((await cycleOf()).assessmentStarted, false)
+  const [options] = await query(
+    'SELECT COUNT(*) AS n FROM cycle_answer_options o JOIN assessment_cycle c ON c.AssessmentCycleID=o.cycle_id WHERE c.source_code=?',
+    [id],
+  )
+  assert.equal(Number(options.n), 1)
+  const { writeQuestionRule, replaceQuestionRule } = await import('../server/question-assessment-store.js')
+  const { transaction } = await import('../server/database.js')
+  const [binding] = await query(
+    'SELECT b.cycle_id,b.version_id,b.category_id FROM cycle_framework b JOIN assessment_cycle c ON c.AssessmentCycleID=b.cycle_id WHERE c.source_code=?',
+    [id],
+  )
+  const [entity] = await query(
+    "SELECT m.id FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=? AND m.entity_type='QUESTION' ORDER BY m.id LIMIT 1",
+    [binding.version_id],
+  )
+  const full = { rows: [{ input: 'self', op: 'ge', values: ['8'], count: 1 }], join: 'all', min: 1 }
+  const criteria = (gateFailure, groups) => ({
+    primary: 'self', method: 'value', gateFailure, mapping: [], groups,
+    findings: [{ outcome: 'NF', text: 'Finding', action: 'Act', owner: 'Owner' }],
+  })
+  await transaction((q) => writeQuestionRule(q, binding.version_id, entity.id, criteria('NF', { full }), binding.cycle_id, binding.category_id))
+  const [stored] = await query('SELECT id FROM question_assessment_rule WHERE cycle_id=? AND question_id=?', [binding.cycle_id, entity.id])
+  await transaction((q) =>
+    replaceQuestionRule(q, stored.id, criteria('PF', { full, partial: { ...full, rows: [{ ...full.rows[0], values: ['3'] }] } })))
+  const rules = await query('SELECT id,gate_failure FROM question_assessment_rule WHERE cycle_id=? AND question_id=?', [binding.cycle_id, entity.id])
+  assert.deepEqual(rules.map((r) => ({ ...r })), [{ id: stored.id, gate_failure: 'PF' }])
+  const [groups] = await query('SELECT COUNT(*) AS n FROM question_assessment_group WHERE rule_id=?', [stored.id])
+  assert.equal(Number(groups.n), 2)
+  const [guidance] = await query('SELECT COUNT(*) AS n FROM question_assessment_guidance WHERE rule_id=?', [stored.id])
+  assert.equal(Number(guidance.n), 1)
 })
 
 test('a blank master draft starts empty and leaves every other edition unchanged', async () => {

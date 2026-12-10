@@ -20,6 +20,33 @@ const eligible = `FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycle
   WHERE ${closed} AND r.status='FROZEN' AND EXISTS (SELECT 1 FROM question_assessment_rule cfg
     WHERE cfg.version_id=a.version_id AND (cfg.cycle_id IS NULL OR (cfg.cycle_id=a.cycle_id AND cfg.category_id=a.category_id)))`
 
+const cycleRuns = `FROM evaluation_run e JOIN assessment_revision r ON r.id=e.revision_id
+  JOIN assessment a ON a.id=r.assessment_id WHERE a.cycle_id=? AND e.engine_version=?`
+
+// Question assessment has started once any run was queued for the cycle.
+export async function cycleAssessmentStarted(q, cycleId) {
+  const [row] = await q('SELECT EXISTS(SELECT 1 ' + cycleRuns + ') AS started', [cycleId, engine])
+  return Boolean(row.started)
+}
+
+// After the cycle's questions or criteria change, its runs no longer describe the
+// current configuration. They are kept for the record, but are relabelled and made
+// non-authoritative, so the next run assesses every submitted revision again.
+export async function supersedeCycleAssessment(q, cycleId) {
+  await q(
+    `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id
+    JOIN assessment a ON a.id=r.assessment_id SET j.status='SUPERSEDED'
+    WHERE a.cycle_id=? AND e.engine_version=? AND j.status='QUEUED'`,
+    [cycleId, engine],
+  )
+  const updated = await q(
+    `UPDATE evaluation_run e JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+    SET e.engine_version=?,e.authoritative=0 WHERE a.cycle_id=? AND e.engine_version=?`,
+    [engine + ':superseded', cycleId, engine],
+  )
+  return updated.affectedRows
+}
+
 async function enqueue(cycleCode, actor) {
   return transaction(async (q) => {
     const [c] = await q(
