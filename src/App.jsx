@@ -300,24 +300,23 @@ export default function App() {
       }
     })
   }
+  const switchCycle = (cycleId) =>
+    run(async () => {
+      const state = await api('state', {
+        unit: workspace.selectedUnit,
+        editionId: workspace.selectedEditionId,
+        cycleId,
+      })
+      enter(state)
+      if (modal === 'formOptions') setModal('')
+    })
   const renderCycleSelector = (legacyOnly = false) => profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
       Assessment cycle
       <select
         disabled={dirty || busy}
         value={legacyOnly && workspace.cycle.captureId ? '' : workspace.cycle.id}
-        onChange={(e) => {
-          const cycleId = e.target.value
-          run(async () => {
-            const state = await api('state', {
-              unit: workspace.selectedUnit,
-              editionId: workspace.selectedEditionId,
-              cycleId,
-            })
-            enter(state)
-            if (modal === 'formOptions') setModal('')
-          })
-        }}
+        onChange={(e) => switchCycle(e.target.value)}
       >
         {legacyOnly && workspace.cycle.captureId && <option value="" disabled>Select an earlier cycle</option>}
         {workspace.cycles.filter(c => !legacyOnly || (!c.captureId && c.status !== 'draft')).map((c) => (
@@ -366,6 +365,10 @@ export default function App() {
   )
   const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your role' : page === 'admin' ? 'Administration' : page === 'report' ? (workspace?.rights.includes('responses') ? 'Submissions' : 'Assessment cycles') : t('newTitle')
   const convenor = profile?.role === 'convenor'
+  // The newest open cycle opens first. Say so when other cycles also accept answers.
+  const otherOpenCycles = convenor && workspace?.cycle
+    ? workspace.cycles.filter((c) => c.writable && c.id !== workspace.cycle.id)
+    : []
   const isViewer = page === 'viewer' || page === 'report'
   const languageButton = <button type="button" className="secondary locale-switch"
     aria-label={t('choose')} onClick={() => setModal('languages')}>
@@ -394,6 +397,27 @@ export default function App() {
               <CyclePeriod cycle={workspace.cycle} lang={lang} />
               {page !== 'receipt' && workspace.cycles.length > 1 &&
                 <button className="text-button" onClick={() => setModal('formOptions')}>Change assessment cycle</button>}
+              {otherOpenCycles.length > 0 && (
+                <div className="notice sdf-other-cycles" role="status">
+                  <p>
+                    <strong>
+                      {otherOpenCycles.length === 1
+                        ? 'Another assessment cycle is also open for your unit.'
+                        : otherOpenCycles.length + ' other assessment cycles are also open for your unit.'}
+                    </strong>{' '}
+                    {workspace.cycle.writable
+                      ? 'You are answering for ' + workspace.cycle.name + '. Check that this is the cycle you want to submit.'
+                      : 'You are viewing ' + workspace.cycle.name + '.'}
+                  </p>
+                  <div className="sdf-other-cycle-actions">
+                    {otherOpenCycles.map((c) => (
+                      <button key={c.id} type="button" className="secondary" disabled={dirty || busy} onClick={() => switchCycle(c.id)}>
+                        Switch to {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <button className="secondary convenor-options" aria-label="Form options" title="Form options"
               aria-haspopup="dialog" onClick={() => setModal('formOptions')}>
