@@ -12,6 +12,7 @@ import {
   prepareCapture,
 } from './organisation-snapshot.js'
 import { cycleOpenSql } from './cycle-window.js'
+import { cycleQuestionNeeds } from './permission-changes.js'
 
 export const formKey = (phone, cycleId) =>
   cycleId === 'initial' ? phone : phone + ':' + cycleId
@@ -221,6 +222,36 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
     )
       fail(400, 'Cycle questions must belong to an included category.')
     const changedRules = !isDeepStrictEqual(rules, previous)
+    if (hooks.authorise) {
+      // Cycle details and settings need the cycle permission; assessment criteria need their own.
+      const needs = cycleQuestionNeeds(previous, rules)
+      let detailsChanged = !old
+      if (old) {
+        const current = initial
+          ? []
+          : await q(
+              `SELECT c.code,v.version_no AS version,f.code AS source FROM cycle_framework b JOIN category c ON c.id=b.category_id
+              JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=?`,
+              [old.AssessmentCycleID],
+            )
+        detailsChanged =
+          value.name.trim() !== old.name ||
+          dateFrom !== old.dateFrom ||
+          dateTo !== old.dateTo ||
+          (opensOn || null) !== old.opensOn ||
+          (closesOn || null) !== old.closesOn ||
+          status !== old.status ||
+          (!initial &&
+            (current.length !== Object.keys(bindings).length ||
+              current.some(
+                (r) =>
+                  bindings[r.code] !== r.version ||
+                  (value.bindingSources?.[r.code] || masterFrameworkId) !== r.source,
+              )))
+      }
+      if (detailsChanged) needs.add('cycles')
+      hooks.authorise(needs)
+    }
     if (changedRules && (initial || old?.status === 'archived'))
       fail(400, 'Cycle questions and settings are fixed for this cycle.')
     // Questions, settings and criteria of an opened cycle may change within its

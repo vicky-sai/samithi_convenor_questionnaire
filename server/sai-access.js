@@ -14,7 +14,7 @@ import {
   validRulePermission,
 } from '../src/data/sai-access.js'
 import { questionLanguages } from './question-languages.js'
-import { adminPermissions } from '../src/data/permissions.js'
+import { adminPermissions, currentRights } from '../src/data/permissions.js'
 
 const positiveId = (v) => checkedId(v, 9007199254740991n)
 const text = (v, max) =>
@@ -66,9 +66,9 @@ async function configuration(q) {
     memberCodesEnabled: memberCodesEnabled() && liveRoleCatalogue(),
     roles: roles.map((r) => ({
       ...r,
-      features: features
-        .filter((f) => f.id === r.id && Object.hasOwn(adminPermissions, f.code))
-        .map((f) => f.code),
+      features: currentRights(
+        features.filter((f) => f.id === r.id).map((f) => f.code),
+      ).filter((code) => Object.hasOwn(adminPermissions, code)),
     })),
     admins: admins.map((a) => ({
       ...a,
@@ -228,6 +228,7 @@ export async function manageSaiAccess(profile, body) {
     return await transaction(async (q) => {
       let objectId
       if (body.action === 'saveAccessRole') {
+        item.features = currentRights(item.features)
         if (
           !Array.isArray(item.features) ||
           !item.features.length ||
@@ -438,7 +439,7 @@ export async function memberAdminAccess(member) {
     [member.saiId],
   )
   return {
-    rights: [...new Set(rows.map((r) => r.feature).filter((f) => Object.hasOwn(adminPermissions, f)))],
+    rights: currentRights(rows.map((r) => r.feature)).filter((f) => Object.hasOwn(adminPermissions, f)),
     translationLanguages: rows.map((r) => r.locale).filter(Boolean),
   }
 }

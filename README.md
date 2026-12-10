@@ -97,8 +97,11 @@ For **Edit translations**, select translation languages once for the person in *
 
 | Permission | Code | Delegated admin roles | Allows |
 | --- | --- | --- | --- |
-| Edit framework and assessment cycles | `configure` | Yes | Edit framework drafts, questions, answer settings and question assessment rules. Set up cycles, capture the hierarchy and select participating units. |
-| Publish frameworks and open cycles | `publish` | Yes | Publish a framework version, approve reviewed translations, open cycles once coverage is confirmed and run question assessment |
+| Edit frameworks | `frameworks` | Yes | Create, rename and discard framework drafts. Edit sections and pillars, questions, answer settings, indicator classification and whether an indicator is assessed. |
+| Edit assessment criteria and run assessments | `assessment` | Yes | Edit the evidence, rules, findings and notes used to assess each indicator, in framework drafts and for a cycle, and run question assessment |
+| Edit assessment cycles | `cycles` | Yes | Set up cycles and their questions and settings, capture the hierarchy, select participating units, add units to an in-progress cycle and extend close dates |
+| Edit Sai Connect data points | `dataPoints` | Yes | Add, edit and remove the master data points |
+| Publish frameworks and open cycles | `publish` | Yes | Publish a framework version, approve reviewed translations, open, deactivate and reactivate cycles, and run question assessment |
 | Edit translations | `translate` | Yes | Enter regional wording and mark it reviewed, in the languages assigned to the person |
 | Review and reopen submissions | `reopen` | Yes | Reopen submitted assessments with a recorded reason, within the person's viewer jurisdiction |
 | View dashboards | `dashboard` | No | Completion figures, submission status and progress |
@@ -109,6 +112,8 @@ For **Edit translations**, select translation languages once for the person in *
 | Manage accounts and access | `users` | Yes | Local accounts, access rules, admin roles and profiles, and member sign-in codes |
 | Manage Sai Connect integration settings | `integrations` | Yes | The Sai Connect endpoint used to capture the organisational hierarchy |
 
+The four editing permissions replace the former **Edit framework and assessment cycles** (`configure`). Grants that still name `configure`, in local accounts or admin roles, are read as all four, so nobody loses access; saving the account or role stores the new codes. One editor can change several parts at once, so the server compares each save with the stored version and asks for the permission of every part that changed. For example, an account with only **Edit assessment criteria** can open a question and change its rule and notes, but not its wording, and a cycle's criteria but not its dates or questions. Without a permission, that part of the editor stays visible but read-only.
+
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue.
 
 Local accounts under **Administration → Accounts** use the role restrictions in `src/data/roles.js`:
@@ -118,10 +123,10 @@ Local accounts under **Administration → Accounts** use the role restrictions i
 | `convenor` | None. Questionnaire access for the assigned unit and any additional authorised units. |
 | `dp`, `state` | `dashboard`, `responses`, optionally `export` |
 | `national` | `dashboard`, `responses`, `export` |
-| `config` | `configure`, `audit` |
+| `config` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `audit` |
 | `translator` | `translate`, in one or more assigned regional languages |
 | `approver` | `publish`, `reopen`, `audit` |
-| `admin` | `configure`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
+| `admin` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
 
 To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator** and select one or more regional languages. They sign in with that number and the existing `ADMIN_PASSWORD`. Publishing, English authoring and account management stay with their respective roles. Run `npm run db:translation-scope` before deployment to preserve existing language assignments in MariaDB.
 
@@ -202,7 +207,7 @@ Each unit has a separate form in each cycle, starting with its own source snapsh
 
 ### Organisational snapshot and coverage
 
-1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with configuration access, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
+1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with the cycle editing permission, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
 2. Review the capture time, counts, hierarchy, comparison and import history. **Regenerate draft snapshot** captures a fresh hierarchy for review. Finalizing it retains eligible selections by permanent unit ID and clears confirmation.
 
    If an import fails, the portal shows the reason and asks you to try again. Failures include Sai Connect being unreachable or refusing the request, returning an incomplete or inconsistent hierarchy, or storage failing. Nothing already saved changes: snapshots, unfinished reviews, cycle links, coverage and coverage confirmation stay as they were. Linking a snapshot is always a separate, deliberate step, so a failed attempt does not stop a cycle from opening with the snapshot already linked. Each failed attempt is recorded:
@@ -275,7 +280,7 @@ Install or update the assessment tables with `npm run db:question-assessment` be
 | Not applicable | An applicability exclusion applies |
 | Unable to assess | Evidence needed for a decision is missing, unknown or conflicting |
 
-Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall rule builders are future work.
+Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with the assessment criteria or publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall rule builders are future work.
 
 ## Sai Connect integration
 

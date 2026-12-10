@@ -58,6 +58,7 @@ function CycleOrganisationSummary({ cycle }) {
 
 export function CycleAdmin({
   configure,
+  assessment = false,
   publish,
   cycles,
   cards,
@@ -513,6 +514,7 @@ export function CycleAdmin({
                 api={api}
                 change={(value) => set('questionnaire', value)}
                 frozen={!configure || previous?.id === 'initial' || previous?.status === 'archived'}
+                criteriaLocked={!assessment || previous?.id === 'initial' || previous?.status === 'archived'}
                 renderSettings={renderSettings}
               />
             )}
@@ -522,7 +524,7 @@ export function CycleAdmin({
       )}
       <div className="fa-actions fa-cycle-navigation">
         {step > 0 && <button type="button" className="fa-action" disabled={navigationGuard === 'busy'} onClick={() => navigate(step - 1)}>Previous</button>}
-        {step < 2 && configure && (changed || !draft.id) && <button type="button" className="fa-action" disabled={busy} onClick={() => save(false)}>Save and close</button>}
+        {step < 2 && (configure || assessment) && (changed || !draft.id) && <button type="button" className="fa-action" disabled={busy} onClick={() => save(false)}>Save and close</button>}
         {step < 2
           ? <button type="button" className="primary" disabled={busy} onClick={() => navigate(step + 1)}>
               {step === 0 ? 'Next: Questions and settings' : changed || !draft.id ? 'Save and continue to unit coverage' : 'Next: Unit coverage'}
@@ -604,7 +606,7 @@ export function CycleAdmin({
             })}</details>
           </div>
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
-          {publish && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
+          {(publish || assessment) && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
             <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
           {configure && c.status === 'open' && c.closesOn && (
             <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
@@ -622,7 +624,7 @@ export function CycleAdmin({
           </button>
           <button
             id={'cycle-edit-' + c.id}
-            hidden={!configure}
+            hidden={!configure && !assessment}
             className="fa-action"
             aria-label={'Edit ' + c.name}
             onClick={() => edit(c)}

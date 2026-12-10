@@ -2712,6 +2712,91 @@ test('a deactivated cycle refuses submissions and assessment, keeps its submissi
   assert.equal((await admin('trackerCycles')).body.cards.find((c) => c.id === id).deactivated, false)
 })
 
+test('the split editing permissions each allow only their own part of a change', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const account = async (phone, rights) => {
+    const saved = await admin('saveAccount', { account: { phone, name: 'Split ' + phone, role: 'admin', active: true, rights } })
+    assert.equal(saved.statusCode, 200, saved.body.error)
+    return login(phone, true)
+  }
+  const points = await account('9000000131', ['dataPoints'])
+  const criteria = await account('9000000132', ['assessment'])
+  const cycles = await account('9000000133', ['cycles'])
+  const legacy = await account('9000000134', ['configure', 'audit'])
+  assert.deepEqual((await legacy('state', { masterWorkspace: true })).body.rights, ['frameworks', 'assessment', 'cycles', 'dataPoints', 'audit'])
+  const versions = (await admin('masterVersions')).body.versions
+  const live = versions.find((v) => v.status === 'PUBLISHED')
+  const created = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Split permissions' })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const editionId = created.body.editionId
+  // A named draft's revision is the edition's own, as the editor uses it.
+  const frame = async () => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    const stored = body.frameworks.find((f) => f.id === 'samithi')
+    return { ...stored, draftRevision: body.masterEditions.find((v) => v.id === editionId).revision }
+  }
+  let draft = await frame()
+  // Data points: their own changes only.
+  const point = draft.draft.dataPoints[0]
+  const pointChange = (catalog) => ({ ...catalog, dataPoints: catalog.dataPoints.map((p) => p.id === point.id ? { ...p, label: { ...p.label, en: 'Renamed point' } } : p) })
+  const questionChange = (catalog) => ({ ...catalog, questions: catalog.questions.map((q, i) => i ? q : { ...q, label: { ...q.label, en: 'Renamed question' } }) })
+  const config = (user, catalog) => user('saveConfig', { id: 'samithi', editionId, revision: draft.draftRevision, catalog })
+  assert.equal((await config(cycles, pointChange(draft.draft))).statusCode, 403)
+  assert.equal((await config(points, questionChange(draft.draft))).statusCode, 403)
+  assert.equal((await config(points, questionChange(pointChange(draft.draft)))).statusCode, 403)
+  const savedPoint = await config(points, pointChange(draft.draft))
+  assert.equal(savedPoint.statusCode, 200, savedPoint.body.error)
+  draft = await frame()
+  assert.equal(draft.draft.dataPoints.find((p) => p.id === point.id).label.en, 'Renamed point')
+  assert.equal((await points('saveMasterDefinition', { editionId, kind: 'question', item: draft.draft.questions[0], revisions: { samithi: draft.draftRevision } })).statusCode, 403)
+  // Assessment criteria: the evidence, rule and notes of an indicator, and nothing else.
+  const define = (user, item) => user('saveMasterDefinition', { editionId, kind: 'question', item, revisions: { samithi: draft.draftRevision } })
+  const { defaultIndicatorSettings } = await import('../src/data/cycle-questionnaire.js')
+  const plainQuestion = draft.draft.questions.find((q) => q.type === 'choice' && !q.indicator)
+  assert.equal((await define(criteria, { ...plainQuestion, indicator: { ...defaultIndicatorSettings, questions: [] } })).statusCode, 403)
+  const indicated = await define(admin, { ...plainQuestion, indicator: { ...defaultIndicatorSettings, questions: [] } })
+  assert.equal(indicated.statusCode, 200, indicated.body.error)
+  draft = await frame()
+  const question = draft.draft.questions.find((q) => q.id === plainQuestion.id)
+  const noted = { ...question, indicator: { ...question.indicator, findings: 'Criteria note' } }
+  assert.equal((await define(cycles, noted)).statusCode, 403)
+  assert.equal((await define(criteria, { ...noted, required: !question.required })).statusCode, 403)
+  assert.equal((await define(criteria, { ...question, indicator: { ...question.indicator, critical: !question.indicator.critical } })).statusCode, 403)
+  const savedNote = await define(criteria, noted)
+  assert.equal(savedNote.statusCode, 200, savedNote.body.error)
+  draft = await frame()
+  assert.equal(draft.draft.questions.find((q) => q.id === question.id).indicator.findings, 'Criteria note')
+  assert.equal((await criteria('deleteMasterDataPoint', { editionId, pointId: point.id, revision: draft.draftRevision })).statusCode, 403)
+  assert.equal((await criteria('manageMasterDraft', { mode: 'rename', sourceId: editionId, sourceRevision: draft.draftRevision, name: 'Renamed' })).statusCode, 403)
+  // Cycles: details and settings need the cycle permission, cycle criteria the assessment one.
+  const year = nextYear + 12
+  const made = await cycles('saveCycle', {
+    cycle: { name: 'Split cycle', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 }, deferSnapshot: true },
+  })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const master = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const assessed = master.questions.find((q) => q.type === 'choice' && q.active !== false)
+  const current = async () => (await admin('state', { cycleId: made.body.id })).body.cycles.find((c) => c.id === made.body.id)
+  let cycle = await current()
+  const withNote = { samithi: { [assessed.id]: { settings: { findings: 'Cycle note' } } } }
+  assert.equal((await cycles('saveCycle', { cycle: { ...cycle, questionnaire: withNote } })).statusCode, 403)
+  assert.equal((await criteria('saveCycle', { cycle: { ...cycle, name: 'Renamed cycle' } })).statusCode, 403)
+  assert.equal((await criteria('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: { [assessed.id]: { excluded: true } } } } })).statusCode, 403)
+  const savedCriteria = await criteria('saveCycle', { cycle: { ...cycle, questionnaire: withNote } })
+  assert.equal(savedCriteria.statusCode, 200, savedCriteria.body.error)
+  cycle = await current()
+  assert.equal(cycle.questionnaire.samithi[assessed.id].settings.findings, 'Cycle note')
+  const renamed = await cycles('saveCycle', { cycle: { ...cycle, name: 'Renamed cycle' } })
+  assert.equal(renamed.statusCode, 200, renamed.body.error)
+  assert.equal((await cycles('runQuestionAssessment', { cycleId: made.body.id, requestKey: 'split-' + made.body.id })).statusCode, 403)
+  assert.equal((await criteria('runQuestionAssessment', { cycleId: made.body.id, requestKey: 'split-' + made.body.id })).statusCode, 409)
+  assert.equal((await points('saveCycle', { cycle: { ...cycle, name: 'Renamed again' } })).statusCode, 403)
+  draft = await frame()
+  const removed = await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: draft.draftRevision })
+  assert.equal(removed.statusCode, 200, removed.body.error)
+})
+
 test('a blank master draft starts empty and leaves every other edition unchanged', async () => {
   const admin = await login('9000000109', true)
   const approver = await login('9000000108', true)
@@ -3017,8 +3102,11 @@ test('an administrator can issue a private single-use member code before SMS is 
 
 test('review admin profiles sign in by mobile or ID with the shared review password and current role grants', async () => {
   const admin = await login('9000000109')
+  // A request that still names the former 'configure' permission is stored as its replacements.
   const role = await admin('saveAccessRole', {item:{name:'Review sign-in editor', features:['configure']}})
-  const roleId = role.body.roles.find(r => r.name === 'Review sign-in editor').id
+  const editor = role.body.roles.find(r => r.name === 'Review sign-in editor')
+  assert.deepEqual(editor.features.sort(), ['assessment', 'cycles', 'dataPoints', 'frameworks'])
+  const roleId = editor.id
   const profile = {saiId:'772697', mobile:'9876000001', name:'Profile reviewer', active:true, roleIds:[roleId]}
   const saved = await admin('saveAccessAdmin', {item:profile})
   assert.equal(saved.statusCode, 200)
@@ -3035,7 +3123,7 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
     cookie = signed.headers['Set-Cookie'].split(';')[0]
     const state = await call('state', {masterWorkspace:true}, cookie)
     assert.equal(state.body.profile.role, 'delegated')
-    assert.deepEqual(state.body.rights, ['configure'])
+    assert.deepEqual(state.body.rights.sort(), ['assessment', 'cycles', 'dataPoints', 'frameworks'])
     assert.equal((await call('accessConfiguration', {}, cookie)).statusCode, 403)
   }
   const current = saved.body.admins.find(a => a.saiId === profile.saiId)

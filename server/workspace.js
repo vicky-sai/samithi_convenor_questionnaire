@@ -20,6 +20,8 @@ import { displayCode } from '../src/data/definition-codes.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
+import { currentRights } from '../src/data/permissions.js'
+import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
 import { languagePacks } from './catalog-store.js'
 import {
@@ -83,6 +85,17 @@ const permits = (p, right) =>
 function requireRight(p, right) {
   if (!permits(p, right))
     reject(403, 'This action needs ' + right + ' permission.')
+}
+// Any of the framework and cycle editing permissions, or publishing.
+const editRights = ['frameworks', 'assessment', 'cycles', 'dataPoints', 'publish']
+const permitsAny = (p, rights) => rights.some((right) => permits(p, right))
+function requireAny(p, rights) {
+  if (!permitsAny(p, rights))
+    reject(403, 'This action needs ' + rights.join(' or ') + ' permission.')
+}
+// A change that touches several parts needs the permission for each part.
+function requireAll(p, needs) {
+  for (const right of needs) requireRight(p, right)
 }
 async function write(kind, id, data, revision) {
   if (!(await put(kind, id, data, revision))) conflict()
@@ -275,7 +288,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   result.canReadSubmissions = canReadSubmissions(p)
   if ((result.canReadSubmissions || permits(p, 'reopen')) && masterOnly)
     result.cards = cycleCards(await coverageRows(trackerScope(p)))
-  const configure = permits(p, 'configure') || permits(p, 'publish')
+  const configure = permitsAny(p, editRights)
   const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
   const dashboard = includeUnitReport && permits(p, 'dashboard')
@@ -293,7 +306,7 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     result.masterEditions = master.editions
     result.selectedEditionId = master.selectedId
   }
-  if (permits(p, 'configure'))
+  if (permitsAny(p, ['frameworks', 'assessment']))
     result.indicatorCodes = [
       ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
     ]
@@ -397,7 +410,7 @@ async function manage(p, b, cycle) {
     if (
       editing
         ? !translating && !approvalOnly
-        : !['translate', 'configure', 'publish'].some((right) =>
+        : !['translate', 'frameworks', 'publish'].some((right) =>
             permits(p, right),
           )
     )
@@ -407,7 +420,7 @@ async function manage(p, b, cycle) {
           (editing ? 'edit' : 'view') +
           ' translations.',
       )
-    if (!translating && !permits(p, 'configure') && !permits(p, 'publish'))
+    if (!translating && !permits(p, 'frameworks') && !permits(p, 'publish'))
       reject(403, 'This language is not assigned to your translator account.')
     const frame = await loadFrame(!editing)
     if (!frame) reject(404, 'Framework was not found.')
@@ -550,7 +563,7 @@ async function manage(p, b, cycle) {
     return { ok: true }
   }
   if (action === 'deleteMasterDataPoint') {
-    requireRight(p, 'configure')
+    requireRight(p, 'dataPoints')
     const frame = await loadFrame()
     if (!frame) reject(404, 'Master framework was not found.')
     if (frame.revision !== b.revision) conflict()
@@ -566,7 +579,10 @@ async function manage(p, b, cycle) {
     return { ok: true }
   }
   if (action === 'saveDefinition' || action === 'deleteQuestion') {
-    requireRight(p, 'configure')
+    // Criteria-only edits of a master question are checked once the stored question is read.
+    if (action === 'saveDefinition' && masterEdit && b.kind === 'question')
+      requireAny(p, ['frameworks', 'assessment'])
+    else requireRight(p, 'frameworks')
     if (!validId(b.item?.id))
       reject(
         400,
@@ -600,6 +616,10 @@ async function manage(p, b, cycle) {
     const sourceCatalog =
       origin.draft || (await versionCatalog(id, origin.published))
     const sourceItem = sourceCatalog[key].find((item) => item.id === b.item.id)
+    if (action === 'saveDefinition' && key === 'questions') {
+      const needs = definitionNeeds(b.isNew ? null : sourceItem, b.item, 'question')
+      requireAll(p, needs.size ? needs : ['frameworks'])
+    }
     const assignments = []
     if (action === 'saveDefinition' && b.isNew)
       assignments.push({ kind: b.kind, item: b.item })
@@ -771,7 +791,9 @@ async function manage(p, b, cycle) {
       action,
     )
   ) {
-    requireRight(p, action === 'publishConfig' ? 'publish' : 'configure')
+    if (action === 'publishConfig') requireRight(p, 'publish')
+    else if (action === 'saveConfig') requireAny(p, ['frameworks', 'assessment', 'dataPoints'])
+    else requireRight(p, 'frameworks')
     if (action === 'publishConfig' && b.requestKey !== undefined) {
       const {requestKey, ...request} = b
       return once(p.phone,b,async q => {
@@ -803,6 +825,8 @@ async function manage(p, b, cycle) {
     const newDefinitions = []
     if (action === 'saveConfig') {
       const prior = f.draft || (await versionCatalog(f.id, f.published))
+      const needs = catalogNeeds(prior, b.catalog)
+      requireAll(p, needs.size ? needs : ['frameworks'])
       validateCatalog(b.catalog, prior)
       checkEnglishEdits(b.catalog, prior)
       if (b.catalog.translationReleaseId !== prior.translationReleaseId)
@@ -889,6 +913,7 @@ async function manage(p, b, cycle) {
       )
     const old = await get('account', a.phone)
     if (old && old.revision !== a.revision) conflict()
+    a.rights = currentRights(a.rights)
     const rights = a.role === 'translator' ? ['translate'] : a.rights
     if (
       a.role === 'translator' &&
@@ -1077,13 +1102,15 @@ async function manage(p, b, cycle) {
   reject(403, 'This action is unavailable for your role.')
 }
 export async function workspace(p, b) {
+  // Grants stored before the 'configure' split are read as its replacements.
+  if (Array.isArray(p.rights)) p = { ...p, rights: currentRights(p.rights) }
   if (b.action === 'issueMemberCode') {
     requireRight(p,'users')
     if (!['admin','delegated'].includes(p.role)) reject(403,'An authorised administrator is required.')
     return issueMemberCode(b.identifier,p.phone)
   }
   if (b.action === 'runQuestionAssessment') {
-    requireRight(p,'publish')
+    requireAny(p,['assessment','publish'])
     if (typeof b.cycleId !== 'string') reject(400,'Choose an assessment cycle.')
     if (b.requestKey === undefined) return runQuestionAssessments(b.cycleId,p.phone)
     return once(p.phone,b,async q => {
@@ -1139,7 +1166,7 @@ export async function workspace(p, b) {
     return { entries: packs[b.locale] }
   }
   if (b.action === 'previewSaiConnect') {
-    requireRight(p, 'configure')
+    requireAny(p, ['frameworks', 'dataPoints'])
     if (p.role !== 'admin')
       reject(403, 'Administrator access required for the live unit preview.')
     const [cycle] = await query(
@@ -1164,11 +1191,11 @@ export async function workspace(p, b) {
     return { source: projected }
   }
   if (b.action === 'manageMasterDraft') {
-    requireRight(p, 'configure')
+    requireRight(p, 'frameworks')
     return manageMasterDraft(b, p.phone)
   }
   if (b.action === 'masterVersions') {
-    if (!permits(p, 'configure') && !permits(p, 'publish'))
+    if (!permitsAny(p, editRights))
       reject(403, 'Framework access required.')
     return {
       versions: await query(
@@ -1185,7 +1212,7 @@ export async function workspace(p, b) {
     }
   }
   if (b.action === 'cycleMaster') {
-    requireRight(p, 'configure')
+    requireAny(p, ['cycles', 'assessment'])
     const catalog =
       typeof b.id === 'string' &&
       Number.isSafeInteger(b.version) &&
@@ -1194,7 +1221,7 @@ export async function workspace(p, b) {
     return { catalog }
   }
   if (['getOrganisationEndpoint', 'saveOrganisationEndpoint'].includes(b.action)) {
-    requireRight(p, p.role==='delegated'?'integrations':'configure')
+    requireRight(p, p.role==='delegated'?'integrations':'cycles')
     if (p.role !== 'admin' && !(p.role==='delegated' && permits(p,'integrations'))) reject(403, 'System administrator access is required for integration settings.')
     return organisationEndpointSettings(b, p.phone)
   }
@@ -1205,7 +1232,7 @@ export async function workspace(p, b) {
       p,
       b.action === 'openCycle' || b.action === 'extendCoverage' || (read && permits(p, 'publish'))
         ? 'publish'
-        : 'configure',
+        : 'cycles',
     )
     if (b.requestKey !== undefined && ['captureOrganisation','finalizeCapture','generateSnapshot','regenerateSnapshot','applyCapture'].includes(b.action)) {
       return once(p.phone,b,async () => {
@@ -1229,13 +1256,14 @@ export async function workspace(p, b) {
     return snapshotAction(b, p.phone)
   }
   if (b.action === 'saveCycle') {
-    requireRight(p, 'configure')
+    requireAny(p, ['cycles', 'assessment'])
     return saveCycle(b.cycle, p.phone, undefined, {
+      authorise: (needs) => requireAll(p, needs.size ? needs : ['cycles']),
       reopenAffected: (q, change) => reopenAffected(q, p, change),
     })
   }
   if (b.action === 'extendCycleClose') {
-    requireRight(p, 'configure')
+    requireRight(p, 'cycles')
     return extendCycleClose(b, p.phone)
   }
   if (b.action === 'setCycleActive') {
@@ -1255,7 +1283,7 @@ export async function workspace(p, b) {
   if (p.role !== 'convenor' && !cycleActions.includes(b.action))
     return manage(p, b)
   const cycles = await listCycles(
-    p.role !== 'convenor' && (permits(p, 'configure') || permits(p, 'publish')),
+    p.role !== 'convenor' && permitsAny(p, editRights),
   )
   function choose(available) {
     if (b.cycleId != null) {
@@ -1271,8 +1299,7 @@ export async function workspace(p, b) {
     const available = cycles.filter(
       (c) =>
         c.status !== 'draft' ||
-        permits(p, 'configure') ||
-        permits(p, 'publish'),
+        permitsAny(p, editRights),
     )
     const cycle = choose(available)
     return b.action === 'state'

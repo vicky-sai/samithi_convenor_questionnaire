@@ -1031,32 +1031,38 @@ function IndicatorSettings({
   owner,
   includeEvidence = true,
   showToggle = true,
+  locked = false,
+  criteriaLocked = false,
 }) {
   const update = (key, value) => change({ ...item, [key]: value })
+  // The evidence, rule and notes are the assessment criteria, which have their own permission.
   return (
     <div className="fa-stack qa-settings">
       {showToggle && <Tick
         label="Assess this indicator"
         checked={item.evaluationEnabled}
+        disabled={locked}
         onChange={(v) => update('evaluationEnabled', v)}
       />}
       {owner && item.evaluationEnabled && (
-        <React.Suspense
-          fallback={<small role="status">Loading assessment settings…</small>}
-        >
-          <QuestionAssessment
-            {...{ owner, item, change, catalog }}
-            editableEvidence={includeEvidence}
+        <fieldset className="fa-unset" disabled={criteriaLocked}>
+          <React.Suspense
+            fallback={<small role="status">Loading assessment settings…</small>}
           >
-            {includeEvidence && (
-              <IndicatorEvidence {...{ item, change, catalog, owner }} />
-            )}
-          </QuestionAssessment>
-        </React.Suspense>
+            <QuestionAssessment
+              {...{ owner, item, change, catalog }}
+              editableEvidence={includeEvidence}
+            >
+              {includeEvidence && (
+                <IndicatorEvidence {...{ item, change, catalog, owner }} />
+              )}
+            </QuestionAssessment>
+          </React.Suspense>
+        </fieldset>
       )}
       <details className="fa-disclosure">
         <summary>Assessment notes</summary>
-        <div className="fa-stack">
+        <fieldset className="fa-unset fa-stack" disabled={criteriaLocked}>
           <small>
             Use these notes to document the intent behind the assessment.
           </small>
@@ -1073,7 +1079,7 @@ function IndicatorSettings({
               />
             </Field>
           ))}
-        </div>
+        </fieldset>
       </details>
     </div>
   )
@@ -1524,13 +1530,17 @@ function DefinitionEditor({ editor, setEditor }) {
   )
   const readOnly = editor.mode === 'inspect'
   if (!numbered) return readOnly ? <fieldset disabled className="fa-unset">{details}</fieldset> : details
+  // Without a permission, its part of the editor stays visible but read-only.
+  const locks = editor.locks || {}
+  const framework = (content) =>
+    locks.frameworks ? <fieldset disabled className="fa-unset">{content}</fieldset> : content
   if (kind === 'indicator') {
     return (
       <EditorTabs
         label="Indicator settings"
         readOnly={readOnly}
         tabs={[
-          { label: 'Details', content: details },
+          { label: 'Details', content: framework(details) },
           {
             label: 'Assessment', disabled: !item.evaluationEnabled,
             content: (
@@ -1539,13 +1549,14 @@ function DefinitionEditor({ editor, setEditor }) {
                 change={change}
                 catalog={catalog}
                 includeEvidence={false} showToggle={false}
+                criteriaLocked={locks.criteria}
               />
             ),
           },
           {
             label: 'Evidence',
             content: (
-              <><IndicatorEvidence item={item} change={change} catalog={catalog} />
+              <><fieldset className="fa-unset" disabled={locks.criteria}><IndicatorEvidence item={item} change={change} catalog={catalog} /></fieldset>
               <React.Suspense fallback={null}><IndicatorPreview indicator={item} catalog={catalog} SampleData={SampleData}/></React.Suspense></>
             ),
           },
@@ -1591,6 +1602,7 @@ function DefinitionEditor({ editor, setEditor }) {
           owner={item} showToggle={false}
           item={item.indicator}
           change={(v) => update('indicator', v)}
+          criteriaLocked={locks.criteria}
         />
       )}
     </div>
@@ -1600,8 +1612,8 @@ function DefinitionEditor({ editor, setEditor }) {
       label="Indicator settings"
       readOnly={readOnly}
       tabs={[
-        { label: 'Details', content: details },
-        { label: 'Answers', content: answers },
+        { label: 'Details', content: framework(details) },
+        { label: 'Answers', content: framework(answers) },
         { label: 'Assessment', content: assessment, disabled: !item.indicator?.evaluationEnabled },
       ]}
     />
@@ -2308,15 +2320,15 @@ export function FrameworkAdmin({
       id: 'framework',
       label: 'Frameworks',
       icon: Layers,
-      show: can('configure') || can('publish'),
+      show: can('frameworks') || can('assessment') || can('dataPoints') || can('publish'),
     },
     {
       id: 'cycles',
       label: 'Assessment cycles',
       icon: History,
-      show: can('configure') || can('publish'),
+      show: can('cycles') || can('assessment') || can('publish'),
     },
-    { id: 'snapshots', label: 'Organisational snapshots', icon: GitBranch, show: can('configure') || can('publish') },
+    { id: 'snapshots', label: 'Organisational snapshots', icon: GitBranch, show: can('cycles') || can('publish') },
     {
       id: 'submissions',
       label: 'Submissions',
@@ -2327,7 +2339,7 @@ export function FrameworkAdmin({
       id: 'translations',
       label: 'Translation',
       icon: Languages,
-      show: can('translate') && !can('configure') && !can('publish'),
+      show: can('translate') && !can('frameworks') && !can('publish'),
     },
     { id: 'accounts', label: 'Accounts', icon: Users, show: can('users') },
     { id: 'access', label: 'User access', icon: ShieldCheck, show: can('users') },
@@ -2335,7 +2347,7 @@ export function FrameworkAdmin({
       id: 'integrations',
       label: 'Integration settings',
       icon: ShieldCheck,
-      show: (state.profile?.role === 'admin' && can('configure')) || can('integrations'),
+      show: (state.profile?.role === 'admin' && can('cycles')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
   ].filter((t) => t.show)
@@ -2347,7 +2359,12 @@ export function FrameworkAdmin({
   const editions = state.masterEditions || []
   const edition = editions.find((v) => v.id === state.selectedEditionId)
   const isDraft = edition?.status === 'DRAFT'
-  const configurable = isDraft && can('configure')
+  const configurable = isDraft && can('frameworks')
+  const editablePoints = isDraft && can('dataPoints')
+  // Questions and indicators open for editing with either permission; the editor locks the other part.
+  const editableKind = (rowKind) =>
+    rowKind === 'point' ? editablePoints
+      : configurable || (isDraft && can('assessment') && rowKind !== 'section')
   const storedFrame = frameworks.find((f) => f.id === masterFrameworkId)
   const frame = storedFrame && { ...storedFrame, draftRevision: edition?.revision ?? storedFrame.draftRevision }
   const catalog = frame?.draft || frame?.inspection || frame?.live
@@ -2464,7 +2481,8 @@ export function FrameworkAdmin({
   }
   const edit = (item, rowKind) =>
     open({
-      mode: configurable ? 'definition' : 'inspect',
+      mode: editableKind(rowKind) ? 'definition' : 'inspect',
+      locks: { frameworks: !can('frameworks'), criteria: !can('assessment') },
       kind: rowKind,
       item: structuredClone(item),
       ...base(),
@@ -2749,12 +2767,12 @@ export function FrameworkAdmin({
               <Action icon={History} disabled={busy || translationEditing} onClick={() => open({ mode: 'versions' })}>
                 Version summary
               </Action>
-              {edition && can('configure') && (
+              {edition && can('frameworks') && (
                 <Action icon={Copy} disabled={busy || translationEditing} onClick={() => useForDraft(edition)}>
                   Use for a draft
                 </Action>
               )}
-              {can('configure') && (
+              {can('frameworks') && (
                 <Action icon={Plus} disabled={busy || translationEditing} onClick={() => open({ mode: 'blank', name: '' })}>
                   New blank draft
                 </Action>
@@ -2888,7 +2906,7 @@ export function FrameworkAdmin({
                     ])}
                     kind={kind}
                     catalog={catalog}
-                    editable={configurable}
+                    editable={kind === 'point' ? editablePoints : configurable}
                     edit={edit}
                     changeOrder={reorder}
                     filter={filter}
@@ -2925,7 +2943,7 @@ export function FrameworkAdmin({
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
       {tab === 'snapshots' && (
-        <OrganisationSnapshots cycles={state.cycles} configure={can('configure')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
+        <OrganisationSnapshots cycles={state.cycles} configure={can('cycles')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
       {tab === 'submissions' && (legacySubmissions ? (
         <button className="st-link" onClick={() => setLegacySubmissions(false)}>Back to submission tracker</button>
@@ -2936,12 +2954,15 @@ export function FrameworkAdmin({
       ))}
       {tab === 'cycles' && (
         <CycleAdmin
-          configure={can('configure')}
+          configure={can('cycles')}
+          assessment={can('assessment')}
           publish={can('publish')}
-          renderSettings={(props) => (
+          renderSettings={({ frozen, criteriaLocked, ...props }) => (
             <>
-              <ClassificationSettings {...props} />
-              <IndicatorSettings {...props} includeEvidence={false} />
+              <fieldset className="fa-unset" disabled={frozen}>
+                <ClassificationSettings {...props} />
+              </fieldset>
+              <IndicatorSettings {...props} includeEvidence={false} locked={frozen} criteriaLocked={criteriaLocked} />
             </>
           )}
           guard={setSnapshotGuard}
@@ -3102,14 +3123,14 @@ export function FrameworkAdmin({
             <VersionSummary
               api={api}
               onView={switchEdition}
-              onEdit={can('configure') ? useForDraft : null}
+              onEdit={can('frameworks') ? useForDraft : null}
             />
           ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
               <Preview
                 catalog={editor.catalog}
                 loadLive={
-                  state.profile.role === 'admin' && can('configure')
+                  state.profile.role === 'admin' && (can('frameworks') || can('dataPoints'))
                     ? () =>
                         api('previewSaiConnect', { cycleId: state.cycle?.id })
                     : undefined
