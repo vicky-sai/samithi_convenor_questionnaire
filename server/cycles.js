@@ -24,7 +24,8 @@ const cycleSelect = (
 ) => `SELECT AssessmentCycleID, source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
-  snapshot_generation AS snapshotGeneration,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable${extra} FROM assessment_cycle`
+  snapshot_generation AS snapshotGeneration,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable,
+  JSON_UNQUOTE(JSON_EXTRACT(policy,'$.deactivatedAt')) AS deactivatedAt${extra} FROM assessment_cycle`
 async function readCycles(q, withQuestions = false) {
   const cycles = await q(
     (withQuestions ? cycleSelect(questionnaireColumn) : cycleSelect()) +
@@ -95,6 +96,7 @@ async function readCycles(q, withQuestions = false) {
       return {
         ...cycle,
         writable: Boolean(cycle.writable),
+        deactivated: Boolean(cycle.deactivatedAt),
         bindings: Object.fromEntries(
           categories.map((b) => [b.code, b.version_no]),
         ),
@@ -462,6 +464,46 @@ export async function extendCycleClose(value, actor) {
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
       SELECT id,'Extended close date','CYCLE',?,? FROM app_user WHERE external_subject=?`,
       [id, old.name + ' · ' + old.closesOn + ' → ' + closesOn, actor],
+    )
+    const cycles = await readCycles(q, true)
+    const [auditEvent] = await q(cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1', [id])
+    return { id, cycles, auditEvent }
+  })
+}
+
+// Deactivation keeps the cycle's status, coverage and submissions. While it is
+// deactivated the cycle accepts no submissions, and it is left out of question
+// assessment and progress figures. Reactivation restores it unchanged.
+export async function setCycleActive(value, actor) {
+  const { id, revision, active } = value || {}
+  if (typeof id !== 'string' || !id) fail(400, 'Choose an assessment cycle.')
+  if (typeof active !== 'boolean') fail(400, 'Choose whether to deactivate or reactivate the cycle.')
+  return transaction(async (q) => {
+    // Match the cycle editor's lock order.
+    await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
+    const [old] = await q(cycleSelect() + ' WHERE source_code=? FOR UPDATE', [id])
+    if (!old) fail(404, 'Cycle was not found.')
+    if (old.revision !== revision)
+      fail(409, 'The cycle was edited in another session. Refresh and try again.')
+    if (id === 'initial' || old.status === 'draft')
+      fail(409, 'Only an opened assessment cycle can be deactivated.')
+    if (Boolean(old.deactivatedAt) !== active)
+      fail(409, active ? 'This assessment cycle is already active.' : 'This assessment cycle is already deactivated.')
+    await q(
+      active
+        ? "UPDATE assessment_cycle SET policy=JSON_REMOVE(policy,'$.deactivatedAt'),lock_version=lock_version+1 WHERE AssessmentCycleID=?"
+        : "UPDATE assessment_cycle SET policy=JSON_SET(policy,'$.deactivatedAt',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ')),lock_version=lock_version+1 WHERE AssessmentCycleID=?",
+      [old.AssessmentCycleID],
+    )
+    await q(
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+      SELECT id,?,'CYCLE',?,? FROM app_user WHERE external_subject=?`,
+      [
+        active ? 'Reactivated assessment cycle' : 'Deactivated assessment cycle',
+        id,
+        old.name + ' · ' + cycleStatusLabel(old.status),
+        actor,
+      ],
     )
     const cycles = await readCycles(q, true)
     const [auditEvent] = await q(cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1', [id])

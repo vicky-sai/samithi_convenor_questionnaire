@@ -329,9 +329,11 @@ export default function App() {
       {(!legacyOnly || !workspace.cycle.captureId) && <small>
         {workspace.cycle.dateFrom} – {workspace.cycle.dateTo} ·{' '}
         {cycleStatusLabel(workspace.cycle.status)}
-        {workspace.cycle.status === 'open' && !workspace.cycle.writable
-          ? ' · Outside submission window'
-          : ''}
+        {workspace.cycle.deactivated
+          ? ' · Deactivated'
+          : workspace.cycle.status === 'open' && !workspace.cycle.writable
+            ? ' · Outside submission window'
+            : ''}
       </small>}
     </label>
   )
@@ -606,7 +608,7 @@ export default function App() {
         {page === 'cycleReview' && (
           <section className="sdf-flow">
             <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycle'}</h2>
-            <p>{workspace.cycle ? 'This cycle is outside its data-entry window.' : 'Your unit has no assessment cycle available for this questionnaire.'}</p>
+            <p>{workspace.cycle?.deactivated ? 'This cycle has been deactivated. Submissions are not accepted.' : workspace.cycle ? 'This cycle is outside its data-entry window.' : 'Your unit has no assessment cycle available for this questionnaire.'}</p>
             {a && (
               <ResponseList
                 catalog={workspace.catalog}

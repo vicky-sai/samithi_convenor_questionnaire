@@ -42,7 +42,7 @@ import {
   indicatorCodeOwners,
   hasUnitForm,
 } from './store.js'
-import { listCycles, saveCycle, extendCycleClose, covers, formKey, cycleAudit } from './cycles.js'
+import { listCycles, saveCycle, extendCycleClose, setCycleActive, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
 import { validId, validateCatalog } from './definitions.js'
@@ -1237,6 +1237,10 @@ export async function workspace(p, b) {
   if (b.action === 'extendCycleClose') {
     requireRight(p, 'configure')
     return extendCycleClose(b, p.phone)
+  }
+  if (b.action === 'setCycleActive') {
+    requireRight(p, 'publish')
+    return setCycleActive(b, p.phone)
   }
   const cycleActions = [
     'state',

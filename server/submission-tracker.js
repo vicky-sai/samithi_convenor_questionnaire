@@ -5,6 +5,7 @@ import { versionCatalog } from './store.js'
 import { formView, formCatalog } from './presentation.js'
 import { bindSources } from '../src/framework.js'
 import { problem } from './organisation-source.js'
+import { cycleActiveSql } from './cycle-window.js'
 
 const parentJoin = (alias, child) => `JOIN organisation_snapshot ${alias}
   ON ${alias}.AssessmentCycleID=c.AssessmentCycleID AND ${alias}.AdminLevelID=${child}.ParentAdminLevelID
@@ -33,7 +34,7 @@ export async function coverageRows(
   if (keys && !keys.length) return []
   const rows = await query(
     `SELECT c.source_code AS cycleId,c.name AS cycleName,LOWER(c.status) AS cycleStatus,
-    c.reference_start AS dateFrom,c.reference_end AS dateTo,cat.code AS category,
+    NOT ${cycleActiveSql('c.')} AS cycleDeactivated,c.reference_start AS dateFrom,c.reference_end AS dateTo,cat.code AS category,
     n.unit_id AS nationalId,n.name AS nationalName,s.unit_id AS stateId,s.name AS stateName,
     d.unit_id AS districtId,d.name AS districtName,u.unit_id AS unitId,u.name AS unitName,
     a.id AS assessmentId,a.status AS assessmentStatus,latest.lock_version AS revision,fr.code AS framework,
@@ -85,13 +86,14 @@ function group(rows, prop) {
 }
 export function cycleCards(rows) {
   return Array.from(group(rows, 'cycleId'), ([id, units]) => {
-    const { cycleName: name, dateFrom, dateTo, cycleStatus: status } = units[0]
+    const { cycleName: name, dateFrom, dateTo, cycleStatus: status, cycleDeactivated } = units[0]
     return {
       id,
       name,
       dateFrom,
       dateTo,
       status,
+      deactivated: Boolean(cycleDeactivated),
       categories: Object.fromEntries(
         ['samithi', 'bhajan-mandali'].map((k) => [
           k,
@@ -106,7 +108,7 @@ export async function viewerCycleCards({ keys, mode }, cycleId) {
   if (!keys.length) return []
   const rows = await query(
     `SELECT c.source_code AS id,c.name,c.reference_start AS dateFrom,c.reference_end AS dateTo,
-      LOWER(c.status) AS status,cat.code AS category,COUNT(*) AS required,
+      LOWER(c.status) AS status,MAX(NOT ${cycleActiveSql('c.')}) AS deactivated,cat.code AS category,COUNT(*) AS required,
       COUNT(CASE WHEN (SELECT r.status FROM assessment_revision r WHERE r.assessment_id=a.id
         ORDER BY r.revision_no DESC LIMIT 1)='FROZEN' THEN 1 END) AS submitted
       ${coverageJoins(keys)}
@@ -117,11 +119,11 @@ export async function viewerCycleCards({ keys, mode }, cycleId) {
     [JSON.stringify(keys), mode, ...(cycleId != null ? [cycleId] : [])],
   )
   return Array.from(group(rows, 'id'), ([id, categories]) => {
-    const { name, dateFrom, dateTo, status } = categories[0]
+    const { name, dateFrom, dateTo, status, deactivated } = categories[0]
     const counts = { samithi: completionCounts(0, 0), 'bhajan-mandali': completionCounts(0, 0) }
     for (const row of categories)
       counts[row.category] = completionCounts(Number(row.required), Number(row.submitted))
-    return { id, name, dateFrom, dateTo, status, categories: counts }
+    return { id, name, dateFrom, dateTo, status, deactivated: Boolean(Number(deactivated)), categories: counts }
   })
 }
 

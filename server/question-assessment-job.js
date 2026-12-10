@@ -5,6 +5,7 @@ import { readQuestionRules, cycleQuestionRules } from './question-assessment-sto
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { bindSources } from '../src/framework.js'
+import { cycleActiveSql } from './cycle-window.js'
 import {
   evaluateQuestion,
   evidenceInputs,
@@ -50,9 +51,14 @@ export async function supersedeCycleAssessment(q, cycleId) {
 async function enqueue(cycleCode, actor) {
   return transaction(async (q) => {
     const [c] = await q(
-      `SELECT c.AssessmentCycleID AS id,${closed} AS ready FROM assessment_cycle c WHERE c.source_code=? FOR UPDATE`,
+      `SELECT c.AssessmentCycleID AS id,${closed} AS ready,${cycleActiveSql('c.')} AS active FROM assessment_cycle c WHERE c.source_code=? FOR UPDATE`,
       [cycleCode],
     )
+    if (c && !c.active)
+      throw Object.assign(
+        Error('This assessment cycle is deactivated. Reactivate it before running question assessment.'),
+        { status: 409 },
+      )
     if (!c?.ready)
       throw Object.assign(
         Error(
@@ -96,7 +102,7 @@ async function processNext(cycleId) {
       r.revision_no,cat.code AS category,c.policy,c.reference_end AS referenceEnd FROM evaluation_job j
       JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
       JOIN category cat ON cat.id=a.category_id JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
-      WHERE e.engine_version=? AND a.cycle_id=? AND j.status='QUEUED' AND ${closed} AND r.status='FROZEN'
+      WHERE e.engine_version=? AND a.cycle_id=? AND j.status='QUEUED' AND ${closed} AND ${cycleActiveSql('c.')} AND r.status='FROZEN'
       ORDER BY j.id LIMIT 1 FOR UPDATE SKIP LOCKED`,
       [engine, cycleId],
     )

@@ -294,6 +294,34 @@ export function CycleAdmin({
         (pending ? ' '+pending+' queued. Run again to continue.' : ''))
     } catch(e) {setError(e.message)} finally {setBusy(false)}
   }
+  // Deactivation is reversible: the cycle keeps its status, coverage and submissions.
+  async function setActive(cycle) {
+    if (saving.current) return
+    const active = cycle.deactivated
+    const confirmed = await ask(
+      (active ? 'Reactivate ' : 'Deactivate ') + cycle.name + '?',
+      active
+        ? 'The cycle returns to how it was. While it is in progress and within its dates, convenors can submit again. It is included in question assessment and progress figures again.'
+        : 'Convenors cannot start, change or submit questionnaires for this cycle. Submissions already made stay viewable, read-only, but are left out of question assessment and progress figures. You can reactivate the cycle later.',
+      active ? 'Reactivate' : 'Deactivate',
+    )
+    if (!confirmed) return
+    saving.current = true
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api('setCycleActive', { id: cycle.id, revision: cycle.revision, active })
+      onSaved(result)
+      setMessage(cycle.name + (active ? ' · Reactivated.' : ' · Deactivated. Submissions are no longer accepted.'))
+    } catch (e) {
+      setError(e.message)
+      if (e.status === 409) await refresh().catch(() => {})
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
   // The new close date must be after the current one and not in the past.
   function laterCloseDate(cycle) {
     const next = new Date(cycle.closesOn + 'T00:00:00Z')
@@ -544,10 +572,11 @@ export function CycleAdmin({
           <div className="fa-record-info">
             <h3>{c.name}</h3>
             <small>
-              {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}
+              {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}{c.deactivated && ' · Deactivated'}
             </small>
             <CycleOrganisationSummary cycle={c} />
-            {cards && <CycleStats categories={cards.find(card=>card.id===c.id)?.categories}/>}
+            {c.deactivated && <small>Deactivated. No submissions are accepted, and submissions already made are left out of question assessment and progress figures.</small>}
+            {cards && !c.deactivated && <CycleStats categories={cards.find(card=>card.id===c.id)?.categories}/>}
             {cards && !cards.some(card=>card.id===c.id) && <small>No confirmed coverage in your submission scope.</small>}
             <details><summary>Questionnaire versions</summary>{frameworks.map((f) => {
               const version = c.bindings[f.id]
@@ -575,12 +604,17 @@ export function CycleAdmin({
             })}</details>
           </div>
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
-          {publish && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
+          {publish && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
             <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
           {configure && c.status === 'open' && c.closesOn && (
             <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
               onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>
               Extend close date
+            </button>
+          )}
+          {publish && c.id !== 'initial' && c.status !== 'draft' && (
+            <button id={'cycle-active-' + c.id} type="button" className="fa-action" disabled={busy} onClick={() => setActive(c)}>
+              {c.deactivated ? 'Reactivate' : 'Deactivate'}
             </button>
           )}
           <button id={'cycle-coverage-' + c.id} className="fa-action" onClick={() => edit(c, 2)}>

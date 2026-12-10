@@ -105,11 +105,14 @@ async function viewer(member, body, locations, review) {
   })
   if (body.action === 'submissionTracker') return { tracker }
   if (body.action === 'exportReport') return { records: tracker }
-  if (body.action === 'dashboard')
+  if (body.action === 'dashboard') {
+    // A deactivated cycle is not counted towards progress.
+    const counted = rows.filter((r) => !r.cycleDeactivated)
     return {
-      total: rows.length,
-      submitted: rows.filter((r) => r.status === 'Submitted').length,
+      total: counted.length,
+      submitted: counted.filter((r) => r.status === 'Submitted').length,
     }
+  }
   return {
     profile: { role: 'viewer', name: member.name },
     rights: ['responses'],
