@@ -848,6 +848,8 @@ export const snapshotActions = [
   'discardCapture',
   'updateCaptureDetails',
   'deleteCapture',
+  'archiveCapture',
+  'restoreCapture',
   'viewCapture',
   'captureOrganisation',
   'applyCapture',
@@ -868,18 +870,31 @@ export async function snapshotAction(b, actor) {
     throw await recordImportFailure(b, actor, error)
   }
 }
+// Migration 022 adds the archive column. Until it is applied, nothing is archived.
+let archiveReady = false
+async function archiveColumn(q) {
+  if (!archiveReady)
+    archiveReady = (
+      await q(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='organisation_capture' AND COLUMN_NAME='archived_at'",
+      )
+    ).length > 0
+  return archiveReady
+}
 async function snapshotStep(b, actor) {
   const { action, cycleId: code } = b
   if (action === 'captureLibrary')
     return transaction(async (q) => {
+      const archived = (await archiveColumn(q)) ? 'h.archived_at' : 'NULL'
       const captures =
         await q(`SELECT h.id,h.name,h.description,h.details_revision AS detailsRevision,h.captured_at AS captured,h.source_mode AS sourceMode,h.unit_count AS units,
+        ${archived} AS archivedAt,
         COUNT(CASE WHEN n.kind='state' THEN 1 END) AS states,
         COUNT(CASE WHEN n.kind='district' THEN 1 END) AS districts,
         COUNT(CASE WHEN cat.code='samithi' THEN 1 END) AS samithis,
         COUNT(CASE WHEN cat.code='bhajan-mandali' THEN 1 END) AS mandalis
         FROM organisation_capture h LEFT JOIN organisation_capture_unit n ON n.capture_id=h.id LEFT JOIN category cat ON cat.id=n.category_id
-        GROUP BY h.id,h.name,h.description,h.details_revision,h.captured_at,h.source_mode,h.unit_count ORDER BY h.id DESC`)
+        GROUP BY h.id,h.name,h.description,h.details_revision,h.captured_at,h.source_mode,h.unit_count,${archived} ORDER BY h.id DESC`)
       const links =
         await q(`SELECT i.capture_id AS captureId,c.source_code AS id,c.name,LOWER(c.status) AS status,
       MAX(i.id=c.snapshot_generation) AS currentLink FROM snapshot_import i JOIN assessment_cycle c ON c.AssessmentCycleID=i.cycle_id
@@ -968,6 +983,33 @@ async function snapshotStep(b, actor) {
         ],
       )
       return { deleted: true }
+    })
+  // Archiving only moves a snapshot to the Archive list. Links, units and history are unchanged.
+  if (action === 'archiveCapture' || action === 'restoreCapture')
+    return transaction(async (q) => {
+      if (!Number.isSafeInteger(b.captureId) || b.captureId < 1)
+        throw problem(400, 'Choose a captured snapshot.')
+      if (!(await archiveColumn(q)))
+        throw problem(409, 'Apply database migration 022 before archiving snapshots.')
+      const [capture] = await q(
+        'SELECT id,name,archived_at AS archivedAt FROM organisation_capture WHERE id=? FOR UPDATE',
+        [b.captureId],
+      )
+      if (!capture) throw problem(404, 'Captured snapshot not found.')
+      const archive = action === 'archiveCapture'
+      if (Boolean(capture.archivedAt) === archive)
+        throw problem(409, archive ? 'This snapshot is already archived.' : 'This snapshot is not archived.')
+      await q(
+        'UPDATE organisation_capture SET archived_at=' + (archive ? 'UTC_TIMESTAMP(6)' : 'NULL') + ' WHERE id=?',
+        [capture.id],
+      )
+      await q(
+        `INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+        SELECT id,'ORGANISATION_CAPTURE',?,?,? FROM app_user WHERE external_subject=?`,
+        ['snapshot-' + capture.id, archive ? 'Archive snapshot' : 'Restore snapshot', capture.name || 'Snapshot ' + capture.id, actor],
+      )
+      const [{ archivedAt }] = await q('SELECT archived_at AS archivedAt FROM organisation_capture WHERE id=?', [capture.id])
+      return { id: capture.id, archivedAt }
     })
   if (action === 'viewCapture')
     return transaction((q) => capturedSnapshot(q, b.captureId), true)

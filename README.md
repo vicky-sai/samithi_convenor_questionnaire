@@ -208,6 +208,8 @@ Each unit has a separate form in each cycle, starting with its own source snapsh
 ### Organisational snapshot and coverage
 
 1. In **Administration → Organisational snapshots**, choose **Capture a new snapshot** or browse a previous capture. Each capture stores the hierarchy independently and can be reused across draft cycles. In cycle setup, **Unit coverage** lets you choose a saved snapshot or capture a new one for review. Confirm the capture before the portal requests the hierarchy. Enter a snapshot name and optional description during review. **Finalize and save** stores a standalone snapshot. For a cycle capture, select coverage and choose **Finalize and link to cycle**. **Discard capture** drops the preview and preserves existing cycle coverage. Unfinished captures are marked **Awaiting review** and saved snapshots **Finalized**. The register shows hierarchy counts and each linked cycle with its status. Earlier links are labelled **Previous snapshot**. Administrators can delete a saved snapshot that has never been linked, or edit its name and description. The backend requests `GET /api/v1/organisation/orgsnapshot?status=1` from the configured Sai Connect origin. System administrators with the cycle editing permission, or delegated admins with the integration permission, manage the endpoint under **Administration → Integration settings**.
+
+   To tidy the register, an account with the cycle editing permission can choose **Archive** on a saved snapshot and confirm. The snapshot moves to the **Archive** list. Its cycle links, units and history are unchanged, and it can still be selected for a cycle, where it is labelled **Archived**. **Restore** returns it to the main list. Both are recorded in the change history. Apply migration 022 (`npm run db:migrate`) before archiving. Until then, the register shows no archived snapshots and asks for the migration.
 2. Review the capture time, counts, hierarchy, comparison and import history. **Regenerate draft snapshot** captures a fresh hierarchy for review. Finalizing it retains eligible selections by permanent unit ID and clears confirmation.
 
    If an import fails, the portal shows the reason and asks you to try again. Failures include Sai Connect being unreachable or refusing the request, returning an incomplete or inconsistent hierarchy, or storage failing. Nothing already saved changes: snapshots, unfinished reviews, cycle links, coverage and coverage confirmation stay as they were. Linking a snapshot is always a separate, deliberate step, so a failed attempt does not stop a cycle from opening with the snapshot already linked. Each failed attempt is recorded:
@@ -343,7 +345,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–021 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–022 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -400,7 +402,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–021 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–022 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

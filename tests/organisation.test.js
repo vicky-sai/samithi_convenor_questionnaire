@@ -652,6 +652,17 @@ test('reuses an independent capture across drafts with separate coverage and fro
     status: 409,
   })
   await assert.rejects(act('deleteCapture', { captureId }), { status: 409 })
+  // Archiving moves a linked snapshot to the Archive list, changes nothing else and keeps it linkable.
+  const listedBefore = (await act('captureLibrary')).captures.find((c) => c.id === captureId)
+  assert.equal(listedBefore.archivedAt, null)
+  await assert.rejects(act('restoreCapture', { captureId }), { status: 409 })
+  await assert.rejects(act('archiveCapture', { captureId: 0 }), { status: 400 })
+  await assert.rejects(act('archiveCapture', { captureId: 999999 }), { status: 404 })
+  assert.ok((await act('archiveCapture', { captureId })).archivedAt)
+  await assert.rejects(act('archiveCapture', { captureId }), { status: 409 })
+  const listedArchived = (await act('captureLibrary')).captures.find((c) => c.id === captureId)
+  assert.ok(listedArchived.archivedAt)
+  assert.deepEqual({ ...listedArchived, archivedAt: null }, listedBefore)
   const second = await apply(
     b.id,
     b.cycles.find((c) => c.id === b.id).revision,
@@ -659,6 +670,8 @@ test('reuses an independent capture across drafts with separate coverage and fro
   )
   assert.equal(first.cycle.captureId, captureId)
   assert.equal(second.cycle.captureId, captureId)
+  assert.equal((await act('restoreCapture', { captureId })).archivedAt, null)
+  assert.equal((await act('captureLibrary')).captures.find((c) => c.id === captureId).archivedAt, null)
   const cards = await listCycles(true)
   assert.deepEqual(cards.find((c) => c.id === a.id).organisationCoverage, {
     captureName: 'December final',
@@ -777,6 +790,8 @@ test('reuses an independent capture across drafts with separate coverage and fro
     'viewCapture',
     'updateCaptureDetails',
     'deleteCapture',
+    'archiveCapture',
+    'restoreCapture',
     'captureLibrary',
     'captureOrganisation',
     'applyCapture',
