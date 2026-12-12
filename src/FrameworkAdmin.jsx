@@ -2362,6 +2362,16 @@ export function FrameworkAdmin({
   const [legacySubmissions, setLegacySubmissions] = useState(false)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
+  // Keep the chosen tab in view when the tab row scrolls sideways, without moving the page.
+  const tabRow = useRef(null)
+  useEffect(() => {
+    const row = tabRow.current
+    const button = row?.querySelector('[aria-current="page"]')
+    if (!button) return
+    if (button.offsetLeft < row.scrollLeft) row.scrollLeft = button.offsetLeft
+    else if (button.offsetLeft + button.offsetWidth > row.scrollLeft + row.clientWidth)
+      row.scrollLeft = button.offsetLeft + button.offsetWidth - row.clientWidth
+  }, [tab])
   const editions = state.masterEditions || []
   const edition = editions.find((v) => v.id === state.selectedEditionId)
   const isDraft = edition?.status === 'DRAFT'
@@ -2735,7 +2745,7 @@ export function FrameworkAdmin({
   )
   return (
     <section className="fa-workspace" aria-label="Framework administration">
-      <nav className="fa-tabs" aria-label="Administration areas">
+      <nav ref={tabRow} className="fa-tabs" aria-label="Administration areas">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             type="button"

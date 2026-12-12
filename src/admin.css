@@ -72,9 +72,46 @@
 .fa-workspace pre {
   color: var(--fa-muted);
 }
+/* The tabs stay on one row: they tighten as the row narrows, then scroll sideways. */
 .fa-tabs {
+  container: tabs / inline-size;
+  position: relative;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--fa-stroke);
   gap: 5px;
+}
+.fa-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+.fa-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+/* All nine tabs need about 1430px as designed, 1300px tightened, 1055px without icons, 950px smallest. */
+@container tabs (max-width: 1440px) {
+  .fa-tabs button {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .fa-tabs button + button {
+    margin-inline-start: -3px;
+  }
+}
+@container tabs (max-width: 1300px) {
+  .fa-tabs button {
+    font-size: 0.84rem;
+  }
+  .fa-tabs button svg {
+    display: none;
+  }
+}
+@container tabs (max-width: 1060px) {
+  .fa-tabs button {
+    font-size: 0.8rem;
+    padding-inline: 6px;
+  }
 }
 .fa-tabs button,
 .fa-index button {
