@@ -43,6 +43,8 @@ function describe(key, value) {
     return ['Answers visible to: ' + (names(true) || 'none'), 'Tracking only: ' + (names(false) || 'none')].join(' · ')
   if (key === 'responseExport')
     return ['Answers downloadable by: ' + (names(true) || 'none'), 'No downloads: ' + (names(false) || 'none')].join(' · ')
+  if (key === 'gradeVisibility')
+    return ['Grades visible to: ' + (names(true) || 'none'), 'No grades: ' + (names(false) || 'none')].join(' · ')
   if (key === 'reopenOnNewQuestions')
     return value.automatic
       ? 'Submitted questionnaires reopen automatically when new questions apply'

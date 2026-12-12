@@ -216,6 +216,15 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
     dict = useQuestionDictionary(),
     root = useRef(null)
   const L = (v) => label(v, lang, dict)
+  // What an outcome or finding is about: a question, a pillar, or the overall grade.
+  const outcomeSubject = (o) =>
+    o.stage === 'Question'
+      ? L(catalog.questions.find((q) => q.id === o.target)?.label) || o.target
+      : o.stage === 'Pillar'
+        ? sectionTitle(catalog.sections.find((s) => s.id === o.target), lang, dict) || o.target
+        : o.stage === 'Overall'
+          ? ''
+          : o.target
   const items = visible(catalog, record.answers, record.source)
   const sections = catalog.sections.filter((s) =>
     items.some((q) => q.section === s.id),
@@ -360,7 +369,7 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
             <h3>Assessment outcomes</h3>
             {outcomes.map((o) => (
               <p key={o.stage + o.target}>
-                {o.stage} · {o.stage==='Question' ? L(catalog.questions.find(q=>q.id===o.target)?.label) || o.target : o.target} — {o.outcome}
+                {[o.stage, outcomeSubject(o)].filter(Boolean).join(' · ')} — {o.outcome}
                 {o.reason && <small> · {o.reason}</small>}
               </p>
             ))}
@@ -370,7 +379,7 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
           <section className="st-outcomes">
             <h3>Developmental findings</h3>
             {findings.map((f, i) => (
-              <p key={i}>{f.text}</p>
+              <p key={i}>{f.stage ? [f.stage, outcomeSubject(f)].filter(Boolean).join(' · ') + ' · ' + f.text : f.text}</p>
             ))}
           </section>
         )}

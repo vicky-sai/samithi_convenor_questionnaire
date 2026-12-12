@@ -54,7 +54,7 @@ const config = {
 
 test('gradation runs grade submitted revisions level by level and keep what they evaluated', async () => {
   const [sub] = await query(
-    `SELECT r.id AS revision,a.version_id AS version,a.unit_id AS unit,cat.code
+    `SELECT r.id AS revision,a.id AS assessment,a.version_id AS version,a.unit_id AS unit,cat.code
     FROM assessment_revision r JOIN assessment a ON a.id=r.assessment_id JOIN category cat ON cat.id=a.category_id
     JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id WHERE c.source_code='initial' AND r.status='FROZEN'`,
   )
@@ -267,4 +267,24 @@ test('gradation runs grade submitted revisions level by level and keep what they
   const retried = await pillarRun()
   assert.deepEqual([retried.id, retried.status, retried.authoritative], [queued, 'COMPLETE', 1])
   assert.deepEqual((await pillarGrades(queued))[pillarIds.get('FV')], ['C', 'GRADED', 1])
+  assert.equal((await run('OVERALL')).processed, 1)
+
+  // Submission detail reports the grades and their findings to accounts that see outcomes.
+  const detail = (rights) =>
+    workspace({ ...admin, rights }, { action: 'submissionDetail', cycleId: 'initial', assessmentId: sub.assessment })
+  const shown = await detail(['responses', 'dashboard'])
+  assert.equal(shown.canGrade, true)
+  const gradeOf = (stage, target) => shown.outcomes.find((o) => o.stage === stage && o.target === target)?.outcome
+  assert.deepEqual([gradeOf('Pillar', 'FV'), gradeOf('Pillar', 'MP'), gradeOf('Overall', 'overall')], ['Grade C', 'Grade C', 'Grade C'])
+  assert.deepEqual(
+    shown.findings.filter((f) => f.stage).map((f) => [f.stage, f.target, f.text]).sort(),
+    [
+      ['Pillar', 'FV', 'Strengthen the pillar · Plan activities · Convenor'],
+      ['Pillar', 'MP', 'Strengthen the pillar · Plan activities · Convenor'],
+    ],
+  )
+  const withheld = await detail(['responses'])
+  assert.equal(withheld.canGrade, false)
+  assert.ok(!withheld.outcomes.some((o) => ['Pillar', 'Overall'].includes(o.stage)))
+  assert.ok(!withheld.findings.some((f) => f.stage))
 })

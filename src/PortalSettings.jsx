@@ -21,6 +21,14 @@ const sections = [
     needs: 'responseVisibility',
   },
   {
+    key: 'gradeVisibility',
+    title: 'Pillar and overall grades',
+    text: 'For the same viewers: whether the submitted answers they open also show the unit’s pillar and overall grades and their findings. ' +
+      'A level that cannot open answers does not see grades either. Portal accounts see grades with the View dashboards permission; convenors do not see them.',
+    options: levelOptions('can see pillar and overall grades'),
+    needs: 'responseVisibility',
+  },
+  {
     key: 'reopenOnNewQuestions',
     title: 'Questions added to an in-progress cycle',
     text: 'When questions switched on in an in-progress cycle apply to a unit that has already submitted. ' +
