@@ -360,7 +360,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–025 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–026 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -417,7 +417,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–025 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–026 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

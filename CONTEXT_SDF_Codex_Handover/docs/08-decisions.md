@@ -11,3 +11,15 @@ The historical [functional notes](01-functional.md) identify questionnaire wordi
 ## Additions to a published version
 
 Approved December 2026. An in-progress cycle can take new questions and answer options without moving to another version. They are written in a working draft and appended to the published version the cycle uses with **Add from draft**. A published version accepts additions only: rows already in it are never changed or removed, so every submitted answer reads as before. The additions are switched off in every cycle that already uses the version, and are included like any other question in cycles created with it later. Each addition is audited against the framework and the cycle.
+
+## Pillar and overall gradation
+
+Approved December 2026 for Levels 2 and 3, following `SDF_Gradation_Requirements.html` and `SDF_Gradation_UI_Prototype.html`.
+
+- **Storage.** Gradation rules, results, inputs and traces are stored in relational tables (migration 026). This replaces the JSON expression tree in [Configurable assessment engine](03-rules.md) for Levels 2 and 3. The original `rule_definition`, `evaluation_result` and `finding` tables stay unchanged.
+- **Configuration.** Each category has its own master default rules in a framework version, with a copy from another category. A cycle uses its bound version's defaults until it takes its own copy, from the master, a previous cycle or another category. District, State and National frameworks are configured the same way.
+- **Changes after a run.** As for question assessment, rules stay editable. After a run, a change needs confirmation, and the existing results are superseded and must be run again.
+- **Runs.** Pillar gradation and overall gradation each have their own manual run. Pillar gradation uses authoritative question outcomes, and overall gradation uses authoritative pillar grades.
+- **Rules.** Each grade's conditions are joined by All, Any or At least N. The default fallback is None, so no grade is assigned automatically. Combinations that no rule covers raise a warning, not a blocking error.
+- **Findings.** Pillar and overall findings are included in the first release.
+- **Visibility.** Who sees grades is configured in Settings.
