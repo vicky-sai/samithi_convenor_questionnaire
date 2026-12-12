@@ -1,6 +1,7 @@
 import {readQuestionRules, writeQuestionRule} from './question-assessment-store.js'
 import { transaction } from './database.js'
 import { clearDraft } from './catalog-store.js'
+import { copyVersionGradeConfigs, deleteVersionGradeConfigs } from './gradation-store.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { levelLabel, levelMaster, levelOf } from '../src/data/admin-levels.js'
 
@@ -150,6 +151,7 @@ export function manageMasterDraft(b, actor, master = masterFrameworkId) {
     } else if (b.mode === 'discard') {
       await clearDraft(q, id)
       await q('DELETE FROM rule_definition WHERE version_id=?', [id])
+      await deleteVersionGradeConfigs(q, id)
       await q("DELETE FROM framework_version WHERE id=? AND status='DRAFT'", [id])
     } else if (blank) {
       // Use the release a first-ever draft gets, so every language is available.
@@ -183,6 +185,7 @@ export function manageMasterDraft(b, actor, master = masterFrameworkId) {
       } else {
         await clearDraft(q, id)
         await q('DELETE FROM rule_definition WHERE version_id=?', [id])
+        await deleteVersionGradeConfigs(q, id)
         await q(
           `UPDATE framework_version dest JOIN framework_version src ON src.id=?
           SET dest.translation_release_id=src.translation_release_id,dest.portal_metadata=src.portal_metadata,
@@ -191,6 +194,8 @@ export function manageMasterDraft(b, actor, master = masterFrameworkId) {
         )
       }
       await copyContents(q, source.id, id)
+      // Gradation defaults are kept per category, so only a draft of the same framework takes them.
+      if (source.framework_id === frame.id) await copyVersionGradeConfigs(q, source.id, id)
     }
     await q(
       'UPDATE framework SET portal_revision=portal_revision+1 WHERE id=?',

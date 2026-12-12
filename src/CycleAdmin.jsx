@@ -11,6 +11,7 @@ import {
   masterFrameworkId,
 } from './data/cycle-questionnaire.js'
 import { CycleSetupProgress } from './CycleSetupProgress.jsx'
+import { CycleGradation } from './CycleGradation.jsx'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
@@ -77,6 +78,7 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
+  const [retrying, setRetrying] = useState(null)
   const [extending, setExtending] = useState(null)
   const [adding, setAdding] = useState(null)
   const [step,setStep] = useState(0)
@@ -86,6 +88,7 @@ export function CycleAdmin({
   const returnButton = useRef(null)
   const original = useRef(null)
   const [coverageGuard, setCoverageGuard] = useState(false)
+  const [gradationGuard, setGradationGuard] = useState(false)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [category, setCategory] = useState('')
@@ -112,7 +115,7 @@ export function CycleAdmin({
       returnButton.current = null
     }
   }, [editing, step])
-  const navigationGuard = busy ? 'busy' : coverageGuard || (changed ? 'cycle' : false)
+  const navigationGuard = busy ? 'busy' : coverageGuard || gradationGuard || (changed ? 'cycle' : false)
   useEffect(() => {
     guard(navigationGuard)
     return () => guard(false)
@@ -264,7 +267,7 @@ export function CycleAdmin({
   }
   async function navigate(next) {
     if (step === next || busy) return
-    if (step === 2) {
+    if (step >= 2) {
       if (!(await canLeave())) return
       // Coverage operations can change the revision, confirmation and status.
       edit(previous, next)
@@ -272,7 +275,7 @@ export function CycleAdmin({
     }
     if (next > step && (changed || !draft.id) &&
       (!form.current?.reportValidity() || !validDetails())) return
-    if (next === 2 && (changed || !draft.id)) return save(true)
+    if (next >= 2 && (changed || !draft.id)) return save(true, next)
     setError('')
     setStep(next)
   }
@@ -290,7 +293,7 @@ export function CycleAdmin({
       assessed ? 'Save and replace results' : 'Save changes',
     )
   }
-  async function save(continueToCoverage) {
+  async function save(continueToCoverage, nextStep = 2) {
     if (saving.current || !form.current?.reportValidity() || !validDetails()) return
     const live = frozen && !same(draft.questionnaire, previous?.questionnaire)
     let confirmRerun = live && previous.assessmentStarted
@@ -309,7 +312,7 @@ export function CycleAdmin({
         result = await api('saveCycle', { cycle: { ...draft, deferSnapshot: true, confirmRerun: true } })
       }
       onSaved(result)
-      if (continueToCoverage) edit(result.cycles.find(c => c.id === result.id), 2)
+      if (continueToCoverage) edit(result.cycles.find(c => c.id === result.id), nextStep)
       else setDraft(null)
       const change = result.questionChange
       setMessage(['Assessment cycle saved.',
@@ -317,6 +320,7 @@ export function CycleAdmin({
         ...(change?.waiting ? [change.waiting + (change.waiting === 1 ? ' submission needs' : ' submissions need') + ' answers to added questions. Extend the close date, then reopen them from View Submissions.'] : []),
         ...(change?.held?.length ? [change.held.length + (change.held.length === 1 ? ' submission has' : ' submissions have') + ' new questions to answer and ' + (change.held.length === 1 ? 'stays' : 'stay') + ' submitted until reopened from View Submissions: ' + change.held.join(', ') + '.'] : []),
         ...(change?.superseded ? ['Earlier question assessment results were superseded. Run the question assessment again.'] : []),
+        ...(result.gradationIssues?.length ? ['Check the gradation rules, which cannot be used as they are: ' + result.gradationIssues.join('; ')] : []),
       ].join(' '))
     } catch (e) {
       setError(e.message)
@@ -333,14 +337,31 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
-  async function assess(cycle) {
+  // Question assessment, then pillar gradation, then overall gradation: each a separate run.
+  // Revisions that fail are set aside so the rest go on; a retry queues them again.
+  const runNames = { question: 'question assessment', PILLAR: 'pillar gradation', OVERALL: 'overall gradation' }
+  async function assess(cycle, kind = 'question', retry = false) {
     setBusy(true)
     setError('')
     setMessage('')
+    setRetrying(null)
     try {
-      const {processed,pending}=await api('runQuestionAssessment',{cycleId:cycle.id})
-      setMessage(cycle.name + ' · ' + (processed ? processed + ' submitted revisions assessed.' : 'No new submitted revisions with configured rules to assess.') +
-        (pending ? ' '+pending+' queued. Run again to continue.' : ''))
+      const { processed, pending, failed, unconfigured } = kind === 'question'
+        ? await api('runQuestionAssessment', { cycleId: cycle.id, ...(retry && { retry: true }) })
+        : await api('runGradation', { cycleId: cycle.id, stage: kind, ...(retry && { retry: true }) })
+      const done = kind === 'question' ? 'assessed' : 'graded'
+      setMessage([
+        cycle.name + ' · ' + (processed
+          ? processed + ' submitted revisions ' + done + '.'
+          : kind === 'question'
+            ? 'No new submitted revisions with configured rules to assess.'
+            : 'No new submitted revisions ready for ' + runNames[kind] + '.' +
+              (kind === 'OVERALL' ? ' Overall gradation uses the pillar grades, so run pillar gradation first.' : ' Pillar gradation uses the question assessment results, so run that first.')),
+        ...(pending ? [pending + ' queued. Run again to continue.'] : []),
+        ...(failed ? [failed + (failed === 1 ? ' revision' : ' revisions') + ' could not be processed and ' + (failed === 1 ? 'was' : 'were') + ' set aside. The reason is recorded with each run; retry once the cause is fixed.'] : []),
+        ...(unconfigured?.length ? ['Not ' + done + ' for lack of rules: ' + unconfigured.join(', ') + '.'] : []),
+      ].join(' '))
+      if (failed) setRetrying({ cycle, kind })
     } catch(e) {setError(e.message)} finally {setBusy(false)}
   }
   // Deactivation is reversible: the cycle keeps its status, coverage and submissions.
@@ -405,7 +426,9 @@ export function CycleAdmin({
       <button type="button" className="st-link" disabled={navigationGuard === 'busy'} onClick={close}>← Assessment cycles</button>
       <div className="fa-heading-line"><h2 ref={setupHeading} tabIndex={-1}>{draft.id ? previous?.name || draft.name : 'Add assessment cycle'}</h2></div>
       <CycleSetupProgress current={step} onSelect={navigate} disabled={navigationGuard === 'busy'} />
-      {step === 2 ? (
+      {step === 3 && previous ? (
+        <CycleGradation key={draft.id} cycle={previous} frameworks={frameworks} api={api} guard={setGradationGuard} />
+      ) : step === 2 ? (
         <OrganisationSnapshots key={draft.id} embedded cycles={cycles} initialCycle={draft.id}
           configure={configure} publish={publish} api={api} refresh={refresh} guard={setCoverageGuard} />
       ) : (
@@ -602,7 +625,10 @@ export function CycleAdmin({
           ? <button type="button" className="primary" disabled={busy} onClick={() => navigate(step + 1)}>
               {step === 0 ? 'Next: Questions and settings' : changed || !draft.id ? 'Save and continue to unit coverage' : 'Next: Unit coverage'}
             </button>
-          : <button type="button" className="fa-action" disabled={navigationGuard === 'busy'} onClick={close}>Back to assessment cycles</button>}
+          : <>
+              {step === 2 && <button type="button" className="primary" disabled={navigationGuard === 'busy'} onClick={() => navigate(3)}>Next: Gradation</button>}
+              <button type="button" className="fa-action" disabled={navigationGuard === 'busy'} onClick={close}>Back to assessment cycles</button>
+            </>}
       </div>
     </section>
   )
@@ -624,6 +650,13 @@ export function CycleAdmin({
         </button>
       </div>
       {message && <p role="status">{message}</p>}
+      {retrying && (
+        <div className="fa-actions">
+          <button type="button" className="fa-action" disabled={busy} onClick={() => assess(retrying.cycle, retrying.kind, true)}>
+            Retry the revisions set aside
+          </button>
+        </div>
+      )}
       {error && !draft && (
         <p className="fa-error" role="alert">
           {error}
@@ -681,7 +714,11 @@ export function CycleAdmin({
           </div>
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           {(publish || assessment) && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
-            <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
+            <>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'PILLAR')}>Run pillar gradation</button>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'OVERALL')}>Run overall gradation</button>
+            </>}
           {configure && c.status === 'open' && c.closesOn && (
             <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
               onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>

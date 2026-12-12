@@ -6,6 +6,8 @@ import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { bindSources } from '../src/framework.js'
 import { cycleActiveSql } from './cycle-window.js'
+import { isolated, setAside } from './job-isolation.js'
+import { supersedeGradation } from './gradation-store.js'
 import {
   evaluateQuestion,
   evidenceInputs,
@@ -32,10 +34,12 @@ const cycleRuns = `FROM evaluation_run e JOIN assessment_revision r ON r.id=e.re
 // cycle run, so the unit is assessed again if it is added back.
 export async function supersedeUnitAssessment(q, cycleId, unitIds) {
   const units = unitIds.map(() => '?').join(',')
+  // Grades made from these outcomes go with them.
+  await supersedeGradation(q, cycleId, { units: unitIds })
   await q(
     `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id
     JOIN assessment a ON a.id=r.assessment_id SET j.status='SUPERSEDED'
-    WHERE a.cycle_id=? AND a.unit_id IN (${units}) AND e.engine_version=? AND j.status='QUEUED'`,
+    WHERE a.cycle_id=? AND a.unit_id IN (${units}) AND e.engine_version=? AND j.status IN ('QUEUED','ERROR')`,
     [cycleId, ...unitIds, engine],
   )
   await q(
@@ -55,10 +59,12 @@ export async function cycleAssessmentStarted(q, cycleId) {
 // current configuration. They are kept for the record, but are relabelled and made
 // non-authoritative, so the next run assesses every submitted revision again.
 export async function supersedeCycleAssessment(q, cycleId) {
+  // Grades made from these outcomes go with them.
+  await supersedeGradation(q, cycleId)
   await q(
     `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id
     JOIN assessment a ON a.id=r.assessment_id SET j.status='SUPERSEDED'
-    WHERE a.cycle_id=? AND e.engine_version=? AND j.status='QUEUED'`,
+    WHERE a.cycle_id=? AND e.engine_version=? AND j.status IN ('QUEUED','ERROR')`,
     [cycleId, engine],
   )
   const updated = await q(
@@ -69,7 +75,7 @@ export async function supersedeCycleAssessment(q, cycleId) {
   return updated.affectedRows
 }
 
-async function enqueue(cycleCode, actor) {
+async function enqueue(cycleCode, actor, retry = false) {
   return transaction(async (q) => {
     const [c] = await q(
       `SELECT c.AssessmentCycleID AS id,${closed} AS ready,${cycleActiveSql('c.')} AS active FROM assessment_cycle c WHERE c.source_code=? FOR UPDATE`,
@@ -86,6 +92,14 @@ async function enqueue(cycleCode, actor) {
           'Question assessment is available after the submission window closes.',
         ),
         { status: 409 },
+      )
+    // Revisions set aside after failing are queued again on request.
+    if (retry)
+      await q(
+        `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id
+        JOIN assessment a ON a.id=r.assessment_id SET j.status='QUEUED',e.status='QUEUED',e.reason='Manual assessment · retry'
+        WHERE a.cycle_id=? AND e.engine_version=? AND j.status='ERROR'`,
+        [c.id, engine],
       )
     const queued = await q(
       `INSERT INTO evaluation_run(revision_id,version_id,engine_version,status,reason)
@@ -128,6 +142,15 @@ async function processNext(cycleId) {
       [engine, cycleId],
     )
     if (!job) return false
+    // A failure sets this revision aside, so it no longer blocks the rest of the queue.
+    const { error } = await isolated(q, () => assessRevision(q, job, cycleId))
+    if (!error) return true
+    await setAside(q, job, error)
+    return 'failed'
+  })
+}
+
+async function assessRevision(q, job, cycleId) {
     const [version] = await q('SELECT * FROM framework_version WHERE id=?', [
       job.version_id,
     ])
@@ -225,21 +248,26 @@ async function processNext(cycleId) {
       "UPDATE evaluation_run SET status='COMPLETE',authoritative=1 WHERE id=?",
       [job.run_id],
     )
-    return true
-  })
 }
 
-export async function runQuestionAssessments(cycleCode, actor) {
-  const cycleId = await enqueue(cycleCode, actor)
-  let processed = 0
-  while (processed < 5 && (await processNext(cycleId))) processed++
+export async function runQuestionAssessments(cycleCode, actor, retry = false) {
+  const cycleId = await enqueue(cycleCode, actor, retry === true)
+  let processed = 0,
+    failed = 0
+  while (processed + failed < 5) {
+    const next = await processNext(cycleId)
+    if (!next) break
+    if (next === 'failed') failed++
+    else processed++
+  }
   const [row] = await query(
-    `SELECT COUNT(*) AS pending FROM evaluation_job j JOIN evaluation_run e ON e.id=j.run_id
+    `SELECT COALESCE(SUM(j.status='QUEUED'),0) AS pending,COALESCE(SUM(j.status='ERROR'),0) AS failed
+    FROM evaluation_job j JOIN evaluation_run e ON e.id=j.run_id
     JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
-    WHERE a.cycle_id=? AND e.engine_version=? AND j.status='QUEUED'`,
+    WHERE a.cycle_id=? AND e.engine_version=?`,
     [cycleId, engine],
   )
-  return { processed, pending: row.pending }
+  return { processed, pending: Number(row.pending), failed: Number(row.failed) }
 }
 
 export async function questionOutcomes(q, revision) {
@@ -275,4 +303,15 @@ export async function questionOutcomes(q, revision) {
       })
   }
   return { outcomes: [...results.values()], findings }
+}
+
+// Revisions set aside after failing, until a retry queues them again.
+export async function failedAssessments(q, cycleId) {
+  const [row] = await q(
+    `SELECT COUNT(*) AS failed FROM evaluation_job j JOIN evaluation_run e ON e.id=j.run_id
+    JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+    WHERE a.cycle_id=? AND e.engine_version=? AND j.status='ERROR'`,
+    [cycleId, engine],
+  )
+  return Number(row.failed)
 }

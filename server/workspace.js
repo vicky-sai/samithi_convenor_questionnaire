@@ -1,10 +1,12 @@
 import { unitProfileConfirmed, unitProfileFields } from '../src/framework.js'
 import { once } from './idempotency.js'
-import {runQuestionAssessments} from './question-assessment-job.js'
+import {failedAssessments, runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
 import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
+import { runGradation, unconfiguredCategories } from './gradation-job.js'
+import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -932,6 +934,8 @@ async function manage(p, b, cycle) {
     } else {
       if (!f.draft) reject(400, 'Save a draft before publishing.')
       validateCatalog(f.draft, null, true)
+      const gradeIssues = await publishIssues(id, b.editionId, f.draft)
+      if (gradeIssues.length) reject(400, gradeIssues[0])
       const missing = missingQuestionTranslation(
         f.draft,
         await languagePacks(query, null, f.draft.translationReleaseId),
@@ -1186,13 +1190,45 @@ export async function workspace(p, b) {
   if (b.action === 'runQuestionAssessment') {
     requireAny(p,['assessment','publish'])
     if (typeof b.cycleId !== 'string') reject(400,'Choose an assessment cycle.')
-    if (b.requestKey === undefined) return runQuestionAssessments(b.cycleId,p.phone)
+    // A retry queues again the revisions set aside after failing.
+    const retry = b.retry === true
+    if (b.requestKey === undefined) return runQuestionAssessments(b.cycleId,p.phone,retry)
     return once(p.phone,b,async q => {
-      const value = await runQuestionAssessments(b.cycleId,p.phone)
+      const value = await runQuestionAssessments(b.cycleId,p.phone,retry)
       const batch = await q(`INSERT INTO question_assessment_batch(cycle_id,processed_count,pending_count)
         SELECT AssessmentCycleID,?,? FROM assessment_cycle WHERE source_code=?`,[value.processed,value.pending,b.cycleId])
       return {id:batch.insertId,value}
-    }, async (q,id) => (await q('SELECT processed_count AS processed,pending_count AS pending FROM question_assessment_batch WHERE id=?',[id]))[0])
+    }, async (q,id) => {
+      const [batch] = await q('SELECT cycle_id,processed_count AS processed,pending_count AS pending FROM question_assessment_batch WHERE id=?',[id])
+      return { processed: batch.processed, pending: batch.pending, failed: await failedAssessments(q, batch.cycle_id) }
+    })
+  }
+  // Pillar and overall gradation each have their own manual run.
+  if (b.action === 'runGradation') {
+    requireAny(p, ['assessment', 'publish'])
+    if (typeof b.cycleId !== 'string') reject(400, 'Choose an assessment cycle.')
+    const retry = b.retry === true
+    if (b.requestKey === undefined) return runGradation(b.cycleId, b.stage, p.phone, retry)
+    return once(p.phone, b, async (q) => {
+      const value = await runGradation(b.cycleId, b.stage, p.phone, retry)
+      const batch = await q(
+        `INSERT INTO grade_batch(cycle_id,level,processed_count,pending_count,failed_count)
+        SELECT AssessmentCycleID,?,?,?,? FROM assessment_cycle WHERE source_code=?`,
+        [b.stage, value.processed, value.pending, value.failed, b.cycleId],
+      )
+      return { id: batch.insertId, value }
+    }, async (q, id) => {
+      const [batch] = await q(
+        'SELECT cycle_id,level,processed_count AS processed,pending_count AS pending,failed_count AS failed FROM grade_batch WHERE id=?',
+        [id],
+      )
+      return {
+        processed: batch.processed,
+        pending: batch.pending,
+        failed: batch.failed,
+        unconfigured: await unconfiguredCategories(q, batch.cycle_id, batch.level),
+      }
+    })
   }
   if (
     ['trackerCycles', 'cycleTracker', 'submissionDetail', 'workbookRevisions'].includes(b.action)
@@ -1287,6 +1323,24 @@ export async function workspace(p, b) {
       ),
     }
   }
+  // Master default gradation rules of a framework edition, per category.
+  if (b.action === 'gradation') {
+    if (!permitsAny(p, editRights)) reject(403, 'Framework access required.')
+    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'))
+  }
+  if (b.action === 'saveGradation') {
+    requireRight(p, 'assessment')
+    return saveGradation(await selectedMaster(b), b, p.phone)
+  }
+  // A cycle's own gradation rules, per category.
+  if (b.action === 'cycleGradation') {
+    requireAny(p, ['cycles', 'assessment', 'publish'])
+    return cycleGradationView(b.cycleId, permits(p, 'assessment'))
+  }
+  if (b.action === 'saveCycleGradation') {
+    requireRight(p, 'assessment')
+    return saveCycleGradation(b, p.phone)
+  }
   if (b.action === 'cycleMaster') {
     requireAny(p, ['cycles', 'assessment'])
     const catalog =
@@ -1333,10 +1387,14 @@ export async function workspace(p, b) {
   }
   if (b.action === 'saveCycle') {
     requireAny(p, ['cycles', 'assessment'])
-    return saveCycle(b.cycle, p.phone, undefined, {
+    const result = await saveCycle(b.cycle, p.phone, undefined, {
       authorise: (needs) => requireAll(p, needs.size ? needs : ['cycles']),
       reopenAffected: (q, change) => reopenAffected(q, p, change),
     })
+    // Changed questions can leave gradation rules naming indicators no longer graded.
+    // The cycle is already saved, so this advisory check never fails the request.
+    const gradationIssues = await cycleGradationIssues(result.id).catch(() => [])
+    return gradationIssues.length ? { ...result, gradationIssues } : result
   }
   if (b.action === 'extendCycleClose') {
     requireRight(p, 'cycles')

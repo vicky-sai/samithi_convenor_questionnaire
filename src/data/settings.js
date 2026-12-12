@@ -9,6 +9,9 @@ export const settingDefaults = {
   responseVisibility: { district: true, state: true, national: true },
   // Whether those viewers can also print or download the answers they can open.
   responseExport: { district: true, state: true, national: true },
+  // Whether those viewers also see the pillar and overall grades and their findings with
+  // the answers they can open. Off by default, so grades stay with administrators.
+  gradeVisibility: { district: false, state: false, national: false },
   // Whether a submitted questionnaire reopens by itself when a question newly
   // switched on in its cycle applies to it. Off: it stays submitted until reopened.
   reopenOnNewQuestions: { automatic: true },
@@ -19,6 +22,7 @@ export const settingDefaults = {
 const settingMessages = {
   responseVisibility: 'Choose whether each level can view answers.',
   responseExport: 'Choose whether each level can download answers.',
+  gradeVisibility: 'Choose whether each level can see grades.',
   reopenOnNewQuestions: 'Choose whether questionnaires reopen automatically.',
   previousCycleAnswers: 'Choose whether convenors see previous answers.',
 }

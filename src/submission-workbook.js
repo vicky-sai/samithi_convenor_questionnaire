@@ -85,7 +85,7 @@ export function submissionSheets() {
 
 export function appendSubmission(
   sheets,
-  { header: h, record, catalog, outcomes = [], findings = [], canEvaluate },
+  { header: h, record, catalog, outcomes = [], findings = [], canEvaluate, canGrade = canEvaluate },
 ) {
   const common = [
     h.cycleName,
@@ -96,11 +96,13 @@ export function appendSubmission(
     h.revisionNo,
     h.submittedAt,
   ]
-  const unavailable =
-    canEvaluate === false ? 'Outcome access restricted' : 'No recorded outcome'
+  // Pillar and overall grades have their own access, which follows outcomes unless set.
+  const restricted = (allowed) => (allowed === false ? 'Outcome access restricted' : 'No recorded outcome')
+  const unavailable = restricted(canEvaluate),
+    ungraded = restricted(canGrade)
   const forStage = (stage) =>
     outcomes.filter((r) => r.stage.toUpperCase() === stage)
-  const explain = (result) =>
+  const explain = (result, allowed = canEvaluate) =>
     [
       result?.reason,
       ...findings
@@ -111,7 +113,7 @@ export function appendSubmission(
       .join('\n') ||
     (result
       ? 'No explanation recorded'
-      : canEvaluate === false
+      : allowed === false
         ? ''
         : 'No assessment outcome recorded for this revision')
   const questions = forStage('QUESTION')
@@ -146,13 +148,13 @@ export function appendSubmission(
     sheets[1].rows.push([
       ...common,
       sectionTitle(catalog.sections.find((s) => s.id === id)) || id,
-      r?.outcome || unavailable,
-      explain(r),
+      r?.outcome || ungraded,
+      explain(r, canGrade),
     ])
   }
   const overall = forStage('OVERALL')
   for (const r of overall.length ? overall : [null])
-    sheets[2].rows.push([...common, r?.outcome || unavailable, explain(r)])
+    sheets[2].rows.push([...common, r?.outcome || ungraded, explain(r, canGrade)])
 }
 
 const escape = (value) =>

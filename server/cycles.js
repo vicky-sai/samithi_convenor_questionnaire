@@ -417,6 +417,11 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
           [cycle, version.framework_id, version.category_id, version.id],
         )
       }
+      // A category taken out of a draft cycle takes its own gradation rules with it.
+      await q(
+        'DELETE FROM grade_config WHERE cycle_id=? AND category_id NOT IN (SELECT category_id FROM cycle_framework WHERE cycle_id=?)',
+        [cycle, cycle],
+      )
     }
     if (old?.status === 'draft')
       await q(

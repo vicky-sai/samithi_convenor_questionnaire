@@ -14,6 +14,7 @@ import {
 import { selectionInstruction } from './data/selection-instruction.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
+import { GradationAdmin } from './GradationAdmin.jsx'
 import { PermissionList } from './PermissionList.jsx'
 import { grants as roleDefaults, allowedRights, canEditTranslations } from './data/roles.js'
 import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
@@ -21,6 +22,7 @@ import { createPortal } from 'react-dom'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ArchiveRestore,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -82,6 +84,7 @@ const actionNames = {
   saveAccount: 'Updated an account',
   reopenForm: 'Reopened a submission',
   saveCycle: 'Updated an assessment cycle',
+  saveGradation: 'Saved gradation rules',
 }
 const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))
 const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
@@ -1858,6 +1861,7 @@ const headings = {
   section: 'Sections and pillars',
   question: 'Questions / Indicators',
   point: 'Sai Connect Data Points',
+  gradation: 'Gradation',
   translations: 'Translation',
 }
 function definitionList(catalog, kind) {
@@ -2901,6 +2905,7 @@ export function FrameworkAdmin({
                 [BookOpen, 'section'],
                 [ListChecks, 'question'],
                 [GitBranch, 'point'],
+                [Award, 'gradation'],
                 [Languages, 'translations'],
               ].map(([Icon, k]) => (
                 <button
@@ -2923,7 +2928,15 @@ export function FrameworkAdmin({
                 </button>
               ))}
             </aside>
-            {kind === 'translations' ? (
+            {kind === 'gradation' ? (
+              <GradationAdmin
+                key={kind + edition?.id}
+                api={api}
+                editionId={edition?.id}
+                level={level}
+                catalog={catalog}
+              />
+            ) : kind === 'translations' ? (
               <Translations
                 key={kind + edition?.id}
                 editionId={edition?.id}

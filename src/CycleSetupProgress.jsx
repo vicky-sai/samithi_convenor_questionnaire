@@ -1,6 +1,6 @@
 import React from 'react'
 
-const stages = ['Cycle details', 'Questions and settings', 'Unit coverage']
+const stages = ['Cycle details', 'Questions and settings', 'Unit coverage', 'Gradation']
 
 export function CycleSetupProgress({ current, onSelect, disabled }) {
   return (

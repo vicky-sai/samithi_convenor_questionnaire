@@ -255,6 +255,10 @@ test('independent grants follow each typed assignment and locale across forms, t
   )
   await saveSetting({ key: 'responseExport', value: { district: true, state: true, national: true }, revision: 1 }, '9000000109')
   await request('submissionDetail', { ...viewer, assessmentId: submitted.assessmentId, output: 'pdf' })
+  // Pillar and overall grades stay hidden from viewers until switched on for their level.
+  assert.equal(opened.canGrade, false)
+  await saveSetting({ key: 'gradeVisibility', value: { district: true, state: true, national: true }, revision: 0 }, '9000000109')
+  assert.equal((await request('submissionDetail', { ...viewer, assessmentId: submitted.assessmentId })).canGrade, true)
   await saveSetting({ key: 'responseVisibility', value: hidden, revision: 0 }, '9000000109')
   await assert.rejects(saveSetting({ key: 'responseVisibility', value: hidden, revision: 0 }, '9000000109'), { status: 409 })
   await assert.rejects(saveSetting({ key: 'responseVisibility', value: { district: false }, revision: 1 }, '9000000109'), { status: 400 })

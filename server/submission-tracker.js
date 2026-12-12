@@ -1,4 +1,5 @@
 import {questionOutcomes} from './question-assessment-job.js'
+import { gradeOutcomes } from './gradation-results.js'
 import { query, transaction, json } from './database.js'
 import { readForms } from './form-store.js'
 import { versionCatalog } from './store.js'
@@ -231,7 +232,8 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national', canO
 export async function submittedDetail(
   scope,
   body,
-  { canExport, canWorkbook = false, canEvaluate = true, canOpen = () => true },
+  // canGrade, for pillar and overall grades, follows canEvaluate unless decided per unit.
+  { canExport, canWorkbook = false, canEvaluate = true, canGrade = canEvaluate, canOpen = () => true },
 ) {
   if (
     !Number.isSafeInteger(body.assessmentId) ||
@@ -249,6 +251,7 @@ export async function submittedDetail(
   if (!canOpen(row))
     throw problem(403, 'Answers are not shown at your level. The tracker still shows which units have submitted.')
   if (perUnit) canExport = canExport(row)
+  if (typeof canGrade === 'function') canGrade = canGrade(row)
   if (body.output && body.output !== 'workbook' && !canExport)
     throw problem(403, 'Answers cannot be printed or downloaded at your level.')
   const revisionNo = body.revisionNo ?? row.revisionNo
@@ -266,7 +269,7 @@ export async function submittedDetail(
     })
     const [run] = canEvaluate
       ? await q(
-          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.engine_version<>'question-assessment-v1' AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
+          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.engine_version NOT IN ('question-assessment-v1','pillar-gradation-v1','overall-gradation-v1') AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
           [row.assessmentId, rev.id],
         )
       : []
@@ -283,13 +286,14 @@ export async function submittedDetail(
         )
       : []
     const levelOne=canEvaluate ? await questionOutcomes(q,rev.id) : {outcomes:[],findings:[]}
+    const graded = canGrade ? await gradeOutcomes(q, rev.id) : { outcomes: [], findings: [] }
     return {
       f,
       revisions: revisions.map(({ number, submittedAt }) => ({
         number,
         submittedAt,
       })),
-      outcomes: [...outcomes,...levelOne.outcomes],
+      outcomes: [...outcomes,...levelOne.outcomes,...graded.outcomes],
       findings: findings.map(({ target, details }) => {
         const data = json(details)
         return {
@@ -307,7 +311,7 @@ export async function submittedDetail(
                   .filter((v) => typeof v === 'string')
                   .join(' · ') || target,
         }
-      }).concat(levelOne.findings),
+      }).concat(levelOne.findings, graded.findings),
     }
   }, true)
   const { f, revisions, outcomes, findings } = result
@@ -362,7 +366,7 @@ export async function submittedDetail(
     catalog: formCatalog(catalog),
     locales: locales.map((l) => l.code),
     revisions,
-    canExport, canWorkbook, canEvaluate,
+    canExport, canWorkbook, canEvaluate, canGrade,
     outcomes,
     findings,
   }

@@ -7,6 +7,7 @@ const references = {
   submit: 'submitted_revision_id',
   publishConfig: 'published_version_id',
   runQuestionAssessment: 'batch_id',
+  runGradation: 'grade_batch_id',
   generateSnapshot: 'snapshot_import_id',
   regenerateSnapshot: 'snapshot_import_id',
   applyCapture: 'snapshot_import_id',
