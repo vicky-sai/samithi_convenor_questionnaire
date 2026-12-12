@@ -88,10 +88,12 @@ test('master gradation rules are kept per category on working drafts and checked
       {
         level: 'OVERALL', pillar: null, fallback: 'NONE',
         rules: [
+          // (o1 AND o2) OR o3: AND and OR combined are stored with a join per condition.
           rule('A', 1, [
             condition('o1', 'pillarGrade', { scope: null, subject: 'FV', members: [], operator: 'eq', value: 'A' }),
-            condition('o2', 'allMeet', { scope: 'all', classification: 'E', members: ['F', 'PF'], operator: 'eq', value: true, empty: 'true' }),
-          ]),
+            { ...condition('o2', 'allMeet', { scope: 'all', classification: 'E', members: ['F', 'PF'], operator: 'eq', value: true, empty: 'true' }), connector: 'and' },
+            { ...condition('o3', 'completeness', { scope: 'all', members: [], value: 100 }), connector: 'or' },
+          ], 'mixed'),
         ],
         guidance: [],
       },
@@ -108,6 +110,8 @@ test('master gradation rules are kept per category on working drafts and checked
   const saved = await save()
   assert.equal(saved.revision, 1)
   assert.deepEqual(cleanConfig(saved.config), cleanConfig(config))
+  const overallRule = saved.config.sets.find((s) => s.level === 'OVERALL').rules[0]
+  assert.deepEqual([overallRule.join, overallRule.conditions.map((c) => c.connector)], ['mixed', [null, 'and', 'or']])
   await rejects(save(), 409)
   const view = await act('gradation', { editionId: draft })
   assert.equal(view.editable, true)

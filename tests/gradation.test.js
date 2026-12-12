@@ -15,6 +15,7 @@ import {
   pillarContext,
   pillarRules,
   pillarValue,
+  ruleGroups,
   ruleText,
   setErrors,
   setIssues,
@@ -234,6 +235,42 @@ test('without a satisfied rule: fallback C, no match, or not applicable', () => 
   assert.equal(ud.status, 'UNABLE_TO_DETERMINE')
   const na = evaluateSet(set('PILLAR', rules, { fallback: 'C' }), p1({ Q1: 'NA', Q2: 'NA', Q3: 'NA' }), scope)
   assert.deepEqual([na.status, na.code], ['NOT_APPLICABLE', 'NA'])
+})
+
+test('AND and OR combine, AND first: a rule is met when every condition of any one group is met', () => {
+  const e = indicatorCondition('allMeet', { classification: 'E', operator: 'eq', value: true })
+  const core = indicatorCondition('allMeet', { classification: 'C', operator: 'eq', value: true, connector: 'or' })
+  const d = indicatorCondition('allMeet', { classification: 'D', operator: 'eq', value: true, connector: 'and' })
+  const mixed = rule('A', 1, [{ ...e, connector: null }, core, d], 'mixed')
+  const s = set('PILLAR', [mixed])
+  assert.deepEqual(setErrors(s, scope), [])
+  assert.deepEqual(ruleGroups(mixed), [[0], [1, 2]])
+  assert.match(ruleText(mixed, scope, 'PILLAR'), /^All Essential indicators fulfilled = Yes OR \(All Core .* AND All Developmental .*\)$/)
+  const status = (o) => evaluateSet(s, p1(o), scope).status
+  // E OR (C AND D). Read left to right, ((E OR C) AND D), the first case would not be met.
+  assert.equal(status({ Q1: 'F', Q2: 'F', Q3: 'NF' }), 'GRADED')
+  assert.equal(status({ Q1: 'NF', Q2: 'F', Q3: 'NF' }), 'NO_MATCH')
+  assert.equal(status({ Q1: 'NF', Q2: 'F', Q3: 'F' }), 'GRADED')
+  assert.equal(status({ Q1: 'NF', Q2: 'F', Q3: 'UA' }), 'UNABLE_TO_DETERMINE')
+  assert.equal(status({ Q1: 'UA', Q2: 'F', Q3: 'F' }), 'GRADED')
+  // Each join must be chosen, and only combined rules carry joins.
+  const broken = (change) => {
+    const copy = structuredClone(s)
+    change(copy.rules[0])
+    return setErrors(copy, scope).join()
+  }
+  assert.match(broken((r) => (r.conditions[2].connector = null)), /choose AND or OR/)
+  assert.match(broken((r) => (r.conditions[0].connector = 'and')), /choose AND or OR/)
+  assert.match(broken((r) => (r.join = 'all')), /only AND and OR combined/)
+  // Stored canonically: joins that are all the same become All or Any.
+  const clean = (r) => cleanConfig({ pillars: {}, sets: [set('PILLAR', [r])] }).sets[0].rules[0]
+  assert.deepEqual(clean(mixed).conditions.map((c) => c.connector), [null, 'or', 'and'])
+  assert.equal(clean(mixed).join, 'mixed')
+  const sameJoins = { ...mixed, conditions: mixed.conditions.map((c, i) => ({ ...c, connector: i ? 'or' : null })) }
+  assert.equal(clean(sameJoins).join, 'any')
+  assert.ok(clean(sameJoins).conditions.every((c) => !('connector' in c)))
+  assert.ok(clean({ ...mixed, join: 'all' }).conditions.every((c) => !('connector' in c)))
+  assert.notEqual(criteriaText(s, scope, 'P1'), criteriaText(set('PILLAR', [clean({ ...mixed, join: 'all' })]), scope, 'P1'))
 })
 
 test('“At least N” needs N conditions met', () => {

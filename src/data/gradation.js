@@ -10,8 +10,12 @@ export const fallbacks = { NONE: 'No matching grade · configuration review', C:
 export const joins = {
   all: 'All conditions (AND)',
   any: 'Any condition (OR)',
+  mixed: 'AND and OR between conditions',
   minimum: 'At least N conditions',
 }
+// The join before a condition in a rule that mixes AND and OR. AND is read first: conditions
+// joined by AND form a group, and the rule is met when every condition of any one group is met.
+export const connectors = { and: 'AND', or: 'OR' }
 export const emptyGroups = {
   unknown: 'Unknown',
   true: 'Satisfied',
@@ -173,7 +177,25 @@ export function ruleText(rule, scope, level) {
   const parts = (rule?.conditions || []).map((c) => conditionText(c, scope, level))
   if (!parts.length) return 'No conditions configured'
   if (rule.join === 'minimum') return `At least ${rule.min} of: ${parts.join('; ')}`
+  if (rule.join === 'mixed')
+    return ruleGroups(rule)
+      .map((g) => (g.length > 1 ? '(' + g.map((i) => parts[i]).join(' AND ') + ')' : parts[g[0]]))
+      .join(' OR ')
   return parts.join(rule.join === 'any' ? ' OR ' : ' AND ')
+}
+
+// The groups of a rule's conditions, by position: conditions joined by AND share a group, and
+// OR starts a new one. All is one group and Any a group per condition.
+export function ruleGroups(rule) {
+  const conditions = rule?.conditions || []
+  if (rule?.join === 'any') return conditions.map((_, i) => [i])
+  if (rule?.join !== 'mixed') return [conditions.map((_, i) => i)]
+  const groups = []
+  conditions.forEach((c, i) => {
+    if (!i || c?.connector === 'or') groups.push([])
+    groups.at(-1).push(i)
+  })
+  return groups
 }
 
 // ---- Validation ---------------------------------------------------------------------
@@ -242,6 +264,11 @@ function checkSet(set, scope, pillars, review) {
     seenPriorities.add(rule.priority)
     if (!Object.hasOwn(joins, rule.join)) fail(`${where}: choose how its conditions are joined.`)
     const conditions = Array.isArray(rule.conditions) ? rule.conditions : []
+    if (rule.join === 'mixed') {
+      if (conditions[0]?.connector != null || conditions.slice(1).some((c) => !Object.hasOwn(connectors, c?.connector)))
+        fail(`${where}: choose AND or OR between each pair of conditions.`)
+    } else if (conditions.some((c) => c?.connector != null))
+      fail(`${where}: only AND and OR combined use a join between conditions.`)
     if (!conditions.length) fail(`${where}: add at least one condition.`)
     if (conditions.length > maxConditions) fail(`${where}: use at most ${maxConditions} conditions.`)
     if (rule.join === 'minimum' && (!Number.isInteger(rule.min) || rule.min < 1 || rule.min > conditions.length))
@@ -399,11 +426,17 @@ export function observeCondition(c, ctx) {
   }
 }
 
+// Three-valued joins: a known result only when the unknown conditions could not change it.
+const allOf = (truths) => (truths.includes(false) ? false : truths.includes(null) ? null : true)
+const anyOf = (truths) => (truths.includes(true) ? true : truths.includes(null) ? null : false)
 function joinTruth(rule, truths) {
-  const needed = rule.join === 'all' ? truths.length : rule.join === 'any' ? 1 : rule.min
-  const yes = truths.filter((t) => t === true).length
-  if (yes >= needed) return true
-  return yes + truths.filter((t) => t === null).length < needed ? false : null
+  if (rule.join === 'minimum') {
+    const yes = truths.filter((t) => t === true).length
+    if (yes >= rule.min) return true
+    return yes + truths.filter((t) => t === null).length < rule.min ? false : null
+  }
+  // All, Any, or AND and OR combined: any group whose conditions are all met.
+  return anyOf(ruleGroups(rule).map((g) => allOf(g.map((i) => truths[i]))))
 }
 
 const result = (status, grade, code, reason, traces = []) => ({ status, grade, code, reason, traces })
@@ -499,13 +532,7 @@ export function cleanConfig(raw) {
       level: s?.level,
       pillar: s?.level === 'PILLAR' ? s?.pillar ?? null : null,
       fallback: s?.fallback,
-      rules: list(s?.rules).map((r) => ({
-        grade: r?.grade,
-        priority: r?.priority,
-        join: r?.join,
-        min: r?.join === 'minimum' ? r?.min ?? null : null,
-        conditions: list(r?.conditions).map(cleanCondition),
-      })),
+      rules: list(s?.rules).map(cleanRule),
       guidance: list(s?.guidance).map((g) => ({
         result: g?.result ?? null,
         condition: g?.result != null ? null : g?.condition ?? null,
@@ -515,6 +542,25 @@ export function cleanConfig(raw) {
         responsibility: g?.responsibility ?? '',
       })),
     })),
+  }
+}
+// AND and OR combined keeps a join before each condition after the first. When those joins
+// are all AND or all OR, the rule is stored as All or Any; other joins carry none.
+function cleanRule(r) {
+  const conditions = Array.isArray(r?.conditions) ? r.conditions : []
+  const links = conditions.slice(1).map((c) => c?.connector ?? null)
+  let join = r?.join
+  if (join === 'mixed' && links.every((l) => l === links[0]) && (!links.length || Object.hasOwn(connectors, links[0])))
+    join = links[0] === 'or' ? 'any' : 'all'
+  return {
+    grade: r?.grade,
+    priority: r?.priority,
+    join,
+    min: join === 'minimum' ? r?.min ?? null : null,
+    conditions: conditions.map((c, i) => {
+      const clean = cleanCondition(c)
+      return join === 'mixed' ? { ...clean, connector: i ? c?.connector ?? null : null } : clean
+    }),
   }
 }
 function cleanCondition(c) {

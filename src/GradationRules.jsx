@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   conditionProblem,
   conditionText,
+  connectors,
   configIssues,
   defaultRulePillars,
   emptyGroups,
@@ -12,7 +13,6 @@ import {
   gradeNames,
   grades,
   indicatorScopes,
-  joins,
   operatorSymbols,
   operatorsFor,
   outcomeNames,
@@ -21,6 +21,7 @@ import {
   parametersFor,
   pillarContext,
   resultCodes,
+  ruleGroups,
   setErrors,
   statuses,
 } from './data/gradation.js'
@@ -266,9 +267,25 @@ function ruleLead(rule, grade) {
   if (n === 1) return `Grade ${grade} is given when this condition is met:`
   if (rule.join === 'any') return `Grade ${grade} is given when any of these ${n} conditions is met:`
   if (rule.join === 'minimum') return `Grade ${grade} is given when at least ${rule.min ?? '?'} of these ${n} conditions are met:`
+  if (rule.join === 'mixed')
+    return `Grade ${grade} is given when any of these ${ruleGroups(rule).length} groups is met. A group is met when all its conditions are met:`
   return `Grade ${grade} is given when all of these ${n} conditions are met:`
 }
-const joinWords = { all: 'AND', any: 'OR' }
+// The join before each condition (null before the first), however the rule stores it.
+const linksOf = (rule) =>
+  rule.conditions.map((c, i) => (!i ? null : rule.join === 'any' ? 'or' : rule.join === 'mixed' ? c.connector ?? 'and' : 'and'))
+// The rule with these conditions and joins: All or Any when the joins are all the same,
+// otherwise AND and OR combined with a join before each condition after the first.
+function withLinks(rule, conditions, links) {
+  const used = links.slice(1, conditions.length)
+  const join = used.every((l) => l === 'and') ? 'all' : used.every((l) => l === 'or') ? 'any' : 'mixed'
+  return {
+    ...rule,
+    join,
+    min: null,
+    conditions: conditions.map(({ connector, ...c }, i) => (join === 'mixed' ? { ...c, connector: i ? links[i] : null } : c)),
+  }
+}
 
 // A rule's conditions read as a numbered list of sentences; one at a time opens below,
 // to view its settings or to edit them.
@@ -295,17 +312,111 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
         )}
       </div>
     )
-  const setConditions = (conditions) =>
-    setRule({ ...rule, conditions, min: rule.join === 'minimum' ? Math.min(rule.min ?? 1, conditions.length) || 1 : null })
+  // Conditions keep their joins by position: All and Any are AND or OR throughout, and
+  // AND and OR combined carries one before each condition after the first.
+  const setConditions = (conditions, links = linksOf(rule)) =>
+    setRule(
+      rule.join === 'minimum'
+        ? { ...rule, conditions: conditions.map(({ connector, ...c }) => c), min: Math.min(rule.min ?? 1, conditions.length) || 1 }
+        : withLinks(rule, conditions, links),
+    )
+  const links = linksOf(rule)
+  const link = (i) =>
+    editable ? (
+      <select
+        className="gr-join"
+        aria-label={`Join between conditions ${i} and ${i + 1}`}
+        value={links[i]}
+        onChange={(e) => setConditions(rule.conditions, links.map((l, j) => (j === i ? e.target.value : l)))}
+      >
+        {Object.entries(connectors).map(([k, name]) => (
+          <option key={k} value={k}>
+            {name}
+          </option>
+        ))}
+      </select>
+    ) : (
+      <span className="gr-join">{connectors[links[i]]}</span>
+    )
+  // One condition as a sentence, with its actions.
+  const card = (c, i) => {
+    const problem = conditionProblem(c, scope, level, set.pillar)
+    const none = parameters[c.parameter]?.population && c.empty !== 'unknown' && emptyGroups[c.empty]
+    return (
+      <div className={'gr-condition' + (isOpen(c) ? ' is-open' : '') + (problem ? ' has-problem' : '')}>
+        <span className="gr-number" aria-hidden="true">{i + 1}</span>
+        <span className="gr-sentence">
+          <span>{conditionText(c, scope, level)}</span>
+          {none && (
+            <small>
+              When no {parameters[c.parameter].population === 'pillars' ? 'pillars' : 'indicators'} apply: {none.toLowerCase()}
+            </small>
+          )}
+          {problem && <small className="gr-problem">Needs attention: {problem}</small>}
+        </span>
+        <span className="gr-condition-actions">
+          <button
+            type="button"
+            className="st-link"
+            aria-pressed={isOpen(c, false)}
+            aria-label={(isOpen(c, false) ? 'Close' : 'View') + ' condition ' + (i + 1)}
+            onClick={() => toggle(c, false)}
+          >
+            {isOpen(c, false) ? 'Close' : 'View'}
+          </button>
+          {editable && (
+            <button
+              type="button"
+              className="st-link"
+              aria-pressed={isOpen(c, true)}
+              aria-label={(isOpen(c, true) ? 'Close' : 'Edit') + ' condition ' + (i + 1)}
+              onClick={() => toggle(c, true)}
+            >
+              {isOpen(c, true) ? 'Close' : 'Edit'}
+            </button>
+          )}
+          {editable && (
+            <button
+              type="button"
+              className="st-link"
+              aria-label={'Remove condition ' + (i + 1)}
+              onClick={() => {
+                if (isOpen(c)) setOpen(null)
+                if (rule.conditions.length === 1) setRule(null)
+                else setConditions(rule.conditions.filter((_, j) => j !== i), links.filter((_, j) => j !== i))
+              }}
+            >
+              Remove
+            </button>
+          )}
+        </span>
+      </div>
+    )
+  }
+  const item = (c, i, first) => (
+    <li key={c.key}>
+      {!first && rule.join !== 'minimum' && link(i)}
+      {card(c, i)}
+    </li>
+  )
   return (
     <div className="fa-stack">
       <div className="qa-pair">
         <Select
           name="Join conditions"
-          value={rule.join}
+          value={rule.join === 'minimum' ? 'minimum' : 'links'}
           disabled={!editable}
-          items={Object.entries(joins)}
-          onChange={(join) => setRule({ ...rule, join, min: join === 'minimum' ? Math.min(2, rule.conditions.length) : null })}
+          items={[
+            ['links', 'AND / OR between conditions'],
+            ['minimum', 'At least N of these conditions'],
+          ]}
+          onChange={(v) =>
+            setRule(
+              v === 'minimum'
+                ? { ...rule, join: 'minimum', min: Math.min(2, rule.conditions.length), conditions: rule.conditions.map(({ connector, ...c }) => c) }
+                : withLinks(rule, rule.conditions, rule.conditions.map(() => 'and')),
+            )
+          }
         />
         {rule.join === 'minimum' && (
           <Field name="Conditions that must be met">
@@ -320,72 +431,34 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
           </Field>
         )}
       </div>
+      {editable && rule.join !== 'minimum' && rule.conditions.length > 1 && (
+        <small>
+          Choose AND or OR between conditions. AND is read first: conditions joined by AND form a group, and the grade is given
+          when any group is met.
+        </small>
+      )}
       <p className="gr-lead">{ruleLead(rule, grade)}</p>
-      <ol className="gr-conditions">
-        {rule.conditions.map((c, i) => {
-          const problem = conditionProblem(c, scope, level, set.pillar)
-          const none = parameters[c.parameter]?.population && c.empty !== 'unknown' && emptyGroups[c.empty]
-          return (
-            <li key={c.key}>
-              {i > 0 && joinWords[rule.join] && <span className="gr-join">{joinWords[rule.join]}</span>}
-              <div className={'gr-condition' + (isOpen(c) ? ' is-open' : '') + (problem ? ' has-problem' : '')}>
-                <span className="gr-number" aria-hidden="true">{i + 1}</span>
-                <span className="gr-sentence">
-                  <span>{conditionText(c, scope, level)}</span>
-                  {none && (
-                    <small>
-                      When no {parameters[c.parameter].population === 'pillars' ? 'pillars' : 'indicators'} apply: {none.toLowerCase()}
-                    </small>
-                  )}
-                  {problem && <small className="gr-problem">Needs attention: {problem}</small>}
-                </span>
-                <span className="gr-condition-actions">
-                  <button
-                    type="button"
-                    className="st-link"
-                    aria-pressed={isOpen(c, false)}
-                    aria-label={(isOpen(c, false) ? 'Close' : 'View') + ' condition ' + (i + 1)}
-                    onClick={() => toggle(c, false)}
-                  >
-                    {isOpen(c, false) ? 'Close' : 'View'}
-                  </button>
-                  {editable && (
-                    <button
-                      type="button"
-                      className="st-link"
-                      aria-pressed={isOpen(c, true)}
-                      aria-label={(isOpen(c, true) ? 'Close' : 'Edit') + ' condition ' + (i + 1)}
-                      onClick={() => toggle(c, true)}
-                    >
-                      {isOpen(c, true) ? 'Close' : 'Edit'}
-                    </button>
-                  )}
-                  {editable && (
-                    <button
-                      type="button"
-                      className="st-link"
-                      aria-label={'Remove condition ' + (i + 1)}
-                      onClick={() => {
-                        if (isOpen(c)) setOpen(null)
-                        if (rule.conditions.length === 1) setRule(null)
-                        else setConditions(rule.conditions.filter((_, j) => j !== i))
-                      }}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </span>
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+      {rule.join === 'mixed' ? (
+        <div className="gr-groups">
+          {ruleGroups(rule).map((g, gi) => (
+            <React.Fragment key={rule.conditions[g[0]].key}>
+              {gi > 0 && link(g[0])}
+              <section className="gr-group" aria-label={'Group ' + (gi + 1)}>
+                <span className="gr-group-name">Group {gi + 1}</span>
+                <ol className="gr-conditions">{g.map((i, k) => item(rule.conditions[i], i, k === 0))}</ol>
+              </section>
+            </React.Fragment>
+          ))}
+        </div>
+      ) : (
+        <ol className="gr-conditions">{rule.conditions.map((c, i) => item(c, i, i === 0))}</ol>
+      )}
       {editable && (
         <div className="qa-group-actions">
           <Action
             click={() => {
               const added = newCondition(rule.conditions.at(-1)?.parameter || 'countMeet', level, scope, set.pillar)
-              setConditions([...rule.conditions, added])
+              setConditions([...rule.conditions, added], [...links, rule.join === 'any' ? 'or' : 'and'])
               setOpen({ key: added.key, edit: true })
             }}
           >
