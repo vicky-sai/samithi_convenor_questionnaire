@@ -224,7 +224,8 @@ export async function readCatalog(q, version) {
   return catalog
 }
 
-export async function writeCatalog(q, versionId, catalog) {
+// Builds the rows a catalogue is stored as, without writing them.
+export function catalogRows(catalog) {
   const nodes = [],
     sources = [],
     settings = [],
@@ -366,6 +367,11 @@ export async function writeCatalog(q, versionId, catalog) {
     const entry = add('INDICATOR', n.id, n, sections.get(n.section), i)
     entry.body = addSettings(entry, entry.body)
   })
+  return { nodes, sources, settings, links, points, questions }
+}
+
+export async function writeCatalog(q, versionId, catalog) {
+  const { nodes, sources, settings, links, points, questions } = catalogRows(catalog)
   const key = (type, code) => type + ':' + code
   await insertRows(
     q,

@@ -22,6 +22,7 @@ import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
 import { settingsView, saveSetting } from './portal-settings.js'
+import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
 import { languagePacks } from './catalog-store.js'
@@ -1281,6 +1282,15 @@ export async function workspace(p, b) {
   if (b.action === 'setCycleActive') {
     requireRight(p, 'publish')
     return setCycleActive(b, p.phone)
+  }
+  // Adding to a published version is a publishing act.
+  if (b.action === 'draftAdditions') {
+    requireRight(p, 'publish')
+    return draftAdditions(b)
+  }
+  if (b.action === 'addFromDraft') {
+    requireRight(p, 'publish')
+    return addFromDraft(b, p.phone)
   }
   const cycleActions = [
     'state',

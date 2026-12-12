@@ -76,6 +76,7 @@ const actionNames = {
   replaceMasterDraft: 'Replaced a working draft',
   renameMasterDraft: 'Renamed a working draft',
   discardMasterDraft: 'Discarded a working draft',
+  amendPublishedVersion: 'Added to a published version',
   cloneFramework: 'Copied a framework',
   saveAccount: 'Updated an account',
   reopenForm: 'Reopened a submission',

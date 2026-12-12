@@ -2731,6 +2731,89 @@ test('an opened cycle can change its questions, reopening affected submissions a
   assert.equal(settings.statusCode, 200, settings.body.error)
 })
 
+test('an in-progress cycle takes new questions and options from a draft into its own version', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const year = nextYear + 13
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Draft additions', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const [{ n: definitionsBefore }] = await query(
+    "SELECT COUNT(*) AS n FROM version_definition d JOIN framework_version v ON v.id=d.version_id JOIN framework f ON f.id=v.framework_id WHERE f.code='samithi' AND v.version_no=1",
+  )
+  // Write a new question and a new option in a named draft.
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Additions' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const frame = async () => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    return { ...body.frameworks.find((f) => f.id === 'samithi'), draftRevision: body.masterEditions.find((v) => v.id === editionId).revision }
+  }
+  let draft = await frame()
+  // The draft may come from a later version, so pick a question the cycle's version has as it is.
+  const sameOptions = (a, b) => JSON.stringify(a.options.map((o) => o.id)) === JSON.stringify(b.options.map((o) => o.id))
+  const plain = draft.draft.questions.find((q) => {
+    const old = before.questions.find((x) => x.id === q.id)
+    return q.type === 'choice' && !q.indicator && !q.when && q.options?.length && q.active !== false && old?.options && sameOptions(q, old)
+  })
+  assert.ok(plain)
+  const { indicatorNumber, ...copy } = structuredClone(plain)
+  const fresh = { ...copy, id: plain.id + 'x', label: { en: 'Added question' } }
+  const extended = { ...plain, options: [...plain.options, { id: 'added', label: { en: 'Added option' } }] }
+  const saved = await admin('saveConfig', {
+    id: 'samithi', editionId, revision: draft.draftRevision,
+    catalog: { ...draft.draft, questions: [...draft.draft.questions.map((q) => (q.id === plain.id ? extended : q)), fresh] },
+  })
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  // The cycle lists what the draft has that its version lacks.
+  assert.equal((await convenor('draftAdditions', { cycleId: id })).statusCode, 403)
+  const offer = await admin('draftAdditions', { cycleId: id, draftId: editionId })
+  assert.equal(offer.statusCode, 200, offer.body.error)
+  assert.equal(offer.body.questions.find((q) => q.id === fresh.id)?.blocked, '')
+  assert.ok(offer.body.options.some((o) => o.question === plain.id && !o.path.length && o.option === 'added'))
+  const add = (fields) => admin('addFromDraft', { cycleId: id, draftId: editionId, questions: [fresh.id], options: [{ question: plain.id, path: [], option: 'added' }], ...fields })
+  assert.equal((await add({ revision: offer.body.revision - 1 })).statusCode, 409)
+  assert.equal((await add({ revision: offer.body.revision, questions: ['missing'] })).statusCode, 400)
+  const done = await add({ revision: offer.body.revision })
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.ok(done.body.cycles >= 1)
+  // The version gained them; nothing it had changed.
+  const after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.deepEqual(after.questions.filter((q) => q.id !== fresh.id).map((q) => q.id), before.questions.map((q) => q.id))
+  assert.equal(after.questions.find((q) => q.id === fresh.id).label.en, 'Added question')
+  assert.deepEqual(after.questions.find((q) => q.id === plain.id).options.map((o) => o.id), [...before.questions.find((q) => q.id === plain.id).options.map((o) => o.id), 'added'])
+  for (const q of before.questions)
+    if (q.id !== plain.id) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  const [{ n: definitionsAfter }] = await query(
+    "SELECT COUNT(*) AS n FROM version_definition d JOIN framework_version v ON v.id=d.version_id JOIN framework f ON f.id=v.framework_id WHERE f.code='samithi' AND v.version_no=1",
+  )
+  assert.ok(Number(definitionsAfter) > Number(definitionsBefore))
+  // They arrive switched off in the cycle, which can then switch them on.
+  let cycle = await cycleOf()
+  assert.equal(cycle.questionnaire.samithi[fresh.id].excluded, true)
+  assert.deepEqual(cycle.questionnaire.samithi[plain.id].choices, [{ path: [], disabled: ['added'] }])
+  const again = (await admin('draftAdditions', { cycleId: id, draftId: editionId })).body
+  assert.ok(!again.questions.some((q) => q.id === fresh.id) && !again.options.some((o) => o.option === 'added' && o.question === plain.id))
+  const { [fresh.id]: off, [plain.id]: limited, ...rest } = cycle.questionnaire.samithi
+  const { choices, ...unlimited } = limited
+  const switched = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: { ...rest, ...(Object.keys(unlimited).length && { [plain.id]: unlimited }) } } } })
+  assert.equal(switched.statusCode, 200, switched.body.error)
+  cycle = await cycleOf()
+  assert.equal(cycle.questionnaire.samithi?.[fresh.id], undefined)
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'amendPublishedVersion'))
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
 test('a deactivated cycle refuses submissions and assessment, keeps its submissions read-only and can be reactivated', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')
