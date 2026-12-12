@@ -1,7 +1,9 @@
 // Rule builder for pillar and overall gradation: pillar settings, a rule per grade in
 // execution priority order, findings, and a simulator. Used for master defaults and cycles.
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  conditionProblem,
+  conditionText,
   configIssues,
   defaultRulePillars,
   emptyGroups,
@@ -19,7 +21,6 @@ import {
   parametersFor,
   pillarContext,
   resultCodes,
-  ruleText,
   setErrors,
   statuses,
 } from './data/gradation.js'
@@ -112,7 +113,7 @@ function gradeOrder(set) {
 }
 const orders = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA']
 
-function ConditionRow({ condition: c, level, scope, setPillar, change, remove, editable }) {
+function ConditionRow({ condition: c, level, scope, setPillar, change, editable }) {
   const p = parameters[c.parameter]
   const names = memberNames(c.parameter)
   const indicatorPool =
@@ -121,7 +122,7 @@ function ConditionRow({ condition: c, level, scope, setPillar, change, remove, e
       : scope.indicators.filter((i) => (c.scope === 'all' ? i.inPillar || i.direct : i.direct))
   const update = (patch) => change({ ...c, ...patch })
   return (
-    <div className="fa-stack qa-condition">
+    <div className="fa-stack">
       <div className="qa-pair">
         <Select
           name="Evaluation parameter"
@@ -255,12 +256,27 @@ function ConditionRow({ condition: c, level, scope, setPillar, change, remove, e
           />
         )}
       </div>
-      {editable && <Action click={remove}>Remove condition</Action>}
     </div>
   )
 }
 
+// How a rule's conditions combine, as the line above the list says it.
+function ruleLead(rule, grade) {
+  const n = rule.conditions.length
+  if (n === 1) return `Grade ${grade} is given when this condition is met:`
+  if (rule.join === 'any') return `Grade ${grade} is given when any of these ${n} conditions is met:`
+  if (rule.join === 'minimum') return `Grade ${grade} is given when at least ${rule.min ?? '?'} of these ${n} conditions are met:`
+  return `Grade ${grade} is given when all of these ${n} conditions are met:`
+}
+const joinWords = { all: 'AND', any: 'OR' }
+
+// A rule's conditions read as a numbered list of sentences; one at a time opens below for editing.
 function GradeRule({ set, grade, level, scope, change, editable }) {
+  const [open, setOpen] = useState(null)
+  const panel = useRef(null)
+  useEffect(() => {
+    if (open) panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [open])
   const rule = set.rules.find((r) => r.grade === grade)
   const order = gradeOrder(set)
   const setRule = (next) =>
@@ -301,42 +317,102 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
           </Field>
         )}
       </div>
-      {rule.conditions.map((c, i) => (
-        <ConditionRow
-          key={c.key}
-          condition={c}
-          level={level}
-          scope={scope}
-          setPillar={set.pillar}
-          editable={editable}
-          change={(next) => setConditions(rule.conditions.map((x, j) => (j === i ? next : x)))}
-          remove={() =>
-            rule.conditions.length === 1
-              ? setRule(null)
-              : setConditions(rule.conditions.filter((_, j) => j !== i))
-          }
-        />
-      ))}
+      <p className="gr-lead">{ruleLead(rule, grade)}</p>
+      <ol className="gr-conditions">
+        {rule.conditions.map((c, i) => {
+          const problem = conditionProblem(c, scope, level, set.pillar)
+          const none = parameters[c.parameter]?.population && c.empty !== 'unknown' && emptyGroups[c.empty]
+          return (
+            <li key={c.key}>
+              {i > 0 && joinWords[rule.join] && <span className="gr-join">{joinWords[rule.join]}</span>}
+              <div className={'gr-condition' + (open === c.key ? ' is-open' : '') + (problem ? ' has-problem' : '')}>
+                <span className="gr-number" aria-hidden="true">{i + 1}</span>
+                <span className="gr-sentence">
+                  <span>{conditionText(c, scope, level)}</span>
+                  {none && (
+                    <small>
+                      When no {parameters[c.parameter].population === 'pillars' ? 'pillars' : 'indicators'} apply: {none.toLowerCase()}
+                    </small>
+                  )}
+                  {problem && <small className="gr-problem">Needs attention: {problem}</small>}
+                </span>
+                <span className="gr-condition-actions">
+                  <button
+                    type="button"
+                    className="st-link"
+                    aria-expanded={open === c.key}
+                    aria-label={(open === c.key ? 'Close' : editable ? 'Edit' : 'Show') + ' condition ' + (i + 1)}
+                    onClick={() => setOpen(open === c.key ? null : c.key)}
+                  >
+                    {open === c.key ? 'Close' : editable ? 'Edit' : 'Details'}
+                  </button>
+                  {editable && (
+                    <button
+                      type="button"
+                      className="st-link"
+                      aria-label={'Remove condition ' + (i + 1)}
+                      onClick={() => {
+                        if (open === c.key) setOpen(null)
+                        if (rule.conditions.length === 1) setRule(null)
+                        else setConditions(rule.conditions.filter((_, j) => j !== i))
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </span>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
       {editable && (
         <div className="qa-group-actions">
-          <Action click={() => setConditions([...rule.conditions, newCondition(rule.conditions.at(-1)?.parameter || 'countMeet', level, scope, set.pillar)])}>
+          <Action
+            click={() => {
+              const added = newCondition(rule.conditions.at(-1)?.parameter || 'countMeet', level, scope, set.pillar)
+              setConditions([...rule.conditions, added])
+              setOpen(added.key)
+            }}
+          >
             Add condition
           </Action>
           <Action click={() => setRule(null)}>Remove the Grade {grade} rule</Action>
         </div>
       )}
-      <p className="fa-note">
-        <strong>Rule summary · Grade {grade}</strong>
-        <br />
-        {ruleText(rule, scope, level)}
-      </p>
+      {rule.conditions.map(
+        (c, i) =>
+          open === c.key && (
+            <section key={c.key} ref={panel} className="gr-editor fa-stack" aria-label={'Condition ' + (i + 1)}>
+              <h4>
+                {editable ? 'Editing' : 'Details of'} condition {i + 1} · Grade {grade}
+              </h4>
+              <ConditionRow
+                condition={c}
+                level={level}
+                scope={scope}
+                setPillar={set.pillar}
+                editable={editable}
+                change={(next) => setConditions(rule.conditions.map((x, j) => (j === i ? next : x)))}
+              />
+              <div className="qa-group-actions">
+                <Action click={() => setOpen(null)}>{editable ? 'Done' : 'Close'}</Action>
+              </div>
+            </section>
+          ),
+      )}
     </div>
   )
 }
 
 function Findings({ set, scope, change, editable }) {
+  // Conditions are named by their number in the list, with their sentence to recognise them.
+  const brief = (text) => (text.length > 70 ? text.slice(0, 69) + '…' : text)
   const conditions = set.rules.flatMap((r) =>
-    r.conditions.map((c, i) => ({ key: c.key, name: `Grade ${r.grade} condition ${i + 1}` })),
+    r.conditions.map((c, i) => ({
+      key: c.key,
+      name: `Grade ${r.grade} condition ${i + 1} (${brief(conditionText(c, scope, set.level))})`,
+    })),
   )
   const choices = [
     ...Object.entries(resultCodes).map(([k, v]) => ['result:' + k, 'Result · ' + v]),

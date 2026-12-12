@@ -1564,4 +1564,24 @@ label.fa-permission-row { cursor: pointer; }
 .gr-pillars tbody th { font-weight: 500; }
 .gr-sample { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .5rem .75rem; }
 .gr-trace { display: grid; gap: 2px; margin-block: 6px; }
+/* A grade rule's conditions: numbered sentences, joined by AND or OR, one open for editing. */
+.gr-lead { margin: 0; font-weight: 600; }
+.gr-conditions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gr-conditions > li { display: grid; gap: 6px; }
+.gr-join { justify-self: start; margin-inline-start: 10px; padding: 1px 10px; border-radius: 999px; background: var(--fa-light); color: var(--fa-accent); font-size: .72rem; font-weight: 700; letter-spacing: .08em; }
+.gr-condition { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 12px; border: 1px solid var(--fa-stroke); border-inline-start: 4px solid var(--fa-accent); border-radius: 9px; background: #fff; }
+.gr-condition.is-open { background: var(--fa-light); border-color: var(--fa-accent); }
+.gr-condition.has-problem { border-inline-start-color: #b4544c; }
+.gr-number { display: inline-grid; place-items: center; inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; background: var(--fa-accent); color: #fff; font-size: .8rem; font-weight: 700; }
+.gr-condition.has-problem .gr-number { background: #b4544c; }
+.gr-sentence { display: grid; gap: 2px; padding-block-start: 3px; line-height: 1.45; overflow-wrap: anywhere; }
+.gr-sentence small { color: var(--fa-muted); }
+.gr-sentence .gr-problem { color: #843a35; }
+.gr-condition-actions { display: flex; gap: 12px; padding-block-start: 3px; white-space: nowrap; }
+.gr-editor { border: 1px solid var(--fa-accent); border-radius: 9px; padding: 12px 14px; background: #fff; }
+.gr-editor h4 { margin: 0; font-size: .95rem; color: var(--fa-accent); }
+@media (max-width: 40rem) {
+  .gr-condition { grid-template-columns: auto minmax(0, 1fr); }
+  .gr-condition-actions { grid-column: 2; }
+}
 .gr-rules .fa-error ul, .gr-rules .fa-note ul { margin: 6px 0 0; padding-inline-start: 1.2rem; }

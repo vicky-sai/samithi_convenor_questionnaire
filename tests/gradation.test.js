@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   cleanConfig,
+  conditionProblem,
   configIssues,
   criteriaText,
   evaluateSet,
@@ -152,6 +153,12 @@ test('a specific indicator or pillar must be graded and included where it is use
   const grade = (subject) => pillarCondition('pillarGrade', { subject, operator: 'eq', value: 'A', members: [] })
   assert.deepEqual(setErrors(overall(grade('P2')), scope), [])
   assert.match(setErrors(overall(grade('P3')), scope).join(), /P3 is not graded/)
+  // The editor flags the same problems on the condition itself.
+  assert.equal(conditionProblem(outcome('Q2'), scope, 'PILLAR', 'P1'), '')
+  assert.match(conditionProblem(outcome('Q4'), scope, 'PILLAR', 'P1'), /Q4 is not assessed/)
+  assert.match(conditionProblem(outcome(null), scope, 'PILLAR', 'P1'), /is not assessed/)
+  assert.equal(conditionProblem(outcome('Q4'), scope, 'PILLAR', 'P9'), '')
+  assert.match(conditionProblem(grade('P3'), scope, 'OVERALL'), /P3 is not graded/)
 })
 
 test('unknown outcomes widen counts and percentages; not applicable leaves the denominator', () => {

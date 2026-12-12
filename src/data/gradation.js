@@ -270,6 +270,12 @@ function checkSet(set, scope, pillars, review) {
   return { errors, warnings }
 }
 
+// What one condition needs fixing, or '' when it is complete: the editor flags it in place.
+export function conditionProblem(c, scope, level, setPillar = null) {
+  const unused = level === 'PILLAR' && setPillar != null && !scope.pillars.some((p) => p.id === setPillar)
+  return conditionIssue(c, scope, level, setPillar, unused)
+}
+
 function conditionIssue(c, scope, level, setPillar, unused) {
   const p = parameters[c?.parameter]
   if (!p || !p.levels.includes(level)) return 'choose an evaluation parameter for this level.'
