@@ -1,4 +1,5 @@
 import { timeStage } from './request-timing.js'
+import { readSettings } from './portal-settings.js'
 import { workspace } from './workspace.js'
 import { get } from './store.js'
 import { query } from './database.js'
@@ -56,8 +57,13 @@ async function viewer(member, body, locations, review) {
     keys: [...locations.keys()].map((k) => databaseKey(k, review)),
     mode: review ? 'sample' : 'live',
   }
+  // Settings decide, per level of the broadest grant for a unit, whether its answers open.
+  const levelOf = (row) => locations.get(row.sourceKey.replace(/^review:/, 'sc:')).rootLevel
+  const visibility = ['submissionDetail', 'cycleTracker'].includes(body.action)
+    ? (await readSettings()).settings.responseVisibility : null
+  const canOpen = (row) => visibility?.[levelOf(row)] !== false
   if (body.action === 'submissionDetail')
-    return submittedDetail(scope, body, { canExport: true })
+    return submittedDetail(scope, body, { canExport: true, canOpen })
   if (
     ![
       'state',
@@ -78,9 +84,7 @@ async function viewer(member, body, locations, review) {
   }
   const rows = await coverageRows(scope, { cycleId: body.cycleId })
   if (body.action === 'cycleTracker')
-    return cycleTracker(rows, body.filters, (row) =>
-      locations.get(row.sourceKey.replace(/^review:/, 'sc:')).rootLevel,
-    )
+    return cycleTracker(rows, body.filters, levelOf, canOpen)
   const tracker = rows.map((r) => {
     const { unit, state, district } = locations.get(
       r.sourceKey.replace(/^review:/, 'sc:'),

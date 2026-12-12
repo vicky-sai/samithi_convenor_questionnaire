@@ -2809,6 +2809,11 @@ test('the split editing permissions each allow only their own part of a change',
   const cycles = await account('9000000133', ['cycles'])
   const legacy = await account('9000000134', ['configure', 'audit'])
   assert.deepEqual((await legacy('state', { masterWorkspace: true })).body.rights, ['frameworks', 'assessment', 'cycles', 'dataPoints', 'audit'])
+  // Portal settings need their own permission; managing accounts and access includes it.
+  assert.equal((await legacy('portalSettings')).statusCode, 403)
+  const settings = await admin('portalSettings')
+  assert.equal(settings.statusCode, 200, settings.body.error)
+  assert.deepEqual(settings.body.settings.responseVisibility, { district: true, state: true, national: true })
   const versions = (await admin('masterVersions')).body.versions
   const live = versions.find((v) => v.status === 'PUBLISHED')
   const created = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Split permissions' })

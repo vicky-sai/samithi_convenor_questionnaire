@@ -92,6 +92,13 @@ export const permissions = {
     action: 'Create and edit local accounts, Sai Connect access rules, admin roles and admin profiles. Assign roles, activate or deactivate access and issue temporary member sign-in codes.',
     scope: 'Portal-wide. This person can grant administrative permissions to others. Editing a shared role changes access for every profile assigned to it.',
   },
+  settings: {
+    adminRole: true,
+    group: 'Administration',
+    label: 'Manage portal settings',
+    action: 'Change portal-wide settings in the Settings tab, such as whether district, state and national viewers can open submitted answers or only see who has submitted.',
+    scope: 'Portal-wide. Anyone who can manage accounts and access has this permission too.',
+  },
   integrations: {
     adminRole: true,
     group: 'Administration',

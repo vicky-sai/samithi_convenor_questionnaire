@@ -14,6 +14,7 @@ export const grants = {
     'publish',
     'reopen',
     'users',
+    'settings',
     'audit',
     'responses',
     'dashboard',

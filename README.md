@@ -111,8 +111,11 @@ For **Edit translations**, select translation languages once for the person in *
 | View change history | `audit` | Yes | Recorded changes to frameworks, accounts, cycles and accessible submissions |
 | Manage accounts and access | `users` | Yes | Local accounts, access rules, admin roles and profiles, and member sign-in codes |
 | Manage Sai Connect integration settings | `integrations` | Yes | The Sai Connect endpoint used to capture the organisational hierarchy |
+| Manage portal settings | `settings` | Yes | The **Settings** tab. Anyone with **Manage accounts and access** has it too |
 
 The four editing permissions replace the former **Edit framework and assessment cycles** (`configure`). Grants that still name `configure`, in local accounts or admin roles, are read as all four, so nobody loses access; saving the account or role stores the new codes. One editor can change several parts at once, so the server compares each save with the stored version and asks for the permission of every part that changed. For example, an account with only **Edit assessment criteria** can open a question and change its rule and notes, but not its wording, and a cycle's criteria but not its dates or questions. Without a permission, that part of the editor stays visible but read-only.
+
+**Settings.** The **Settings** tab holds portal-wide settings. Under **Viewing submitted answers**, one switch each for District, State and National decides whether Sai Connect members whose assignment at that level lets them view submissions can open submitted answers. With a level switched off, its viewers still see the tracker and who has submitted, and **View submission** is replaced by "Answers not shown at your level". The server refuses to open those answers. A member with assignments at several levels uses the broadest one for each unit. All three switches start on. Local accounts are unaffected; their access still comes from **View responses**. Each change is recorded and listed under **Recent changes**. Apply migration 024 (`npm run db:migrate`) before changing settings; until then, every setting keeps its default.
 
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue.
 
@@ -126,7 +129,7 @@ Local accounts under **Administration → Accounts** use the role restrictions i
 | `config` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `audit` |
 | `translator` | `translate`, in one or more assigned regional languages |
 | `approver` | `publish`, `reopen`, `audit` |
-| `admin` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `publish`, `reopen`, `users`, `audit`, `responses`, `dashboard`, `export` |
+| `admin` | `frameworks`, `assessment`, `cycles`, `dataPoints`, `publish`, `reopen`, `users`, `settings`, `audit`, `responses`, `dashboard`, `export` |
 
 To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator** and select one or more regional languages. They sign in with that number and the existing `ADMIN_PASSWORD`. Publishing, English authoring and account management stay with their respective roles. Run `npm run db:translation-scope` before deployment to preserve existing language assignments in MariaDB.
 
@@ -345,7 +348,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–023 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–024 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -402,7 +405,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–023 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–024 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

@@ -126,7 +126,8 @@ function Branch({ nodes, depth = 0, onView, onReopen, expandMatches, treeRef, se
             <Status value={node.status} />
             {node.assessmentId && (
               <div className="st-unit-actions">
-                {onView && (
+                {onView && node.answersHidden && <small>Answers not shown at your level</small>}
+                {onView && !node.answersHidden && (
                   <button className="st-link" onClick={event => onView(node.assessmentId, event.currentTarget)}>
                     {node.status === 'Submitted' ? 'View submission' : 'View previous submission'}
                     <ArrowUpRight size={14} aria-hidden="true" />

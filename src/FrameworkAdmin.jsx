@@ -37,6 +37,7 @@ import {
   ShieldCheck,
   Users,
   Languages,
+  Settings,
 } from 'lucide-react'
 import { TranslationLanguages } from './TranslationLanguages.jsx'
 import { languages } from './data/catalog.js'
@@ -55,6 +56,7 @@ import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
+import { PortalSettings } from './PortalSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
@@ -2352,6 +2354,7 @@ export function FrameworkAdmin({
       show: (state.profile?.role === 'admin' && can('cycles')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
+    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') },
   ].filter((t) => t.show)
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
@@ -2944,6 +2947,7 @@ export function FrameworkAdmin({
       )}
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
+      {tab === 'settings' && <PortalSettings api={api} />}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} configure={can('cycles')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
