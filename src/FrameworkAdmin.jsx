@@ -2071,6 +2071,8 @@ function Definitions({
                           {editable && (
                             <td data-label="Actions">
                               <div className="fa-line">
+                                {/* Keeps Preview and Edit in line with the question rows. */}
+                                {rowKind === 'indicator' && <span className="fa-order-slot" aria-hidden="true" />}
                                 {rowKind !== 'indicator' && (
                                   <Order
                                     name={displayCode(item)}
