@@ -1580,6 +1580,7 @@ label.fa-permission-row { cursor: pointer; }
 .gr-condition-actions { display: flex; gap: 12px; padding-block-start: 3px; white-space: nowrap; }
 .gr-editor { border: 1px solid var(--fa-accent); border-radius: 9px; padding: 12px 14px; background: #fff; }
 .gr-editor h4 { margin: 0; font-size: .95rem; color: var(--fa-accent); }
+.gr-editor.is-viewing { border-style: dashed; background: #fcfbfd; }
 @media (max-width: 40rem) {
   .gr-condition { grid-template-columns: auto minmax(0, 1fr); }
   .gr-condition-actions { grid-column: 2; }

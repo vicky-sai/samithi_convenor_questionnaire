@@ -270,13 +270,16 @@ function ruleLead(rule, grade) {
 }
 const joinWords = { all: 'AND', any: 'OR' }
 
-// A rule's conditions read as a numbered list of sentences; one at a time opens below for editing.
+// A rule's conditions read as a numbered list of sentences; one at a time opens below,
+// to view its settings or to edit them.
 function GradeRule({ set, grade, level, scope, change, editable }) {
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(null) // { key, edit }
   const panel = useRef(null)
   useEffect(() => {
     if (open) panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
   }, [open])
+  const isOpen = (c, edit) => open?.key === c.key && (edit === undefined || open.edit === edit)
+  const toggle = (c, edit) => setOpen(isOpen(c, edit) ? null : { key: c.key, edit })
   const rule = set.rules.find((r) => r.grade === grade)
   const order = gradeOrder(set)
   const setRule = (next) =>
@@ -325,7 +328,7 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
           return (
             <li key={c.key}>
               {i > 0 && joinWords[rule.join] && <span className="gr-join">{joinWords[rule.join]}</span>}
-              <div className={'gr-condition' + (open === c.key ? ' is-open' : '') + (problem ? ' has-problem' : '')}>
+              <div className={'gr-condition' + (isOpen(c) ? ' is-open' : '') + (problem ? ' has-problem' : '')}>
                 <span className="gr-number" aria-hidden="true">{i + 1}</span>
                 <span className="gr-sentence">
                   <span>{conditionText(c, scope, level)}</span>
@@ -340,19 +343,30 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
                   <button
                     type="button"
                     className="st-link"
-                    aria-expanded={open === c.key}
-                    aria-label={(open === c.key ? 'Close' : editable ? 'Edit' : 'Show') + ' condition ' + (i + 1)}
-                    onClick={() => setOpen(open === c.key ? null : c.key)}
+                    aria-pressed={isOpen(c, false)}
+                    aria-label={(isOpen(c, false) ? 'Close' : 'View') + ' condition ' + (i + 1)}
+                    onClick={() => toggle(c, false)}
                   >
-                    {open === c.key ? 'Close' : editable ? 'Edit' : 'Details'}
+                    {isOpen(c, false) ? 'Close' : 'View'}
                   </button>
+                  {editable && (
+                    <button
+                      type="button"
+                      className="st-link"
+                      aria-pressed={isOpen(c, true)}
+                      aria-label={(isOpen(c, true) ? 'Close' : 'Edit') + ' condition ' + (i + 1)}
+                      onClick={() => toggle(c, true)}
+                    >
+                      {isOpen(c, true) ? 'Close' : 'Edit'}
+                    </button>
+                  )}
                   {editable && (
                     <button
                       type="button"
                       className="st-link"
                       aria-label={'Remove condition ' + (i + 1)}
                       onClick={() => {
-                        if (open === c.key) setOpen(null)
+                        if (isOpen(c)) setOpen(null)
                         if (rule.conditions.length === 1) setRule(null)
                         else setConditions(rule.conditions.filter((_, j) => j !== i))
                       }}
@@ -372,7 +386,7 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
             click={() => {
               const added = newCondition(rule.conditions.at(-1)?.parameter || 'countMeet', level, scope, set.pillar)
               setConditions([...rule.conditions, added])
-              setOpen(added.key)
+              setOpen({ key: added.key, edit: true })
             }}
           >
             Add condition
@@ -380,27 +394,34 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
           <Action click={() => setRule(null)}>Remove the Grade {grade} rule</Action>
         </div>
       )}
-      {rule.conditions.map(
-        (c, i) =>
-          open === c.key && (
-            <section key={c.key} ref={panel} className="gr-editor fa-stack" aria-label={'Condition ' + (i + 1)}>
-              <h4>
-                {editable ? 'Editing' : 'Details of'} condition {i + 1} · Grade {grade}
-              </h4>
-              <ConditionRow
-                condition={c}
-                level={level}
-                scope={scope}
-                setPillar={set.pillar}
-                editable={editable}
-                change={(next) => setConditions(rule.conditions.map((x, j) => (j === i ? next : x)))}
-              />
-              <div className="qa-group-actions">
-                <Action click={() => setOpen(null)}>{editable ? 'Done' : 'Close'}</Action>
-              </div>
-            </section>
-          ),
-      )}
+      {rule.conditions.map((c, i) => {
+        if (!isOpen(c)) return null
+        const editing = editable && open.edit
+        return (
+          <section
+            key={c.key}
+            ref={panel}
+            className={'gr-editor fa-stack' + (editing ? '' : ' is-viewing')}
+            aria-label={(editing ? 'Editing' : 'Viewing') + ' condition ' + (i + 1)}
+          >
+            <h4>
+              {editing ? 'Editing' : 'Viewing'} condition {i + 1} · Grade {grade}
+            </h4>
+            <ConditionRow
+              condition={c}
+              level={level}
+              scope={scope}
+              setPillar={set.pillar}
+              editable={editing}
+              change={(next) => setConditions(rule.conditions.map((x, j) => (j === i ? next : x)))}
+            />
+            <div className="qa-group-actions">
+              {editable && !editing && <Action click={() => setOpen({ key: c.key, edit: true })}>Edit this condition</Action>}
+              <Action click={() => setOpen(null)}>{editing ? 'Done' : 'Close'}</Action>
+            </div>
+          </section>
+        )
+      })}
     </div>
   )
 }
