@@ -505,12 +505,19 @@
 .fa-col-details {
   width: 21%;
 }
+/* Wide enough for each row's buttons on one line. Long item text wraps in its own cell. */
 .fa-col-actions {
-  width: 10rem;
+  width: 11rem;
 }
-.fa-inventory[data-kind='question'] .fa-col-actions,
 .fa-inventory[data-kind='point'] .fa-col-actions {
   width: 14.5rem;
+}
+.fa-inventory[data-kind='question'] .fa-col-actions {
+  width: 22rem;
+}
+.fa-order-slot {
+  flex: none;
+  width: calc(60px + 3px);
 }
 .fa-inventory[data-kind='point'] .fa-col-details {
   width: 35%;
@@ -537,6 +544,7 @@
 }
 .fa-inventory td[data-label='Actions'] .fa-line {
   gap: 0.3rem;
+  flex-wrap: nowrap;
 }
 .fa-inventory[data-kind='point'] td[data-label='Actions'] .fa-line {
   flex-wrap: nowrap;
@@ -617,6 +625,13 @@
   }
   .fa-inventory td[data-label='Actions'] .fa-order button {
     min-width: 44px;
+  }
+  /* Cards give the buttons the full width, so they may wrap again. */
+  .fa-inventory td[data-label='Actions'] .fa-line {
+    flex-wrap: wrap;
+  }
+  .fa-order-slot {
+    display: none;
   }
   .fa-inventory
     td:not([data-label='Item']):not([data-label='Actions'])::before {

@@ -82,8 +82,10 @@ function cycleParts(questionnaire) {
       const kept = settings ? omit(settings, assessmentSettingKeys) : {}
       const entry = { ...rest, ...(Object.keys(kept).length && { settings: kept }) }
       if (Object.keys(entry).length) (frame[category] ??= {})[question] = entry
-      const assessed = pick(settings, assessmentSettingKeys)
-      if (assessed) (criteria[category] ??= {})[question] = assessed
+      // A cycle stores only overrides, so an emptied list or note is still a change.
+      const assessed = Object.fromEntries(assessmentSettingKeys
+        .filter((k) => settings?.[k] !== undefined).map((k) => [k, settings[k]]))
+      if (Object.keys(assessed).length) (criteria[category] ??= {})[question] = assessed
     }
   return [frame, criteria]
 }

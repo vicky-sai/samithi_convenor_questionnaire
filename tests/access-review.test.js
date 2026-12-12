@@ -211,6 +211,26 @@ test('independent grants follow each typed assignment and locale across forms, t
     request('submissionDetail', { ...viewer, assessmentId: other.id }),
     { status: 404 },
   )
+  // Settings can withhold answers from viewers while the tracker keeps their status.
+  const { saveSetting, readSettings } = await import('../server/portal-settings.js')
+  const submitted = tracker.find((r) => r.submittedAt)
+  await request('submissionDetail', { ...viewer, assessmentId: submitted.assessmentId })
+  const hidden = { district: false, state: false, national: false }
+  await saveSetting({ key: 'responseVisibility', value: hidden, revision: 0 }, '9000000109')
+  await assert.rejects(saveSetting({ key: 'responseVisibility', value: hidden, revision: 0 }, '9000000109'), { status: 409 })
+  await assert.rejects(saveSetting({ key: 'responseVisibility', value: { district: false }, revision: 1 }, '9000000109'), { status: 400 })
+  await assert.rejects(
+    request('submissionDetail', { ...viewer, assessmentId: submitted.assessmentId }),
+    { status: 403 },
+  )
+  const leaves = (nodes) => nodes.flatMap((n) => (n.children ? leaves(n.children) : [n]))
+  const withheld = leaves((await request('cycleTracker', { ...viewer, filters: {} })).tree)
+  assert.ok(withheld.length && withheld.every((n) => n.answersHidden === true))
+  assert.equal((await request('submissionTracker', viewer)).tracker.length, 3)
+  await saveSetting({ key: 'responseVisibility', value: { district: true, state: true, national: true }, revision: 1 }, '9000000109')
+  assert.equal((await readSettings()).revisions.responseVisibility, 2)
+  assert.ok(leaves((await request('cycleTracker', { ...viewer, filters: {} })).tree).every((n) => !n.answersHidden))
+  await request('submissionDetail', { ...viewer, assessmentId: submitted.assessmentId })
   assert.equal(bengaluru.assessment.has_submitted, true)
   assert.equal(bengaluru.assessment.answers['MP-01'], 53)
   await assert.rejects(

@@ -14,6 +14,7 @@ import { CycleSetupProgress } from './CycleSetupProgress.jsx'
 import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
+import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
 
 // Structural equality for saved questionnaire settings, whatever the key order.
 function same(a, b) {
@@ -73,6 +74,7 @@ export function CycleAdmin({
 }) {
   const [tracking,setTracking]=useState(null)
   const [extending, setExtending] = useState(null)
+  const [adding, setAdding] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
   const form = useRef(null)
@@ -515,6 +517,8 @@ export function CycleAdmin({
                 change={(value) => set('questionnaire', value)}
                 frozen={!configure || previous?.id === 'initial' || previous?.status === 'archived'}
                 criteriaLocked={!assessment || previous?.id === 'initial' || previous?.status === 'archived'}
+                noAdditions={previous?.status === 'closed' || draft.status === 'closed'}
+                saved={previous?.questionnaire || {}}
                 renderSettings={renderSettings}
               />
             )}
@@ -614,6 +618,12 @@ export function CycleAdmin({
               Extend close date
             </button>
           )}
+          {publish && c.id !== 'initial' && c.status === 'open' && !c.deactivated && (
+            <button id={'cycle-add-' + c.id} type="button" className="fa-action" disabled={busy}
+              onClick={() => { setMessage(''); setAdding(c) }}>
+              Add from draft
+            </button>
+          )}
           {publish && c.id !== 'initial' && c.status !== 'draft' && (
             <button id={'cycle-active-' + c.id} type="button" className="fa-action" disabled={busy} onClick={() => setActive(c)}>
               {c.deactivated ? 'Reactivate' : 'Deactivate'}
@@ -652,6 +662,20 @@ export function CycleAdmin({
             </div>
           </form>
         </SidePanel>
+      )}
+      {adding && (
+        <CycleDraftAdditions cycle={adding} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-add-' + adding.id)?.focus()
+            setAdding(null)
+          }}
+          onDone={async ({ added, cycles: switchedOff, version }) => {
+            setMessage(adding.name + ' · ' + added.length + (added.length === 1 ? ' item' : ' items') + ' added to version ' + version +
+              '. They are switched off in ' + switchedOff + (switchedOff === 1 ? ' cycle' : ' cycles') +
+              ' until you switch them on in Questions and settings.')
+            setAdding(null)
+            await refresh().catch(() => {})
+          }} />
       )}
     </section>
   )

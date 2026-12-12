@@ -1,10 +1,10 @@
 import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule, replaceQuestionRule} from './question-assessment-store.js'
 import { cycleAssessmentStarted, supersedeCycleAssessment } from './question-assessment-job.js'
 import { cycleDateIssue, cycleStatusLabel, firstFutureDate } from '../src/data/cycle-dates.js'
-import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { masterFrameworkId, cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { validateCycleQuestions, object } from './cycle-questionnaire.js'
+import { validateCycleQuestions, object, applyCycleQuestions } from './cycle-questionnaire.js'
 import { readCatalog } from './catalog-store.js'
 import { query, transaction, json } from './database.js'
 import {
@@ -269,6 +269,16 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
         b.master = await readCatalog(q, b)
         if (Object.hasOwn(rules, b.category_code))
           validateCycleQuestions(b.master, rules[b.category_code], true)
+      }
+      // A completed cycle takes no more answers, so it cannot gain questions.
+      if ([old.status, status].includes('closed')) {
+        const included = (set) =>
+          new Set(bound.flatMap((b) =>
+            cycleQuestions(applyCycleQuestions(b.master, set[b.category_code]))
+              .map((x) => b.category_code + ':' + x.id)))
+        const before = included(previous)
+        if ([...included(rules)].some((x) => !before.has(x)))
+          fail(400, 'Questions cannot be added to a completed assessment cycle. You can still switch questions off and change their settings.')
       }
       started = await cycleAssessmentStarted(q, old.AssessmentCycleID)
       if (started && value.confirmRerun !== true)

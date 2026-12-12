@@ -134,7 +134,7 @@ function options(rows, level) {
   }))
 }
 const trackerLevels = ['national', 'state', 'district']
-export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
+export function cycleTracker(rows, filter = {}, rootFor = () => 'national', canOpen = () => true) {
   if (!filter || typeof filter !== 'object' || Array.isArray(filter))
     throw problem(400, 'Choose valid tracker filters.')
   const states = options(rows, 'state'),
@@ -155,24 +155,19 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
   function branches(items, levels) {
     const [level, ...rest] = levels
     if (!level)
-      return items.map(
-        ({
-          unitId: id,
-          unitName: name,
-          category,
-          status,
-          revisionNo,
-          revision,
-          assessmentId,
-        }) => ({
+      return items.map((row) => {
+        const { unitId: id, unitName: name, category, status, revisionNo, revision, assessmentId } = row
+        return {
           id,
           name,
           category,
           status,
           assessmentId: revisionNo ? assessmentId : null,
           revision,
-        }),
-      )
+          // The unit's status stays visible; only its answers are withheld.
+          ...(!canOpen(row) && { answersHidden: true }),
+        }
+      })
     return Array.from(group(items, level + 'Id'), ([id, children]) => ({
       id,
       level,
@@ -211,7 +206,7 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national') {
 export async function submittedDetail(
   scope,
   body,
-  { canExport, canWorkbook = false, canEvaluate = true },
+  { canExport, canWorkbook = false, canEvaluate = true, canOpen = () => true },
 ) {
   if (
     !Number.isSafeInteger(body.assessmentId) ||
@@ -224,6 +219,8 @@ export async function submittedDetail(
     throw problem(403, 'Export permission is required.')
   const [row] = await coverageRows(scope, body)
   if (!row?.revisionNo) throw problem(404, 'Submission was not found.')
+  if (!canOpen(row))
+    throw problem(403, 'Answers are not shown at your level. The tracker still shows which units have submitted.')
   const revisionNo = body.revisionNo ?? row.revisionNo
   const result = await transaction(async (q) => {
     const revisions = await q(

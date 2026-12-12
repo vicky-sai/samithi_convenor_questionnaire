@@ -21,6 +21,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
+import { settingsView, saveSetting } from './portal-settings.js'
+import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
 import { languagePacks } from './catalog-store.js'
@@ -1104,6 +1106,17 @@ async function manage(p, b, cycle) {
 export async function workspace(p, b) {
   // Grants stored before the 'configure' split are read as its replacements.
   if (Array.isArray(p.rights)) p = { ...p, rights: currentRights(p.rights) }
+  // Whoever manages accounts and access could grant themselves settings, so they have it.
+  if (p.rights?.includes('users') && !p.rights.includes('settings'))
+    p = { ...p, rights: [...p.rights, 'settings'] }
+  if (b.action === 'portalSettings') {
+    requireRight(p, 'settings')
+    return settingsView()
+  }
+  if (b.action === 'savePortalSettings') {
+    requireRight(p, 'settings')
+    return saveSetting(b, p.phone)
+  }
   if (b.action === 'issueMemberCode') {
     requireRight(p,'users')
     if (!['admin','delegated'].includes(p.role)) reject(403,'An authorised administrator is required.')
@@ -1230,7 +1243,7 @@ export async function workspace(p, b) {
     const read = ['organisationSnapshot', 'validateSnapshot', 'captureLibrary', 'viewCapture'].includes(b.action)
     requireRight(
       p,
-      b.action === 'openCycle' || b.action === 'extendCoverage' || (read && permits(p, 'publish'))
+      ['openCycle', 'extendCoverage', 'removeCoverage'].includes(b.action) || (read && permits(p, 'publish'))
         ? 'publish'
         : 'cycles',
     )
@@ -1269,6 +1282,15 @@ export async function workspace(p, b) {
   if (b.action === 'setCycleActive') {
     requireRight(p, 'publish')
     return setCycleActive(b, p.phone)
+  }
+  // Adding to a published version is a publishing act.
+  if (b.action === 'draftAdditions') {
+    requireRight(p, 'publish')
+    return draftAdditions(b)
+  }
+  if (b.action === 'addFromDraft') {
+    requireRight(p, 'publish')
+    return addFromDraft(b, p.phone)
   }
   const cycleActions = [
     'state',

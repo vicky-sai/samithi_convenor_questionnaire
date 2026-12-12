@@ -36,9 +36,12 @@ export const indicatorFlags = [
   'inclusionEnabled',
   'critical',
 ]
+// The evidence a rule can use. A cycle may change it within its pinned version.
+export const evidenceSettings = ['responseInput', 'questions', 'inputLinks', 'dataPoints']
 export const cycleSettingKeys = [
   'classification',
   'assessmentRule',
+  ...evidenceSettings,
   ...indicatorTextSettings,
   ...indicatorFlags,
 ]
@@ -65,13 +68,22 @@ export function cycleSettings(question, overrides) {
   return { ...settings, ...overrides }
 }
 
+// No evidence and an empty evidence list are the same.
+const noEvidence = (value) =>
+  value == null || (typeof value === 'object' && !Object.keys(value).length)
+function differs(key, value, base) {
+  if (evidenceSettings.includes(key))
+    return !(noEvidence(value) && noEvidence(base)) && JSON.stringify(value) !== JSON.stringify(base)
+  return key === 'assessmentRule' ? JSON.stringify(value) !== JSON.stringify(base) : value !== base
+}
+
 // Keep only cycle-specific values so other settings continue to inherit the master.
 export function indicatorOverrides(question, settings) {
   if (!settings) return null
   const defaults = cycleSettings(question)
   const entries = cycleSettingKeys
     .filter(
-      (key) => settings[key] !== undefined && (key === 'assessmentRule' ? JSON.stringify(settings[key]) !== JSON.stringify(defaults[key]) : settings[key] !== defaults[key]),
+      (key) => settings[key] !== undefined && differs(key, settings[key], defaults[key]),
     )
     .map((key) => [key, settings[key]])
   return entries.length || !question.indicator

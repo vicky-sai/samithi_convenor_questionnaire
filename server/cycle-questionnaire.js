@@ -16,11 +16,20 @@ function invalid(message) {
 export const object = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+// The same shape the framework accepts for an evidence source.
+const validLink = (link, question) =>
+  Boolean(question) && object(link) &&
+  (link.source === undefined || ['confirmed', 'manual', 'original', 'derived'].includes(link.source)) &&
+  (link.active == null || typeof link.active === 'boolean') &&
+  (link.field === undefined || question.fields?.some((f) => f.id === link.field))
+
 export { applyCycleQuestions }
 
 export function validateCycleQuestions(master, rules, opening) {
   if (!object(rules)) invalid('Choose questions from the published framework.')
   const available = new Map(cycleQuestions(master).map((q) => [q.id, q]))
+  // Evidence may refer to any question of the version, as in the framework.
+  const versionQuestions = new Map(master.questions.map((q) => [q.id, q]))
   for (const [id, rule] of Object.entries(rules)) {
     const q = available.get(id)
     if (
@@ -47,6 +56,20 @@ export function validateCycleQuestions(master, rules, opening) {
           const settings=cycleSettings(q,rule.settings)
           const error=ruleError(value,configuredEvidenceInputs(q,settings,master))
           if (rule.excluded && error) invalid(id + ' · ' + error)
+        } else if (key === 'questions' || key === 'dataPoints') {
+          const known = key === 'questions'
+            ? [...versionQuestions.keys()].filter((other) => other !== id)
+            : (master.dataPoints || []).map((p) => p.id)
+          if (!Array.isArray(value) || new Set(value).size !== value.length ||
+            value.some((x) => !known.includes(x)))
+            invalid('Check the evidence linked to ' + id + '.')
+        } else if (key === 'responseInput' || key === 'inputLinks') {
+          // As in the framework, links to questions that are not linked are ignored.
+          const linked = cycleSettings(q, rule.settings).questions || []
+          const links = key === 'responseInput' ? [[id, value]]
+            : object(value) ? Object.entries(value).filter(([target]) => linked.includes(target)) : null
+          if (!links || links.some(([target, link]) => !validLink(link, target === id ? q : versionQuestions.get(target))))
+            invalid('Check the evidence sources for ' + id + '.')
         } else if (key === 'classification') {
           if (!master.indicatorClasses.some((c) => c.code === value))
             invalid('Choose a master indicator classification for ' + id + '.')

@@ -61,6 +61,9 @@ export function CycleQuestions({
   frozen,
   criteriaLocked = frozen,
   renderSettings,
+  // A completed cycle may lose questions but not gain them. These are the saved rules.
+  noAdditions = false,
+  saved = {},
 }) {
   const included = frameworks.filter((f) => draft.bindings[f.id])
   const [selected, setSelected] = useState('samithi')
@@ -74,6 +77,11 @@ export function CycleQuestions({
     included.find((f) => f.id === selected)?.id || included[0]?.id
   const categoryRules = draft.questionnaire || {}
   const rules = categoryRules[category] || {}
+  // Included in the saved cycle, so including it again adds nothing.
+  const addable = (q) => !noAdditions || !saved[category]?.[q.id]?.excluded
+  const groupLocked = (items) =>
+    items.some((q) => rules[q.id]?.excluded) &&
+    !items.some((q) => rules[q.id]?.excluded && addable(q))
   const versionKey = (f) =>
     (draft.bindingSources?.[f.id] || masterFrameworkId) +
     ':' +
@@ -165,6 +173,7 @@ export function CycleQuestions({
     setNotice('')
   }
   function include(items, yes) {
+    if (yes) items = items.filter(addable)
     update(category, items, ({ excluded, ...rest }) =>
       yes ? rest : { ...rest, excluded: true },
     )
@@ -326,6 +335,8 @@ export function CycleQuestions({
         framework and publish them before linking them here.{' '}
         {frozen && !criteriaLocked
           ? 'Your permissions allow changes to the assessment criteria only.'
+          : !frozen && noAdditions
+          ? 'This cycle is completed, so no question can be added. You can still switch questions off and change their settings.'
           : frozen
           ? 'This questionnaire cannot be changed.'
           : draft.status === 'draft'
@@ -346,7 +357,7 @@ export function CycleQuestions({
           items={questions}
           rules={rules}
           onChange={include}
-          disabled={frozen}
+          disabled={frozen || groupLocked(questions)}
         />
       )}
       {catalog.sections.map((s) => {
@@ -367,7 +378,7 @@ export function CycleQuestions({
               items={items}
               rules={rules}
               onChange={include}
-              disabled={frozen}
+              disabled={frozen || groupLocked(items)}
             />
             {matches.map((q) => {
               const rule = rules[q.id] || {}
@@ -378,7 +389,7 @@ export function CycleQuestions({
                     <label className="fa-tick">
                       <input
                         type="checkbox"
-                        disabled={frozen}
+                        disabled={frozen || (rule.excluded && !addable(q))}
                         checked={!rule.excluded}
                         onChange={(e) => include([q], e.target.checked)}
                       />

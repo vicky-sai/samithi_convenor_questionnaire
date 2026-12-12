@@ -37,6 +37,7 @@ import {
   ShieldCheck,
   Users,
   Languages,
+  Settings,
 } from 'lucide-react'
 import { TranslationLanguages } from './TranslationLanguages.jsx'
 import { languages } from './data/catalog.js'
@@ -55,6 +56,7 @@ import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
+import { PortalSettings } from './PortalSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
@@ -74,6 +76,7 @@ const actionNames = {
   replaceMasterDraft: 'Replaced a working draft',
   renameMasterDraft: 'Renamed a working draft',
   discardMasterDraft: 'Discarded a working draft',
+  amendPublishedVersion: 'Added to a published version',
   cloneFramework: 'Copied a framework',
   saveAccount: 'Updated an account',
   reopenForm: 'Reopened a submission',
@@ -2071,6 +2074,8 @@ function Definitions({
                           {editable && (
                             <td data-label="Actions">
                               <div className="fa-line">
+                                {/* Keeps Preview and Edit in line with the question rows. */}
+                                {rowKind === 'indicator' && <span className="fa-order-slot" aria-hidden="true" />}
                                 {rowKind !== 'indicator' && (
                                   <Order
                                     name={displayCode(item)}
@@ -2350,6 +2355,7 @@ export function FrameworkAdmin({
       show: (state.profile?.role === 'admin' && can('cycles')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
+    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') },
   ].filter((t) => t.show)
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
@@ -2942,6 +2948,7 @@ export function FrameworkAdmin({
       )}
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
+      {tab === 'settings' && <PortalSettings api={api} />}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} configure={can('cycles')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
@@ -2962,7 +2969,7 @@ export function FrameworkAdmin({
               <fieldset className="fa-unset" disabled={frozen}>
                 <ClassificationSettings {...props} />
               </fieldset>
-              <IndicatorSettings {...props} includeEvidence={false} locked={frozen} criteriaLocked={criteriaLocked} />
+              <IndicatorSettings {...props} locked={frozen} criteriaLocked={criteriaLocked} />
             </>
           )}
           guard={setSnapshotGuard}

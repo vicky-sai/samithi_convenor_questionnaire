@@ -708,6 +708,7 @@ export function OrganisationSnapshots({
     [busy, setBusy] = useState(true),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('')
+  const [removalReason, setRemovalReason] = useState('')
   const [reload, setReload] = useState(0),
     carry = useRef(null)
   const comparison = useRef('')
@@ -744,10 +745,11 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
-  // An in-progress cycle can only gain units from its linked snapshot.
+  // An in-progress cycle can gain units from its linked snapshot, or lose covered ones.
   const extending = publish && linked && review?.cycle.status === 'OPEN'
   const added = extending ? [...selected].filter((id) => !saved.has(id)) : []
-  const pending = screen === 'detail' && ((editable && !!capture && (dirty || (embedded && !linked))) || added.length > 0)
+  const removed = extending ? [...saved].filter((id) => !selected.has(id)) : []
+  const pending = screen === 'detail' && ((editable && !!capture && (dirty || (embedded && !linked))) || added.length > 0 || removed.length > 0)
   const frozen = !!cycleId && !!review && !draft
   useEffect(() => {
     guard(busy ? 'busy' : pending || screen === 'review')
@@ -979,6 +981,7 @@ export function OrganisationSnapshots({
       }
       if (!['organisationSnapshot', 'validateSnapshot'].includes(action))
         await refresh()
+      return true
     } catch (e) {
       setError(e.message)
     } finally {
@@ -1234,7 +1237,7 @@ export function OrganisationSnapshots({
                 key={captureId}
                 rows={rows}
                 selected={selected}
-                toggle={extending ? (ids, on) => toggle(ids.filter((id) => !saved.has(id)), on) : toggle}
+                toggle={extending ? (ids, on) => toggle(on ? ids.filter((id) => !saved.has(id)) : ids, on) : toggle}
                 editable={(editable && !!capture) || extending}
                 busy={busy}
               />
@@ -1310,23 +1313,53 @@ export function OrganisationSnapshots({
                 ) : frozen && extending ? (
                   <>
                     <p>
-                      Units already in this cycle stay included. Select units
-                      that are not yet covered to add them. Each added unit gets
-                      a new questionnaire.
+                      Select units that are not yet covered to add them. Each
+                      added unit gets a new questionnaire. Clear a covered unit
+                      to remove it, for example when it asks to be excluded.
+                      Its answers are kept, and adding it back restores them.
                     </p>
+                    {added.length > 0 && removed.length > 0 && (
+                      <small>Add and remove units separately. Applying one resets the other selection.</small>
+                    )}
                     {added.length > 0 && (
                       <button
                         className="primary"
                         disabled={busy}
                         onClick={async () => {
                           const count = added.length + (added.length === 1 ? ' unit' : ' units')
-                          if (!(await ask('Add units to this cycle?', 'Add ' + count + ' to ' + review.cycle.name +
-                            '? Units cannot be removed from an in-progress cycle.', 'Add ' + count))) return
+                          if (!(await ask('Add units to this cycle?', 'Add ' + count + ' to ' + review.cycle.name + '?', 'Add ' + count))) return
                           run('extendCoverage', { units: added }, count + ' added. Their questionnaires are ready to start.')
                         }}
                       >
                         Add {added.length} {added.length === 1 ? 'unit' : 'units'} to this cycle
                       </button>
+                    )}
+                    {removed.length > 0 && (
+                      <>
+                        <label className="fa-field">
+                          Reason for removing {removed.length === 1 ? 'this unit' : 'these units'}
+                          <input
+                            required
+                            maxLength={300}
+                            value={removalReason}
+                            onChange={(e) => setRemovalReason(e.target.value)}
+                          />
+                        </label>
+                        <button
+                          className="fa-action"
+                          disabled={busy || !removalReason.trim()}
+                          onClick={async () => {
+                            const count = removed.length + (removed.length === 1 ? ' unit' : ' units')
+                            if (!(await ask('Remove units from this cycle?', 'Remove ' + count + ' from ' + review.cycle.name +
+                              '? Their convenors can no longer enter or submit answers, and the units leave the tracker, dashboards, exports and question assessment. Their answers are kept, and adding a unit back restores them.',
+                              'Remove ' + count))) return
+                            if (await run('removeCoverage', { units: removed, reason: removalReason.trim() }, count + ' removed. Their answers are kept.'))
+                              setRemovalReason('')
+                          }}
+                        >
+                          Remove {removed.length} {removed.length === 1 ? 'unit' : 'units'} from this cycle
+                        </button>
+                      </>
                     )}
                   </>
                 ) : frozen ? (
