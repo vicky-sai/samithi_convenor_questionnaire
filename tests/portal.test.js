@@ -2294,8 +2294,16 @@ test('profile catalogue import updates only the master draft and preserves exist
     points.map((p) => p.path).sort(),
     saiConnectProfilePoints.map((p) => p.path).sort(),
   )
-  assert.equal(points.length, 123)
+  assert.equal(points.length, 121)
+  // Activities are grouped by activity type, and Seva Kendras report ownership only as
+  // isOwnedByLocalTrust, as the live response does.
+  for (const path of ['activityProfile[].activityTypeId', 'activityProfile[].activityTypeName', 'sevaKendras[].isOwnedByLocalTrust'])
+    assert.ok(points.some((point) => point.path === path), path)
   for (const path of [
+    'activityProfile[].wingId',
+    'activityProfile[].wingName',
+    'sevaKendras[].isRegistered',
+    'sevaKendras[].ownershipType',
     'success',
     'schemaVersion',
     'referencePeriod',

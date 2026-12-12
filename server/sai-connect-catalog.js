@@ -1,4 +1,7 @@
-// Sai Connect profile schema 1.0. An array describes the fields of one row.
+// Sai Connect profile schema 1.0. An array describes the fields of one row. Checked against
+// the live response in December 2026: activities are grouped by activity type rather than
+// wing, and Seva Kendras report ownership only as isOwnedByLocalTrust. Activity centres are
+// not served yet but are kept for when they are.
 const counts = {
   gentsSenior: 'number',
   ladiesSenior: 'number',
@@ -51,8 +54,6 @@ const profile = {
       sevaKendraName: 'text',
       address: 'text',
       ...coordinates,
-      isRegistered: 'boolean',
-      ownershipType: 'text',
       isOwnedByLocalTrust: 'boolean',
     },
   ],
@@ -84,8 +85,8 @@ const profile = {
   ],
   activityProfile: [
     {
-      wingId: 'number',
-      wingName: 'text',
+      activityTypeId: 'number',
+      activityTypeName: 'text',
       activities: [
         {
           activityId: 'number',
