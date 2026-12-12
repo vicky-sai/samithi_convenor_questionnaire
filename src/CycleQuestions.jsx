@@ -5,8 +5,8 @@ import {
   cycleQuestions,
   cycleSettings,
   indicatorOverrides,
-  masterFrameworkId,
 } from './data/cycle-questionnaire.js'
+import { levelMaster, levelOf } from './data/admin-levels.js'
 import { displayCode } from './data/definition-codes.js'
 import { label, options, sectionTitle } from './framework.js'
 
@@ -82,14 +82,16 @@ export function CycleQuestions({
   const groupLocked = (items) =>
     items.some((q) => rules[q.id]?.excluded) &&
     !items.some((q) => rules[q.id]?.excluded && addable(q))
+  // A category without a recorded source uses the master of its admin level.
+  const sourceOf = (id) => draft.bindingSources?.[id] || levelMaster(levelOf(id))
   const versionKey = (f) =>
-    (draft.bindingSources?.[f.id] || masterFrameworkId) +
+    sourceOf(f.id) +
     ':' +
     draft.bindings[f.id]
   const catalogs = Object.fromEntries(
     included.map((f) => {
       const source = frameworks.find(
-        (v) => v.id === (draft.bindingSources?.[f.id] || masterFrameworkId),
+        (v) => v.id === sourceOf(f.id),
       )
       return [
         f.id,
@@ -328,7 +330,7 @@ export function CycleQuestions({
       <small>
         Linked to{' '}
         {draft.bindingSources?.[category] &&
-        draft.bindingSources[category] !== masterFrameworkId
+        draft.bindingSources[category] !== levelMaster(levelOf(category))
           ? 'original category'
           : 'master'}{' '}
         version {draft.bindings[category]}. Add new questions in the master

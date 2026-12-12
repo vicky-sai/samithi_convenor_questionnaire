@@ -3059,7 +3059,7 @@ export function FrameworkAdmin({
           reopenAutomatically={state.reopenAutomatically !== false}
           cards={state.cards}
           cycles={state.cycles}
-          frameworks={unitFrameworks}
+          frameworks={frameworks}
           api={api}
           refresh={refresh}
         />

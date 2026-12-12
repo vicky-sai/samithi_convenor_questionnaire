@@ -5,9 +5,10 @@ import { versionCatalog } from './store.js'
 import { formView, formCatalog } from './presentation.js'
 import { bindSources } from '../src/framework.js'
 import { problem } from './organisation-source.js'
-import { cycleActiveSql } from './cycle-window.js'
+import { cycleActiveSql, participantSql } from './cycle-window.js'
+import { levelOf } from '../src/data/admin-levels.js'
 
-const parentJoin = (alias, child) => `JOIN organisation_snapshot ${alias}
+const parentJoin = (alias, child) => `LEFT JOIN organisation_snapshot ${alias}
   ON ${alias}.AssessmentCycleID=c.AssessmentCycleID AND ${alias}.AdminLevelID=${child}.ParentAdminLevelID
   AND ${alias}.LocaleID=${child}.ParentLocaleID`
 
@@ -20,11 +21,19 @@ const scopedUnits = `JOIN (
 
 const coverageJoins = keys => `FROM assessment_cycle c JOIN snapshot_import i ON i.id=c.snapshot_generation
     JOIN organisation_capture h ON h.id=i.capture_id
-    JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.level_kind='unit' AND u.selected=1
+    JOIN organisation_snapshot u ON u.AssessmentCycleID=c.AssessmentCycleID AND u.selected=1
     JOIN cycle_framework cf ON cf.cycle_id=c.AssessmentCycleID AND cf.category_id=u.category_id
-    JOIN category cat ON cat.id=u.category_id
+    JOIN category cat ON cat.id=u.category_id AND ${participantSql('u', 'cat')}
     ${keys ? scopedUnits : ''}
     LEFT JOIN assessment a ON a.cycle_id=c.AssessmentCycleID AND a.unit_id=u.unit_id AND a.organisation_capture_id=h.id`
+
+// d, s and n are the first, second and third ancestors of the participant u. For a unit they are its
+// district, state and national body. A district, state or national participant has fewer ancestors,
+// so its own level and those below it are left empty. Units still need all three, as before.
+const ancestor = (ofUnit, ofDistrict, ofState, column) =>
+  `CASE u.level_kind WHEN 'unit' THEN ${ofUnit}.${column} WHEN 'district' THEN ${ofDistrict}.${column}` +
+  (ofState ? ` WHEN 'state' THEN ${ofState}.${column}` : '') +
+  ` END`
 
 // The snapshot determines the denominator. All restrictions passed here originate on the server.
 export async function coverageRows(
@@ -35,8 +44,10 @@ export async function coverageRows(
   const rows = await query(
     `SELECT c.source_code AS cycleId,c.name AS cycleName,LOWER(c.status) AS cycleStatus,
     NOT ${cycleActiveSql('c.')} AS cycleDeactivated,c.reference_start AS dateFrom,c.reference_end AS dateTo,cat.code AS category,
-    n.unit_id AS nationalId,n.name AS nationalName,s.unit_id AS stateId,s.name AS stateName,
-    d.unit_id AS districtId,d.name AS districtName,u.unit_id AS unitId,u.name AS unitName,
+    ${ancestor('n', 's', 'd', 'unit_id')} AS nationalId,${ancestor('n', 's', 'd', 'name')} AS nationalName,
+    ${ancestor('s', 'd', null, 'unit_id')} AS stateId,${ancestor('s', 'd', null, 'name')} AS stateName,
+    IF(u.level_kind='unit',d.unit_id,NULL) AS districtId,IF(u.level_kind='unit',d.name,NULL) AS districtName,
+    u.unit_id AS unitId,u.name AS unitName,
     a.id AS assessmentId,a.status AS assessmentStatus,latest.lock_version AS revision,fr.code AS framework,
     frozen.submitted_at AS submittedAt,frozen.revision_no AS revisionNo,
     CASE WHEN latest.status='FROZEN' THEN 'Submitted'
@@ -47,7 +58,7 @@ export async function coverageRows(
     LEFT JOIN framework_version v ON v.id=a.version_id LEFT JOIN framework fr ON fr.id=v.framework_id
     LEFT JOIN assessment_revision latest ON latest.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id ORDER BY r.revision_no DESC LIMIT 1)
     LEFT JOIN assessment_revision frozen ON frozen.id=(SELECT r.id FROM assessment_revision r WHERE r.assessment_id=a.id AND r.status='FROZEN' ORDER BY r.revision_no DESC LIMIT 1)
-    WHERE c.coverage_confirmed_at IS NOT NULL ${mode ? 'AND h.source_mode=?' : ''}
+    WHERE c.coverage_confirmed_at IS NOT NULL AND (u.level_kind<>'unit' OR n.unit_id IS NOT NULL) ${mode ? 'AND h.source_mode=?' : ''}
     ${cycleId != null ? 'AND c.source_code=?' : ''} ${assessmentId != null ? 'AND a.id=?' : ''}
     ORDER BY c.reference_end DESC,c.AssessmentCycleID DESC,n.name,s.name,d.name,u.name,u.unit_id`,
     [
@@ -84,6 +95,11 @@ function completionCounts(required, submitted) {
 function group(rows, prop) {
   return Map.groupBy(rows, (r) => r[prop])
 }
+// Unit cycles always show Samithis and Bhajan Mandalis. A level cycle shows its own level.
+function cardCategories(codes) {
+  const levels = [...new Set(codes)].filter((code) => levelOf(code) !== 'unit')
+  return levels.length ? levels : ['samithi', 'bhajan-mandali']
+}
 export function cycleCards(rows) {
   return Array.from(group(rows, 'cycleId'), ([id, units]) => {
     const { cycleName: name, dateFrom, dateTo, cycleStatus: status, cycleDeactivated } = units[0]
@@ -95,7 +111,7 @@ export function cycleCards(rows) {
       status,
       deactivated: Boolean(cycleDeactivated),
       categories: Object.fromEntries(
-        ['samithi', 'bhajan-mandali'].map((k) => [
+        cardCategories(units.map((u) => u.category)).map((k) => [
           k,
           counts(units.filter((u) => u.category === k)),
         ]),
@@ -120,7 +136,9 @@ export async function viewerCycleCards({ keys, mode }, cycleId) {
   )
   return Array.from(group(rows, 'id'), ([id, categories]) => {
     const { name, dateFrom, dateTo, status, deactivated } = categories[0]
-    const counts = { samithi: completionCounts(0, 0), 'bhajan-mandali': completionCounts(0, 0) }
+    const counts = Object.fromEntries(
+      cardCategories(categories.map((row) => row.category)).map((k) => [k, completionCounts(0, 0)]),
+    )
     for (const row of categories)
       counts[row.category] = completionCounts(Number(row.required), Number(row.submitted))
     return { id, name, dateFrom, dateTo, status, deactivated: Boolean(Number(deactivated)), categories: counts }
@@ -131,7 +149,7 @@ function options(rows, level) {
   return Array.from(group(rows, level + 'Id'), ([id, items]) => ({
     id,
     name: items[0][level + 'Name'],
-  }))
+  })).filter((option) => option.id != null)
 }
 const trackerLevels = ['national', 'state', 'district']
 export function cycleTracker(rows, filter = {}, rootFor = () => 'national', canOpen = () => true) {
@@ -154,6 +172,8 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national', canO
   )
   function branches(items, levels) {
     const [level, ...rest] = levels
+    // District, state and national participants are not grouped at their own level or below.
+    if (level && items.every((r) => r[level + 'Id'] == null)) return branches(items, rest)
     if (!level)
       return items.map((row) => {
         const { unitId: id, unitName: name, category, status, revisionNo, revision, assessmentId } = row
@@ -192,7 +212,12 @@ export function cycleTracker(rows, filter = {}, rootFor = () => 'national', canO
   const availableRoots = new Set(rows.map(rootFor))
   const firstLevel = trackerLevels.findIndex((level) => availableRoots.has(level))
   return {
-    levels: firstLevel < 0 ? [] : trackerLevels.slice(firstLevel),
+    levels:
+      firstLevel < 0
+        ? []
+        : trackerLevels
+            .slice(firstLevel)
+            .filter((level) => rows.some((r) => r[level + 'Id'] != null)),
     states,
     districts,
     categories,

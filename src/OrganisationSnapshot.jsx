@@ -13,6 +13,7 @@ import {
 
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import { eligible, coverageTree } from './data/organisation-coverage.js'
+import { levelCount, levelNoun } from './data/admin-levels.js'
 
 const categories = { samithi: 'Samithis', 'bhajan-mandali': 'Bhajan Mandalis' }
 function Check({ label, selected, total, change, disabled }) {
@@ -72,6 +73,7 @@ function Hierarchy({
   editable,
   busy,
   preview = false,
+  level: participant = 'unit',
 }) {
   const [filter, setFilter] = useState(emptyFilter)
   const [level, setLevel] = useState('all')
@@ -87,8 +89,8 @@ function Hierarchy({
       ),
   )
   const tree = useMemo(
-    () => coverageTree(rows, filter, selected),
-    [rows, filter, selected],
+    () => coverageTree(rows, filter, selected, participant),
+    [rows, filter, selected, participant],
   )
   const filtered = Object.values(filter).some(Boolean)
   const counts = useMemo(() => {
@@ -183,7 +185,7 @@ function Hierarchy({
               {kind}
               {row.active === 0
                 ? ' · Inactive'
-                : row.kind === 'unit' && !row.binding
+                : row.kind === participant && !row.binding
                   ? ' · No framework'
                   : ''}
             </small>
@@ -635,6 +637,7 @@ function CaptureReview({ id, api, onDone, busy, setBusy }) {
           <Hierarchy
             rows={data.rows}
             selected={selected}
+            level={data.draft.level}
             preview={!data.draft.cycleId}
             editable
             busy={busy}
@@ -650,8 +653,7 @@ function CaptureReview({ id, api, onDone, busy, setBusy }) {
             {data.draft.cycleName && (
               <p>
                 Link to <strong>{data.draft.cycleName}</strong> with{' '}
-                {selected.size} participating{' '}
-                {selected.size === 1 ? 'unit' : 'units'}.
+                {selected.size} participating {levelNoun(data.draft.level, selected.size)}.
               </p>
             )}
             <div className="fa-actions">
@@ -714,6 +716,8 @@ export function OrganisationSnapshots({
   const comparison = useRef('')
   const selectionEdited = useRef(false)
   const cycle = cycles.find((c) => c.id === cycleId)
+  // The kind of organisation the cycle covers: units, or districts, states or the national body.
+  const level = review?.cycle.level || cycle?.level || 'unit'
   const capture = captures?.find((c) => c.id === captureId)
   const linked = !!captureId && !!review && review.cycle.captureId === captureId
   const useCycleRows = linked || (embedded && !captureId && !!review?.rows.length)
@@ -725,11 +729,17 @@ export function OrganisationSnapshots({
     () =>
       useCycleRows
         ? review.rows
-        : libraryRows.map((r) => ({
-            ...r,
-            binding: cycle ? cycle.bindings[r.category] : 1,
-          })),
-    [useCycleRows, review, libraryRows, cycle],
+        : libraryRows.map((r) => {
+            // Captures carry a category only for units. A level cycle covers the rows of its level.
+            const category =
+              level === 'unit' ? r.category : r.kind === level ? level : null
+            return {
+              ...r,
+              category: category ?? r.category,
+              binding: cycle ? cycle.bindings[category] : 1,
+            }
+          }),
+    [useCycleRows, review, libraryRows, cycle, level],
   )
   const saved = useMemo(
     () =>
@@ -737,7 +747,8 @@ export function OrganisationSnapshots({
         (review?.rows || [])
           .filter(
             (r) =>
-              r.selected && (review.cycle.status !== 'DRAFT' || eligible(r)),
+              r.selected &&
+              (review.cycle.status !== 'DRAFT' || eligible(r, review.cycle.level)),
           )
           .map((r) => r.unitId),
       ),
@@ -798,11 +809,14 @@ export function OrganisationSnapshots({
         if (!live) return
         setReview(r)
         setLibraryRows(view?.rows || [])
+        const covered = r?.cycle.level || cycle?.level || 'unit'
         const eligibleIds = new Set(
           (view?.rows || r?.rows || [])
             .filter(
               (row) =>
-                eligible(row) && (!cycle || cycle.bindings[row.category]),
+                eligible(row, covered) &&
+                (!cycle ||
+                  cycle.bindings[covered === 'unit' ? row.category : covered]),
             )
             .map((row) => row.unitId),
         )
@@ -1088,6 +1102,10 @@ export function OrganisationSnapshots({
   const availableCaptures = captures?.filter(c => !embedded || !review || c.id === captureId || c.sourceMode === review.sourceMode) || []
   const snapshotLabel = embedded && configure && !frozen ? 'Select an existing snapshot' : 'Captured snapshot'
   const selectedUnits = rows.filter((r) => selected.has(r.unitId))
+  const shownCategories =
+    level === 'unit'
+      ? Object.entries(categories)
+      : [[level, levelNoun(level, 2).replace(/^./, (c) => c.toUpperCase())]]
   return (
     <section className="org-page" aria-label="Organisational snapshots">
       {!embedded && screen !== 'list' && (
@@ -1237,6 +1255,7 @@ export function OrganisationSnapshots({
                 key={captureId}
                 rows={rows}
                 selected={selected}
+                level={level}
                 toggle={extending ? (ids, on) => toggle(on ? ids.filter((id) => !saved.has(id)) : ids, on) : toggle}
                 editable={(editable && !!capture) || extending}
                 busy={busy}
@@ -1265,17 +1284,17 @@ export function OrganisationSnapshots({
                   <strong>
                     {selected.size}{' '}
                     <span>
-                      {selected.size === 1 ? 'unit selected' : 'units selected'}
+                      {levelNoun(level, selected.size)} selected
                     </span>
                   </strong>
-                  {Object.entries(categories).map(([id, name]) => (
+                  {shownCategories.map(([id, name]) => (
                     <div key={id}>
                       <span>{name}</span>
                       <b>
                         {selectedUnits.filter((r) => r.category === id).length}{' '}
                         /{' '}
                         {
-                          rows.filter((r) => r.category === id && eligible(r))
+                          rows.filter((r) => r.category === id && eligible(r, level))
                             .length
                         }
                       </b>
@@ -1285,9 +1304,9 @@ export function OrganisationSnapshots({
                 {editable && capture && !!rows.length && (
                   <details>
                     <summary>Select by category</summary>
-                    {Object.entries(categories).map(([id, name]) => {
+                    {shownCategories.map(([id, name]) => {
                       const ids = rows
-                        .filter((r) => r.category === id && eligible(r))
+                        .filter((r) => r.category === id && eligible(r, level))
                         .map((r) => r.unitId)
                       return (
                         <label className="org-category" key={id}>
@@ -1326,12 +1345,12 @@ export function OrganisationSnapshots({
                         className="primary"
                         disabled={busy}
                         onClick={async () => {
-                          const count = added.length + (added.length === 1 ? ' unit' : ' units')
+                          const count = levelCount(level, added.length)
                           if (!(await ask('Add units to this cycle?', 'Add ' + count + ' to ' + review.cycle.name + '?', 'Add ' + count))) return
                           run('extendCoverage', { units: added }, count + ' added. Their questionnaires are ready to start.')
                         }}
                       >
-                        Add {added.length} {added.length === 1 ? 'unit' : 'units'} to this cycle
+                        Add {levelCount(level, added.length)} to this cycle
                       </button>
                     )}
                     {removed.length > 0 && (
@@ -1349,7 +1368,7 @@ export function OrganisationSnapshots({
                           className="fa-action"
                           disabled={busy || !removalReason.trim()}
                           onClick={async () => {
-                            const count = removed.length + (removed.length === 1 ? ' unit' : ' units')
+                            const count = levelCount(level, removed.length)
                             if (!(await ask('Remove units from this cycle?', 'Remove ' + count + ' from ' + review.cycle.name +
                               '? Their convenors can no longer enter or submit answers, and the units leave the tracker, dashboards, exports and question assessment. Their answers are kept, and adding a unit back restores them.',
                               'Remove ' + count))) return
@@ -1357,7 +1376,7 @@ export function OrganisationSnapshots({
                               setRemovalReason('')
                           }}
                         >
-                          Remove {removed.length} {removed.length === 1 ? 'unit' : 'units'} from this cycle
+                          Remove {levelCount(level, removed.length)} from this cycle
                         </button>
                       </>
                     )}
@@ -1423,10 +1442,8 @@ export function OrganisationSnapshots({
                                 await ask(
                                   'Open assessment cycle?',
                                   'Open this cycle and freeze coverage for ' +
-                                    selected.size +
-                                    (selected.size === 1
-                                      ? ' unit?'
-                                      : ' units?'),
+                                    levelCount(level, selected.size) +
+                                    '?',
                                   'Open cycle',
                                 )
                               )
@@ -1524,7 +1541,9 @@ export function OrganisationSnapshots({
                     {cycle && review
                       ? compatible
                         ? selected.size +
-                          ' participating units selected for ' +
+                          ' participating ' +
+                          levelNoun(level, selected.size) +
+                          ' selected for ' +
                           cycle.name +
                           '.'
                         : 'Choose a cycle with the same organisation source.'
