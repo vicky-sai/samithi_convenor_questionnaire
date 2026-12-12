@@ -14,6 +14,7 @@ import {
 } from './organisation-snapshot.js'
 import { cycleLevelSql, cycleOpenSql, levelCodesSql, participantSql } from './cycle-window.js'
 import { cycleQuestionNeeds } from './permission-changes.js'
+import { cycleProgress } from './cycle-progress.js'
 
 export const formKey = (phone, cycleId) =>
   cycleId === 'initial' ? phone : phone + ':' + cycleId
@@ -98,6 +99,8 @@ async function readCycles(q, withQuestions = false) {
         ).map((r) => r.cycle_id)
       : [],
   )
+  // How far each closed cycle's assessment and gradation have gone.
+  const progress = withQuestions ? await cycleProgress(q, cycles.map((c) => c.AssessmentCycleID)) : new Map()
   return Promise.all(cycles.map(
     async ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
       const categories = bindings.filter(
@@ -118,6 +121,7 @@ async function readCycles(q, withQuestions = false) {
         ...(withQuestions && {
           questionnaire,
           assessmentStarted: assessed.has(AssessmentCycleID),
+          progress: progress.get(AssessmentCycleID) || null,
           organisationCoverage: organisationByCycle.get(AssessmentCycleID),
           coverage: Object.fromEntries(
             categories.map((b) => {

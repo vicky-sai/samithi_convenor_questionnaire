@@ -8,6 +8,8 @@ import { clearDraft, readCatalog, writeCatalog } from '../server/catalog-store.j
 import { workspace } from '../server/workspace.js'
 import { entityIds } from '../server/gradation-store.js'
 import { supersedeUnitAssessment } from '../server/question-assessment-job.js'
+import { cycleProgress } from '../server/cycle-progress.js'
+import { listCycles } from '../server/cycles.js'
 import { defaultIndicatorSettings } from '../src/data/cycle-questionnaire.js'
 
 await isolatedDatabase()
@@ -128,7 +130,14 @@ test('gradation runs grade submitted revisions level by level and keep what they
   // Each level grades from the authoritative results of the level before it.
   assert.equal((await run('OVERALL')).processed, 0)
   assert.equal((await run('PILLAR')).processed, 0)
+  const progress = async () => (await cycleProgress(query, [cycle.id])).get(cycle.id)
+  const levels = (p) => ['question', 'pillar', 'overall'].map((k) => [p[k].total, p[k].done, p[k].failed, p[k].unruled])
+  // Without question assessment rules or results, the submission has not reached gradation.
+  assert.deepEqual(levels(await progress()), [[0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 0]])
   const sourceRun = await questionRun()
+  assert.deepEqual(levels(await progress()), [[1, 1, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]])
+  // Overall gradation waits for pillar gradation to be complete.
+  await rejects(run('OVERALL'), 409, /^Finish pillar gradation first: 1 of 1 submitted revision still needs it\.$/)
   const first = run('PILLAR', { requestKey: 'pillar-one' })
   assert.deepEqual(await first, { processed: 1, pending: 0, failed: 0, unconfigured: others })
   assert.deepEqual(await run('PILLAR', { requestKey: 'pillar-one' }), await first)
@@ -206,6 +215,8 @@ test('gradation runs grade submitted revisions level by level and keep what they
   )
   assert.deepEqual((await query('SELECT finding_text FROM grade_finding WHERE run_id=?', [overall.id])).map((r) => r.finding_text), ['Good progress'])
   assert.equal((await run('OVERALL')).processed, 0)
+  assert.deepEqual(levels(await progress()), [[1, 1, 0, 0], [1, 1, 0, 0], [1, 1, 0, 0]])
+  assert.deepEqual((await listCycles(true)).find((c) => c.id === 'initial').progress, await progress())
   assert.deepEqual(
     (await query("SELECT action_code AS a FROM audit_event WHERE object_id='initial' AND action_code LIKE 'Queued%gradation' ORDER BY id")).map((r) => r.a),
     ['Queued pillar gradation', 'Queued overall gradation'],
@@ -226,7 +237,7 @@ test('gradation runs grade submitted revisions level by level and keep what they
   pillarChange.sets[0].rules[0].conditions[0].value = 70
   await rejects(save({ revision: 2, config: pillarChange }), 409, null, (e) => e.rerunRequired === true)
   assert.equal((await save({ revision: 2, config: pillarChange, confirmRerun: true })).superseded, 2)
-  assert.equal((await run('OVERALL')).processed, 0)
+  await rejects(run('OVERALL'), 409, /Finish pillar gradation first/)
   assert.equal((await run('PILLAR')).processed, 1)
   assert.deepEqual((await pillarGrades((await pillarRun()).id))[pillarIds.get('FV')], ['C', 'GRADED', 1])
   assert.equal((await run('OVERALL')).processed, 1)
@@ -287,4 +298,13 @@ test('gradation runs grade submitted revisions level by level and keep what they
   assert.equal(withheld.canGrade, false)
   assert.ok(!withheld.outcomes.some((o) => ['Pillar', 'Overall'].includes(o.stage)))
   assert.ok(!withheld.findings.some((f) => f.stage))
+
+  // A question assessment set aside after failing blocks pillar gradation until it is retried.
+  await query("UPDATE evaluation_run SET status='ERROR',authoritative=0 WHERE id=?", [newSource])
+  assert.deepEqual(levels(await progress())[0], [1, 0, 1, 0])
+  await rejects(
+    run('PILLAR'),
+    409,
+    /^Finish question assessment first: 1 of 1 submitted revision still needs it, including 1 set aside after failing\. Retry it once the cause is fixed\.$/,
+  )
 })

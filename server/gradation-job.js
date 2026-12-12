@@ -7,6 +7,7 @@ import { cycleActiveSql } from './cycle-window.js'
 import { isolated, setAside } from './job-isolation.js'
 import { cycleBindings, cycleCatalog, effectiveGradeConfig } from './gradation-admin.js'
 import { entityIds, gradeEngines } from './gradation-store.js'
+import { cycleProgress, prerequisiteIssue } from './cycle-progress.js'
 import {
   configIssues,
   criteriaText,
@@ -44,6 +45,10 @@ async function enqueue(cycleCode, level, actor, retry) {
     if (!c) fail(404, 'Assessment cycle was not found.')
     if (!c.active) fail(409, `This assessment cycle is deactivated. Reactivate it before running ${names[level]}.`)
     if (!c.ready) fail(409, 'Gradation is available after the submission window closes.')
+    // Levels run in order: pillar gradation once question assessment is complete, overall
+    // gradation once pillar gradation is. Set-aside submissions must be retried first.
+    const blocked = prerequisiteIssue((await cycleProgress(q, [c.id])).get(c.id), level)
+    if (blocked) fail(409, blocked)
     const ready = [],
       unconfigured = [],
       problems = []
