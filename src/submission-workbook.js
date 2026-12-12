@@ -102,6 +102,8 @@ export function appendSubmission(
     ungraded = restricted(canGrade)
   const forStage = (stage) =>
     outcomes.filter((r) => r.stage.toUpperCase() === stage)
+  // Pillar and overall grades not yet finalised are marked as drafts.
+  const graded = (r) => (r?.outcome ? r.outcome + (r.draft ? ' (draft)' : '') : ungraded)
   const explain = (result, allowed = canEvaluate) =>
     [
       result?.reason,
@@ -148,13 +150,13 @@ export function appendSubmission(
     sheets[1].rows.push([
       ...common,
       sectionTitle(catalog.sections.find((s) => s.id === id)) || id,
-      r?.outcome || ungraded,
+      graded(r),
       explain(r, canGrade),
     ])
   }
   const overall = forStage('OVERALL')
   for (const r of overall.length ? overall : [null])
-    sheets[2].rows.push([...common, r?.outcome || ungraded, explain(r, canGrade)])
+    sheets[2].rows.push([...common, graded(r), explain(r, canGrade)])
 }
 
 const escape = (value) =>

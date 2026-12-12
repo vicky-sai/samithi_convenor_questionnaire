@@ -6,6 +6,18 @@ import { label } from '../framework.js'
 
 export const levels = { PILLAR: 'Pillar gradation', OVERALL: 'Overall gradation' }
 export const grades = ['A', 'B', 'C']
+export const gradeOrders = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA']
+// Grades by execution priority. Only grades with a rule have a stored place, so the order
+// last chosen is kept while it agrees with those places; otherwise grades without a rule
+// fill the free places in A, B, C order.
+export function gradeOrder(set, chosen) {
+  const fits = (o) => gradeOrders.includes(o) && set.rules.every((r) => r.priority === o.indexOf(r.grade) + 1)
+  if (chosen && fits(chosen)) return chosen.split('')
+  const slots = [null, null, null]
+  for (const r of set.rules) if (r.priority >= 1 && r.priority <= 3 && !slots[r.priority - 1]) slots[r.priority - 1] = r.grade
+  const missing = grades.filter((g) => !slots.includes(g))
+  return slots.map((g) => g ?? missing.shift())
+}
 export const fallbacks = { NONE: 'No matching grade · configuration review', C: 'Grade C · explicit fallback' }
 export const joins = {
   all: 'All conditions (AND)',

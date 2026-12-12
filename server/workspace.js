@@ -6,6 +6,7 @@ import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { runGradation, unconfiguredCategories } from './gradation-job.js'
+import { finaliseGrades, reopenGrades } from './grade-finalisation.js'
 import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
@@ -1229,6 +1230,14 @@ export async function workspace(p, b) {
         unconfigured: await unconfiguredCategories(q, batch.cycle_id, batch.level),
       }
     })
+  }
+  // A cycle's pillar or overall grades become final, or go back to draft with a reason.
+  if (b.action === 'finaliseGrades' || b.action === 'reopenGrades') {
+    requireAny(p, ['assessment', 'publish'])
+    if (typeof b.cycleId !== 'string') reject(400, 'Choose an assessment cycle.')
+    return b.action === 'finaliseGrades'
+      ? finaliseGrades(b.cycleId, b.stage, b.token, p.phone)
+      : reopenGrades(b.cycleId, b.stage, b.reason, p.phone)
   }
   if (
     ['trackerCycles', 'cycleTracker', 'submissionDetail', 'workbookRevisions'].includes(b.action)

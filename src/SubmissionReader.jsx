@@ -370,6 +370,7 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
             {outcomes.map((o) => (
               <p key={o.stage + o.target}>
                 {[o.stage, outcomeSubject(o)].filter(Boolean).join(' · ')} — {o.outcome}
+                {o.draft && ' (draft)'}
                 {o.reason && <small> · {o.reason}</small>}
               </p>
             ))}
@@ -379,7 +380,7 @@ function ReadingContent({ detail, lang, exportFile, busy, documentRef }) {
           <section className="st-outcomes">
             <h3>Developmental findings</h3>
             {findings.map((f, i) => (
-              <p key={i}>{f.stage ? [f.stage, outcomeSubject(f)].filter(Boolean).join(' · ') + ' · ' + f.text : f.text}</p>
+              <p key={i}>{f.stage ? [f.stage + (f.draft ? ' (draft)' : ''), outcomeSubject(f)].filter(Boolean).join(' · ') + ' · ' + f.text : f.text}</p>
             ))}
           </section>
         )}

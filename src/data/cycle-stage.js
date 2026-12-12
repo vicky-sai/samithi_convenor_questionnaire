@@ -1,6 +1,7 @@
 // Where an assessment cycle is in its journey: set up, submissions, then question assessment,
 // pillar gradation and overall gradation. Each assessment level must be complete before the
-// next runs. The cycle card shows the stage, each step's state and the one next step.
+// next runs. Pillar and overall grades are drafts until finalised, pillar grades first. The
+// cycle card shows the stage, each step's state and the one next step.
 
 export const cycleSteps = [
   ['setup', 'Set up'],
@@ -23,6 +24,8 @@ export function formatRange(from, to) {
   if (from.slice(0, 4) !== to.slice(0, 4)) return formatDay(from) + ' – ' + formatDay(to)
   return formatDay(from).replace(/ \d{4}$/, '') + ' – ' + formatDay(to)
 }
+// An instant, such as when grades were finalised, as its India date.
+export const formatInstant = (iso) => (iso ? formatDay(new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '')
 const count = (n, one, many) => n.toLocaleString('en-IN') + ' ' + (n === 1 ? one : many)
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1)
 
@@ -66,55 +69,80 @@ export function cycleStage(cycle, today) {
     })
   }
   const wait = (from) => levels.slice(levels.indexOf(from) + 1).forEach((k) => (steps[k].caption = 'Waiting'))
-  for (const k of levels) {
-    const level = p[k]
-    const step = steps[k]
-    const name = step.name
-    const run = levelRuns[k]
-    if (!level.total) {
-      Object.assign(step, { state: 'attention', caption: 'No rules' })
-      wait(k)
-      return result(k, name + ' · needs rules', 'attention', {
-        text: k === 'question'
-          ? 'None of the submitted questionnaires has question assessment rules. Add rules to the cycle’s questions to assess them.'
-          : 'No ' + lower(name) + ' rules apply to the submitted questionnaires. Give the cycle gradation rules to grade them.',
-        action: k === 'question'
-          ? { kind: 'edit', step: 1, label: 'Questions and settings' }
-          : { kind: 'edit', step: 3, label: 'Gradation rules' },
-      })
-    }
-    step.caption = level.done.toLocaleString('en-IN') + ' of ' + level.total.toLocaleString('en-IN')
-    if (level.done >= level.total) {
-      step.state = 'done'
-      continue
-    }
-    wait(k)
-    if (level.failed) step.caption += ' · ' + level.failed.toLocaleString('en-IN') + ' set aside'
-    const waiting = level.total - level.done - level.failed
-    const verb = k === 'question' ? 'assess' : 'grade'
-    if (waiting > 0) {
-      step.state = level.failed ? 'attention' : 'current'
-      return result(k, name, level.failed ? 'attention' : 'active', {
-        text: count(waiting, 'submitted revision', 'submitted revisions') + ' to ' + verb +
-          (level.failed ? ', and ' + count(level.failed, 'set aside', 'set aside') + ' after failing.' : '.'),
-        action: { kind: 'run', level: run, label: 'Run ' + lower(name) },
-        ...(level.failed && { secondary: { kind: 'retry', level: run, label: 'Retry ' + count(level.failed, 'set aside', 'set aside') } }),
-      })
-    }
-    // Only set-aside revisions remain: the next level waits for their retry.
-    step.state = 'attention'
-    const after = k === 'overall' ? 'The cycle is fully graded once they are.' : levels[levels.indexOf(k) + 1] === 'pillar'
-      ? 'Pillar gradation waits until they are assessed.' : 'Overall gradation waits until they are graded.'
-    return result(k, name + ' · ' + level.failed.toLocaleString('en-IN') + ' set aside', 'attention', {
-      text: count(level.failed, 'submitted revision was', 'submitted revisions were') +
-        ' set aside after failing. The reason is recorded with each run; retry once the cause is fixed. ' + after,
-      action: { kind: 'retry', level: run, label: 'Retry set-aside revisions' },
-    })
+  const finality = cycle.finality
+  const finalised = (k) => finality?.[k]?.finalisedAt || null
+  const finalise = (k) => ({ kind: 'finalise', level: levelRuns[k], token: finality?.[k]?.token, label: 'Finalise ' + k + ' grades' })
+  // Pillar grades can be finalised once pillar gradation is complete, while overall gradation goes on.
+  const pillarReady = p.pillar.total > 0 && p.pillar.done >= p.pillar.total && !finalised('pillar')
+  const atLevel = (stage) => {
+    if (stage.key === 'overall' && pillarReady && !stage.next.secondary) stage.next.secondary = finalise('pillar')
+    return stage
   }
+  const levelStage = () => {
+    for (const k of levels) {
+      const level = p[k]
+      const step = steps[k]
+      const name = step.name
+      const run = levelRuns[k]
+      if (!level.total) {
+        Object.assign(step, { state: 'attention', caption: 'No rules' })
+        wait(k)
+        return result(k, name + ' · needs rules', 'attention', {
+          text: k === 'question'
+            ? 'None of the submitted questionnaires has question assessment rules. Add rules to the cycle’s questions to assess them.'
+            : 'No ' + lower(name) + ' rules apply to the submitted questionnaires. Give the cycle gradation rules to grade them.',
+          action: k === 'question'
+            ? { kind: 'edit', step: 1, label: 'Questions and settings' }
+            : { kind: 'edit', step: 3, label: 'Gradation rules' },
+        })
+      }
+      step.caption = level.done.toLocaleString('en-IN') + ' of ' + level.total.toLocaleString('en-IN')
+      if (level.done >= level.total) {
+        step.state = 'done'
+        if (k !== 'question') step.caption += finalised(k) ? ' · Final' : ' · Draft'
+        continue
+      }
+      wait(k)
+      if (level.failed) step.caption += ' · ' + level.failed.toLocaleString('en-IN') + ' set aside'
+      const waiting = level.total - level.done - level.failed
+      const verb = k === 'question' ? 'assess' : 'grade'
+      if (waiting > 0) {
+        step.state = level.failed ? 'attention' : 'current'
+        return result(k, name, level.failed ? 'attention' : 'active', {
+          text: count(waiting, 'submitted revision', 'submitted revisions') + ' to ' + verb +
+            (level.failed ? ', and ' + count(level.failed, 'set aside', 'set aside') + ' after failing.' : '.'),
+          action: { kind: 'run', level: run, label: 'Run ' + lower(name) },
+          ...(level.failed && { secondary: { kind: 'retry', level: run, label: 'Retry ' + count(level.failed, 'set aside', 'set aside') } }),
+        })
+      }
+      // Only set-aside revisions remain: the next level waits for their retry.
+      step.state = 'attention'
+      const after = k === 'overall' ? 'The cycle is fully graded once they are.' : levels[levels.indexOf(k) + 1] === 'pillar'
+        ? 'Pillar gradation waits until they are assessed.' : 'Overall gradation waits until they are graded.'
+      return result(k, name + ' · ' + level.failed.toLocaleString('en-IN') + ' set aside', 'attention', {
+        text: count(level.failed, 'submitted revision was', 'submitted revisions were') +
+          ' set aside after failing. The reason is recorded with each run; retry once the cause is fixed. ' + after,
+        action: { kind: 'retry', level: run, label: 'Retry set-aside revisions' },
+      })
+    }
+    return null
+  }
+  const stage = levelStage()
+  if (stage) return atLevel(stage)
   const left = p.question.unruled + p.pillar.unruled + p.overall.unruled
-  return result('graded', 'Graded', 'success', {
-    text: 'Question assessment and pillar and overall gradation are complete.' +
-      (left ? ' ' + count(left, 'submitted questionnaire was', 'submitted questionnaires were') + ' left out for lack of rules; see Details.' : ''),
+  const leftOut = left ? ' ' + count(left, 'submitted questionnaire was', 'submitted questionnaires were') + ' left out for lack of rules; see Details.' : ''
+  if (!finalised('pillar'))
+    return result('finalise', 'Graded · draft', 'active', {
+      text: 'Pillar and overall grades are drafts that only admins see. Review them, then finalise the pillar grades and the overall grades to release them.' + leftOut,
+      action: finalise('pillar'),
+    })
+  if (!finalised('overall'))
+    return result('finalise', 'Graded · overall draft', 'active', {
+      text: 'Pillar grades are final since ' + formatInstant(finalised('pillar')) + '. Overall grades are drafts that only admins see; finalise them to release them.' + leftOut,
+      action: finalise('overall'),
+    })
+  return result('graded', 'Graded · final', 'success', {
+    text: 'Pillar and overall grades are final since ' + formatInstant(finalised('overall')) + ', and Sai viewers see them where Settings show grades.' + leftOut,
     action: { kind: 'track', label: 'View submissions' },
   })
 }

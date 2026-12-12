@@ -233,7 +233,8 @@ export async function submittedDetail(
   scope,
   body,
   // canGrade, for pillar and overall grades, follows canEvaluate unless decided per unit.
-  { canExport, canWorkbook = false, canEvaluate = true, canGrade = canEvaluate, canOpen = () => true },
+  // draftGrades shows grades not yet finalised, marked draft; otherwise only final grades show.
+  { canExport, canWorkbook = false, canEvaluate = true, canGrade = canEvaluate, canOpen = () => true, draftGrades = true },
 ) {
   if (
     !Number.isSafeInteger(body.assessmentId) ||
@@ -286,7 +287,7 @@ export async function submittedDetail(
         )
       : []
     const levelOne=canEvaluate ? await questionOutcomes(q,rev.id) : {outcomes:[],findings:[]}
-    const graded = canGrade ? await gradeOutcomes(q, rev.id) : { outcomes: [], findings: [] }
+    const graded = canGrade ? await gradeOutcomes(q, rev.id, { finalOnly: !draftGrades }) : { outcomes: [], findings: [] }
     return {
       f,
       revisions: revisions.map(({ number, submittedAt }) => ({

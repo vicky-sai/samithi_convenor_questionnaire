@@ -6,7 +6,8 @@ import { isolatedDatabase, seedPortal } from './mysql.js'
 import { query, transaction } from '../server/database.js'
 import { clearDraft, readCatalog, writeCatalog } from '../server/catalog-store.js'
 import { workspace } from '../server/workspace.js'
-import { entityIds } from '../server/gradation-store.js'
+import { entityIds, supersedeGradation } from '../server/gradation-store.js'
+import { gradeOutcomes } from '../server/gradation-results.js'
 import { supersedeUnitAssessment } from '../server/question-assessment-job.js'
 import { cycleProgress } from '../server/cycle-progress.js'
 import { listCycles } from '../server/cycles.js'
@@ -298,6 +299,51 @@ test('gradation runs grade submitted revisions level by level and keep what they
   assert.equal(withheld.canGrade, false)
   assert.ok(!withheld.outcomes.some((o) => ['Pillar', 'Overall'].includes(o.stage)))
   assert.ok(!withheld.findings.some((f) => f.stage))
+
+  // Grades are drafts until finalised, a level at a time and pillar grades first. Admins see
+  // drafts marked as such; Sai viewers see final grades only.
+  const isGrade = (o) => ['Pillar', 'Overall'].includes(o.stage)
+  assert.ok(shown.outcomes.filter(isGrade).every((o) => o.draft === true))
+  const finality = async () => (await listCycles(true)).find((c) => c.id === 'initial').finality
+  const released = async () => (await transaction((q) => gradeOutcomes(q, sub.revision, { finalOnly: true }))).outcomes.map((o) => o.stage)
+  const drafts = await finality()
+  assert.deepEqual([drafts.pillar.finalisedAt, drafts.overall.finalisedAt], [null, null])
+  assert.deepEqual(await released(), [])
+  const finalise = (stage, token, user) => act('finaliseGrades', { stage, token }, user)
+  await rejects(finalise('OVERALL', drafts.overall.token), 409, /^Finalise the pillar grades first\.$/)
+  await rejects(finalise('PILLAR', '0.0'), 409, /changed after this page loaded/)
+  await rejects(finalise('PILLAR', drafts.pillar.token, { role: 'dp', rights: ['responses'], phone: '9000000109' }), 403)
+  await rejects(finalise('district', drafts.pillar.token), 400)
+  assert.equal((await finalise('PILLAR', drafts.pillar.token)).count, 1)
+  assert.deepEqual([...new Set(await released())], ['Pillar'])
+  await finalise('OVERALL', drafts.overall.token)
+  const finals = await finality()
+  assert.ok(finals.pillar.finalisedAt && finals.overall.finalisedAt)
+  assert.deepEqual([...new Set(await released())], ['Pillar', 'Overall'])
+  assert.ok((await detail(['responses', 'dashboard'])).outcomes.filter(isGrade).every((o) => o.draft === false))
+  // Finalising again is harmless.
+  assert.equal((await finalise('OVERALL', finals.overall.token)).finalisedAt, finals.overall.finalisedAt)
+
+  // Reopening needs a reason; reopening pillar grades reopens overall grades too.
+  const reopen = (stage, reason) => act('reopenGrades', { stage, reason })
+  await rejects(reopen('PILLAR', '  '), 400, /reason/)
+  assert.deepEqual((await reopen('PILLAR', 'Rules under review')).reopened, ['PILLAR', 'OVERALL'])
+  assert.deepEqual(Object.values(await finality()).map((x) => x.finalisedAt), [null, null])
+  await rejects(reopen('OVERALL', 'Again'), 409, /not final/)
+  assert.equal(
+    await count("SELECT COUNT(*) AS n FROM audit_event WHERE object_type='CYCLE' AND action_code=? AND operation_detail=?", [
+      'Reopened pillar grades and overall grades', 'Rules under review',
+    ]),
+    1,
+  )
+
+  // A finalisation holds only while the level's runs are unchanged: superseded grades are drafts again.
+  await finalise('PILLAR', drafts.pillar.token)
+  assert.ok((await finality()).pillar.finalisedAt)
+  await transaction((q) => supersedeGradation(q, cycle.id, { levels: ['PILLAR'] }))
+  const lapsed = await finality()
+  assert.equal(lapsed.pillar.finalisedAt, null)
+  assert.notEqual(lapsed.pillar.token, drafts.pillar.token)
 
   // A question assessment set aside after failing blocks pillar gradation until it is retried.
   await query("UPDATE evaluation_run SET status='ERROR',authoritative=0 WHERE id=?", [newSource])

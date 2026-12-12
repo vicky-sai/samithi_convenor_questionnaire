@@ -1,12 +1,14 @@
 // The pillar and overall grades of a submitted revision, with their findings, from its
 // authoritative gradation runs, in the form submission detail and the workbook report.
+// Grades not yet finalised for the cycle are marked draft; finalOnly leaves them out.
 import { gradeEngines } from './gradation-store.js'
+import { finalLevels } from './grade-finalisation.js'
 import { gradeNames, statuses } from '../src/data/gradation.js'
 
 const shown = (r) => (r.status === 'GRADED' ? gradeNames[r.grade] : statuses[r.status])
 const findingText = (f) => [f.finding_text, f.recommendation, f.responsibility].filter(Boolean).join(' · ')
 
-export async function gradeOutcomes(q, revision) {
+export async function gradeOutcomes(q, revision, { finalOnly = false } = {}) {
   const runs = await q(
     `SELECT id,engine_version AS engine,version_id FROM evaluation_run
     WHERE revision_id=? AND engine_version IN (?,?) AND authoritative=1 AND status='COMPLETE' ORDER BY id DESC`,
@@ -41,5 +43,8 @@ export async function gradeOutcomes(q, revision) {
     ))
       findings.push({ stage: 'Overall', target: 'overall', text: findingText(f) })
   }
-  return { outcomes, findings }
+  if (!outcomes.length && !findings.length) return { outcomes, findings }
+  const final = await finalLevels(q, revision)
+  const marked = (list) => list.map((x) => ({ ...x, draft: !final[x.stage] })).filter((x) => !finalOnly || !x.draft)
+  return { outcomes: marked(outcomes), findings: marked(findings) }
 }

@@ -221,6 +221,12 @@ test('Excel includes recorded responses and grade explanations for each revision
   assert.ok(graded[0].rows.slice(1).some((r) => r.at(-2) === 'Fulfilled'))
   assert.ok(graded[1].rows.slice(1).every((r) => r.at(-2) === 'Outcome access restricted'))
   assert.equal(graded[2].rows[1].at(-2), 'Outcome access restricted')
+  // Grades not yet finalised are marked as drafts.
+  const drafts = submissionSheets()
+  appendSubmission(drafts, { ...submission, outcomes: submission.outcomes.map((o) => (o.stage === 'Question' ? o : { ...o, draft: true })) })
+  assert.ok(drafts[0].rows.slice(1).some((r) => r.at(-2) === 'Fulfilled'))
+  assert.ok(drafts[1].rows.slice(1).some((r) => r.at(-2) === 'A (draft)'))
+  assert.equal(drafts[2].rows[1].at(-2), 'B (draft)')
 })
 
 test('browser retries retain one key while a new intentional manual run gets its own key', async () => {
