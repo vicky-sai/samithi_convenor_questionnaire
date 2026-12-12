@@ -184,7 +184,7 @@ In **Administration → Assessment cycles**, choose **Add cycle** and work throu
 | Status | Shown as | Meaning |
 | --- | --- | --- |
 | `draft` | Draft | Dates, versions, questions and coverage can change |
-| `open` | In progress | Opened by an account with publishing permission. The reporting period and versions are fixed. Questions and settings can still change within those versions. Coverage can only grow with units from the linked snapshot. Convenors enter answers within the submission window. |
+| `open` | In progress | Opened by an account with publishing permission. The reporting period and versions are fixed. Questions and settings can still change within those versions. Units of the linked snapshot can be added or removed. Convenors enter answers within the submission window. |
 | `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. Questions can be switched off and their settings changed, but no question can be added, because no one can answer it. |
 | `archived` | Archived | Historical cycle |
 
@@ -253,7 +253,7 @@ The authenticated portal API accepts these actions with the cycle's external ID 
 
 Sai Connect has confirmed the hierarchy path and response format. For paged responses the adapter follows same-origin HTTP Link headers with `rel=next`, checking the capture timestamp and total across pages. Missing records are reported as absent, and explicit changes in IsActive are reported separately. The development fixture is `tests/fixtures/organisation-snapshot.json`.
 
-An account with publishing permission can add units to an in-progress cycle. In **Unit coverage**, units already in the cycle stay selected and cannot be removed. Select units from the linked snapshot that are not yet covered, choose **Add N units to this cycle**, and confirm. Each added unit gets a new questionnaire that has not been started. Existing questionnaires and submissions are unchanged. The rest of the snapshot stays frozen, and each addition is recorded in the snapshot history as **Extend coverage**. Apply migration 021 (`npm run db:migrate`) before using this. Until then, the portal asks for the migration.
+An account with publishing permission can add units to an in-progress cycle, or remove them. In **Unit coverage**, select units from the linked snapshot that are not yet covered, choose **Add N units to this cycle**, and confirm. Each added unit gets a new questionnaire that has not been started. Existing questionnaires and submissions are unchanged. To remove a unit, for example when it asks to be excluded, clear it, enter the reason, choose **Remove N units from this cycle**, and confirm. Its convenor can no longer enter or submit answers. The unit leaves the tracker, dashboards, exports and question assessment, and its question assessment results stop counting. Its questionnaire and answers are kept, so adding it back restores them. At least one unit must stay in the cycle. The rest of the snapshot stays frozen. Additions are recorded in the snapshot history as **Extend coverage**, removals as **Remove units** with the reason. Apply migrations 021 (adding) and 023 (removing) with `npm run db:migrate` first. Until then, the portal asks for the migration.
 
 ### Shared review environment
 
@@ -345,7 +345,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–022 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–023 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -402,7 +402,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–022 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–023 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

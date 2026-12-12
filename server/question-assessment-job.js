@@ -16,13 +16,34 @@ import {
 const engine = 'question-assessment-v1'
 const closed =
   "(c.status IN ('CLOSED','ARCHIVED') OR (c.status='OPEN' AND c.closes_at<=UTC_TIMESTAMP(6)))"
+// Units removed from a cycle's coverage are not assessed. Cycles without a snapshot have no coverage rows.
+const covered = `(c.snapshot_generation IS NULL OR EXISTS(SELECT 1 FROM organisation_snapshot cov
+    WHERE cov.AssessmentCycleID=a.cycle_id AND cov.unit_id=a.unit_id AND cov.selected=1))`
+
 const eligible = `FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
   JOIN assessment_revision r ON r.assessment_id=a.id AND r.revision_no=(SELECT MAX(n.revision_no) FROM assessment_revision n WHERE n.assessment_id=a.id)
-  WHERE ${closed} AND r.status='FROZEN' AND EXISTS (SELECT 1 FROM question_assessment_rule cfg
+  WHERE ${closed} AND ${covered} AND r.status='FROZEN' AND EXISTS (SELECT 1 FROM question_assessment_rule cfg
     WHERE cfg.version_id=a.version_id AND (cfg.cycle_id IS NULL OR (cfg.cycle_id=a.cycle_id AND cfg.category_id=a.category_id)))`
 
 const cycleRuns = `FROM evaluation_run e JOIN assessment_revision r ON r.id=e.revision_id
   JOIN assessment a ON a.id=r.assessment_id WHERE a.cycle_id=? AND e.engine_version=?`
+
+// A removed unit's runs no longer count. They are kept, relabelled like a superseded
+// cycle run, so the unit is assessed again if it is added back.
+export async function supersedeUnitAssessment(q, cycleId, unitIds) {
+  const units = unitIds.map(() => '?').join(',')
+  await q(
+    `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id JOIN assessment_revision r ON r.id=e.revision_id
+    JOIN assessment a ON a.id=r.assessment_id SET j.status='SUPERSEDED'
+    WHERE a.cycle_id=? AND a.unit_id IN (${units}) AND e.engine_version=? AND j.status='QUEUED'`,
+    [cycleId, ...unitIds, engine],
+  )
+  await q(
+    `UPDATE evaluation_run e JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id
+    SET e.engine_version=?,e.authoritative=0 WHERE a.cycle_id=? AND a.unit_id IN (${units}) AND e.engine_version=?`,
+    [engine + ':superseded', cycleId, ...unitIds, engine],
+  )
+}
 
 // Question assessment has started once any run was queued for the cycle.
 export async function cycleAssessmentStarted(q, cycleId) {

@@ -2580,7 +2580,7 @@ test('an in-progress cycle can add units from its linked snapshot without touchi
   )
   assert.deepEqual({ ...change }, { before_value: '0', after_value: '1', operation: 'Extend coverage' })
   for (const sql of [
-    'UPDATE organisation_snapshot SET selected=0 WHERE AssessmentCycleID=? AND unit_id=?',
+    "UPDATE organisation_snapshot SET selected=0,name='Renamed' WHERE AssessmentCycleID=? AND unit_id=?",
     "UPDATE organisation_snapshot SET name='Renamed' WHERE AssessmentCycleID=? AND unit_id=?",
     'DELETE FROM organisation_snapshot WHERE AssessmentCycleID=? AND unit_id=?',
   ])
@@ -2589,6 +2589,32 @@ test('an in-progress cycle can add units from its linked snapshot without touchi
     query("UPDATE organisation_snapshot SET selected=1,name='Renamed' WHERE AssessmentCycleID=? AND selected=0 LIMIT 1", [cycleRow.id]),
     /frozen/,
   )
+  // A covered unit can leave the cycle with a reason, and come back with the same questionnaire.
+  const remove = (user, units, revision, reason = 'The unit asked to be excluded') =>
+    user('removeCoverage', { cycleId: id, revision, units, reason })
+  const revision = added.body.cycle.revision
+  assert.equal((await remove(convenor, [extra], revision)).statusCode, 403)
+  for (const [units, reason] of [[[], 'Excluded'], [[999999], 'Excluded'], [[extra], '  '], [[extra], 'x'.repeat(301)], [[covered, extra], 'Excluded']])
+    assert.equal((await remove(admin, units, revision, reason)).statusCode, 400, JSON.stringify([units, reason.length]))
+  assert.equal((await remove(admin, [extra], revision - 1)).statusCode, 409)
+  const removed = await remove(admin, [extra], revision)
+  assert.equal(removed.statusCode, 200, removed.body.error)
+  assert.equal(removed.body.cycle.revision, revision + 1)
+  assert.deepEqual(removed.body.rows.filter((r) => r.selected).map((r) => r.unitId), [covered])
+  assert.deepEqual(await assessments(), after)
+  const [left] = await query(
+    "SELECT c.before_value,c.after_value,i.operation,i.explanation FROM snapshot_change c JOIN snapshot_import i ON i.id=c.import_id WHERE i.cycle_id=? AND c.unit_id=? AND c.attribute='Coverage' ORDER BY c.import_id DESC LIMIT 1",
+    [cycleRow.id, extra],
+  )
+  assert.deepEqual({ ...left }, {
+    before_value: '1', after_value: '0', operation: 'Remove units',
+    explanation: '1 units removed from the in-progress cycle. Their answers are kept. Reason: The unit asked to be excluded',
+  })
+  const [participant] = await query('SELECT COUNT(*) AS n FROM cycle_participant WHERE cycle_code=? AND unitId=?', [id, extra])
+  assert.equal(Number(participant.n), 0)
+  const back = await extend(admin, [extra], removed.body.cycle.revision)
+  assert.equal(back.statusCode, 200, back.body.error)
+  assert.deepEqual(await assessments(), after)
 })
 
 test('an opened cycle can change its questions, reopening affected submissions and replacing results after confirmation', async (t) => {

@@ -37,7 +37,9 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
   const where = assessmentId != null ? ' WHERE a.id=?' : id
     ? ' WHERE c.source_code=? AND ((c.snapshot_generation IS NULL AND u.source_key=?) OR (c.snapshot_generation IS NOT NULL AND EXISTS(SELECT 1 FROM convenor_organisation o WHERE o.phone=? AND o.unit_id=a.unit_id)))'
     : cycleId
-      ? ' WHERE c.source_code=?'
+      // A cycle's list leaves out units removed from its coverage.
+      ? ` WHERE c.source_code=? AND (c.snapshot_generation IS NULL OR EXISTS(SELECT 1 FROM organisation_snapshot s
+        WHERE s.AssessmentCycleID=a.cycle_id AND s.unit_id=a.unit_id AND s.selected=1))`
       : ''
   const forms = await q(
     formSql + where + ' ORDER BY u.source_key',

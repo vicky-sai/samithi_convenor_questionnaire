@@ -1,4 +1,5 @@
 import {cycleQuestionRules} from './question-assessment-store.js'
+import { supersedeUnitAssessment } from './question-assessment-job.js'
 import { sampleOrganisation, reviewConvenors } from './organisation-sample.js'
 import { connect, query, transaction, json, inOperation } from './database.js'
 import { insertRows, readCatalog } from './catalog-store.js'
@@ -797,7 +798,7 @@ export async function prepareCapture(actor, code, revision) {
 }
 
 // An in-progress cycle may add units from its linked snapshot. Units already
-// covered and their questionnaires are never changed, and nothing is removed.
+// covered and their questionnaires are never changed.
 async function extendCoverage(q, c, b, actor) {
   if (c.status !== 'OPEN' || !c.generation)
     throw problem(409, 'Only an in-progress cycle can add units this way.')
@@ -841,6 +842,45 @@ async function extendCoverage(q, c, b, actor) {
   await q('UPDATE assessment_cycle SET lock_version=lock_version+1 WHERE AssessmentCycleID=?', [c.id])
 }
 
+// A unit can leave an in-progress cycle, for example at its own request. Its
+// questionnaire and answers are kept, so adding it back restores them.
+async function removeCoverage(q, c, b, actor) {
+  if (c.status !== 'OPEN' || !c.generation)
+    throw problem(409, 'Only an in-progress cycle can remove units this way.')
+  current(c, b.revision)
+  if (!Array.isArray(b.units) || !b.units.length)
+    throw problem(400, 'Choose at least one unit to remove.')
+  const reason = typeof b.reason === 'string' ? b.reason.trim() : ''
+  if (!reason || reason.length > 300)
+    throw problem(400, 'Enter a reason of up to 300 characters for removing these units.')
+  const rows = await q(rowsSql, [c.id])
+  const covered = new Set(rows.filter((r) => r.kind === 'unit' && r.selected).map((r) => r.unitId))
+  const ids = [...new Set(b.units)]
+  if (ids.some((id) => !covered.has(id)))
+    throw problem(400, 'Choose units that are covered by this cycle.')
+  if (ids.length === covered.size)
+    throw problem(400, 'At least one unit must stay in the cycle. To stop the whole cycle, deactivate it.')
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = ids.slice(i, i + 500)
+    try {
+      await q(
+        'UPDATE organisation_snapshot SET selected=0 WHERE AssessmentCycleID=? AND selected=1 AND unit_id IN (' + part.map(() => '?').join(',') + ')',
+        [c.id, ...part],
+      )
+    } catch (error) {
+      if (error.sqlState === '45000')
+        throw problem(409, 'Apply database migration 023 before removing units from an in-progress cycle.')
+      throw error
+    }
+    await supersedeUnitAssessment(q, c.id, part)
+  }
+  const log = await receipt(q, c, actor, 'Remove units', ids.length, 'Applied',
+    ids.length + ' units removed from the in-progress cycle. Their answers are kept. Reason: ' + reason)
+  await insertRows(q, 'snapshot_change', ['import_id', 'unit_id', 'attribute', 'before_value', 'after_value'],
+    ids.map((id) => [log, id, 'Coverage', 1, 0]))
+  await q('UPDATE assessment_cycle SET lock_version=lock_version+1 WHERE AssessmentCycleID=?', [c.id])
+}
+
 export const snapshotActions = [
   'captureLibrary',
   'viewCaptureReview',
@@ -858,6 +898,7 @@ export const snapshotActions = [
   'regenerateSnapshot',
   'saveCoverage',
   'extendCoverage',
+  'removeCoverage',
   'confirmCoverage',
   'validateSnapshot',
   'openCycle',
@@ -1181,6 +1222,7 @@ async function snapshotStep(b, actor) {
         return
       }
       if (action === 'extendCoverage') return extendCoverage(q, c, b, actor)
+      if (action === 'removeCoverage') return removeCoverage(q, c, b, actor)
       draft(c)
       current(c, b.revision)
       if (action === 'applyCapture') {
