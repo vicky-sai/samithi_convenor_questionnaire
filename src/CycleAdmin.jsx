@@ -27,8 +27,30 @@ function same(a, b) {
   const other = Object.keys(b).filter((k) => b[k] !== undefined)
   return keys.length === other.length && keys.every((k) => same(a[k], b[k]))
 }
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 function unitCount(count, singular, plural) {
   return count + ' ' + (count === 1 ? singular : plural)
+}
+
+// The levels a cycle's submissions go through after it closes, as its progress names them.
+const progressKeys = { question: 'question', PILLAR: 'pillar', OVERALL: 'overall' }
+const runVerbs = { question: 'Assessing', PILLAR: 'Grading pillars', OVERALL: 'Grading overall' }
+
+// A run in progress: how far it has got, with a way to stop after the current batch.
+function RunProgress({ run, onStop }) {
+  const done = run.total == null ? null : Math.min(run.total, run.startDone + run.processed)
+  return (
+    <div className="cy-run" role="status" aria-live="polite">
+      <span>
+        {runVerbs[run.kind]}… {done == null ? run.processed + ' processed' : done + ' of ' + run.total}
+        {run.failed > 0 && ' · ' + run.failed + ' set aside'}
+      </span>
+      {done != null && run.total > 0 && <progress max={run.total} value={done} aria-label="Progress" />}
+      <button type="button" className="st-link" disabled={run.stopping} onClick={onStop}>
+        {run.stopping ? 'Stopping…' : 'Stop'}
+      </button>
+    </div>
+  )
 }
 
 function CycleOrganisationSummary({ cycle }) {
@@ -79,6 +101,13 @@ export function CycleAdmin({
 }) {
   const [tracking,setTracking]=useState(null)
   const [retrying, setRetrying] = useState(null)
+  // One run at a time. It continues batch after batch until nothing is queued or it is stopped.
+  const [running, setRunning] = useState(null)
+  const stopRun = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => () => {
+    mounted.current = false
+  }, [])
   const [extending, setExtending] = useState(null)
   const [adding, setAdding] = useState(null)
   const [step,setStep] = useState(0)
@@ -341,28 +370,61 @@ export function CycleAdmin({
   // Revisions that fail are set aside so the rest go on; a retry queues them again.
   const runNames = { question: 'question assessment', PILLAR: 'pillar gradation', OVERALL: 'overall gradation' }
   async function assess(cycle, kind = 'question', retry = false) {
-    setBusy(true)
+    if (running) return
+    stopRun.current = false
     setError('')
     setMessage('')
     setRetrying(null)
+    const level = cycle.progress?.[progressKeys[kind]]
+    let processed = 0,
+      pending = 0,
+      failed = 0,
+      unconfigured = [],
+      stopped = false
+    const show = () => mounted.current && setRunning({ cycleId: cycle.id, kind, processed, failed, total: level?.total ?? null, startDone: level?.done ?? 0, stopping: stopRun.current })
+    show()
     try {
-      const { processed, pending, failed, unconfigured } = kind === 'question'
-        ? await api('runQuestionAssessment', { cycleId: cycle.id, ...(retry && { retry: true }) })
-        : await api('runGradation', { cycleId: cycle.id, stage: kind, ...(retry && { retry: true }) })
+      // Each request processes a small batch; continue while revisions are queued.
+      for (let first = true; mounted.current; first = false) {
+        const body = { cycleId: cycle.id, ...(retry && first && { retry: true }) }
+        const result = kind === 'question' ? await api('runQuestionAssessment', body) : await api('runGradation', { ...body, stage: kind })
+        const before = pending
+        processed += result.processed
+        pending = result.pending
+        failed = result.failed
+        unconfigured = result.unconfigured || []
+        show()
+        if (!pending) break
+        if (stopRun.current || (!first && !result.processed && pending === before)) {
+          stopped = true
+          break
+        }
+      }
+      if (!mounted.current) return
       const done = kind === 'question' ? 'assessed' : 'graded'
+      const count = (n) => n + (n === 1 ? ' submitted revision' : ' submitted revisions')
       setMessage([
-        cycle.name + ' · ' + (processed
-          ? processed + ' submitted revisions ' + done + '.'
-          : kind === 'question'
-            ? 'No new submitted revisions with configured rules to assess.'
-            : 'No new submitted revisions ready for ' + runNames[kind] + '.' +
-              (kind === 'OVERALL' ? ' Overall gradation uses the pillar grades, so run pillar gradation first.' : ' Pillar gradation uses the question assessment results, so run that first.')),
-        ...(pending ? [pending + ' queued. Run again to continue.'] : []),
+        cycle.name + ' · ' + (stopped
+          ? 'Stopped after ' + count(processed) + ' ' + done + '. ' + pending + ' still queued; run again to continue.'
+          : processed
+            ? upper(runNames[kind]) + ' finished: ' + count(processed) + ' ' + done + '.'
+            : 'No submitted revisions were waiting for ' + runNames[kind] + '.'),
         ...(failed ? [failed + (failed === 1 ? ' revision' : ' revisions') + ' could not be processed and ' + (failed === 1 ? 'was' : 'were') + ' set aside. The reason is recorded with each run; retry once the cause is fixed.'] : []),
-        ...(unconfigured?.length ? ['Not ' + done + ' for lack of rules: ' + unconfigured.join(', ') + '.'] : []),
+        ...(unconfigured.length ? ['Not ' + done + ' for lack of rules: ' + unconfigured.join(', ') + '.'] : []),
       ].join(' '))
       if (failed) setRetrying({ cycle, kind })
-    } catch(e) {setError(e.message)} finally {setBusy(false)}
+    } catch (e) {
+      if (mounted.current) setError(e.message)
+    } finally {
+      if (mounted.current) {
+        setRunning(null)
+        await refresh().catch(() => {})
+      }
+    }
+  }
+  function stop() {
+    stopRun.current = true
+    setRunning((r) => r && { ...r, stopping: true })
   }
   // Deactivation is reversible: the cycle keeps its status, coverage and submissions.
   async function setActive(cycle) {
@@ -652,7 +714,7 @@ export function CycleAdmin({
       {message && <p role="status">{message}</p>}
       {retrying && (
         <div className="fa-actions">
-          <button type="button" className="fa-action" disabled={busy} onClick={() => assess(retrying.cycle, retrying.kind, true)}>
+          <button type="button" className="fa-action" disabled={busy || !!running} onClick={() => assess(retrying.cycle, retrying.kind, true)}>
             Retry the revisions set aside
           </button>
         </div>
@@ -715,10 +777,11 @@ export function CycleAdmin({
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           {(publish || assessment) && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
             <>
-              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>
-              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'PILLAR')}>Run pillar gradation</button>
-              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'OVERALL')}>Run overall gradation</button>
+              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c)}>Run question assessment</button>
+              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c, 'PILLAR')}>Run pillar gradation</button>
+              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c, 'OVERALL')}>Run overall gradation</button>
             </>}
+          {running?.cycleId === c.id && <RunProgress run={running} onStop={stop} />}
           {configure && c.status === 'open' && c.closesOn && (
             <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
               onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>

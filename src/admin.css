@@ -1592,3 +1592,6 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
   .gr-condition-actions { grid-column: 2; }
 }
 .gr-rules .fa-error ul, .gr-rules .fa-note ul { margin: 6px 0 0; padding-inline-start: 1.2rem; }
+
+.cy-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cy-run progress { flex: 1 1 10rem; min-inline-size: 8rem; }
