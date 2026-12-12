@@ -1,22 +1,18 @@
 import { timeStage } from './request-timing.js'
-import { memberCodesEnabled, sessionSecret } from './config.js'
+import { memberCodesEnabled, sessionSecret, testingMode } from './config.js'
+import { sendOtpSms } from './sms-otp.js'
 import { get } from './store.js'
 import { isSystemAdmin } from './access.js'
 import { reviewAdminProfile } from './review-admin-login.js'
-import { randomBytes, createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { query, transaction } from './database.js'
 import { accessRules, memberRoleChoices, saiMember } from './sai-access.js'
 import { problem, servicePath } from './organisation-source.js'
-import { normaliseSaiId, memberIdentifier } from '../src/data/sai-access.js'
+import { memberIdentifier } from '../src/data/sai-access.js'
 
-const digest = (value) => createHash('sha256').update(value).digest()
 const denied = () => problem(401, 'The code is incorrect or has expired.')
-export function liveSignIn() {
-  const mode = process.env.SAICONNECT_AUTH_MODE || 'review'
-  if (!['review', 'otp'].includes(mode))
-    throw problem(503, 'The configured sign-in mode is unavailable.')
-  return mode === 'otp'
-}
+// Members receive an SMS one-time password unless SDF_TESTING_MODE=true.
+export const liveSignIn = () => !testingMode()
 
 async function providerRequest(path, body, identifier) {
   const base = process.env.SAICONNECT_BASE_URL,
@@ -73,8 +69,9 @@ async function eligibleMember(identifier) {
   return { ...member, grants }
 }
 
-export async function manualCodeMember(identifier) {
-  if (!memberCodesEnabled()) throw problem(403, 'Member sign-in codes are disabled.')
+// A member who signs in with a code: eligible under an access rule, and not an administrator,
+// who signs in with the password instead.
+async function codeMember(identifier) {
   const member = await eligibleMember(identifier)
   const local = await get('account', member.phone)
   if (isSystemAdmin(member.phone) ||
@@ -84,10 +81,17 @@ export async function manualCodeMember(identifier) {
   return member
 }
 
+export async function manualCodeMember(identifier) {
+  if (!memberCodesEnabled()) throw problem(403, 'Member sign-in codes are disabled.')
+  return codeMember(identifier)
+}
+
+// Each member has at most one pending code. Only its keyed hash is stored.
 const manualReference = 'sdf:member-code:v1'
-function memberCodeHash(member, code) {
+const smsReference = 'sdf:sms-otp:v1'
+function codeHash(reference, member, code) {
   return createHmac('sha256', sessionSecret())
-    .update(JSON.stringify([manualReference, member.saiId, member.memberId, member.phone, code]))
+    .update(JSON.stringify([reference, member.saiId, member.memberId, member.phone, code]))
     .digest()
 }
 
@@ -99,7 +103,7 @@ export async function issueMemberCode(identifier, actor) {
       VALUES (?,?,?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 10 MINUTE)
       ON DUPLICATE KEY UPDATE member_id=VALUES(member_id),token_hash=VALUES(token_hash),
       provider_reference=VALUES(provider_reference),attempts=0,sent_at=VALUES(sent_at),expires_at=VALUES(expires_at)`,
-      [member.saiId,member.memberId ?? '',memberCodeHash(member,code),manualReference])
+      [member.saiId,member.memberId ?? '',codeHash(manualReference,member,code),manualReference])
     const audit = await q(`INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
       SELECT id,'MEMBER_SIGN_IN',?,'Issue member sign-in code','Issued a single-use code for 10 minutes.'
       FROM app_user WHERE external_subject=?`, [member.saiId,actor])
@@ -108,14 +112,13 @@ export async function issueMemberCode(identifier, actor) {
   return {code, name:member.name}
 }
 
-export async function redeemMemberCode(identifier, code) {
-  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
-  const member = await manualCodeMember(identifier)
-  const hash = memberCodeHash(member, code)
+// A code works once, before it expires, and allows five wrong attempts.
+async function redeem(reference, member, code) {
+  const hash = codeHash(reference, member, code)
   const accepted = await transaction(async q => {
     const [row] = await q(`SELECT token_hash FROM sai_login_challenge WHERE sai_id=?
       AND provider_reference=? AND expires_at>UTC_TIMESTAMP(6) AND attempts<5 FOR UPDATE`,
-      [member.saiId,manualReference])
+      [member.saiId,reference])
     if (!row) return false
     if (!timingSafeEqual(hash,row.token_hash)) {
       await q('UPDATE sai_login_challenge SET attempts=attempts+1 WHERE sai_id=?',[member.saiId])
@@ -128,97 +131,42 @@ export async function redeemMemberCode(identifier, code) {
   return member
 }
 
-// An explicitly configured provider must issue a challenge and attest the verified identity.
-export async function sendCode(identifier) {
-  const member = await eligibleMember(identifier)
-  if (
-    !process.env.SAICONNECT_OTP_SEND_PATH ||
-    !process.env.SAICONNECT_OTP_VERIFY_PATH
-  )
-    throw problem(
-      503,
-      'Sai Connect OTP delivery and verification are awaiting configuration.',
-    )
-  const challenge = randomBytes(32).toString('base64url'),
-    hash = digest(challenge)
-  // A unique member row serialises resend requests made by ID or mobile.
-  await query(
-    `INSERT INTO sai_login_challenge(sai_id,member_id,token_hash,sent_at,expires_at)
-    VALUES (?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 5 MINUTE)
-    ON DUPLICATE KEY UPDATE token_hash=IF(sent_at<=UTC_TIMESTAMP(6)-INTERVAL 60 SECOND,VALUES(token_hash),token_hash),
-    member_id=IF(token_hash=VALUES(token_hash),VALUES(member_id),member_id),
-    attempts=IF(token_hash=VALUES(token_hash),0,attempts),provider_reference=IF(token_hash=VALUES(token_hash),NULL,provider_reference),
-    expires_at=IF(token_hash=VALUES(token_hash),VALUES(expires_at),expires_at),sent_at=IF(token_hash=VALUES(token_hash),VALUES(sent_at),sent_at)`,
-    [member.saiId, member.memberId ?? '', hash],
-  )
-  if (
-    !(
-      await query('SELECT 1 FROM sai_login_challenge WHERE token_hash=?', [
-        hash,
-      ])
-    ).length
-  )
-    throw problem(429, 'Wait one minute before requesting another code.')
-  const reply = await providerRequest(process.env.SAICONNECT_OTP_SEND_PATH, {
-    SaiConnectID: member.saiId,
-    RegisteredMobile: member.phone,
-    ...(member.memberId && { MemberID: member.memberId }),
-  })
-  const ref = reply?.Data?.ChallengeID
-  if (
-    reply?.Success !== true ||
-    typeof ref !== 'string' ||
-    !ref.trim() ||
-    ref.length > 255
-  )
-    throw problem(503, 'Sai Connect did not issue an OTP challenge.')
-  await query(
-    'UPDATE sai_login_challenge SET provider_reference=? WHERE token_hash=?',
-    [ref, hash],
-  )
-  return { challenge, method: 'saiOtp' }
+export async function redeemMemberCode(identifier, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  return redeem(manualReference, await manualCodeMember(identifier), code)
 }
 
-export async function verifyCode(challenge, otp) {
-  if (
-    typeof challenge !== 'string' ||
-    !/^[\w-]{43}$/.test(challenge) ||
-    typeof otp !== 'string' ||
-    !/^\d{6}$/.test(otp)
+// Sends a one-time password by SMS to the mobile registered in Sai Connect, never to the
+// number typed at sign-in. It lasts 5 minutes. A new code replaces it only after a minute,
+// which also limits SMS cost; the row serialises requests made by ID or mobile.
+export async function sendCode(identifier) {
+  const member = await codeMember(identifier)
+  const code = String(randomInt(1000000)).padStart(6,'0')
+  const hash = codeHash(smsReference, member, code)
+  await query(
+    `INSERT INTO sai_login_challenge(sai_id,member_id,token_hash,provider_reference,attempts,sent_at,expires_at)
+    VALUES (?,?,?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 5 MINUTE)
+    ON DUPLICATE KEY UPDATE token_hash=IF(sent_at<=UTC_TIMESTAMP(6)-INTERVAL 60 SECOND,VALUES(token_hash),token_hash),
+    member_id=IF(token_hash=VALUES(token_hash),VALUES(member_id),member_id),
+    provider_reference=IF(token_hash=VALUES(token_hash),VALUES(provider_reference),provider_reference),
+    attempts=IF(token_hash=VALUES(token_hash),0,attempts),
+    expires_at=IF(token_hash=VALUES(token_hash),VALUES(expires_at),expires_at),
+    sent_at=IF(token_hash=VALUES(token_hash),VALUES(sent_at),sent_at)`,
+    [member.saiId, member.memberId ?? '', hash, smsReference],
   )
-    throw denied()
-  const hash = digest(challenge)
-  const attempt = await query(
-    `UPDATE sai_login_challenge SET attempts=attempts+1 WHERE token_hash=? AND provider_reference IS NOT NULL AND expires_at>UTC_TIMESTAMP(6) AND attempts<5`,
-    [hash],
-  )
-  if (!attempt.affectedRows) throw denied()
-  const [row] = await query(
-    'SELECT sai_id AS saiId,member_id AS memberId,provider_reference AS reference FROM sai_login_challenge WHERE token_hash=?',
-    [hash],
-  )
-  if (!row) throw denied()
-  const reply = await providerRequest(process.env.SAICONNECT_OTP_VERIFY_PATH, {
-    SaiConnectID: row.saiId,
-    ...(row.memberId && { MemberID: row.memberId }),
-    ChallengeID: row.reference,
-    OTP: otp,
-  })
-  if (
-    reply?.Success !== true ||
-    reply.Data?.Verified !== true ||
-    normaliseSaiId(reply.Data.SaiConnectID) !== row.saiId ||
-    (row.memberId && String(reply.Data.MemberID) !== row.memberId)
-  )
-    throw denied()
-  if (
-    !(
-      await query(
-        'DELETE FROM sai_login_challenge WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6)',
-        [hash],
-      )
-    ).affectedRows
-  )
-    throw denied()
-  return { saiId: row.saiId, memberId: row.memberId || null }
+  if (!(await query('SELECT 1 FROM sai_login_challenge WHERE token_hash=?', [hash])).length)
+    throw problem(429, 'Wait one minute before requesting another code.')
+  try {
+    await sendOtpSms(member.phone, code)
+  } catch (error) {
+    // A code that was never sent must not hold up the next request.
+    await query('DELETE FROM sai_login_challenge WHERE token_hash=?', [hash])
+    throw error
+  }
+  return member
+}
+
+export async function verifyCode(identifier, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  return redeem(smsReference, await codeMember(identifier), code)
 }

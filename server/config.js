@@ -10,10 +10,15 @@ export function sessionSecret() {
       : 'SESSION_SECRET is missing from this deployment.',
   )
 }
-// Review sign-in supports private member codes until SMS is configured.
-export const memberCodesEnabled = () =>
-  (process.env.SAICONNECT_AUTH_MODE || 'review') === 'review' &&
-  !process.env.SAICONNECT_OTP_SEND_PATH && !process.env.SAICONNECT_OTP_VERIFY_PATH
+// SDF_TESTING_MODE=true: administrators issue private member sign-in codes, and the
+// isolated demo can run. Unset or false: members receive a one-time password by SMS.
+export function testingMode(env = process.env) {
+  const value = String(env.SDF_TESTING_MODE ?? '').trim().toLowerCase()
+  if (value === 'true') return true
+  if (value === '' || value === 'false') return false
+  throw Object.assign(new PortalConfigurationError('SDF_TESTING_MODE must be true or false.'), { status: 503 })
+}
+export const memberCodesEnabled = () => testingMode()
 
 export const mysqlEnvKeys = [
   'MYSQL_HOST',

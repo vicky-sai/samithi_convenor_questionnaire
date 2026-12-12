@@ -72,9 +72,9 @@ Sessions last eight hours in an HttpOnly, SameSite=Strict cookie, which is marke
 | System administrator, local admin and translator accounts | Registered mobile | The server's `ADMIN_PASSWORD` | `ADMIN_PASSWORD` is set |
 | Delegated admin profile | Registered mobile or six-digit Sai Connect ID | The server's `ADMIN_PASSWORD` | The profile is active, has a recorded mobile and at least one admin role |
 | Local configuration editor or approver | Registered mobile | An account-specific code from `npm run access:code -- <mobile>`, valid for the current and previous five-minute window | Always |
-| Sai Connect member, pre-production | Six-digit Sai Connect ID or ten-digit registered mobile (+91 accepted) | A six-digit single-use code issued by an administrator, valid for 10 minutes and five attempts | Review sign-in mode with the live assignment catalogue and no SMS paths |
-| Sai Connect member, SMS | As above | An OTP delivered by the Sai Connect SMS provider | `SAICONNECT_AUTH_MODE=otp` with both OTP paths |
-| Local demo accounts | Demo number | Demo code **123456** | An isolated demo only: review sign-in mode with `SAICONNECT_ROLES_LIVE=false`, outside Vercel production |
+| Sai Connect member | Six-digit Sai Connect ID or ten-digit registered mobile (+91 accepted) | A six-digit one-time password sent by SMS to the mobile registered in Sai Connect, valid for 5 minutes and five attempts | `SDF_TESTING_MODE` unset or `false` (the default), with the `OTP_*` settings |
+| Sai Connect member, testing | As above | A six-digit single-use code issued by an administrator, valid for 10 minutes and five attempts | `SDF_TESTING_MODE=true` with the live assignment catalogue |
+| Local demo accounts | Demo number | Demo code **123456** | An isolated demo only: `SDF_TESTING_MODE=true` with `SAICONNECT_ROLES_LIVE=false`, outside Vercel production |
 
 ### Sai Connect levels and access rules
 
@@ -140,17 +140,22 @@ Local accounts under **Administration → Accounts** use the role restrictions i
 
 To give a local translator access, open **Administration → Accounts → Add account**, enter their registered mobile number and name, choose **Translator** and select one or more regional languages. They sign in with that number and the existing `ADMIN_PASSWORD`. Publishing, English authoring and account management stay with their respective roles. Run `npm run db:translation-scope` before deployment to preserve existing language assignments in MariaDB.
 
-### Member sign-in codes and live OTP
+### SMS one-time passwords and member sign-in codes
 
-For a real member, the portal calls `GET /api/v1/validate-user?userId=…` with the service credential. The returned identifier must match the lookup. Only a designation or custom role with an active matching SDF rule and administrative level can continue to verification.
+For a real member, the portal calls `GET /api/v1/validate-user?userId=…` with the service credential. The returned identifier must match the lookup. Only a designation or custom role with an active matching SDF rule and administrative level can continue to verification. This applies to every Sai Connect member, convenors and office bearers alike.
 
-In pre-production review mode with the live assignment catalogue and no SMS paths, an administrator with **Manage accounts and access** can use **User access → Sai Connect access rules → Issue member sign-in code**. Enter the member's ID or registered mobile and share the six-digit code privately with that member. They enter their identifier and the code at sign-in. Each code lasts 10 minutes and works once. Five unsuccessful attempts exhaust it, and reissuing replaces the previous code. Issuance is audited. Admins use their existing sign-in.
+`SDF_TESTING_MODE` chooses how members prove who they are. Unset or `false`, the portal sends a one-time password by SMS. `true` keeps administrator-issued sign-in codes for testing. Any other value stops member sign-in with a configuration error.
 
-Configure `SAICONNECT_OTP_SEND_PATH` and `SAICONNECT_OTP_VERIFY_PATH` for the SMS provider. The adapter sends the verified Sai Connect ID and registered mobile, plus MemberID when supplied. It expects a challenge reference from the send endpoint and a positive verification for the same challenge and Sai Connect ID. SMS sign-in requires both endpoints. Set `SAICONNECT_AUTH_MODE=otp` to disable the sample sign-in routes.
+**SMS one-time password.** The portal generates a six-digit code and sends it through the 24x7sms HTTP API 2.0 (`SendSMS.aspx`, `ServiceName=TEMPLATE_BASED`) with the approved DLT template. It goes only to the mobile registered in Sai Connect, never to a number typed at sign-in, and the message must match the template exactly. The code lasts 5 minutes, works once and allows five attempts. A member can request one SMS a minute. Only a keyed hash of the code is stored, and the member is checked with Sai Connect again when the code is entered. If the gateway refuses the message, the member sees that the code could not be sent and can try again at once; the server log records the gateway reply with the number and code masked.
+
+Run `npm run sms:check` to confirm the SMS settings and show the remaining credit; it sends nothing. `npm run sms:check -- <10-digit mobile>` sends one test code to that number and prints the gateway reply. A reply of `Template Does Not Match` means the message differs from the DLT template; set `OTP_MESSAGE_TEMPLATE` to the approved wording, with `{#num#}` where the code goes.
+
+**Administrator-issued codes (testing).** With `SDF_TESTING_MODE=true` and the live assignment catalogue, an administrator with **Manage accounts and access** can use **User access → Sai Connect access rules → Issue member sign-in code**. Enter the member's ID or registered mobile and share the six-digit code privately with that member. They enter their identifier and the code at sign-in. Each code lasts 10 minutes and works once. Five unsuccessful attempts exhaust it, and reissuing replaces the previous code. Issuance is audited. Admins use their existing sign-in.
+
 
 ### Local demo accounts
 
-The portal has no demo sign-in for Sai Connect members; members sign in with their own Sai Connect ID or registered mobile. An isolated demo (`SAICONNECT_ROLES_LIVE=false`, outside Vercel production) keeps local demo accounts that sign in with their number and the demo code. They retain changes between visits, so use fictional answers.
+The portal has no demo sign-in for Sai Connect members; members sign in with their own Sai Connect ID or registered mobile. An isolated demo (`SDF_TESTING_MODE=true` and `SAICONNECT_ROLES_LIVE=false`, outside Vercel production) keeps local demo accounts that sign in with their number and the demo code. They retain changes between visits, so use fictional answers.
 
 | Contact | Initial scenario |
 | --- | --- |
@@ -348,7 +353,7 @@ The React application sends every request as JSON to `POST /api/portal`, with an
 
 | Area | Actions |
 | --- | --- |
-| Sign-in and workspace | `loginOptions`, `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout`, `questionLanguage` |
+| Sign-in and workspace | `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout`, `questionLanguage` |
 | Questionnaire | `confirm`, `answer`, `skip`, `clear`, `submit` |
 | Submissions | `trackerCycles`, `cycleTracker`, `submissionDetail`, `workbookRevisions`, `reopenSubmissions`, `reopenForm`, `viewResponse`, `exportReport` |
 | Framework | `saveMasterDefinition`, `deleteMasterQuestion`, `deleteMasterDataPoint`, `saveConfig`, `restoreConfig`, `cloneFramework`, `publishConfig`, `manageMasterDraft`, `masterVersions`, `cycleMaster`, `translationList`, `saveTranslation`, `previewSaiConnect`, `gradation`, `saveGradation` |
@@ -434,11 +439,14 @@ Local development and preview use the MariaDB connection configured in the ignor
 | `ADMIN_PASSWORD` | For password sign-in | Shared password for active admin profiles, the system administrators and translators |
 | `SYSTEM_ADMIN_PHONES` | For system administrators | Their 10-digit mobile numbers, separated by commas. Each needs an active account. Without it, only accounts with the admin or translator role use the password. |
 | `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY` | For Sai Connect | HTTPS origin and service credential |
-| `SAICONNECT_AUTH_MODE` | | `review` (default) or `otp` |
-| `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH` | For SMS sign-in | Provider paths. Setting either turns off member sign-in codes. |
+| `SDF_TESTING_MODE` | | `true` for administrator-issued member codes and the isolated demo. Unset or `false` (the default) sends members a one-time password by SMS. |
+| `OTP_API_URL`, `OTP_API_KEY` | For SMS sign-in | The 24x7sms `SendSMS.aspx` HTTPS address and API key |
+| `OTP_SENDER_ID`, `OTP_TEMPLATE_ID` | For SMS sign-in | The DLT-approved sender ID and template ID |
+| `OTP_SERVICE_NAME` | | `TEMPLATE_BASED` (default) |
+| `OTP_MESSAGE_TEMPLATE` | | The approved message, with `{#num#}` once where the code goes. Defaults to the SDF template. |
 | `SAICONNECT_ROLES_LIVE` | | `false` selects the sample assignment catalogue and the isolated demo. Vercel production always uses the live catalogue. |
 
-Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SYSTEM_ADMIN_PHONES`, `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
+Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SYSTEM_ADMIN_PHONES`, `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY`, `SDF_TESTING_MODE` and the `OTP_*` settings from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
 
 Apply schema changes when provisioning or upgrading a database. Each command uses the database configured in `.env`. Requests at runtime need only data permissions. The historical V1.3 SQL seed in [`SDF_Relational_Database_V2/`](CONTEXT_SDF_Codex_Handover/SDF_Relational_Database_V2/README.md) is for reference only. The portal loads published questionnaire editions from MariaDB, and sign-in is unavailable on an unprovisioned database.
 

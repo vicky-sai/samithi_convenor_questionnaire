@@ -41,6 +41,8 @@ export async function isolatedDatabase() {
   })
   Object.assign(process.env, {
     SAICONNECT_ROLES_LIVE: 'false',
+    // Tests sign members in with administrator-issued codes unless a test turns SMS on.
+    SDF_TESTING_MODE: 'true',
     MYSQL_DATABASE: name,
     MYSQL_HOST: host,
     MYSQL_PORT: port,

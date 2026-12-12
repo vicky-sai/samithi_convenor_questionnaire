@@ -10,9 +10,11 @@ Use Node.js 22.13 or later. Install the lockfile dependencies with `npm ci` and 
 | `SESSION_SECRET` | Session signing. The server requires at least 32 characters. |
 | `ADMIN_PASSWORD` | Server-supplied password for password-based admin sign-in. |
 | `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY` | Server-side provider origin and credentials. |
-| `SAICONNECT_AUTH_MODE`, `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH`, `SAICONNECT_ROLES_LIVE` | Member authentication and live provider features. Review and provider OTP modes have different requirements. |
+| `SDF_TESTING_MODE` | `true` for administrator-issued member sign-in codes and the isolated demo. Unset or `false` sends members a one-time password by SMS. |
+| `OTP_API_URL`, `OTP_API_KEY`, `OTP_SENDER_ID`, `OTP_TEMPLATE_ID`, optional `OTP_SERVICE_NAME` and `OTP_MESSAGE_TEMPLATE` | 24x7sms gateway for member one-time passwords. `npm run sms:check` confirms them without sending. |
+| `SAICONNECT_ROLES_LIVE` | `false` selects the sample assignment catalogue. |
 
-Vite explicitly copies the database settings, session secret, admin password, provider base URL and provider key from its loaded environment to the server process. Supply other mode flags in the process environment when needed locally. Changes to server environment settings require restarting the process or redeploying through the hosting environment. [Vite allowlist](../../vite.config.js) · [Server configuration](../../server/config.js)
+Vite explicitly copies the database settings, session secret, admin password, system administrator phones, provider base URL and key, `SDF_TESTING_MODE` and the `OTP_*` settings from its loaded environment to the server process. Supply other mode flags in the process environment when needed locally. Changes to server environment settings require restarting the process or redeploying through the hosting environment. [Vite allowlist](../../vite.config.js) · [Server configuration](../../server/config.js)
 
 ## Verify a change
 

@@ -17,6 +17,7 @@
     "test:docker": "MYSQL_TEST_HOST=127.0.0.1 MYSQL_TEST_PORT=3307 MYSQL_TEST_USER=root MYSQL_TEST_PASSWORD=sdf-test node --test tests/*.test.js",
     "test:env-db": "node scripts/test-env-database.js",
     "access:code": "node scripts/access-code.js",
+    "sms:check": "node --env-file-if-exists=.env scripts/sms-check.js",
     "db:translation-scope": "node --env-file-if-exists=.env scripts/install-translation-scope.js",
     "db:question-assessment": "node --env-file-if-exists=.env scripts/install-question-assessment.js",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.js"

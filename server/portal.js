@@ -93,15 +93,14 @@ async function handle(req, res, body) {
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
   const isolatedReview = !liveRoleCatalogue() && !liveSignIn()
-  if (action === 'verifyOtp' && typeof body.challenge === 'string' && /^[\w-]{43}$/.test(body.challenge)) {
-    const subject = await verifyCode(body.challenge, body.otp)
-    res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
-    return {ok:true}
-  }
-  if (action === 'verifyOtp' && memberCodesEnabled()) {
-    const identifier = verify(body.challenge, 'member-sign-in-code')
+  // Sai Connect members: an SMS one-time password, or in testing mode a code an administrator issued.
+  if (action === 'verifyOtp') {
+    const testing = memberCodesEnabled()
+    const identifier = verify(body.challenge, testing ? 'member-sign-in-code' : 'sms-otp')
     if (identifier) {
-      const member = await redeemMemberCode(identifier, body.otp)
+      const member = testing
+        ? await redeemMemberCode(identifier, body.otp)
+        : await verifyCode(identifier, body.otp)
       const { saiId, memberId, grants } = member
       res.setHeader('Set-Cookie', cookie(token({ saiId, memberId }, 'sai-member-session', 28800), 28800))
       const workspace = body.includeWorkspace === true && grants.length === 1 &&
@@ -136,7 +135,8 @@ async function handle(req, res, body) {
         await manualCodeMember(phone)
         return {method:'memberCode', challenge:token(phone, 'member-sign-in-code', 600)}
       }
-      return sendCode(phone)
+      await sendCode(phone)
+      return {method:'saiOtp', challenge:token(phone, 'sms-otp', 300)}
     }
     return {
       challenge: token(phone, 'otp', 300),
