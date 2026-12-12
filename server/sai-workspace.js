@@ -82,10 +82,10 @@ async function viewer(member, body, locations, review) {
   const canOpen = (row) => settings?.responseVisibility[levelOf(row)] !== false
   // Printing and downloading also need the answers to open.
   const canDownload = (row) => canOpen(row) && settings?.responseExport[levelOf(row)] !== false
-  // Grades show only where switched on for the level.
+  // Grades show only where switched on for the level, and only once finalised.
   const canGrade = (row) => canOpen(row) && settings?.gradeVisibility[levelOf(row)] === true
   if (body.action === 'submissionDetail')
-    return submittedDetail(scope, body, { canExport: canDownload, canOpen, canGrade })
+    return submittedDetail(scope, body, { canExport: canDownload, canOpen, canGrade, draftGrades: false })
   if (
     ![
       'state',

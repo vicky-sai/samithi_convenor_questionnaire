@@ -15,6 +15,7 @@ import {
 import { cycleLevelSql, cycleOpenSql, levelCodesSql, participantSql } from './cycle-window.js'
 import { cycleQuestionNeeds } from './permission-changes.js'
 import { cycleProgress } from './cycle-progress.js'
+import { gradeFinality } from './grade-finalisation.js'
 
 export const formKey = (phone, cycleId) =>
   cycleId === 'initial' ? phone : phone + ':' + cycleId
@@ -101,6 +102,8 @@ async function readCycles(q, withQuestions = false) {
   )
   // How far each closed cycle's assessment and gradation have gone.
   const progress = withQuestions ? await cycleProgress(q, cycles.map((c) => c.AssessmentCycleID)) : new Map()
+  // Whether their pillar and overall grades are draft or final.
+  const finality = await gradeFinality(q, [...progress.keys()])
   return Promise.all(cycles.map(
     async ({ AssessmentCycleID, questionnaire: stored, ...cycle }) => {
       const categories = bindings.filter(
@@ -122,6 +125,7 @@ async function readCycles(q, withQuestions = false) {
           questionnaire,
           assessmentStarted: assessed.has(AssessmentCycleID),
           progress: progress.get(AssessmentCycleID) || null,
+          finality: finality.get(AssessmentCycleID) || null,
           organisationCoverage: organisationByCycle.get(AssessmentCycleID),
           coverage: Object.fromEntries(
             categories.map((b) => {

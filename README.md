@@ -118,7 +118,7 @@ The four editing permissions replace the former **Edit framework and assessment 
 **Settings.** The **Settings** tab holds portal-wide settings. Under **Viewing submitted answers**, one switch each for District, State and National decides whether Sai Connect members whose assignment at that level lets them view submissions can open submitted answers. With a level switched off, its viewers still see the tracker and who has submitted, and **View submission** is replaced by "Answers not shown at your level". The server refuses to open those answers. A member with assignments at several levels uses the broadest one for each unit. All three switches start on. Local accounts are unaffected; their access still comes from **View responses**.
 
 - **Printing and downloading answers** has the same three switches. It decides whether those viewers can print or download, as PDF, the answers they can open. A level that cannot open answers cannot print or download them either, whatever this switch says. All three start on.
-- **Pillar and overall grades** has the same three switches. It decides whether those viewers also see the unit's pillar and overall grades, with their findings, in the answers they open. A level that cannot open answers does not see grades either. All three start off, so grades stay with portal accounts until a level is switched on.
+- **Pillar and overall grades** has the same three switches. It decides whether those viewers also see the unit's pillar and overall grades, with their findings, in the answers they open. They see final grades only; drafts stay with portal accounts. A level that cannot open answers does not see grades either. All three start off, so grades stay with portal accounts until a level is switched on.
 - **Questions added to an in-progress cycle** decides what happens when questions switched on in an in-progress cycle apply to a unit that has already submitted. On, which is the default, the questionnaire reopens automatically. Off, it stays submitted: saving the cycle lists those units, the cycle's audit history names them, and they are reopened by hand from **View Submissions**.
 - **Previous cycle answers** lets convenors see the answers their unit submitted in its most recent earlier cycle, by reporting period, leaving out deactivated cycles. They are read-only: a collapsed **Answer given in …** note under each question, and **View answers from …** under **Form options**. Nothing is copied into the new cycle. It starts off.
 
@@ -195,7 +195,7 @@ Turning on **Use in the pillar grade** also selects **Use directly in the overal
 
 In **Administration → Assessment cycles**, choose **Add cycle** and work through four steps on the same screen: cycle details, **Questions and settings**, **Unit coverage**, then **Gradation**. A cycle can cover Samithi, Bhajana Mandali or both.
 
-Each cycle in the list is a card that leads with its stage: **Setting up**, **Opens …**, **Open for submissions**, **Question assessment**, **Pillar gradation**, **Overall gradation** or **Graded**, with **· needs rules** or **· N set aside** when something needs attention. Five steps show how far it has got (set up, submissions, question assessment, pillar gradation and overall gradation), each with its count, such as 1,240 of 3,056. Below them, **Next step** says what to do and offers the one action that does it, such as **Run question assessment**. A bar shows how many units have submitted. **View submissions** and **Edit** sit beside the stage, and **More** holds **Unit coverage**, **Extend close date**, **Add questions from draft** and **Deactivate**. **Details** opens the reporting period and submission window, the snapshot and coverage, submissions by category, the counts for each assessment level, and each category's version and included questions by section.
+Each cycle in the list is a card that leads with its stage: **Setting up**, **Opens …**, **Open for submissions**, **Question assessment**, **Pillar gradation**, **Overall gradation**, **Graded · draft**, **Graded · overall draft** or **Graded · final**, with **· needs rules** or **· N set aside** when something needs attention. Five steps show how far it has got (set up, submissions, question assessment, pillar gradation and overall gradation), each with its count, such as 1,240 of 3,056, and **Draft** or **Final** once a gradation level is complete. Below them, **Next step** says what to do and offers the one action that does it, such as **Run question assessment**. A bar shows how many units have submitted. **View submissions** and **Edit** sit beside the stage, and **More** holds **Unit coverage**, **Extend close date**, **Add questions from draft**, **Reopen pillar grades** and **Reopen overall grades** when they are final, and **Deactivate**. **Details** opens the reporting period and submission window, the snapshot and coverage, submissions by category, the counts for each assessment level with whether its grades are draft or final, and each category's version and included questions by section.
 
 | Status | Shown as | Meaning |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ Choose a Sai Connect data point as the **Answer source** on a question or a nest
 
 ## Pillar and overall gradation
 
-Apply migrations 026 and 027 (`npm run db:migrate`) before deploying. Managing framework drafts, publishing and saving cycles read the tables of 026. Migration 027 is needed to save a rule that combines AND and OR.
+Apply migrations 026, 027 and 028 (`npm run db:migrate`) before deploying. Managing framework drafts, publishing and saving cycles read the tables of 026. Migration 027 is needed to save a rule that combines AND and OR, and 028 to finalise grades; until it is applied, every grade reads as a draft.
 
 Pillar gradation (Level 2) grades each pillar from the indicator outcomes of question assessment. Overall gradation (Level 3) grades the unit from its pillar grades and any indicators included directly. The grades are A, B and C. A result can also be **Not applicable**, **Unable to determine** (outcomes that could not be assessed could change the grade), **No matching grade** (no rule is satisfied and there is no fallback) or **Not graded**. No numerical score is calculated.
 
@@ -336,7 +336,9 @@ Pillar gradation (Level 2) grades each pillar from the indicator outcomes of que
 
 A revision that fails to process is set aside, with the reason recorded on its run, and the rest of the queue continues. The card shows how many were set aside, and **Retry set-aside revisions** queues them again once the cause is fixed. Set-aside revisions keep the next level waiting until a retry processes them. Question assessment runs work the same way.
 
-**Who sees grades.** The submission reader lists the pillar and overall grades with their findings, and the workbook fills its **Pillar gradation** and **Overall gradation** sheets. Portal accounts see them with **View dashboards**, as for question outcomes. Sai Connect viewers see them only where **Settings → Pillar and overall grades** is on for their level. Convenors do not see grades.
+**Draft and final grades.** Grades from a run are drafts. Once every submitted revision a level applies to is graded, **Finalise pillar grades** in the cycle's **Next step** makes that level's grades final for the whole cycle, after a confirmation; **Finalise overall grades** follows once the pillar grades are final. Pillar grades can be finalised while overall gradation is still running. Finalising changes who sees the grades, not what they are: runs and rule changes stay allowed, and a rerun or superseded grades put the level back to draft. **Reopen pillar grades** or **Reopen overall grades** in **More** puts final grades back to draft on purpose, with a reason recorded in the cycle's history; reopening pillar grades reopens the overall grades too. Finalising needs the same permission as running the gradation (migration 028).
+
+**Who sees grades.** The submission reader lists the pillar and overall grades with their findings, and the workbook fills its **Pillar gradation** and **Overall gradation** sheets. Portal accounts see them with **View dashboards**, as for question outcomes, with **(draft)** beside grades that are not final. Sai Connect viewers see final grades only, and only where **Settings → Pillar and overall grades** is on for their level. Convenors do not see grades.
 
 ## Architecture
 
@@ -369,7 +371,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `server/sai-connect.js`, `sai-connect-catalog.js`, `sai-assignment-catalogue.js` | Unit profile and activity master, profile data-point catalogue, assignment catalogue |
 | `server/submission-tracker.js` | Coverage-based tracker, cycle cards and submission reader queries |
 | `server/question-assessment-job.js`, `question-assessment-store.js` | Level 1 runs and rule storage |
-| `server/gradation-store.js`, `gradation-admin.js`, `gradation-job.js`, `gradation-results.js`, `cycle-progress.js`, `job-isolation.js` | Pillar and overall gradation rules, their editing, runs and reported grades, and setting aside failed jobs |
+| `server/gradation-store.js`, `gradation-admin.js`, `gradation-job.js`, `gradation-results.js`, `grade-finalisation.js`, `cycle-progress.js`, `job-isolation.js` | Pillar and overall gradation rules, their editing, runs and reported grades, draft and final grades, and setting aside failed jobs |
 | `server/definitions.js`, `question-languages.js`, `presentation.js`, `fixtures.js` | Catalogue validation, translation status, browser projections and the demo roster |
 | `server/idempotency.js`, `database.js`, `config.js`, `request-timing.js` | Request receipts, connection pool and transactions, configuration and `Server-Timing` |
 | `src/App.jsx` | Sign-in, workspace selection and convenor pages |
@@ -381,7 +383,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/GradationRules.jsx`, `GradationAdmin.jsx`, `CycleGradation.jsx`, `src/data/gradation.js` | Gradation rule builder, master and cycle gradation, and the shared evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–027 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–028 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -439,7 +441,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–027 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–028 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 

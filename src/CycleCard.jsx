@@ -4,7 +4,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { CycleStats } from './SubmissionHistory.jsx'
-import { cycleStage, formatRange } from './data/cycle-stage.js'
+import { cycleStage, formatInstant, formatRange } from './data/cycle-stage.js'
 import { levelCount, levelLabel, levelNoun } from './data/admin-levels.js'
 
 const progressKeys = { question: 'question', PILLAR: 'pillar', OVERALL: 'overall' }
@@ -87,7 +87,11 @@ function Versions({ cycle, frameworks }) {
 }
 
 // Counts behind each assessment level: what it applies to, done, set aside, queued, no rules.
-function LevelCounts({ progress }) {
+// Pillar and overall grades are drafts until finalised.
+const gradeState = (level, finality) =>
+  finality?.finalisedAt ? 'Final · ' + formatInstant(finality.finalisedAt) : level.done ? 'Draft' : '—'
+
+function LevelCounts({ progress, finality }) {
   return (
     <table className="st-stats cy-levels">
       <caption className="cy-sr">Assessment progress by level</caption>
@@ -99,6 +103,7 @@ function LevelCounts({ progress }) {
           <th scope="col">Set aside</th>
           <th scope="col">Queued</th>
           <th scope="col">No rules</th>
+          <th scope="col">Grades</th>
         </tr>
       </thead>
       <tbody>
@@ -110,6 +115,7 @@ function LevelCounts({ progress }) {
             <td>{number(progress[k].failed)}</td>
             <td>{number(progress[k].queued)}</td>
             <td>{number(progress[k].unruled)}</td>
+            <td>{k === 'question' ? '—' : gradeState(progress[k], finality?.[k])}</td>
           </tr>
         ))}
       </tbody>
@@ -175,11 +181,12 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
     : stage.next
   const allowed = (a) =>
     a &&
-    ({ run: can.run, retry: can.run, edit: can.edit, track: can.track, activate: can.publish }[a.kind] ? a : null)
+    ({ run: can.run, retry: can.run, finalise: can.run, edit: can.edit, track: can.track, activate: can.publish }[a.kind] ? a : null)
   const primary = allowed(next.action)
   const secondary = allowed(next.secondary)
   const act = (a) => {
     if (a.kind === 'run' || a.kind === 'retry') on.run(a.level, a.kind === 'retry')
+    else if (a.kind === 'finalise') on.finalise(a.level, a.token)
     else if (a.kind === 'edit') on.edit(a.step)
     else if (a.kind === 'track') on.track()
     else if (a.kind === 'activate') on.toggleActive()
@@ -189,7 +196,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
       <button
         type="button"
         className={'fa-action' + (accent ? ' accent' : '')}
-        disabled={busy || ((a.kind === 'run' || a.kind === 'retry') && runBlocked)}
+        disabled={busy || (['run', 'retry', 'finalise'].includes(a.kind) && runBlocked)}
         onClick={() => act(a)}
       >
         {a.label}
@@ -200,6 +207,9 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
     { label: 'Unit coverage', onClick: () => on.edit(2) },
     can.configure && open && c.closesOn && { label: 'Extend close date', onClick: on.extend, disabled: busy },
     can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add questions from draft', onClick: on.add, disabled: busy },
+    // Final grades go back to draft with a reason; pillar grades take the overall grades with them.
+    can.run && !deactivated && c.finality?.pillar.finalisedAt && { label: 'Reopen pillar grades', onClick: () => on.reopen('PILLAR'), disabled: busy || runBlocked },
+    can.run && !deactivated && c.finality?.overall.finalisedAt && { label: 'Reopen overall grades', onClick: () => on.reopen('OVERALL'), disabled: busy || runBlocked },
     can.publish && c.id !== 'initial' && c.status !== 'draft' && !deactivated && { label: 'Deactivate', onClick: on.toggleActive, danger: true, disabled: busy },
   ].filter(Boolean)
   const totals = card
@@ -209,7 +219,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
   const scopeText = (c.level || 'unit') === 'unit'
     ? frameworks.filter((f) => (f.level || 'unit') === 'unit' && c.bindings[f.id]).map((f) => f.label).join(' · ') || levelLabel('unit')
     : levelLabel(c.level) + ' level'
-  const currentStep = { scheduled: 'submissions', open: 'submissions', empty: null, graded: null }[stage.key] ?? stage.key
+  const currentStep = { scheduled: 'submissions', open: 'submissions', empty: null, finalise: null, graded: null }[stage.key] ?? stage.key
   return (
     <article className={'cy-card cy-tone-' + (deactivated ? 'muted' : stage.tone) + (deactivated ? ' is-deactivated' : '')} aria-label={c.name}>
       <header className="cy-head">
@@ -306,7 +316,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
           {c.progress && (
             <section>
               <h4>Assessment and gradation</h4>
-              <LevelCounts progress={c.progress} />
+              <LevelCounts progress={c.progress} finality={c.finality} />
             </section>
           )}
           <section>

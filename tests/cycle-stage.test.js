@@ -45,7 +45,31 @@ test('after closing, each level in turn, and only the current one can run', () =
   const overall = cycleStage(closed(level(3, 3), level(3, 3), level(3, 2)), today)
   assert.deepEqual([overall.key, overall.next.action.label], ['overall', 'Run overall gradation'])
   const graded = cycleStage(closed(level(3, 3), level(3, 3), level(3, 3)), today)
-  assert.deepEqual([graded.key, graded.label, graded.tone, states(graded)], ['graded', 'Graded', 'success', 'done done done done done'])
+  assert.deepEqual([graded.key, graded.label, graded.tone, states(graded)], ['finalise', 'Graded · draft', 'active', 'done done done done done'])
+})
+
+test('pillar and overall grades are drafts until finalised, pillar grades first', () => {
+  const at = '2027-02-02T20:00:00Z' // 3 Feb 2027 in India
+  const finality = (pillar, overall) => ({ pillar: { token: '3.10', finalisedAt: pillar }, overall: { token: '3.14', finalisedAt: overall } })
+  const all = closed(level(3, 3), level(3, 3), level(3, 3))
+  const draft = cycleStage({ ...all, finality: finality(null, null) }, today)
+  assert.deepEqual([draft.key, draft.label, draft.tone], ['finalise', 'Graded · draft', 'active'])
+  assert.deepEqual(captions(draft).slice(2), ['3 of 3', '3 of 3 · Draft', '3 of 3 · Draft'])
+  assert.deepEqual(draft.next.action, { kind: 'finalise', level: 'PILLAR', token: '3.10', label: 'Finalise pillar grades' })
+  const pillarFinal = cycleStage({ ...all, finality: finality(at, null) }, today)
+  assert.deepEqual([pillarFinal.label, ...captions(pillarFinal).slice(3)], ['Graded · overall draft', '3 of 3 · Final', '3 of 3 · Draft'])
+  assert.deepEqual(pillarFinal.next.action, { kind: 'finalise', level: 'OVERALL', token: '3.14', label: 'Finalise overall grades' })
+  assert.match(pillarFinal.next.text, /^Pillar grades are final since 3 Feb 2027\. Overall grades are drafts/)
+  const final = cycleStage({ ...all, finality: finality(at, at) }, today)
+  assert.deepEqual([final.key, final.label, final.tone, final.next.action.kind], ['graded', 'Graded · final', 'success', 'track'])
+  assert.deepEqual(captions(final).slice(3), ['3 of 3 · Final', '3 of 3 · Final'])
+  // While overall gradation goes on, pillar grades can already be finalised.
+  const running = cycleStage({ ...closed(level(3, 3), level(3, 3), level(3, 1)), finality: finality(null, null) }, today)
+  assert.deepEqual([running.next.action.label, running.next.secondary], ['Run overall gradation', draft.next.action])
+  assert.equal(cycleStage({ ...closed(level(3, 3), level(3, 3), level(0)), finality: null }, today).next.secondary.label, 'Finalise pillar grades')
+  assert.equal(cycleStage({ ...closed(level(3, 3), level(3, 3), level(3, 1)), finality: finality(at, null) }, today).next.secondary, undefined)
+  // A retry keeps its place beside the run.
+  assert.equal(cycleStage({ ...closed(level(3, 3), level(3, 3), level(3, 1, 1)), finality: null }, today).next.secondary.kind, 'retry')
 })
 
 test('set-aside revisions hold the next level until retried', () => {

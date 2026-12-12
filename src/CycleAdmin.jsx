@@ -55,6 +55,7 @@ export function CycleAdmin({
   }, [])
   const [extending, setExtending] = useState(null)
   const [adding, setAdding] = useState(null)
+  const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
   const form = useRef(null)
@@ -397,6 +398,55 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
+  // Draft pillar or overall grades become final, which releases them to Sai viewers where
+  // Settings show grades. token is the state of the grades the card showed.
+  async function finalise(cycle, level, token) {
+    if (saving.current) return
+    const name = level === 'PILLAR' ? 'pillar' : 'overall'
+    const n = cycle.progress?.[name]?.done ?? 0
+    const confirmed = await ask(
+      'Finalise ' + name + ' grades?',
+      'The ' + name + ' grades of ' + n.toLocaleString('en-IN') + (n === 1 ? ' submitted revision' : ' submitted revisions') + ' in ' + cycle.name +
+        ' become final. Sai viewers see final grades where Settings show grades. A rerun or a rule change puts them back to draft.',
+      'Finalise ' + name + ' grades',
+    )
+    if (!confirmed) return
+    saving.current = true
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await api('finaliseGrades', { cycleId: cycle.id, stage: level, token })
+      setMessage(cycle.name + ' · ' + (level === 'PILLAR' ? 'Pillar' : 'Overall') + ' grades finalised.')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      saving.current = false
+      setBusy(false)
+      await refresh().catch(() => {})
+    }
+  }
+  async function reopenGrades(e) {
+    e.preventDefault()
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    setReopening((x) => ({ ...x, error: '' }))
+    const { cycle, level, reason } = reopening
+    try {
+      const result = await api('reopenGrades', { cycleId: cycle.id, stage: level, reason: reason.trim() })
+      setReopening(null)
+      setMessage(cycle.name + ' · ' + (result.reopened.length > 1 ? 'Pillar and overall grades are' : (level === 'PILLAR' ? 'Pillar' : 'Overall') + ' grades are') + ' back to draft.')
+      document.getElementById('cycle-more-' + cycle.id)?.focus()
+      await refresh().catch(() => {})
+    } catch (err) {
+      setReopening((x) => ({ ...x, error: err.message }))
+      if (err.status === 409) await refresh().catch(() => {})
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
   // The new close date must be after the current one and not in the past.
   function laterCloseDate(cycle) {
     const next = new Date(cycle.closesOn + 'T00:00:00Z')
@@ -698,6 +748,8 @@ export function CycleAdmin({
               track: () => setTracking(c),
               edit: (start) => edit(c, start),
               run: (kind, retry) => assess(c, kind, retry),
+              finalise: (level, token) => finalise(c, level, token),
+              reopen: (level) => setReopening({ cycle: c, level, reason: '', error: '' }),
               stop,
               extend: () => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' }),
               add: () => {
@@ -725,6 +777,27 @@ export function CycleAdmin({
             <div className="fa-line">
               <button type="button" className="fa-action" disabled={busy} onClick={() => setExtending(null)}>Cancel</button>
               <button type="submit" className="fa-action accent" disabled={busy}>{busy ? 'Saving…' : 'Extend close date'}</button>
+            </div>
+          </form>
+        </SidePanel>
+      )}
+      {reopening && (
+        <SidePanel title={'Reopen ' + (reopening.level === 'PILLAR' ? 'pillar' : 'overall') + ' grades'} onClose={() => !busy && setReopening(null)}>
+          <form className="fa-dialog-body fa-stack" onSubmit={reopenGrades}>
+            <p>
+              The {reopening.level === 'PILLAR' ? 'pillar' : 'overall'} grades of <strong>{reopening.cycle.name}</strong> go back to draft
+              {reopening.level === 'PILLAR' && reopening.cycle.finality?.overall.finalisedAt && ', and the overall grades with them'}.
+              Sai viewers no longer see them until they are finalised again. The grades themselves are unchanged.
+            </p>
+            <label className="fa-field">
+              Reason, recorded in the cycle's history
+              <textarea required maxLength={500} disabled={busy} value={reopening.reason}
+                onChange={(e) => setReopening((x) => ({ ...x, reason: e.target.value, error: '' }))} />
+            </label>
+            {reopening.error && <p className="fa-error" role="alert">{reopening.error}</p>}
+            <div className="fa-line">
+              <button type="button" className="fa-action" disabled={busy} onClick={() => setReopening(null)}>Cancel</button>
+              <button type="submit" className="fa-action accent" disabled={busy || !reopening.reason.trim()}>{busy ? 'Reopening…' : 'Reopen grades'}</button>
             </div>
           </form>
         </SidePanel>
