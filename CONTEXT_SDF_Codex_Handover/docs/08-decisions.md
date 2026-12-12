@@ -10,7 +10,7 @@ The historical [functional notes](01-functional.md) identify questionnaire wordi
 
 ## Additions to a published version
 
-Approved December 2026. An in-progress cycle can take new questions and answer options without moving to another version. They are written in a working draft and appended to the published version the cycle uses with **Add from draft**. A published version accepts additions only: rows already in it are never changed or removed, so every submitted answer reads as before. The additions are switched off in every cycle that already uses the version, and are included like any other question in cycles created with it later. Each addition is audited against the framework and the cycle.
+Approved December 2026. An in-progress cycle can take new questions and answer options without moving to another version. They are written in a working draft and appended to the published version the cycle uses with **Add questions from draft**. A published version accepts additions only: rows already in it are never changed or removed, so every submitted answer reads as before. The additions are switched off in every cycle that already uses the version, and are included like any other question in cycles created with it later. Each addition is audited against the framework and the cycle.
 
 ## Pillar and overall gradation
 

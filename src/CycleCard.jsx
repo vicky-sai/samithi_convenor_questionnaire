@@ -199,7 +199,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
   const more = [
     { label: 'Unit coverage', onClick: () => on.edit(2) },
     can.configure && open && c.closesOn && { label: 'Extend close date', onClick: on.extend, disabled: busy },
-    can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add from draft', onClick: on.add, disabled: busy },
+    can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add questions from draft', onClick: on.add, disabled: busy },
     can.publish && c.id !== 'initial' && c.status !== 'draft' && !deactivated && { label: 'Deactivate', onClick: on.toggleActive, danger: true, disabled: busy },
   ].filter(Boolean)
   const totals = card

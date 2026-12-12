@@ -115,7 +115,7 @@ export function CycleDraftAdditions({ cycle, frameworks, api, refresh, onClose, 
   const categoryName = (id) => frameworks.find((f) => f.id === id)?.label || id
   const nothing = data && !data.questions.length && !data.options.length
   return (
-    <SidePanel title="Add from draft" onClose={() => !sending.current && onClose()}>
+    <SidePanel title="Add questions from draft" onClose={() => !sending.current && onClose()}>
       <form className="fa-dialog-body fa-stack" onSubmit={submit}>
         <p>
           New questions and options written in a draft of the framework can be added to the version{' '}
