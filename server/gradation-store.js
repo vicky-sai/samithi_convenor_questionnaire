@@ -82,6 +82,8 @@ function fromRows({ pillars, sets, rules, guidance, conditions, members }) {
                     : p.type === 'outcome' || p.type === 'grade' ? c.value_code
                       : Number(c.number_value),
                 empty: c.empty_group,
+                // AND and OR combined: the join before this condition.
+                ...(r.join_mode === 'mixed' && { connector: c.connector ?? null }),
               }
             }),
         })),
@@ -128,11 +130,15 @@ async function writeRows(q, configId, config) {
         'INSERT INTO grade_rule(rule_set_id,grade,priority_no,join_mode,minimum_count) VALUES (?,?,?,?,?)',
         [id, rule.grade, rule.priority, rule.join, rule.join === 'minimum' ? rule.min : null],
       )
+      // Only AND and OR combined writes a join per condition (migration 027), so other rules
+      // save as before without it.
+      const linked = rule.join === 'mixed'
       for (const [position, c] of rule.conditions.entries()) {
         const type = parameters[c.parameter].type
         const { insertId: conditionId } = await q(
           `INSERT INTO grade_condition(rule_id,position_no,condition_key,parameter,indicator_scope,classification_code,
-          critical_only,subject_id,operator_code,number_value,value_code,flag_value,empty_group) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          critical_only,subject_id,operator_code,number_value,value_code,flag_value,empty_group${linked ? ',connector' : ''})
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?${linked ? ',?' : ''})`,
           [
             ruleId, position, c.key, c.parameter, c.scope ?? null, c.classification ?? null,
             Boolean(c.critical), c.subject ?? null, c.operator,
@@ -140,6 +146,7 @@ async function writeRows(q, configId, config) {
             type === 'outcome' || type === 'grade' ? c.value : null,
             type === 'flag' ? c.value : null,
             c.empty,
+            ...(linked ? [c.connector ?? null] : []),
           ],
         )
         for (const member of c.members)

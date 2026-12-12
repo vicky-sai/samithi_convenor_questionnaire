@@ -1569,6 +1569,12 @@ label.fa-permission-row { cursor: pointer; }
 .gr-conditions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .gr-conditions > li { display: grid; gap: 6px; }
 .gr-join { justify-self: start; margin-inline-start: 10px; padding: 1px 10px; border-radius: 999px; background: var(--fa-light); color: var(--fa-accent); font-size: .72rem; font-weight: 700; letter-spacing: .08em; }
+select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border: 1px solid var(--fa-accent); font: inherit; font-size: .75rem; font-weight: 700; cursor: pointer; }
+/* AND and OR combined: each group of conditions joined by AND in its own box, OR between boxes. */
+.gr-groups { display: grid; gap: 8px; }
+.gr-groups > .gr-join { justify-self: center; margin: 0; }
+.gr-group { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--fa-accent); border-radius: 11px; background: #fcfaff; }
+.gr-group-name { font-size: .78rem; font-weight: 700; color: var(--fa-accent); text-transform: uppercase; letter-spacing: .06em; }
 .gr-condition { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 12px; border: 1px solid var(--fa-stroke); border-inline-start: 4px solid var(--fa-accent); border-radius: 9px; background: #fff; }
 .gr-condition.is-open { background: var(--fa-light); border-color: var(--fa-accent); }
 .gr-condition.has-problem { border-inline-start-color: #b4544c; }
@@ -1580,6 +1586,7 @@ label.fa-permission-row { cursor: pointer; }
 .gr-condition-actions { display: flex; gap: 12px; padding-block-start: 3px; white-space: nowrap; }
 .gr-editor { border: 1px solid var(--fa-accent); border-radius: 9px; padding: 12px 14px; background: #fff; }
 .gr-editor h4 { margin: 0; font-size: .95rem; color: var(--fa-accent); }
+.gr-editor.is-viewing { border-style: dashed; background: #fcfbfd; }
 @media (max-width: 40rem) {
   .gr-condition { grid-template-columns: auto minmax(0, 1fr); }
   .gr-condition-actions { grid-column: 2; }

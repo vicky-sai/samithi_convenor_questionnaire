@@ -322,11 +322,11 @@ Choose a Sai Connect data point as the **Answer source** on a question or a nest
 
 ## Pillar and overall gradation
 
-Apply migration 026 (`npm run db:migrate`) before deploying this release. Managing framework drafts, publishing and saving cycles read its tables.
+Apply migrations 026 and 027 (`npm run db:migrate`) before deploying. Managing framework drafts, publishing and saving cycles read the tables of 026. Migration 027 is needed to save a rule that combines AND and OR.
 
 Pillar gradation (Level 2) grades each pillar from the indicator outcomes of question assessment. Overall gradation (Level 3) grades the unit from its pillar grades and any indicators included directly. The grades are A, B and C. A result can also be **Not applicable**, **Unable to determine** (outcomes that could not be assessed could change the grade), **No matching grade** (no rule is satisfied and there is no fallback) or **Not graded**. No numerical score is calculated.
 
-**Master defaults.** In a working framework draft, open **Gradation** and choose a category. Each category has its own rules, and **Copy from another category** starts from another category's. Under **Pillars**, choose which pillars are graded and which count in the overall grade. The default pillar rules apply to every graded pillar without its own. The overall rules grade the unit. Each grade has one rule of up to 20 conditions joined by **All**, **Any** or **At least N**, and the grades take an execution priority: the first satisfied rule gives the grade. The fallback is None unless it is set to Grade C. Findings, with a recommendation and responsibility, follow a result or a condition being met or not. **Test these rules** runs sample outcomes through the same evaluator as the runs. Errors block saving and publishing. Combinations that no rule covers raise a warning only. A new draft of the same framework starts with a copy of the rules. A published version's rules are read-only.
+**Master defaults.** In a working framework draft, open **Gradation** and choose a category. Each category has its own rules, and **Copy from another category** starts from another category's. Under **Pillars**, choose which pillars are graded and which count in the overall grade. The default pillar rules apply to every graded pillar without its own. The overall rules grade the unit. Each grade has one rule of up to 20 conditions, listed as numbered sentences with **View**, **Edit** and **Remove**. Under **Join conditions**, choose **AND / OR between conditions** and then AND or OR between each pair, or **At least N of these conditions**. AND is read first: conditions joined by AND form a group, shown in its own box, and the rule is met when every condition of any one group is met. For example, 1 AND 2 OR 3 means (1 AND 2) OR 3. The grades take an execution priority: the first satisfied rule gives the grade. The fallback is None unless it is set to Grade C. Findings, with a recommendation and responsibility, follow a result or a condition being met or not. **Test these rules** runs sample outcomes through the same evaluator as the runs. Errors block saving and publishing. Combinations that no rule covers raise a warning only. A new draft of the same framework starts with a copy of the rules. A published version's rules are read-only.
 
 **Cycle rules.** For each category, a cycle uses its bound version's defaults until it takes its own copy in the fourth setup step, **Gradation**. The copy can start from the master defaults, another category in the cycle, an earlier cycle of the same level, or blank. **Use the master default rules** removes it. The rules are checked against the cycle's own questions and settings, and saving the cycle reports rules that its question changes have made unusable. Editing needs the assessment criteria permission. Archived cycles keep their rules.
 
@@ -379,7 +379,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/GradationRules.jsx`, `GradationAdmin.jsx`, `CycleGradation.jsx`, `src/data/gradation.js` | Gradation rule builder, master and cycle gradation, and the shared evaluator |
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
-| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–026 and repeatable installers |
+| `db/migrations/`, `db/mariadb/` | Numbered migrations 001–027 and repeatable installers |
 | `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
@@ -437,7 +437,7 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| 1 | `npm run db:migrate` | Applies migrations 001–026 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
+| 1 | `npm run db:migrate` | Applies migrations 001–027 in order. It verifies the hash of each applied script and records each completed statement in `sdf_schema_migration`. The login needs permission to create views and triggers. |
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 
