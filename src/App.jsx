@@ -653,6 +653,7 @@ export default function App() {
               enqueue={enqueue}
               saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
+              earlier={workspace.previousCycle}
             />
           </QuestionLanguage>
         )}
@@ -681,6 +682,15 @@ export default function App() {
           </div>
         </SidePanel>
       )}
+      {modal === 'previousCycle' && convenor && workspace.previousCycle && (
+        <SidePanel dismissOnBackdrop title="Previous cycle answers" onClose={() => setModal('')}>
+          <div className="fa-dialog-body">
+            <p>{workspace.previousCycle.record.unit?.samithi} · {workspace.previousCycle.cycleName}</p>
+            <small>Read-only, for reference. These answers are not copied into this cycle.</small>
+            <ResponseList catalog={workspace.previousCycle.catalog} record={workspace.previousCycle.record} lang={lang}/>
+          </div>
+        </SidePanel>
+      )}
       {modal === 'formOptions' && convenor && (
         <SidePanel dismissOnBackdrop title="Form options" onClose={() => setModal('')}>
           <div className="fa-dialog-body convenor-options-list">
@@ -688,6 +698,9 @@ export default function App() {
             {unitSelector}
             {!a?.has_submitted && workspace.previousSubmission && (
               <button className="secondary" onClick={() => setModal('submittedResponses')}>View last submitted responses</button>
+            )}
+            {workspace.previousCycle && (
+              <button className="secondary" onClick={() => setModal('previousCycle')}>View answers from {workspace.previousCycle.cycleName}</button>
             )}
             {a?.source?.status === 'unlinked' && (
               <small>Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.</small>

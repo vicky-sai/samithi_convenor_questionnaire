@@ -2986,6 +2986,7 @@ export function FrameworkAdmin({
           onSaved={onCycleSaved}
           canRead={state.canReadSubmissions || can('responses')}
           canReopen={can('reopen')}
+          reopenAutomatically={state.reopenAutomatically !== false}
           cards={state.cards}
           cycles={state.cycles}
           frameworks={frameworks}

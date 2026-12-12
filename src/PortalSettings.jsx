@@ -1,10 +1,44 @@
 import React, { useEffect, useState } from 'react'
 import { responseLevels, responseLevelNames } from './data/settings.js'
 
-// Portal-wide settings. Each section saves on its own, with its own revision.
+const levelOptions = (text) => responseLevels.map((level) => [level, responseLevelNames[level] + ' viewers ' + text])
+
+// Each section is one stored setting with its own revision.
+const sections = [
+  {
+    key: 'responseVisibility',
+    title: 'Viewing submitted answers',
+    text: 'For Sai Connect members whose district, state or national assignment lets them view submissions. ' +
+      'With a level switched off, its viewers can still see which units have submitted, but cannot open the answers. ' +
+      'A member with assignments at several levels uses the broadest one for each unit.',
+    options: levelOptions('can open submitted answers'),
+  },
+  {
+    key: 'responseExport',
+    title: 'Printing and downloading answers',
+    text: 'For the same viewers, separately from viewing. A level that cannot open answers cannot print or download them either.',
+    options: levelOptions('can print and download answers'),
+    needs: 'responseVisibility',
+  },
+  {
+    key: 'reopenOnNewQuestions',
+    title: 'Questions added to an in-progress cycle',
+    text: 'When questions switched on in an in-progress cycle apply to a unit that has already submitted. ' +
+      'Switched off, the questionnaire stays submitted. Saving the cycle lists those units, and they are reopened by hand from View Submissions.',
+    options: [['automatic', 'Reopen those submitted questionnaires automatically']],
+  },
+  {
+    key: 'previousCycleAnswers',
+    title: 'Previous cycle answers',
+    text: 'Convenors see the answers their unit submitted in its most recent earlier cycle, read-only, beside each question and under Form options. ' +
+      'Nothing is copied into the new cycle.',
+    options: [['convenors', 'Convenors can see their unit’s previous cycle answers']],
+  },
+]
+
 export function PortalSettings({ api }) {
   const [view, setView] = useState(null)
-  const [visibility, setVisibility] = useState(null)
+  const [values, setValues] = useState(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -18,7 +52,7 @@ export function PortalSettings({ api }) {
       .then((result) => {
         if (!active) return
         setView(result)
-        setVisibility(result.settings.responseVisibility)
+        setValues(result.settings)
       })
       .catch((e) => active && setError(e.message))
       .finally(() => active && setBusy(false))
@@ -27,21 +61,20 @@ export function PortalSettings({ api }) {
     }
   }, [reload])
 
-  const saved = view?.settings.responseVisibility
-  const changed = saved && responseLevels.some((level) => visibility[level] !== saved[level])
+  const saved = view?.settings
+  const changedKeys = saved
+    ? sections.filter(({ key, options }) => options.some(([option]) => values[key][option] !== saved[key][option])).map((s) => s.key)
+    : []
   async function save(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const result = await api('savePortalSettings', {
-        key: 'responseVisibility',
-        value: visibility,
-        revision: view.revisions.responseVisibility,
-      })
-      setView(result)
-      setVisibility(result.settings.responseVisibility)
+      for (const key of changedKeys) {
+        const result = await api('savePortalSettings', { key, value: values[key], revision: view.revisions[key] })
+        setView(result)
+      }
       setNotice('Settings saved.')
     } catch (e) {
       setError(e.message)
@@ -55,33 +88,32 @@ export function PortalSettings({ api }) {
       {view && !view.ready && (
         <p className="fa-note">Apply database migration 024 before changing settings. Until then, every setting keeps its default.</p>
       )}
-      {visibility && (
+      {values && (
         <form className="fa-stack" onSubmit={save}>
-          <fieldset className="fa-checks" disabled={busy || !view.ready}>
-            <legend>Viewing submitted answers</legend>
-            <small>
-              For Sai Connect members whose district, state or national assignment lets them view submissions.
-              With a level switched off, its viewers can still see which units have submitted, but cannot open the answers.
-              A member with assignments at several levels uses the broadest one for each unit.
-            </small>
-            {responseLevels.map((level) => (
-              <label className="fa-tick" key={level}>
-                <input
-                  type="checkbox"
-                  checked={visibility[level]}
-                  onChange={(e) => {
-                    setVisibility({ ...visibility, [level]: e.target.checked })
-                    setNotice('')
-                  }}
-                />
-                {responseLevelNames[level]} viewers can open submitted answers
-              </label>
-            ))}
-          </fieldset>
+          {sections.map(({ key, title, text, options, needs }) => (
+            <fieldset key={key} className="fa-checks" disabled={busy || !view.ready}>
+              <legend>{title}</legend>
+              <small>{text}</small>
+              {options.map(([option, label]) => (
+                <label className="fa-tick" key={option}>
+                  <input
+                    type="checkbox"
+                    disabled={needs && !values[needs][option]}
+                    checked={values[key][option] && (!needs || values[needs][option])}
+                    onChange={(e) => {
+                      setValues({ ...values, [key]: { ...values[key], [option]: e.target.checked } })
+                      setNotice('')
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          ))}
           <div className="fa-actions">
-            <button className="primary" disabled={busy || !view.ready || !changed}>Save settings</button>
-            {changed && (
-              <button type="button" className="fa-action" disabled={busy} onClick={() => setVisibility(saved)}>
+            <button className="primary" disabled={busy || !view.ready || !changedKeys.length}>Save settings</button>
+            {changedKeys.length > 0 && (
+              <button type="button" className="fa-action" disabled={busy} onClick={() => setValues(saved)}>
                 Discard changes
               </button>
             )}

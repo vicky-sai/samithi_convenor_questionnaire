@@ -215,12 +215,17 @@ export async function submittedDetail(
       (!Number.isSafeInteger(body.revisionNo) || body.revisionNo < 1))
   )
     throw problem(400, 'Choose a submitted revision.')
-  if (body.output && !(body.output === 'workbook' ? canWorkbook : canExport))
+  // canExport is either fixed or decided per unit, once the unit is known.
+  const perUnit = typeof canExport === 'function'
+  if (body.output && !(body.output === 'workbook' ? canWorkbook : perUnit || canExport))
     throw problem(403, 'Export permission is required.')
   const [row] = await coverageRows(scope, body)
   if (!row?.revisionNo) throw problem(404, 'Submission was not found.')
   if (!canOpen(row))
     throw problem(403, 'Answers are not shown at your level. The tracker still shows which units have submitted.')
+  if (perUnit) canExport = canExport(row)
+  if (body.output && body.output !== 'workbook' && !canExport)
+    throw problem(403, 'Answers cannot be printed or downloaded at your level.')
   const revisionNo = body.revisionNo ?? row.revisionNo
   const result = await transaction(async (q) => {
     const revisions = await q(

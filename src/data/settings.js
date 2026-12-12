@@ -7,15 +7,27 @@ export const settingDefaults = {
   // Whether Sai Connect viewers granted at each level can open submitted answers.
   // With a level off, its viewers still see which units have submitted.
   responseVisibility: { district: true, state: true, national: true },
+  // Whether those viewers can also print or download the answers they can open.
+  responseExport: { district: true, state: true, national: true },
+  // Whether a submitted questionnaire reopens by itself when a question newly
+  // switched on in its cycle applies to it. Off: it stays submitted until reopened.
+  reopenOnNewQuestions: { automatic: true },
+  // Whether convenors see their unit's answers from its previous cycle, read-only.
+  previousCycleAnswers: { convenors: false },
+}
+
+const settingMessages = {
+  responseVisibility: 'Choose whether each level can view answers.',
+  responseExport: 'Choose whether each level can download answers.',
+  reopenOnNewQuestions: 'Choose whether questionnaires reopen automatically.',
+  previousCycleAnswers: 'Choose whether convenors see previous answers.',
 }
 
 export function settingError(key, value) {
   if (!Object.hasOwn(settingDefaults, key)) return 'Choose a listed setting.'
-  if (key === 'responseVisibility') {
-    const keys = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : null
-    if (!keys || keys.length !== responseLevels.length ||
-      responseLevels.some((level) => typeof value[level] !== 'boolean'))
-      return 'Choose whether each level can view answers.'
-  }
+  const expected = Object.keys(settingDefaults[key])
+  const keys = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : null
+  if (!keys || keys.length !== expected.length || expected.some((k) => typeof value[k] !== 'boolean'))
+    return settingMessages[key]
   return ''
 }

@@ -2647,9 +2647,23 @@ test('an opened cycle can change its questions, reopening affected submissions a
   const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
   let cycle = await cycleOf()
   assert.equal(cycle.assessmentStarted, false)
+  // With automatic reopening switched off, the submission stays submitted and is listed.
+  const { saveSetting } = await import('../server/portal-settings.js')
+  assert.equal((await admin('state', { cycleId: id })).body.reopenAutomatically, true)
+  await saveSetting({ key: 'reopenOnNewQuestions', value: { automatic: false }, revision: 0 }, '9000000109')
+  assert.equal((await admin('state', { cycleId: id })).body.reopenAutomatically, false)
+  const held = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
+  assert.equal(held.statusCode, 200, held.body.error)
+  assert.equal(held.body.questionChange.reopened, 0)
+  assert.equal(held.body.questionChange.held.length, 1)
+  assert.equal((await convenor('state', { cycleId: id })).body.assessment.has_submitted, true)
+  const excludedAgain = await admin('saveCycle', { cycle: { ...(await cycleOf()), questionnaire: { samithi: { 'PA-01': { excluded: true } } } } })
+  assert.equal(excludedAgain.statusCode, 200, excludedAgain.body.error)
+  await saveSetting({ key: 'reopenOnNewQuestions', value: { automatic: true }, revision: 1 }, '9000000109')
+  cycle = await cycleOf()
   const included = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
   assert.equal(included.statusCode, 200, included.body.error)
-  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0 })
+  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0, held: [] })
   const reopened = (await convenor('state', { cycleId: id })).body
   assert.equal(reopened.assessment.has_submitted, false)
   assert.ok(reopened.catalog.questions.some((q) => q.id === 'PA-01'))
@@ -2681,7 +2695,7 @@ test('an opened cycle can change its questions, reopening affected submissions a
   assert.equal(kept.engine_version, 'question-assessment-v1')
   const confirmed = await admin('saveCycle', { cycle: { ...change, confirmRerun: true } })
   assert.equal(confirmed.statusCode, 200, confirmed.body.error)
-  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0 })
+  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0, held: [] })
   const [run] = await query('SELECT engine_version,authoritative FROM evaluation_run WHERE revision_id=?', [frozen.id])
   assert.deepEqual({ ...run }, { engine_version: 'question-assessment-v1:superseded', authoritative: 0 })
   assert.equal((await cycleOf()).assessmentStarted, false)
@@ -2729,6 +2743,21 @@ test('an opened cycle can change its questions, reopening affected submissions a
     cycle: { ...finished, questionnaire: { samithi: { ...base, 'PA-04': { ...base['PA-04'], answerOptions: { unknown: true, applicable: true } } } } },
   })
   assert.equal(settings.statusCode, 200, settings.body.error)
+  // A later cycle can show these answers to the convenor, read-only, once the settings allow it.
+  const later = await admin('saveCycle', {
+    cycle: { name: 'Later questions', dateFrom: year + '-06-01', dateTo: year + '-06-30', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(later.statusCode, 200, later.body.error)
+  const laterReady = await confirmedCoverage(admin, later.body.id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: later.body.id, revision: laterReady.cycle.revision })).statusCode, 200)
+  assert.equal((await convenor('state', { cycleId: later.body.id })).body.previousCycle, null)
+  await saveSetting({ key: 'previousCycleAnswers', value: { convenors: true }, revision: 0 }, '9000000109')
+  const reference = (await convenor('state', { cycleId: later.body.id })).body
+  assert.equal(reference.previousCycle.cycleName, 'Live questions')
+  assert.equal(reference.previousCycle.record.has_submitted, true)
+  assert.ok(reference.previousCycle.catalog.questions.length)
+  assert.equal(reference.assessment.has_submitted, false)
+  await saveSetting({ key: 'previousCycleAnswers', value: { convenors: false }, revision: 1 }, '9000000109')
 })
 
 test('an in-progress cycle takes new questions and options from a draft into its own version', async (t) => {

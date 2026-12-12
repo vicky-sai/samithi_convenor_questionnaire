@@ -59,11 +59,13 @@ async function viewer(member, body, locations, review) {
   }
   // Settings decide, per level of the broadest grant for a unit, whether its answers open.
   const levelOf = (row) => locations.get(row.sourceKey.replace(/^review:/, 'sc:')).rootLevel
-  const visibility = ['submissionDetail', 'cycleTracker'].includes(body.action)
-    ? (await readSettings()).settings.responseVisibility : null
-  const canOpen = (row) => visibility?.[levelOf(row)] !== false
+  const settings = ['submissionDetail', 'cycleTracker'].includes(body.action)
+    ? (await readSettings()).settings : null
+  const canOpen = (row) => settings?.responseVisibility[levelOf(row)] !== false
+  // Printing and downloading also need the answers to open.
+  const canDownload = (row) => canOpen(row) && settings?.responseExport[levelOf(row)] !== false
   if (body.action === 'submissionDetail')
-    return submittedDetail(scope, body, { canExport: true, canOpen })
+    return submittedDetail(scope, body, { canExport: canDownload, canOpen })
   if (
     ![
       'state',

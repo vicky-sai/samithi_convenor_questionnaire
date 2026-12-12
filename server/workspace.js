@@ -21,7 +21,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
-import { settingsView, saveSetting } from './portal-settings.js'
+import { settingsView, saveSetting, readSettings } from './portal-settings.js'
+import { cycleActiveSql } from './cycle-window.js'
 import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
@@ -200,6 +201,31 @@ async function unitForm(unit, cycle, create, assigned = null) {
     previousSubmission: previous ? {record: formView(previous, previousCatalog), catalog: formCatalog(previousCatalog)} : null,
   }
 }
+// The unit's last submitted answers from an earlier cycle, read-only, when the settings
+// allow it: the most recent cycle by reporting period that is not deactivated.
+async function previousCycleAnswers(form, cycle) {
+  if (form?.unitId == null || !(await readSettings()).settings.previousCycleAnswers.convenors) return null
+  const [earlier] = await query(
+    `SELECT a.id AS assessmentId,c.source_code AS cycleId,c.name AS cycleName,cat.code AS category,
+      f.code AS source,v.version_no AS version
+    FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+    JOIN assessment_cycle cur ON cur.source_code=?
+    JOIN category cat ON cat.id=a.category_id
+    JOIN cycle_framework b ON b.cycle_id=a.cycle_id AND b.category_id=a.category_id
+    JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=a.version_id
+    WHERE a.unit_id=? AND c.AssessmentCycleID<>cur.AssessmentCycleID AND c.reference_start<cur.reference_start
+      AND ${cycleActiveSql('c.')}
+      AND EXISTS(SELECT 1 FROM assessment_revision r WHERE r.assessment_id=a.id AND r.status='FROZEN')
+    ORDER BY c.reference_start DESC,c.AssessmentCycleID DESC LIMIT 1`,
+    [cycle.id, form.unitId],
+  )
+  if (!earlier) return null
+  const [record] = await readForms(query, { assessmentId: earlier.assessmentId, frozenOnly: true })
+  const catalog = record && (await versionCatalog(earlier.source, earlier.version, earlier.cycleId, earlier.category))
+  if (!catalog) return null
+  const bound = bindSources(catalog, record.source)
+  return { cycleName: earlier.cycleName, record: formView(record, bound), catalog: formCatalog(bound) }
+}
 function publicAccount(a) {
   const { audit, saiParticipation, saiViewUnitIds, ...rest } = a
   return rest
@@ -251,10 +277,13 @@ function reopenSubmission(f, p, reason) {
 }
 // A submitted questionnaire whose unit now has to answer a question that was hidden
 // before is reopened, so the convenor can answer it and submit again. Outside the
-// submission window it is only counted, until the close date is extended.
+// submission window it is only counted, until the close date is extended. When the
+// settings turn automatic reopening off, it stays submitted and is listed instead.
 async function reopenAffected(q, p, { cycleId, writable, bound, before, after }) {
+  const automatic = (await readSettings(q)).settings.reopenOnNewQuestions.automatic
   let reopened = 0,
     waiting = 0
+  const held = []
   for (const f of await readForms(q, { cycleId })) {
     if (!f.has_submitted) continue
     const b = bound.find((x) => x.category_code === f.unit?.category)
@@ -264,6 +293,10 @@ async function reopenAffected(q, p, { cycleId, writable, bound, before, after })
     const shown = new Set(assessmentSummary(view(before), f).items.map((x) => x.id))
     const added = assessmentSummary(view(after), f).remaining.filter((x) => !shown.has(x.id))
     if (!added.length) continue
+    if (!automatic) {
+      held.push(f.unit?.samithi || String(f.unitId))
+      continue
+    }
     if (!writable) {
       waiting++
       continue
@@ -272,7 +305,7 @@ async function reopenAffected(q, p, { cycleId, writable, bound, before, after })
     if (!(await saveForm(q, f, f.revision, false, f.unitId))) conflict()
     reopened++
   }
-  return { reopened, waiting }
+  return { reopened, waiting, held }
 }
 async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
   const result = { profile: publicAccount(p), rights: p.rights }
@@ -291,6 +324,8 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   if ((result.canReadSubmissions || permits(p, 'reopen')) && masterOnly)
     result.cards = cycleCards(await coverageRows(trackerScope(p)))
   const configure = permitsAny(p, editRights)
+  // The cycle editor says whether saving can reopen submitted questionnaires.
+  if (configure) result.reopenAutomatically = (await readSettings()).settings.reopenOnNewQuestions.automatic
   const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
   const dashboard = includeUnitReport && permits(p, 'dashboard')
@@ -1381,6 +1416,7 @@ export async function workspace(p, b) {
       cycles: available,
       selectedUnit: unit.phone,
       ...(previousSubmission && { previousSubmission }),
+      previousCycle: await previousCycleAnswers(f, cycle),
       assessment: f ? formView(f, catalog) : null,
       catalog: f ? formCatalog(catalog) : null,
       units,

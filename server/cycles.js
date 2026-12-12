@@ -330,7 +330,7 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
             before: previous,
             after: rules,
           })
-        : { reopened: 0, waiting: 0 }
+        : { reopened: 0, waiting: 0, held: [] }
       questionChange = { superseded, ...reopen }
       await q(
         `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
@@ -341,7 +341,8 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
             started ? superseded + ' question assessment runs superseded; run the assessment again' : 'Assessment not started',
             reopen.reopened + ' submissions reopened',
             ...(reopen.waiting ? [reopen.waiting + ' submissions need answers after the close date is extended'] : []),
-          ].join(' · '),
+            ...(reopen.held?.length ? [reopen.held.length + ' submissions have new questions and wait to be reopened: ' + reopen.held.join(', ')] : []),
+          ].join(' · ').slice(0, 512),
           actor,
         ],
       )

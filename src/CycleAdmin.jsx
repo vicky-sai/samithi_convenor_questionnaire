@@ -65,6 +65,7 @@ export function CycleAdmin({
   cards,
   canRead,
   canReopen,
+  reopenAutomatically = true,
   frameworks,
   api,
   refresh,
@@ -241,7 +242,9 @@ export function CycleAdmin({
       (assessed
         ? 'Question assessment has already run for ' + previous.name + '. Saving marks its current results as superseded. They stay in the history, and the question assessment must be run again with the new settings. '
         : '') +
-        'Submitted questionnaires that now need answers to added questions will be reopened for their convenors.',
+        (reopenAutomatically
+          ? 'Submitted questionnaires that now need answers to added questions will be reopened for their convenors.'
+          : 'Submitted questionnaires that now need answers to added questions stay submitted. The settings say to reopen them by hand from View Submissions.'),
       assessed ? 'Save and replace results' : 'Save changes',
     )
   }
@@ -270,6 +273,7 @@ export function CycleAdmin({
       setMessage(['Assessment cycle saved.',
         ...(change?.reopened ? [change.reopened + (change.reopened === 1 ? ' submission was' : ' submissions were') + ' reopened for the added questions.'] : []),
         ...(change?.waiting ? [change.waiting + (change.waiting === 1 ? ' submission needs' : ' submissions need') + ' answers to added questions. Extend the close date, then reopen them from View Submissions.'] : []),
+        ...(change?.held?.length ? [change.held.length + (change.held.length === 1 ? ' submission has' : ' submissions have') + ' new questions to answer and ' + (change.held.length === 1 ? 'stays' : 'stay') + ' submitted until reopened from View Submissions: ' + change.held.join(', ') + '.'] : []),
         ...(change?.superseded ? ['Earlier question assessment results were superseded. Run the question assessment again.'] : []),
       ].join(' '))
     } catch (e) {
