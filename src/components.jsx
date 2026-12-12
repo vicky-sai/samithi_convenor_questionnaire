@@ -26,8 +26,8 @@ export function Header({ lang, profile, onLogout }) {
       <div className="masthead">
         <div className="brand">
           <img
-            src="/media/centenary.png"
-            alt="Sri Sathya Sai birth centenary emblem"
+            src="/media/SSSSO%20Logo%20Latest%20Small.png"
+            alt="Sri Sathya Sai Seva Organisations emblem"
           />
           <div>
             <strong>Sri Sathya Sai</strong>
