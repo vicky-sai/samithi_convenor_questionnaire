@@ -1754,6 +1754,45 @@ test('cycle rules preserve eligible master choices on version changes and valida
   )
 })
 
+test('a cycle can change the evidence its rules use, within its version', async () => {
+  const { validateCycleQuestions, applyCycleQuestions } =
+    await import('../server/cycle-questionnaire.js')
+  const { cycleQuestionNeeds } = await import('../server/permission-changes.js')
+  const master = {
+    sections: [{ id: 'profile' }],
+    indicators: [],
+    indicatorClasses: [{ code: 'C' }],
+    dataPoints: [{ id: 'members', label: 'Members', path: 'members', dataType: 'integer' }],
+    questions: [
+      { id: 'count', section: 'profile', type: 'number', indicator: { classification: 'C', evaluationEnabled: true, questions: [] } },
+      { id: 'other', section: 'profile', type: 'number' },
+    ],
+  }
+  const relinked = {
+    count: { settings: { questions: ['other'], inputLinks: { other: { source: 'confirmed' } }, dataPoints: ['members'] } },
+  }
+  validateCycleQuestions(master, relinked, true)
+  const { indicator } = applyCycleQuestions(master, relinked).questions[0]
+  assert.deepEqual([indicator.questions, indicator.dataPoints], [['other'], ['members']])
+  for (const settings of [
+    { questions: ['count'] },
+    { questions: ['missing'] },
+    { questions: ['other', 'other'] },
+    { dataPoints: ['missing'] },
+    { responseInput: { source: 'elsewhere' } },
+    { questions: ['other'], inputLinks: { other: { field: 'missing' } } },
+  ])
+    assert.throws(
+      () => validateCycleQuestions(master, { count: { settings } }, true),
+      /Check the evidence/,
+      JSON.stringify(settings),
+    )
+  // Evidence is an assessment criterion, so emptying it needs that permission.
+  const linked = { samithi: { count: { settings: { questions: ['other'] } } } }
+  const emptied = { samithi: { count: { settings: { questions: [] } } } }
+  assert.deepEqual([...cycleQuestionNeeds(linked, emptied)], ['assessment'])
+})
+
 test('published question edits preserve submitted choices, wording, sequence and translation release', async () => {
   const admin = await login('9000000109', true)
   const id = 'samithi'
@@ -2096,6 +2135,11 @@ test('cycle overrides track individual indicator changes and revert to inherited
     { requiredFrequency: 'Monthly' },
   )
   assert.equal(indicatorOverrides(question, defaults), null)
+  const linked = { indicator: { classification: 'C', questions: ['A'] } }
+  const base = cycleSettings(linked)
+  assert.deepEqual(indicatorOverrides(linked, { ...base, questions: ['A', 'B'] }), { questions: ['A', 'B'] })
+  assert.deepEqual(indicatorOverrides(linked, { ...base, questions: [] }), { questions: [] })
+  assert.equal(indicatorOverrides(linked, { ...base, dataPoints: [], inputLinks: {} }), null)
 })
 
 test('Sai Connect preview and managed forms use scoped, frozen read-only values', async (t) => {

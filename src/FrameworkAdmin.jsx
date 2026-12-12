@@ -2964,7 +2964,7 @@ export function FrameworkAdmin({
               <fieldset className="fa-unset" disabled={frozen}>
                 <ClassificationSettings {...props} />
               </fieldset>
-              <IndicatorSettings {...props} includeEvidence={false} locked={frozen} criteriaLocked={criteriaLocked} />
+              <IndicatorSettings {...props} locked={frozen} criteriaLocked={criteriaLocked} />
             </>
           )}
           guard={setSnapshotGuard}
