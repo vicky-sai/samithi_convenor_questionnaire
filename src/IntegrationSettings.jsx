@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ChoiceListSettings } from './ChoiceListSettings.jsx'
 
 export function IntegrationSettings({ api }) {
   const [saved, setSaved] = useState(null)
@@ -88,6 +89,7 @@ export function IntegrationSettings({ api }) {
         )}
         {notice && <p role="status">{notice}</p>}
       </form>
+      <ChoiceListSettings api={api} />
     </section>
   )
 }

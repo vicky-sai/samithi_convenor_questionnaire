@@ -1,10 +1,17 @@
 import { pathValue, sourcePathKeys } from '../src/framework.js'
+import { activityTypes, listChoices } from '../src/data/choice-lists.js'
+import { readChoiceLists } from './choice-lists.js'
 
 function unavailable(message) {
   return Object.assign(Error(message), { status: 503 })
 }
 
-async function request(path, params) {
+const profileFailure =
+  'Sai Connect could not supply the unit information. Please try again or ask the administrator to check the unit ID and service access.'
+const masterFailure =
+  'Sai Connect could not supply the activity master. Check the endpoint under Integration settings and try again.'
+
+async function request(path, params, failure = profileFailure) {
   const base = process.env.SAICONNECT_BASE_URL
   const key = process.env.SAICONNECT_API_KEY
   if (!base || !key)
@@ -14,7 +21,7 @@ async function request(path, params) {
   const url = new URL(path, base)
   if (url.protocol !== 'https:' || url.username || url.password)
     throw unavailable('Sai Connect requires a secure service address.')
-  url.search = new URLSearchParams(params)
+  if (params) url.search = new URLSearchParams(params)
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json', Authorization: 'Bearer ' + key },
@@ -26,31 +33,15 @@ async function request(path, params) {
     if (body?.success !== true) throw Error()
     return body
   } catch {
-    throw unavailable(
-      'Sai Connect could not supply the unit information. Please try again or ask the administrator to check the unit ID and service access.',
-    )
+    throw unavailable(failure)
   }
 }
 
-function activityChoices(master) {
-  const choices = {}
-  for (const group of master.activityMaster) {
-    const wing = String(group.wingName ?? group.activityTypeName)
-      .trim()
-      .toLowerCase()
-      .replace(/ activity$/, '')
-      .replace(/^educational$/, 'education')
-    if (!['education', 'spiritual', 'service', 'others'].includes(wing))
-      continue
-    const active = (group.activities || []).filter(
-      (a) => a.isActive && a.activityId != null && a.activityName,
-    )
-    choices[wing] = active.map((a) => ({
-      id: String(a.activityId),
-      label: { en: a.activityName },
-    }))
-  }
-  return choices
+// Integration settings choose which activity types make up each choice list.
+export async function activityMaster(endpoint) {
+  const master = await request(endpoint, undefined, masterFailure)
+  if (!Array.isArray(master.activityMaster)) throw unavailable(masterFailure)
+  return master
 }
 
 // The imported catalogue uses shorter names than the profile contract.
@@ -148,12 +139,13 @@ export async function saiConnectSnapshot(unit, catalog) {
   for (const indicator of catalog.indicators || [])
     indicator.dataPoints?.forEach(includePoint)
   const needMaster = [...paths].some((p) => /^activityMasters?(\.|$)/.test(p))
+  const lists = needMaster && (await readChoiceLists())
   const [profile, master] = await Promise.all([
     request('/api/v1/samithis/' + id + '/profile', {
       fromDate: period.from,
       toDate: period.to,
     }),
-    needMaster && request('/api/v1/masters/activities'),
+    needMaster && request(lists.endpoint),
   ])
   if (
     String(profile.samithiProfile?.samithiId) !== id ||
@@ -166,7 +158,7 @@ export async function saiConnectSnapshot(unit, catalog) {
     )
   const values = profileValues(profile, catalog)
   if (needMaster) {
-    values.activityMasters = activityChoices(master)
+    values.activityMasters = listChoices(activityTypes(master), lists.lists)
     values.activityMaster = master.activityMaster
   }
   // Select configured branches before freezing the profile for this cycle.

@@ -824,6 +824,52 @@ test('only system administrators with configuration access can read and update t
   await workspace(admin, { ...edit, previousPath: edit.path, path })
 })
 
+test('the same administrators keep the Sai Connect choice lists, which are deactivated rather than removed', async (t) => {
+  const { defaultChoiceLists } = await import('../src/data/choice-lists.js')
+  const admin = await get('account', actor)
+  for (const profile of [
+    await get('account', '9000000107'),
+    await get('account', '9000000108'),
+    { ...admin, rights: [] },
+  ])
+    for (const action of ['getChoiceLists', 'saveChoiceLists', 'checkActivityMaster'])
+      await assert.rejects(workspace(profile, { action }), { status: 403 })
+  const first = await workspace(admin, { action: 'getChoiceLists' })
+  assert.deepEqual(first, { ...defaultChoiceLists, revision: 0, ready: true })
+  const save = (lists, revision, endpoint = first.endpoint) =>
+    workspace(admin, { action: 'saveChoiceLists', endpoint, lists, revision })
+  const lists = [...first.lists, { code: 'trainings', name: ' Trainings ', types: [4], active: true }]
+  const saved = await save(lists, 0)
+  assert.equal(saved.revision, 1)
+  assert.deepEqual(saved.lists.at(-1), { code: 'trainings', name: 'Trainings', types: [4], active: true })
+  await assert.rejects(save(lists, 0), { status: 409 })
+  await assert.rejects(save(first.lists, 1), { status: 400, message: /Deactivate Trainings/ })
+  await assert.rejects(save(lists, 1, 'https://elsewhere.example/'), { status: 400 })
+  const off = saved.lists.map((l) => (l.code === 'trainings' ? { ...l, active: false } : l))
+  assert.equal((await save(off, 1)).revision, 2)
+  const [audit] = await query(
+    "SELECT operation_detail AS detail FROM audit_event WHERE object_type='SAI_CONNECT_CHOICE_LISTS' ORDER BY id DESC LIMIT 1",
+  )
+  assert.equal(audit.detail, 'Deactivated Trainings (trainings, types 4)')
+
+  const requested = []
+  useSource(t, async (url) => {
+    requested.push(url.pathname + url.search)
+    return Response.json({
+      success: true,
+      activityMaster: [{ activityTypeId: 4, activityTypeName: 'Trainings', activities: [
+        { activityId: 40, activityName: 'Sevadal training', isActive: true },
+      ] }],
+    })
+  })
+  const checked = await workspace(admin, { action: 'checkActivityMaster', endpoint: '/api/v2/activities?scope=all' })
+  assert.deepEqual(checked.types, [
+    { id: 4, name: 'Trainings', activities: [{ id: '40', name: 'Sevadal training', active: true }] },
+  ])
+  assert.deepEqual(requested, ['/api/v2/activities?scope=all'])
+  await assert.rejects(workspace(admin, { action: 'checkActivityMaster', endpoint: '//elsewhere.example/x' }), { status: 400 })
+})
+
 test('a transfer moves both cycles of submission history to the new district while preserving each frozen location',async t=>{
   const {saiWorkspace}=await import('../server/sai-workspace.js')
   const body=liveSourceFixture()
