@@ -99,7 +99,7 @@ async function saveRule(profile, item, toggleOnly) {
         400,
         item.scopeKind === 'unit'
           ? 'Samithi / Bhajan Mandali assignments require fill and submit permission.'
-          : 'National, state and district assignments view submissions and the submission tracker. They may also fill and submit their own questionnaire.',
+          : 'Choose what national, state and district assignments may do: fill and submit their own questionnaire, view submissions and the submission tracker, or both.',
       )
     if (
       !text(item.name, 160) ||
@@ -392,8 +392,9 @@ export function memberRoleChoices(member, rules) {
       const id = [assignment.sourceType, assignment.sourceId, assignment.key].join('/')
       const designation = assignment.name || entry.name
       const name = [designation, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ')
-      choices.set(id, { id, assignment, designation, scopeKind: rule.scopeKind, name })
-      // A district, state or national office bearer may also answer their own body's questionnaire.
+      // Above units, viewing and answering the body's own questionnaire are granted separately.
+      if (rule.scopeKind === 'unit' || rule.canView)
+        choices.set(id, { id, assignment, designation, scopeKind: rule.scopeKind, name })
       if (rule.scopeKind !== 'unit' && rule.canFill)
         choices.set(id + '/fill', { id: id + '/fill', assignment, designation, scopeKind: rule.scopeKind, fill: true,
           name: 'Fill questionnaire · ' + name })
@@ -431,10 +432,10 @@ export function matchedScopes(member, rules, hierarchy, includeInactiveViewers =
         ),
     )
     const grants = matching.filter(rule => node.kind === 'unit' ? rule.canFill && !rule.canView : rule.canView)
-    if (!grants.length) continue
-    add(node.kind === 'unit' ? respondent : viewer, node, grants, assignment)
-    // Viewing rules at other levels may also answer the body's own questionnaire. It must be active.
-    const fills = node.kind === 'unit' || node.active === false ? [] : grants.filter((rule) => rule.canFill)
+    if (grants.length) add(node.kind === 'unit' ? respondent : viewer, node, grants, assignment)
+    // Above units, a rule that fills answers the body's own questionnaire, whether or not it views.
+    // The body must be active.
+    const fills = node.kind === 'unit' || node.active === false ? [] : matching.filter((rule) => rule.canFill)
     if (fills.length) add(levelRespondent, node, fills, assignment)
   }
   return {

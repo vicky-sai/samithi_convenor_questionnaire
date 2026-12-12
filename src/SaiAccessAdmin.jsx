@@ -130,33 +130,40 @@ function RuleFields({ item, edit, api }) {
             </fieldset>
           )
         })}
-      <div className="fa-field">
-        <span>Permission within the assigned jurisdiction</span>
-        <strong>
-          {item.scopeKind === 'unit'
-            ? 'Fill and submit questionnaire'
-            : 'View submissions and submission tracker'}
-        </strong>
-        {item.scopeKind === 'unit' && (
+      {item.scopeKind === 'unit' ? (
+        <div className="fa-field">
+          <span>Permission within the assigned jurisdiction</span>
+          <strong>Fill and submit questionnaire</strong>
           <small>Members can also view their unit’s submitted responses.</small>
-        )}
-        {item.scopeKind !== 'unit' && (
+        </div>
+      ) : (
+        <fieldset className="fa-checks access-rule-permissions">
+          <legend>Permission within the assigned jurisdiction</legend>
           <label className="fa-tick">
             <input
               type="checkbox"
               checked={item.canFill}
               onChange={(e) => edit({ ...item, canFill: e.target.checked })}
             />
-            Also fill and submit the {scopeNames[item.scopeKind].toLowerCase()} questionnaire
+            <span>Fill and submit the {scopeNames[item.scopeKind].toLowerCase()} questionnaire</span>
           </label>
-        )}
-        {item.scopeKind !== 'unit' && (
           <small>
             For assessment cycles of this level. Members answer for their own{' '}
             {item.scopeKind === 'national' ? 'national body' : scopeNames[item.scopeKind].toLowerCase()} only.
           </small>
-        )}
-      </div>
+          <label className="fa-tick">
+            <input
+              type="checkbox"
+              checked={item.canView}
+              onChange={(e) => edit({ ...item, canView: e.target.checked })}
+            />
+            <span>View submissions and submission tracker</span>
+          </label>
+          {!item.canFill && !item.canView && (
+            <small role="alert">Choose at least one permission.</small>
+          )}
+        </fieldset>
+      )}
     </>
   )
 }
@@ -389,10 +396,9 @@ export function SaiAccessAdmin({ api }) {
                   edit({
                     ...row,
                     active: Boolean(row.active),
-                    // Older fill-only grants above units open as view only.
                     ...(tab === 'rules' && {
-                      canFill: row.scopeKind === 'unit' || (Boolean(row.canFill) && Boolean(row.canView)),
-                      canView: row.scopeKind !== 'unit',
+                      canFill: row.scopeKind === 'unit' || Boolean(row.canFill),
+                      canView: row.scopeKind !== 'unit' && Boolean(row.canView),
                     }),
                   })
                 }}

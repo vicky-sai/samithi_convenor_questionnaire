@@ -409,6 +409,13 @@
   line-height: 1.4;
 }
 .access-rule-choices .fa-tick input { margin: .15em 0 0; }
+/* Fill and view are ticked separately above units; each note sits under its tick. */
+.access-rule-permissions { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.access-rule-permissions small {
+  margin: -.25rem 0 .25rem 24px;
+  color: var(--fa-muted);
+  line-height: 1.4;
+}
 .access-rule-choices .fa-tick span,
 .access-rule-summary {
   white-space: normal;

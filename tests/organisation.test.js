@@ -1063,7 +1063,7 @@ test('a failed hierarchy import is recorded, leaves existing records unchanged a
   assert.equal(opened.cycle.generation, view.cycle.generation)
 })
 
-test('a district office bearer answers the district questionnaire, and the state viewer tracks it', async (t) => {
+test('district office bearers answer the district questionnaire when their rule fills, and the state viewer tracks it', async (t) => {
   const { saiWorkspace } = await import('../server/sai-workspace.js')
   const admin = await get('account', actor)
   const approver = await get('account', '9000000108')
@@ -1098,8 +1098,8 @@ test('a district office bearer answers the district questionnaire, and the state
       [name, kind, JSON.stringify([{ sourceType: 'designation', sourceId, name }]), fill, view])
   await rule('District President', 'district', 6801, 1, 1)
   await rule('State President', 'state', 6802, 0, 1)
-  // An older grant that fills above units without viewing still gives nothing.
-  await rule('Old district respondent', 'district', 6803, 1, 0)
+  // Filling and viewing are granted separately: this designation fills without viewing.
+  await rule('District Secretary', 'district', 6803, 1, 0)
   const member = (sourceId, level, place) => ({
     saiId: String(6800 + sourceId), memberId: String(sourceId), name: 'Office bearer', phone: '9876543211',
     assignments: [{ sourceType: 'designation', sourceId, level, key: 'sc:' + level + ':' + place.LocaleID,
@@ -1133,5 +1133,14 @@ test('a district office bearer answers the district questionnaire, and the state
   assert.deepEqual(tracked.tree[0].children.map((n) => [n.name, n.category, n.status]), [[district.Name, 'district', 'In Progress']])
   const own = await saiWorkspace(president, { action: 'cycleTracker', accessMode: watch.id, cycleId: c.id })
   assert.deepEqual(own.tree.map((n) => [n.name, n.category]), [[district.Name, 'district']])
-  await assert.rejects(saiWorkspace(member(6803, 2, district), { action: 'state' }), { status: 403 })
+  // The view-only State President has no questionnaire to fill.
+  const statePresident = await saiWorkspace(member(6802, 3, state), { action: 'state' })
+  assert.deepEqual(statePresident.accessModes.map((m) => m.id.endsWith('/fill')), [false])
+  // The fill-only District Secretary has only the questionnaire, and no tracker.
+  const secretary = member(6803, 2, district)
+  const answering = await saiWorkspace(secretary, { action: 'state' })
+  assert.equal(answering.profile.role, 'convenor')
+  assert.equal(answering.cycle.id, c.id)
+  assert.deepEqual(answering.accessModes.map((m) => m.name), ['Fill questionnaire · President · District · ' + district.Name])
+  await assert.rejects(saiWorkspace(secretary, { action: 'cycleTracker', cycleId: c.id }), { status: 403 })
 })

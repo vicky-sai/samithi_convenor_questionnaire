@@ -118,6 +118,7 @@ test('independent grants follow each typed assignment and locale across forms, t
     active: true,
     reviewOnly: true,
   }
+  // Above units a rule must fill, view or both.
   for (const scopeKind of ['national', 'state', 'district']) {
     const { entries } = await manage('accessCatalogue', {
       scopeKind,
@@ -125,9 +126,9 @@ test('independent grants follow each typed assignment and locale across forms, t
     })
     await assert.rejects(
       manage('saveAccessRule', {
-        item: { ...base, scopeKind, assignments: entries },
+        item: { ...base, scopeKind, assignments: entries, canFill: false, canView: false },
       }),
-      { status: 400 },
+      { status: 400, message: /fill and submit their own questionnaire, view submissions/ },
     )
   }
   const unitRule = {
@@ -284,8 +285,26 @@ test('independent grants follow each typed assignment and locale across forms, t
   )
 })
 
-test('older grants cannot authorize broad questionnaire entry, and office bearers who view may answer only their own body', async () => {
-  const { matchedScopes } = await import('../server/sai-access.js')
+test('above units, filling the body’s own questionnaire and viewing are granted separately', async () => {
+  const { matchedScopes, memberRoleChoices } = await import('../server/sai-access.js')
+  const { validRulePermission } = await import('../src/data/sai-access.js')
+  for (const scopeKind of ['national', 'state', 'district']) {
+    for (const [canFill, canView] of [[true, false], [false, true], [true, true]])
+      assert.equal(validRulePermission({ scopeKind, canFill, canView }), true)
+    assert.equal(validRulePermission({ scopeKind, canFill: false, canView: false }), false)
+  }
+  assert.equal(validRulePermission({ scopeKind: 'unit', canFill: true, canView: true }), false)
+  assert.equal(validRulePermission({ scopeKind: 'unit', canFill: false, canView: true }), false)
+  // A member sees a choice for each permission the rule grants.
+  const choiceIds = (canFill, canView) => memberRoleChoices(
+    { assignments: [{ sourceType: 'designation', sourceId: 7, level: 2, key: 'sc:2:5', localeName: 'D' }] },
+    [{ active: true, reviewOnly: 0, scopeKind: 'district', canFill, canView,
+      assignments: [{ sourceType: 'designation', sourceId: 7, name: 'Secretary' }] }],
+  ).map((c) => c.id)
+  assert.deepEqual(choiceIds(true, false), ['designation/7/sc:2:5/fill'])
+  assert.deepEqual(choiceIds(false, true), ['designation/7/sc:2:5'])
+  assert.deepEqual(choiceIds(true, true), ['designation/7/sc:2:5', 'designation/7/sc:2:5/fill'])
+  assert.deepEqual(choiceIds(false, false), [])
   const assignment = {
     sourceType: 'designation',
     sourceId: 41,
@@ -302,9 +321,15 @@ test('older grants cannot authorize broad questionnaire entry, and office bearer
     }
     const match = (rules) =>
       matchedScopes({ assignments: [assignment] }, rules, [node])
-    // A fill-only grant above units is an older grant and gives nothing.
+    // Filling: a unit's own questionnaire, or above units the body's own questionnaire without viewing.
     assert.deepEqual(match([rule]), {
       respondent: kind === 'unit' ? [node] : [],
+      viewer: [],
+      levelRespondent: kind === 'unit' ? [] : [node],
+    })
+    // An inactive body is never answered.
+    assert.deepEqual(matchedScopes({ assignments: [assignment] }, [rule], [{ ...node, active: false }], true), {
+      respondent: [],
       viewer: [],
       levelRespondent: [],
     })
@@ -320,10 +345,11 @@ test('older grants cannot authorize broad questionnaire entry, and office bearer
       viewer: kind === 'unit' ? [] : [node],
       levelRespondent: kind === 'unit' ? [] : [node],
     })
+    // Two rules, one filling and one viewing, give both.
     assert.deepEqual(match([rule, viewOnly]), {
       respondent: kind === 'unit' ? [node] : [],
       viewer: kind === 'unit' ? [] : [node],
-      levelRespondent: [],
+      levelRespondent: kind === 'unit' ? [] : [node],
     })
   }
 })
