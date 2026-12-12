@@ -1,5 +1,5 @@
 import { withRequestTiming } from './request-timing.js'
-import { saiWorkspace, reviewMember, viewerIntroduction } from './sai-workspace.js'
+import { saiWorkspace, viewerIntroduction } from './sai-workspace.js'
 import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
 import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode } from './sai-login.js'
@@ -9,7 +9,7 @@ import { get } from './store.js'
 import { PortalConfigurationError, sessionSecret as key, memberCodesEnabled } from './config.js'
 import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
-import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
+import { isSystemAdmin, operatorCode, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
@@ -56,7 +56,7 @@ async function bodyOf(req) {
 function passwordAccount(account) {
   return (
     account &&
-    (account.phone === systemAdminPhone || account.role === 'admin' || account.role === 'translator')
+    (isSystemAdmin(account.phone) || account.role === 'admin' || account.role === 'translator')
   )
 }
 function passwordChallenge(subject, purpose) {
@@ -93,7 +93,6 @@ async function handle(req, res, body) {
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
   const isolatedReview = !liveRoleCatalogue() && !liveSignIn()
-  if (action === 'loginOptions') return { live:liveSignIn() }
   if (action === 'verifyOtp' && typeof body.challenge === 'string' && /^[\w-]{43}$/.test(body.challenge)) {
     const subject = await verifyCode(body.challenge, body.otp)
     res.setHeader('Set-Cookie', cookie(token(subject, 'sai-member-session', 28800), 28800))
@@ -119,16 +118,8 @@ async function handle(req, res, body) {
       return { ok: true }
     }
   }
-  if(!liveSignIn() && action==='verifyOtp' && verify(body.challenge,'sai-review-code')) {
-    const phone=verify(body.challenge,'sai-review-code')
-    if(body.otp!=='123456' || !reviewMember(phone) || !(await get('account',phone))?.active) reject(401,'Incorrect or expired review code.')
-    res.setHeader('Set-Cookie',cookie(token(phone,'sai-review-session',28800),28800))
-    return {ok:true}
-  }
   if (action === 'requestOtp') {
-    const demoMode = !liveSignIn()
-    const demoId = demoMode && typeof body.phone === 'string' && /^\d{3}$/.test(body.phone.trim())
-    const phone = demoId ? body.phone.trim() : memberIdentifier(body.phone)
+    const phone = memberIdentifier(body.phone)
     if (!phone) reject(400, 'Enter your 6-digit Sai Connect ID or 10-digit registered mobile number.')
     const bySaiId = phone.length !== 10
     const account = !bySaiId && (await get('account', phone))
@@ -137,12 +128,6 @@ async function handle(req, res, body) {
     if (member) {
       const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
       return passwordChallenge(subject, 'review-admin-password')
-    }
-    if (demoMode && (body.saiReview === true || demoId)) {
-      const sample = reviewMember(phone)
-      if (!sample || !(await get('account', sample.phone))?.active)
-        reject(403, 'Choose a supported demo account.')
-      return { challenge: token(sample.phone, 'sai-review-code', 300), method: 'reviewOtp' }
     }
     const localOperator = account?.active && ['config','approver'].includes(account.role)
     if (isolatedReview && !account?.active) reject(403, 'No active review account matches this identifier.')
@@ -214,8 +199,6 @@ async function handle(req, res, body) {
     const member = await boundReviewAdmin(adminSubject)
     return saiWorkspace({ ...member, assignments: [] }, body, { reviewAdmin: true })
   }
-  const reviewPhone=verify(session,'sai-review-session')
-  if(!liveSignIn() && reviewPhone) return saiWorkspace(reviewMember(reviewPhone),body,{review:true})
   const translator = verify(session, 'translator-session')
   const adminPhone = verify(session, 'admin-session')
   const operatorPhone = verify(session, 'operator-session')

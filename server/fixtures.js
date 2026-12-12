@@ -69,6 +69,8 @@ export const roster = [
   active: true,
   rights: grants[role],
 }))
+// The demo system administrator, provisioned only in the shared review database and in tests.
+export const reviewAdminPhone = roster.find((a) => a.role === 'admin').phone
 // Public demo authentication is restricted to synthetic units and read-only reviewers.
 export const publicNumbers = new Set(
   roster

@@ -8,7 +8,6 @@ import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  BookOpen,
   Check,
   ChevronLeft,
   Globe2,
@@ -27,7 +26,6 @@ import {
   FlowTitle,
   Footer,
   Greeting,
-  Guide,
   Header,
   Journey,
   PortalIdentity,
@@ -74,8 +72,6 @@ export default function App() {
     [method, setMethod] = useState('otp'),
     [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false)
-  const [liveLogin,setLiveLogin]=useState(null),[saiReview,setSaiReview]=useState(false)
-  useEffect(()=>{ api('loginOptions').then(r=>setLiveLogin(r.live)).catch(e=>setError(e.message)) },[])
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
@@ -203,7 +199,7 @@ export default function App() {
   }
   const requestOtp = () =>
     run(async () => {
-      const r = await api('requestOtp', { phone:phone.trim(), saiReview })
+      const r = await api('requestOtp', { phone:phone.trim() })
       setChallenge(r.challenge)
       setMethod(r.method || (r.operator ? 'operator' : 'otp'))
       setCredential('')
@@ -254,7 +250,6 @@ export default function App() {
       setSavedAssessment(null)
       setWorkspace(null)
       setPhone('')
-      setSaiReview(false)
       setCredential('')
       setChallenge('')
       setPage('welcome')
@@ -383,7 +378,6 @@ export default function App() {
     <>
       {!convenor && <Header
         {...{ lang, profile }}
-        onGuide={liveLogin===false ? () => setModal('guide') : undefined}
         onLogout={() =>
           dirty
             ? setError('Save or discard your current edit before signing out.')
@@ -526,7 +520,6 @@ export default function App() {
                         }}
                       />
                     </div>
-                    {liveLogin===false && <label className="fa-tick"><input type="checkbox" checked={saiReview} onChange={e=>{ setSaiReview(e.target.checked) }}/>Test Sai Connect access with a demo account</label>}
                   </>
                 ) : passwordLogin ? (
                   <>
@@ -578,7 +571,7 @@ export default function App() {
                   disabled={
                     busy ||
                     (page === 'phone'
-                      ? !(memberIdentifier(phone) || (liveLogin === false && /^\d{3}$/.test(phone)))
+                      ? !memberIdentifier(phone)
                       : passwordLogin
                         ? credential.length === 0
                         : credential.length !== (operator ? 16 : 6))
@@ -604,14 +597,6 @@ export default function App() {
                     Request a fresh code
                   </button>
                 )}
-                {liveLogin===false && <button
-                  type="button"
-                  className="guide-link"
-                  onClick={() => setModal('guide')}
-                >
-                  <BookOpen size={16} />
-                  View demo accounts
-                </button>}
               </form>
             )}
             {page === 'details' && (
@@ -677,7 +662,7 @@ export default function App() {
       </main>
       <Footer />
       {modal === 'submittedResponses' && convenor && submitted && (
-        <SidePanel dismissOnBackdrop title="Submitted responses" onClose={() => setModal('')}>
+        <SidePanel dismissOnBackdrop title={t('submittedResponses')} onClose={() => setModal('')}>
           <div className="fa-dialog-body">
             <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
             <CyclePeriod cycle={workspace.cycle} lang={lang} />
@@ -686,7 +671,7 @@ export default function App() {
         </SidePanel>
       )}
       {modal === 'previousCycle' && convenor && workspace.previousCycle && (
-        <SidePanel dismissOnBackdrop title="Previous cycle answers" onClose={() => setModal('')}>
+        <SidePanel dismissOnBackdrop title={t('previousAnswers')} onClose={() => setModal('')}>
           <div className="fa-dialog-body">
             <p>{workspace.previousCycle.record.unit?.samithi} · {workspace.previousCycle.cycleName}</p>
             <small>Read-only, for reference. These answers are not copied into this cycle.</small>
@@ -711,7 +696,6 @@ export default function App() {
             <button className="secondary" onClick={() => setModal('languages')}>
               <Globe2 size={16} /> {t('choose')} · {languages.find((l) => l.id === lang)?.name}
             </button>
-            {liveLogin===false && <button className="text-button" onClick={() => setModal('guide')}>Demo guide</button>}
             <button className="text-button" disabled={dirty || busy} onClick={async () => {
               if (await logout()) setModal('')
             }}>{t('logout')}</button>
@@ -737,21 +721,6 @@ export default function App() {
                 {l.id === lang && <Check size={15} />}
               </button>
             ))}
-          </div>
-        </SidePanel>
-      )}
-      {modal === 'guide' && (
-        <SidePanel dismissOnBackdrop title="Demo guide" onClose={() => setModal('')}>
-          <div className="fa-dialog-body">
-            <Guide
-              canPick={!profile}
-              onPick={(n) => {
-                setModal('')
-                setPhone(n)
-                setSaiReview(true)
-                go('phone')
-              }}
-            />
           </div>
         </SidePanel>
       )}

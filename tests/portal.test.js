@@ -126,33 +126,13 @@ test('system administrator requires the configured password and a password sign-
   }
 })
 
-test('a denied Sai Connect review session can switch to the password administrator', async () => {
-  const active = await query('SELECT id FROM sai_permission_rule WHERE review_only=1 AND active=1')
-  try {
-    await query('UPDATE sai_permission_rule SET active=0 WHERE review_only=1')
-    const review = await call('requestOtp', { phone: '102' })
-    const verified = await call('verifyOtp', { challenge: review.body.challenge, otp: '123456' })
-    assert.equal(verified.statusCode, 200)
-    const deniedCookie = verified.headers['Set-Cookie'].split(';')[0]
-    assert.equal((await call('state', {}, deniedCookie)).statusCode, 403)
-
-    for (const saiReview of [false, true]) {
-      const admin = await call('requestOtp', { phone: '9000000109', saiReview }, deniedCookie)
-      assert.equal(admin.body.method, 'password')
-      const challenge = admin.body.challenge
-      assert.equal((await call('verifyPassword', { challenge, password: 'wrong' }, deniedCookie)).statusCode, 401)
-      const signedIn = await call('verifyPassword', { challenge, password: process.env.ADMIN_PASSWORD }, deniedCookie)
-      assert.equal(signedIn.statusCode, 200)
-      const cookie = signedIn.headers['Set-Cookie'].split(';')[0]
-      const state = await call('state', { masterWorkspace: true, includeUnitReport: false }, cookie)
-      assert.equal(state.statusCode, 200)
-      assert.equal(state.body.profile.phone, '9000000109')
-    }
-    assert.equal((await call('state', {}, deniedCookie)).statusCode, 403)
-  } finally {
-    for (const { id } of active)
-      await query('UPDATE sai_permission_rule SET active=1 WHERE id=?', [id])
-  }
+test('the demo Sai Connect sign-in is no longer offered', async () => {
+  // Three-digit review IDs are not member identifiers.
+  assert.equal((await call('requestOtp', { phone: '102' })).statusCode, 400)
+  // The former demo flag is ignored: a demo number gets the ordinary local sign-in.
+  const local = await call('requestOtp', { phone: '9000000102', saiReview: true })
+  assert.equal(local.statusCode, 200)
+  assert.equal(local.body.method, undefined)
 })
 
 test('V1.3 structure, configuration constraints and input semantics', () => {
@@ -3056,23 +3036,6 @@ test('a blank master draft starts empty and leaves every other edition unchanged
   })
   assert.equal(removed.statusCode, 200, removed.body.error)
   assert.deepEqual(await editions(), before)
-})
-
-test('Sai Connect review sign-in applies editable rules and keeps admin grants private', async () => {
-  const admin=await login('9000000109')
-  const {body:config}=await admin('accessConfiguration')
-  const rule=config.rules.find(r=>r.scopeKind==='district' && r.assignments.some(a=>a.sourceType==='designation' && a.sourceId===101))
-  assert.equal(rule.reviewOnly,1)
-  const start=await call('requestOtp',{phone:'104'})
-  const signed=await call('verifyOtp',{challenge:start.body.challenge,otp:'123456'})
-  const cookie=signed.headers['Set-Cookie'].split(';')[0]
-  assert.equal((await call('state',{},cookie)).body.profile.role,'viewer')
-  assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
-  assert.equal((await call('submissionDetail',{assessmentId:1},cookie)).statusCode,404)
-  assert.equal((await call('state',{accessMode:'admin'},cookie)).statusCode,403)
-  assert.equal((await admin('saveAccessRule',{item:{...rule,active:false}})).statusCode,200)
-  assert.equal((await call('state',{},cookie)).statusCode,403)
-  assert.equal((await admin('saveAccessRule',{item:{...rule,active:true}})).statusCode,409)
 })
 
 test('admin password sign-in stays local in OTP mode and enforces assigned features', async t=>{

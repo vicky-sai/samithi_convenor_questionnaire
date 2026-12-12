@@ -2,7 +2,7 @@
 import { connect, close, query } from '../server/database.js'
 import { saveCycle } from '../server/cycles.js'
 import { generateOrganisationSnapshot } from '../server/organisation-snapshot.js'
-import { systemAdminPhone } from '../server/access.js'
+import { reviewAdminPhone } from '../server/fixtures.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { firstFutureDate } from '../src/data/cycle-dates.js'
 
@@ -17,7 +17,7 @@ try {
   if (!locked) throw Error('Another review seed is running.')
   const [actor] = await query(
     "SELECT id FROM app_user WHERE external_subject=? AND active=1 AND JSON_UNQUOTE(JSON_EXTRACT(portal_profile,'$.role'))='admin'",
-    [systemAdminPhone],
+    [reviewAdminPhone],
   )
   if (!actor)
     throw Error('The review system administrator has not been provisioned.')
@@ -59,12 +59,12 @@ try {
           'bhajan-mandali': version.version,
         },
       },
-      systemAdminPhone,
+      reviewAdminPhone,
       code,
     )
     if (result.snapshotIssue) throw Error(result.snapshotIssue)
   } else if (!cycle.snapshot_generation && cycle.status === 'DRAFT') {
-    await generateOrganisationSnapshot(code, systemAdminPhone)
+    await generateOrganisationSnapshot(code, reviewAdminPhone)
   }
   const [summary] = await query(
     `SELECT c.name,c.status,i.source_mode AS source,COUNT(s.unit_id) AS organisations,

@@ -1,6 +1,5 @@
 import React, { useId, useLayoutEffect, useRef } from 'react'
 import {
-  BookOpen,
   Check,
   ChevronDown,
   CircleCheck,
@@ -10,7 +9,6 @@ import {
   Languages,
   MapPin,
   NotebookPen,
-  ShieldCheck,
   Smartphone,
   Sprout,
   X,
@@ -22,14 +20,14 @@ import { unitProfileConfirmed, unitProfileFields } from './framework.js'
 import { levelOf } from './data/admin-levels.js'
 import { copy } from './copy.js'
 
-export function Header({ onGuide, lang, profile, onLogout }) {
+export function Header({ lang, profile, onLogout }) {
   return (
     <header>
       <div className="masthead">
         <div className="brand">
           <img
-            src="/media/centenary.png"
-            alt="Sri Sathya Sai birth centenary emblem"
+            src="/media/SSSSO%20Logo%20Latest%20Small.png"
+            alt="Sri Sathya Sai Seva Organisations emblem"
           />
           <div>
             <strong>Sri Sathya Sai</strong>
@@ -37,10 +35,6 @@ export function Header({ onGuide, lang, profile, onLogout }) {
           </div>
         </div>
         <nav aria-label="Portal controls">
-          {onGuide && <button className="utility" aria-label="Demo guide" onClick={onGuide}>
-            <BookOpen size={17} />
-            <span>Demo guide</span>
-          </button>}
           {profile && (
             <button className="utility signout" onClick={onLogout}>
               {copy(lang, 'logout')}
@@ -216,59 +210,6 @@ export function AlertDialog({ title, onClose, children, describedBy, initialFocu
         {children}
       </div>
     </dialog>
-  )
-}
-export const demoAccounts = [
-  ['9000000100', 'Unregistered', 'See the eligibility message'],
-  ['9000000101', 'New convenor', 'Start with an empty form'],
-  ['9000000102', 'In progress', 'Resume a half-filled form'],
-  ['9000000103', 'Submitted', 'View a submission receipt'],
-  ['9000000104', 'District President', 'View assessment cycles'],
-  ['9000000105', 'State office', 'View assessment cycles'],
-  ['9000000106', 'National office', 'View assessment cycles'],
-  ['9000000110', 'Bhajan Mandali', 'Open the Mandali framework'],
-]
-export function Guide({ onPick, canPick }) {
-  return (
-    <>
-      <p className="muted">
-        Use a sample number to explore the portal. The static OTP is{' '}
-        <b>123456</b>. SMS delivery is simulated.
-      </p>
-      <h3>Review Sai Connect access</h3>
-      <div className="demo-list">
-        {[
-          ['106', 'National officer', 'Compare submissions across states and cycles'],
-          ['105', 'State IT incharge', 'West Bengal districts and units'],
-          ['104', 'District president', 'Kolkata Samithi and Bhajan Mandali'],
-          ['102', 'District coordinator and convenor', 'Bengaluru Urban submissions or the Malleswaram questionnaire'],
-          ['103', 'Shibpur convenor', 'Resume the second review questionnaire'],
-        ].map(([id, title, scope]) => <div key={id}>
-          <div><strong>{title}</strong><small>{scope}</small></div>
-          {canPick ? <button onClick={() => onPick(id)}>{id}</button> : <code>{id}</code>}
-        </div>)}
-      </div>
-      <h3>Other demo accounts</h3>
-      <div className="demo-list">
-        {demoAccounts.map(([phone, title, desc]) => (
-          <div key={phone}>
-            <div>
-              <strong>{title}</strong>
-              <small>{desc}</small>
-            </div>
-            {canPick ? (
-              <button onClick={() => onPick(phone)}>{phone}</button>
-            ) : (
-              <code>{phone}</code>
-            )}
-          </div>
-        ))}
-      </div>
-      <p className="fine">
-        <ShieldCheck size={15} /> Demo accounts are shared. Saved answers
-        reflect the latest session.
-      </p>
-    </>
   )
 }
 export function FlowTitle({ icon: Icon = ClipboardList, title, description }) {

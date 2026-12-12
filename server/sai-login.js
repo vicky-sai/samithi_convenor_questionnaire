@@ -1,7 +1,7 @@
 import { timeStage } from './request-timing.js'
 import { memberCodesEnabled, sessionSecret } from './config.js'
 import { get } from './store.js'
-import { systemAdminPhone } from './access.js'
+import { isSystemAdmin } from './access.js'
 import { reviewAdminProfile } from './review-admin-login.js'
 import { randomBytes, createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { query, transaction } from './database.js'
@@ -77,7 +77,7 @@ export async function manualCodeMember(identifier) {
   if (!memberCodesEnabled()) throw problem(403, 'Member sign-in codes are disabled.')
   const member = await eligibleMember(identifier)
   const local = await get('account', member.phone)
-  if (member.phone === systemAdminPhone ||
+  if (isSystemAdmin(member.phone) ||
       (local?.active && ['admin','translator','config','approver'].includes(local.role)) ||
       await reviewAdminProfile(member.saiId, true) || await reviewAdminProfile(member.phone, false))
     throw problem(403, 'Use the admin sign-in for this account.')

@@ -127,7 +127,6 @@ nav,
 .secondary,
 .more-langs,
 .fine,
-.guide-link,
 .back,
 .eyebrow,
 .post-foot,
@@ -675,15 +674,6 @@ textarea {
 .otp {
   letter-spacing: 0.35em;
 }
-.guide-link {
-  gap: 7px;
-  justify-content: center;
-  width: 100%;
-  padding: 9px;
-  color: var(--purple);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
 .fine {
   gap: 6px;
   flex-wrap: wrap;
@@ -737,7 +727,6 @@ dialog::backdrop {
 }
 .modal-top,
 .question-actions,
-.demo-list > div,
 .verify-list > div {
   display: flex;
   align-items: center;
@@ -761,33 +750,21 @@ dialog::backdrop {
 .all-languages {
   margin-top: 18px;
 }
-.demo-list > div,
 .verify-list > div {
   padding: 13px 0;
   border-bottom: 1px solid var(--border);
 }
-.demo-list strong,
-.demo-list small,
 .verify-list strong,
 .verify-list small,
 td strong,
 td small {
   display: block;
 }
-.demo-list small,
 .verify-list small,
 td small {
   font-size: 0.79rem;
   color: var(--muted);
   margin: 3px 0;
-}
-.demo-list button,
-.demo-list code {
-  color: var(--purple);
-  background: #f4eff8;
-  border-radius: 6px;
-  padding: 6px 9px;
-  font-size: 0.84rem;
 }
 .verify-list {
   margin: 8px 0 17px;
