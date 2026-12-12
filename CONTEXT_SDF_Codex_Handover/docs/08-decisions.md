@@ -12,6 +12,10 @@ The historical [functional notes](01-functional.md) identify questionnaire wordi
 
 Approved December 2026. An in-progress cycle can take new questions and answer options without moving to another version. They are written in a working draft and appended to the published version the cycle uses with **Add questions from draft**. A published version accepts additions only: rows already in it are never changed or removed, so every submitted answer reads as before. The additions are switched off in every cycle that already uses the version, and are included like any other question in cycles created with it later. Each addition is audited against the framework and the cycle.
 
+## Sai Connect unit profile data points
+
+Approved December 2026. The profile contract (schema 1.0, `GET /api/v1/samithis/{samithiId}/profile`) was checked against a live response, which still reports schema 1.0 but differs from the contract in three places. Activities are grouped by activity type, so the two wing points of the activity profile were replaced by `activityProfile[].activityTypeId` and `activityTypeName`, with new codes. Seva Kendras report ownership only as `isOwnedByLocalTrust`, so `isRegistered` and `ownershipType` were removed. Activity centres are not sent at all, but their 12 points are kept for when Sai Connect provides them; until then they read as unavailable. The contract has 121 data points. Removed points leave the master draft at its next import, which unlinks any answer that used them; published versions keep them.
+
 ## Pillar and overall gradation
 
 Approved December 2026 for Levels 2 and 3, following `SDF_Gradation_Requirements.html` and `SDF_Gradation_UI_Prototype.html`.
