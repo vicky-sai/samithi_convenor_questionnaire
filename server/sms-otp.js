@@ -58,18 +58,25 @@ export function otpRequestUrl(mobile, code, settings) {
   ])
 }
 
-// Success is "MsgID:MobileNo:BatchID" for the number sent to. Every failure is a fixed text,
-// such as "Template Does Not Match" or "INSUFFICIENT_CREDIT".
+// The API guide gives success as "MsgID:MobileNo:BatchID". The live gateway labels the ID and
+// adds a status, "MsgID:<id>:<mobile>:<batch>:success<br>". Either must name the number sent to.
+// Every failure is a fixed text, such as "Template Does Not Match" or "INSUFFICIENT_CREDIT".
+const plain = (body) => String(body ?? '').replace(/<br\s*\/?>/gi, ' ').trim()
 export function smsAccepted(status, body, mobile) {
   if (status < 200 || status >= 300) return false
-  const parts = String(body ?? '').trim().split(':')
+  const parts = plain(body).split(':').map((part) => part.trim())
+  if (parts.length === 5) {
+    if (parts[0].toLowerCase() !== 'msgid' || parts[4].toLowerCase() !== 'success') return false
+    parts.shift()
+    parts.pop()
+  }
   return parts.length === 3 && /^[A-Za-z0-9-]+$/.test(parts[0]) &&
-    parts[1].trim() === recipient(mobile) && parts[2].trim().length > 0
+    parts[1] === recipient(mobile) && parts[2].length > 0
 }
 
 // Hides the number and the code if they appear in a reply.
 export function maskReply(body, mobile, code) {
-  let text = String(body ?? '').trim().slice(0, 300)
+  let text = plain(body).slice(0, 300)
   if (code) text = text.split(code).join('******')
   if (mobile) text = text.split(mobile).join('******' + mobile.slice(-4))
   return text

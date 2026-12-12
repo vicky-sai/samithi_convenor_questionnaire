@@ -50,8 +50,15 @@ test('the request follows the 24x7sms DLT template route exactly', () => {
   assert.ok(!url.search.includes('+') && url.search.includes('Sairam.%20042917%20is'))
 })
 
-test('only the documented success reply for the same number counts as sent', () => {
+test('only a success reply for the same number counts as sent', () => {
   assert.equal(smsAccepted(200, 'a1B2c3:919876543210:77881\r\n', '9876543210'), true)
+  // The live gateway's reply: a labelled ID, the number, the batch and a status.
+  const live = 'MsgID:0f1e2d3c4b5a69788796a5b4c3d2e1f0:919876543210:2026010100000000001:success<br>'
+  assert.equal(smsAccepted(200, live, '9876543210'), true)
+  assert.equal(smsAccepted(200, live.replace('success', 'failed'), '9876543210'), false)
+  assert.equal(smsAccepted(200, live.replace('919876543210', '919876543299'), '9876543210'), false)
+  assert.equal(smsAccepted(200, live.replace('MsgID', 'Error'), '9876543210'), false)
+  assert.equal(maskReply(live, '9876543210', ''), 'MsgID:0f1e2d3c4b5a69788796a5b4c3d2e1f0:91******3210:2026010100000000001:success')
   assert.equal(smsAccepted(200, 'a1B2c3:919876543299:77881', '9876543210'), false)
   assert.equal(smsAccepted(500, 'a1B2c3:919876543210:77881', '9876543210'), false)
   for (const failure of ['INVALID PARAMETERS', 'INVALID SenderID', 'Invalid APIKey', 'INSUFFICIENT_CREDIT',

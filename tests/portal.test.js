@@ -3135,7 +3135,7 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
       sends++
       sentTo = url.searchParams.get('MobileNo')
       sentCode = url.searchParams.get('Message').match(/^Sairam\. (\d{6}) is your OTP/)[1]
-      return new Response(smsReply === 'ok' ? 'M' + sends + ':' + sentTo + ':B' + sends : smsReply)
+      return new Response(smsReply === 'ok' ? 'MsgID:m' + sends + ':' + sentTo + ':' + sends + ':success<br>' : smsReply)
     }
     if (url.pathname === '/api/v1/validate-user') {
       assert.equal(request.method,'GET')
