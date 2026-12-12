@@ -1062,3 +1062,76 @@ test('a failed hierarchy import is recorded, leaves existing records unchanged a
   assert.equal(opened.cycle.status, 'OPEN')
   assert.equal(opened.cycle.generation, view.cycle.generation)
 })
+
+test('a district office bearer answers the district questionnaire, and the state viewer tracks it', async (t) => {
+  const { saiWorkspace } = await import('../server/sai-workspace.js')
+  const admin = await get('account', actor)
+  const approver = await get('account', '9000000108')
+  // Start the District framework from the Samithi master and publish it.
+  const copied = await workspace(admin, {
+    action: 'manageMasterDraft', mode: 'copy', level: 'district', fromLevel: 'unit', fromVersion: 1, name: 'District from Samithi',
+  })
+  const view = await workspace(admin, { action: 'state', masterWorkspace: true, editionId: copied.editionId })
+  const edition = view.masterEditions.find((v) => v.id === copied.editionId)
+  await workspace(approver, { action: 'publishConfig', id: 'district', editionId: edition.id, revision: edition.revision })
+  const body = liveSourceFixture()
+  // Use distinct identities from the earlier imports in this database.
+  for (const row of body.data) {
+    row.LocaleID += 200000
+    if (row.ParentLocaleID !== null) row.ParentLocaleID += 200000
+  }
+  useSource(t, async () => Response.json(body))
+  const district = body.data.find((r) => r.AdminLevelName === 'District')
+  const state = body.data.find((r) => r.AdminLevelName === 'State')
+  const year = new Date().getUTCFullYear() + 27
+  const c = await saveCycle({ name: 'District answers ' + year, status: 'draft', dateFrom: year + '-01-01', dateTo: year + '-02-01', bindings: { district: 1 } }, actor)
+  assert.equal(c.snapshotIssue, undefined)
+  const act = (action, attrs = {}) => snapshotAction({ action, cycleId: c.id, ...attrs }, actor)
+  let v = await act('organisationSnapshot')
+  const target = v.rows.find((r) => r.kind === 'district')
+  v = await act('saveCoverage', { revision: v.cycle.revision, units: [target.unitId] })
+  v = await act('confirmCoverage', { revision: v.cycle.revision })
+  v = await act('openCycle', { revision: v.cycle.revision })
+  assert.equal(v.cycle.status, 'OPEN')
+  const rule = (name, kind, sourceId, fill, view) =>
+    query('INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES (?,?,?,?,?,1,0)',
+      [name, kind, JSON.stringify([{ sourceType: 'designation', sourceId, name }]), fill, view])
+  await rule('District President', 'district', 6801, 1, 1)
+  await rule('State President', 'state', 6802, 0, 1)
+  // An older grant that fills above units without viewing still gives nothing.
+  await rule('Old district respondent', 'district', 6803, 1, 0)
+  const member = (sourceId, level, place) => ({
+    saiId: String(6800 + sourceId), memberId: String(sourceId), name: 'Office bearer', phone: '9876543211',
+    assignments: [{ sourceType: 'designation', sourceId, level, key: 'sc:' + level + ':' + place.LocaleID,
+      locale: String(place.LocaleID), localeName: place.Name, name: 'President' }],
+  })
+  const president = member(6801, 2, district)
+  const chooser = await saiWorkspace(president, { action: 'state' })
+  assert.equal(chooser.profile.role, 'access')
+  const fill = chooser.accessModes.find((m) => m.id.endsWith('/fill'))
+  const watch = chooser.accessModes.find((m) => !m.id.endsWith('/fill'))
+  assert.equal(fill.name, 'Fill questionnaire · President · District · ' + district.Name)
+  // The fill choice opens the district's own questionnaire, without a Samithi above it.
+  const opened = await saiWorkspace(president, { action: 'state', accessMode: fill.id })
+  assert.equal(opened.profile.role, 'convenor')
+  assert.deepEqual([opened.profile.category, opened.profile.samithi, opened.profile.district ?? null, opened.profile.state],
+    ['district', district.Name, null, state.Name])
+  assert.equal(opened.cycle.id, c.id)
+  assert.equal(opened.designation, 'President')
+  assert.equal(opened.assessment.source.status, 'unlinked')
+  const step = (action, fields) => saiWorkspace(president, { action, accessMode: fill.id, ...fields })
+  let revision = opened.assessment.revision
+  await assert.rejects(step('answer', { id: 'no-such-question', value: 1, revision }), { status: 400, message: /Confirm Yes/ })
+  for (const field of ['samithi', 'state'])
+    revision = (await step('confirm', { field, value: true, revision })).assessment.revision
+  // Its district detail is empty, so two confirmations are enough.
+  await assert.rejects(step('answer', { id: 'no-such-question', value: 1, revision }), { status: 400, message: /unavailable/ })
+  await assert.rejects(step('cycleTracker', { cycleId: c.id }), { status: 403 })
+  // Viewers track the district: the state viewer under the state, the President on its own.
+  const tracked = await saiWorkspace(member(6802, 3, state), { action: 'cycleTracker', cycleId: c.id })
+  assert.deepEqual(tracked.tree.map((n) => [n.level, n.name]), [['state', state.Name]])
+  assert.deepEqual(tracked.tree[0].children.map((n) => [n.name, n.category, n.status]), [[district.Name, 'district', 'In Progress']])
+  const own = await saiWorkspace(president, { action: 'cycleTracker', accessMode: watch.id, cycleId: c.id })
+  assert.deepEqual(own.tree.map((n) => [n.name, n.category]), [[district.Name, 'district']])
+  await assert.rejects(saiWorkspace(member(6803, 2, district), { action: 'state' }), { status: 403 })
+})

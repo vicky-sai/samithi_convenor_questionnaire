@@ -131,7 +131,7 @@ export default function App() {
     setPage(
       record.has_submitted
         ? 'receipt'
-        : !unitProfileConfirmed(record.confirmations)
+        : !unitProfileConfirmed(record.confirmations, record.unit)
           ? 'details'
           : 'form',
     )
@@ -619,7 +619,7 @@ export default function App() {
                 {...{ profile, a, busy, t }}
                 saving={savingAnswers || Boolean(failure)}
                 onSave={(field, value) => enqueue('confirm', field, value)}
-                onContinue={() => unitProfileConfirmed(savedAssessment.confirmations) && go('form')}
+                onContinue={() => unitProfileConfirmed(savedAssessment.confirmations, savedAssessment.unit) && go('form')}
               />
             )}
             {page === 'receipt' && <Receipt {...{ a, t, lang }} cycleName={workspace.cycle.name} cycleSelector={workspace.cycles.length > 1 && cycleSelector} onView={() => setModal('submittedResponses')} />}

@@ -19,10 +19,15 @@ export function memberIdentifier(value) {
   return /^(?:\d{6}|\d{10})$/.test(input) ? input : null
 }
 
+// Samithi / Bhajan Mandali assignments fill and submit their unit's questionnaire.
+// National, state and district assignments view submissions and the tracker, and may
+// also fill and submit their own body's questionnaire. Older grants that fill at
+// those levels without viewing remain invalid, so they still grant nothing.
 export function validRulePermission({ scopeKind, canFill, canView }) {
   return (
     Object.hasOwn(scopeNames, scopeKind) &&
-    canFill === (scopeKind === 'unit') &&
-    canView === (scopeKind !== 'unit')
+    (scopeKind === 'unit'
+      ? canFill === true && canView === false
+      : canView === true && typeof canFill === 'boolean')
   )
 }

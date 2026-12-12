@@ -19,6 +19,7 @@ import { languages } from './data/catalog.js'
 import { categoryName } from './data/tracker-category.js'
 import { scopeNames } from './data/sai-access.js'
 import { unitProfileConfirmed, unitProfileFields } from './framework.js'
+import { levelOf } from './data/admin-levels.js'
 import { copy } from './copy.js'
 
 export function Header({ onGuide, lang, profile, onLogout }) {
@@ -306,6 +307,7 @@ export function PortalIdentity({ profile, workspace }) {
 }
 
 export function Verification({ profile, a, onSave, busy, saving, t, onContinue }) {
+  const ownBody = levelOf(profile.category) !== 'unit'
   return (
     <div className="card form-card">
       <FlowTitle
@@ -314,10 +316,11 @@ export function Verification({ profile, a, onSave, busy, saving, t, onContinue }
         description={t('detailsHelp')}
       />
       <div className="verify-list">
-        {unitProfileFields.map((f) => (
+        {/* A district, state or national body shows only the details it has, named by its level. */}
+        {unitProfileFields.filter((f) => profile[f] || !ownBody).map((f) => (
           <div key={f}>
             <div>
-              <small>{f === 'samithi' && profile.category === 'bhajan-mandali' ? 'Bhajan Mandali' : t(f)}</small>
+              <small>{f === 'samithi' && profile.category === 'bhajan-mandali' ? 'Bhajan Mandali' : f === 'samithi' && ownBody ? categoryName(profile.category) : t(f)}</small>
               <strong>{profile[f]}</strong>
             </div>
             <div className="binary">
@@ -340,7 +343,7 @@ export function Verification({ profile, a, onSave, busy, saving, t, onContinue }
         <p className="notice" role="status">{t('corrections')}</p>
       )}
       <button
-        disabled={busy || saving || !unitProfileConfirmed(a.confirmations)}
+        disabled={busy || saving || !unitProfileConfirmed(a.confirmations, a.unit)}
         className="primary wide"
         onClick={onContinue}
       >

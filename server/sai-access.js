@@ -99,7 +99,7 @@ async function saveRule(profile, item, toggleOnly) {
         400,
         item.scopeKind === 'unit'
           ? 'Samithi / Bhajan Mandali assignments require fill and submit permission.'
-          : 'National, state and district assignments can only view submissions and the submission tracker.',
+          : 'National, state and district assignments view submissions and the submission tracker. They may also fill and submit their own questionnaire.',
       )
     if (
       !text(item.name, 160) ||
@@ -390,8 +390,13 @@ export function memberRoleChoices(member, rules) {
         a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
       if (!entry) continue
       const id = [assignment.sourceType, assignment.sourceId, assignment.key].join('/')
-      choices.set(id, { id, assignment, designation: assignment.name || entry.name, scopeKind: rule.scopeKind,
-        name: [assignment.name || entry.name, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ') })
+      const designation = assignment.name || entry.name
+      const name = [designation, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ')
+      choices.set(id, { id, assignment, designation, scopeKind: rule.scopeKind, name })
+      // A district, state or national office bearer may also answer their own body's questionnaire.
+      if (rule.scopeKind !== 'unit' && rule.canFill)
+        choices.set(id + '/fill', { id: id + '/fill', assignment, designation, scopeKind: rule.scopeKind, fill: true,
+          name: 'Fill questionnaire · ' + name })
     }
   }
   return [...choices.values()]
@@ -400,7 +405,17 @@ export function memberRoleChoices(member, rules) {
 export function matchedScopes(member, rules, hierarchy, includeInactiveViewers = false) {
   const byKey = new Map(hierarchy.map((r) => [r.key, r]))
   const respondent = new Map(),
-    viewer = new Map()
+    viewer = new Map(),
+    levelRespondent = new Map()
+  function add(scopes, node, grants, assignment) {
+    const entry = grants[0].assignments.find(a =>
+      a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
+    const designation = assignment.name || entry.name
+    const names = scopes.get(node.key)?.designations || []
+    scopes.set(node.key, designation
+      ? { ...node, designations: [...new Set([...names, designation])] }
+      : scopes.get(node.key) || node)
+  }
   for (const assignment of member.assignments) {
     const node = byKey.get(assignment.key)
     if (!node || (node.active === false && (!includeInactiveViewers || node.kind === 'unit'))) continue
@@ -417,16 +432,16 @@ export function matchedScopes(member, rules, hierarchy, includeInactiveViewers =
     )
     const grants = matching.filter(rule => node.kind === 'unit' ? rule.canFill && !rule.canView : rule.canView)
     if (!grants.length) continue
-    const scopes = node.kind === 'unit' ? respondent : viewer
-    const entry = grants[0].assignments.find(a =>
-      a.sourceType === assignment.sourceType && a.sourceId === assignment.sourceId)
-    const designation = assignment.name || entry.name
-    const names = scopes.get(node.key)?.designations || []
-    scopes.set(node.key, designation
-      ? { ...node, designations: [...new Set([...names, designation])] }
-      : scopes.get(node.key) || node)
+    add(node.kind === 'unit' ? respondent : viewer, node, grants, assignment)
+    // Viewing rules at other levels may also answer the body's own questionnaire. It must be active.
+    const fills = node.kind === 'unit' || node.active === false ? [] : grants.filter((rule) => rule.canFill)
+    if (fills.length) add(levelRespondent, node, fills, assignment)
   }
-  return { respondent: [...respondent.values()], viewer: [...viewer.values()] }
+  return {
+    respondent: [...respondent.values()],
+    viewer: [...viewer.values()],
+    levelRespondent: [...levelRespondent.values()],
+  }
 }
 
 export async function memberAdminAccess(member) {

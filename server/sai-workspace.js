@@ -30,11 +30,13 @@ export function reviewMember(identifier) {
   return response && saiMember(response)
 }
 
-export function unitLocations(rows, grants, includeInactive = false) {
+// Viewers also reach the district, state and national bodies within their grants,
+// for cycles that assess those levels. Respondents reach units only.
+export function unitLocations(rows, grants, includeInactive = false, bodies = false) {
   if (!grants.length) return new Map()
   const nodes = new Map(rows.map((r) => [r.key, r]))
   const allowed = new Set(grants.map((g) => g.key))
-  const parent = (r) => nodes.get('sc:' + r.parentLevel + ':' + r.parentLocale)
+  const parent = (r) => r && nodes.get('sc:' + r.parentLevel + ':' + r.parentLocale)
   const units = new Map()
   for (const unit of rows.filter((r) => r.kind === 'unit')) {
     const district = parent(unit),
@@ -46,6 +48,22 @@ export function unitLocations(rows, grants, includeInactive = false) {
       if (grant) units.set(unit.key, { unit, district, state, rootLevel: grant.kind })
     }
   }
+  if (bodies)
+    for (const body of rows.filter((r) => r.kind !== 'unit')) {
+      const branch = []
+      for (let r = body; r; r = parent(r)) branch.unshift(r)
+      if (includeInactive || branch.every((r) => r.active !== false)) {
+        const grant = branch.find((r) => allowed.has(r.key))
+        // Like a unit, a body is placed by the bodies above it.
+        if (grant)
+          units.set(body.key, {
+            unit: body,
+            district: null,
+            state: body.kind === 'district' ? parent(body) : null,
+            rootLevel: grant.kind,
+          })
+      }
+    }
   return units
 }
 
@@ -105,8 +123,9 @@ async function viewer(member, body, locations, review) {
       originalDistrict: r.districtName,
       originalUnit: r.unitName,
       unit: { id: unit.key, name: unit.name },
-      district: { id: district.key, name: district.name },
-      state: { id: state.key, name: state.name },
+      // A district, state or national body has no district, and a state or the national body no state.
+      district: district && { id: district.key, name: district.name },
+      state: state && { id: state.key, name: state.name },
     }
   })
   if (body.action === 'submissionTracker') return { tracker }
@@ -129,7 +148,10 @@ async function viewer(member, body, locations, review) {
   }
 }
 
+// unit is a Samithi or Bhajan Mandali, or with kind 'district', 'state' or 'national',
+// the body an office bearer answers for. A body has no Samithi profile in Sai Connect.
 async function convenorWorkspace(member, actor, body, { unit, district, state }, review) {
+  const ownBody = unit.kind != null && unit.kind !== 'unit'
   if (!['state', 'answer', 'confirm', 'submit', 'skip', 'clear'].includes(body.action))
     throw problem(403, 'Questionnaire access is required.')
   const participation = await query(
@@ -148,11 +170,11 @@ async function convenorWorkspace(member, actor, body, { unit, district, state },
       active: true,
       role: 'convenor',
       rights: [],
-      category: latest?.category ?? unit.category,
+      category: latest?.category ?? (ownBody ? unit.kind : unit.category),
       samithi: latest?.samithi ?? unit.name,
       district: latest?.district ?? district?.name,
       state: latest?.state ?? state?.name,
-      saiConnectSamithiId: review ? null : unit.locale,
+      saiConnectSamithiId: review || ownBody ? null : unit.locale,
       saiParticipation: participation,
     },
     { ...body, unit: actor },
@@ -165,7 +187,7 @@ function viewerProfile(member) {
 
 // Only identity information from a validated assignment is shown before hierarchy resolution.
 export function viewerIntroduction(member, grants, selected) {
-  if (!selected || selected.scopeKind === 'unit' || !selected.assignment.localeName) return null
+  if (!selected || selected.scopeKind === 'unit' || selected.fill || !selected.assignment.localeName) return null
   const locale = selected.assignment.localeName
   return {
     ...viewerProfile(member),
@@ -220,10 +242,11 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
       'INSERT INTO app_user(external_subject) VALUES (?) ON DUPLICATE KEY UPDATE id=id',
       [actor],
     )
-  if (selected?.scopeKind === 'unit') {
+  if (selected?.scopeKind === 'unit' || selected?.fill) {
     if (body.action === 'questionLanguage') return workspace(admin, body)
     const { key, locale, localeName } = selected.assignment
-    const result = await convenorWorkspace(member, actor, body, { unit: { key, locale, name: localeName } }, false)
+    const unit = { key, locale, name: localeName, ...(selected.fill && { kind: selected.scopeKind }) }
+    const result = await convenorWorkspace(member, actor, body, { unit }, false)
     if (body.action === 'state') Object.assign(result, { accessMode: selected.id, accessModes: choices, designation: selected.designation, localeName })
     return result
   }
@@ -243,7 +266,9 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
   }
   const scopes = matchedScopes(member, rules, rows, memberOnly)
   const respondents = unitLocations(rows, scopes.respondent)
-  const viewers = unitLocations(rows, scopes.viewer, memberOnly)
+  const viewers = unitLocations(rows, scopes.viewer, memberOnly, true)
+  // District, state and national bodies whose office bearers answer their own questionnaire.
+  const ownBodies = new Map(scopes.levelRespondent.map((node) => [node.key, node]))
   const modes = [
     ...(adminMode ? [{ id: 'admin', name: 'Administration' }] : []),
     ...(scopes.viewer.length
@@ -252,6 +277,10 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     ...[...respondents.values()].map(({ unit }) => ({
       id: unit.key,
       name: 'Fill questionnaire · ' + unit.name,
+    })),
+    ...[...ownBodies.values()].map((node) => ({
+      id: node.key,
+      name: 'Fill questionnaire · ' + node.name,
     })),
   ]
   if (!modes.length)
@@ -308,8 +337,11 @@ export async function saiWorkspace(member, body, { review = false, reviewAdmin =
     )
     result = await workspace(admin, body)
   } else {
-    result = await convenorWorkspace(member, actor, body, respondents.get(mode), review)
-    if (body.action === 'state') result.designation = scopes.respondent.find(s => s.key === mode)?.designations?.join(' · ')
+    result = await convenorWorkspace(member, actor, body,
+      ownBodies.has(mode) ? { unit: ownBodies.get(mode) } : respondents.get(mode), review)
+    if (body.action === 'state')
+      result.designation = [...scopes.respondent, ...scopes.levelRespondent]
+        .find(s => s.key === mode)?.designations?.join(' · ')
   }
   if (body.action === 'state')
     Object.assign(result, { accessMode: selected?.id || mode, accessModes: choices || modes })

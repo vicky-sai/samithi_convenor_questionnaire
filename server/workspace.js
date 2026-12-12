@@ -1485,7 +1485,7 @@ export async function workspace(p, b) {
         reject(400, 'Select a listed detail and confirm Yes or No.')
       f.confirmations[b.field] = b.value
     } else {
-      if (!unitProfileConfirmed(f.confirmations))
+      if (!unitProfileConfirmed(f.confirmations, f.unit))
         reject(400, 'Confirm Yes for all three unit details before continuing.')
       if (['answer', 'skip', 'clear'].includes(b.action)) {
         const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)
