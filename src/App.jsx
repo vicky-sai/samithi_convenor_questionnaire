@@ -216,7 +216,7 @@ export default function App() {
             challenge,
             includeWorkspace: true,
           })
-        : await api('verifyOtp', { otp: credential, challenge, includeWorkspace: memberCode })
+        : await api('verifyOtp', { otp: credential, challenge, includeWorkspace: memberCode || method === 'saiOtp' })
       setCredential('')
       selectAccessMode(null)
       try {
@@ -495,7 +495,7 @@ export default function App() {
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
                           : memberCode ? 'Enter the six-digit sign-in code shared privately by your portal administrator.'
-                          : method === 'saiOtp' ? 'Enter the code sent to your registered mobile.' : 'Enter the demo code below.'
+                          : method === 'saiOtp' ? 'Enter the six-digit code sent by SMS to your registered mobile. It is valid for 5 minutes.' : 'Enter the demo code below.'
                   }
                 />
                 {page === 'phone' ? (

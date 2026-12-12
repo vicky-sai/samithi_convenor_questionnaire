@@ -6,7 +6,7 @@ The browser sends JSON by `POST /api/portal`. The `action` property selects the 
 
 | Flow | Representative action names |
 | --- | --- |
-| Sign-in and workspace | `loginOptions`, `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout` |
+| Sign-in and workspace | `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout` |
 | Framework and cycle | `saveMasterDefinition`, `publishConfig`, `saveTranslation`, `saveCycle`, `captureOrganisation`, `finalizeCapture`, `openCycle` |
 | Questionnaire | `confirm`, `answer`, `submit` |
 | Tracker and reading | `trackerCycles`, `cycleTracker`, `submissionDetail`, `workbookRevisions` |

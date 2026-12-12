@@ -24,6 +24,10 @@ Approved December 2026. Which Sai Connect activities a question can offer is con
 
 Approved December 2026. The sign-in screen no longer offers **Test Sai Connect access with a demo account**. It let anyone sign in as a fictional Sai Connect member, from a demo number or a three-digit review ID and the published demo code, on any deployment in review sign-in mode, the live site included. Its answers were saved to the portal database. Removed with it: the three-digit review IDs, the demo guide that listed the demo accounts, and the server routes and session that signed them in. Members sign in with their own Sai Connect ID or registered mobile only. The isolated local demo (`SAICONNECT_ROLES_LIVE=false`, never on Vercel production) keeps its local demo accounts. Existing review-only access rules and sample data stay in the database unchanged.
 
+## SMS one-time passwords for Sai Connect members
+
+Approved December 2026. Sai Connect members sign in with a one-time password sent by SMS through 24x7sms (HTTP API 2.0, template-based, with the DLT-approved sender ID and template). `SDF_TESTING_MODE` chooses the method: unset or `false` sends the SMS; `true` keeps the earlier testing approach, in which an administrator issues a private sign-in code valid for 10 minutes, and allows the isolated local demo. It replaces `SAICONNECT_AUTH_MODE` and the Sai Connect OTP paths, which were never configured. The portal generates the code and sends it only to the mobile registered in Sai Connect, never to a typed number. A code lasts 5 minutes, works once and allows five attempts; a member can request one SMS a minute, and only a keyed hash is stored. The method applies to every Sai Connect member, convenors and office bearers alike. Portal accounts keep their password or operator codes.
+
 ## Pillar and overall gradation
 
 Approved December 2026 for Levels 2 and 3, following `SDF_Gradation_Requirements.html` and `SDF_Gradation_UI_Prototype.html`.

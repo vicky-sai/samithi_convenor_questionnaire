@@ -3086,9 +3086,9 @@ test('admin password sign-in stays local in OTP mode and enforces assigned featu
   const member = {SaiConnectID:profile.saiId}
   let calls = 0
   useSource(t, () => { calls++; throw Error('Unexpected provider lookup') })
-  const priorMode = process.env.SAICONNECT_AUTH_MODE
-  t.after(()=>{if(priorMode === undefined) delete process.env.SAICONNECT_AUTH_MODE; else process.env.SAICONNECT_AUTH_MODE=priorMode})
-  process.env.SAICONNECT_AUTH_MODE='otp'
+  const priorMode = process.env.SDF_TESTING_MODE
+  t.after(()=>{if(priorMode === undefined) delete process.env.SDF_TESTING_MODE; else process.env.SDF_TESTING_MODE=priorMode})
+  process.env.SDF_TESTING_MODE='false'
   const request=await call('requestOtp',{phone:member.SaiConnectID})
   assert.equal(request.body.method,'password')
   const result=await call('verifyPassword',{challenge:request.body.challenge,password:process.env.ADMIN_PASSWORD})
@@ -3125,8 +3125,18 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
     CustomRoles:[{CustomRoleID:71,CustomRoleName:'Coordinator',Scope:{AdminLevelID:3,LocaleID:19,LocaleName:'State A'}}]}
   const tree = liveSourceFixture()
   let hierarchyReads = 0
-  let sends = 0, verifiedId = '001235'
-  useSource(t, async (url, request) => {
+  let sends = 0, sentTo, sentCode, smsReply = 'Template Does Not Match'
+  useSource(t, async (address, request) => {
+    const url = new URL(address)
+    if (url.hostname === 'sms.example.test') {
+      assert.equal(url.pathname, '/api_2.0/SendSMS.aspx')
+      assert.equal(request.method, 'GET')
+      assert.equal(url.searchParams.get('DLTTemplateID'), '1177000000000000000')
+      sends++
+      sentTo = url.searchParams.get('MobileNo')
+      sentCode = url.searchParams.get('Message').match(/^Sairam\. (\d{6}) is your OTP/)[1]
+      return new Response(smsReply === 'ok' ? 'M' + sends + ':' + sentTo + ':B' + sends : smsReply)
+    }
     if (url.pathname === '/api/v1/validate-user') {
       assert.equal(request.method,'GET')
       assert.ok([member.SaiConnectID,member.RegisteredMobile].includes(url.searchParams.get('userId')))
@@ -3137,16 +3147,10 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
       hierarchyReads++
       return Response.json(tree)
     }
-    const data=JSON.parse(request.body)
-    if (url.pathname==='/send') {
-      assert.equal(data.RegisteredMobile,member.RegisteredMobile)
-      sends++
-      return Response.json({Success:true,Data:{ChallengeID:'fixture'}})
-    }
-    assert.equal(data.ChallengeID,'fixture')
-    return Response.json({Success:true,Data:{Verified:true,SaiConnectID:verifiedId}})
+    throw Error('Unexpected request ' + url.pathname)
   })
-  for (const [k,v] of Object.entries({SAICONNECT_AUTH_MODE:'otp',SAICONNECT_OTP_SEND_PATH:'/send',SAICONNECT_OTP_VERIFY_PATH:'/verify'})) {
+  for (const [k,v] of Object.entries({SDF_TESTING_MODE:'false', OTP_API_URL:'https://sms.example.test/api_2.0/SendSMS.aspx',
+    OTP_API_KEY:'fixture-key', OTP_SENDER_ID:'SSSSOI', OTP_TEMPLATE_ID:'1177000000000000000', OTP_SERVICE_NAME:'TEMPLATE_BASED'})) {
     const prior=process.env[k]; process.env[k]=v
     t.after(()=>{if(prior===undefined) delete process.env[k]; else process.env[k]=prior})
   }
@@ -3156,16 +3160,30 @@ test('member OTP validates mobile or ID and authorises only the chosen assignmen
   for(const [type,level] of [['designation','district'],['customRole','state']])
     await query('INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES (?,?,?,0,1,1,0)',
       ['OTP fixture '+level,level,JSON.stringify([{sourceType:type, sourceId:71, name:level}])])
+  // A refused SMS reports the failure and does not hold up the next request.
+  const refused = await call('requestOtp',{phone:member.SaiConnectID})
+  assert.equal(refused.statusCode,503)
+  assert.equal(refused.body.challenge,undefined)
+  assert.equal(sends,1)
+  smsReply = 'ok'
+  // The code goes to the mobile registered in Sai Connect, with the country code.
   const request=await call('requestOtp',{phone:'+91 '+member.RegisteredMobile})
   assert.equal(request.body.method,'saiOtp',request.body.error)
+  assert.equal(sends,2)
+  assert.equal(sentTo,'91'+member.RegisteredMobile)
   assert.equal((await call('requestOtp',{phone:member.SaiConnectID})).statusCode,429)
+  assert.equal(sends,2)
+  const [stored] = await query('SELECT provider_reference AS reference, HEX(token_hash) AS hash FROM sai_login_challenge WHERE sai_id=?',[member.SaiConnectID])
+  assert.equal(stored.reference,'sdf:sms-otp:v1')
+  assert.ok(!stored.hash.includes(Buffer.from(sentCode).toString('hex').toUpperCase()))
   const attempt = otp => call('verifyOtp',{challenge:request.body.challenge,otp})
   assert.equal((await attempt('12345')).statusCode,401)
-  assert.equal((await attempt('739201')).statusCode,401)
-  verifiedId=member.SaiConnectID
-  const verified=await attempt('739201')
-  assert.equal(verified.statusCode,200)
-  assert.equal((await attempt('739201')).statusCode,401)
+  assert.equal((await attempt(sentCode === '000000' ? '000001' : '000000')).statusCode,401)
+  // The code is accepted only with the challenge the portal issued.
+  assert.equal((await call('verifyOtp',{challenge:'forged',otp:sentCode})).statusCode,401)
+  const verified=await attempt(sentCode)
+  assert.equal(verified.statusCode,200,verified.body.error)
+  assert.equal((await attempt(sentCode)).statusCode,401)
   const cookie=verified.headers['Set-Cookie'].split(';')[0]
   const state=mode=>call('state',{accessMode:mode},cookie)
   const chooser=await state()
