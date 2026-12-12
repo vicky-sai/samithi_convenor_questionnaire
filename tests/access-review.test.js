@@ -118,7 +118,7 @@ test('independent grants follow each typed assignment and locale across forms, t
     active: true,
     reviewOnly: true,
   }
-  // Above units a rule must fill, view or both.
+  // Above units each designation or role must fill, view or both.
   for (const scopeKind of ['national', 'state', 'district']) {
     const { entries } = await manage('accessCatalogue', {
       scopeKind,
@@ -128,9 +128,36 @@ test('independent grants follow each typed assignment and locale across forms, t
       manage('saveAccessRule', {
         item: { ...base, scopeKind, assignments: entries, canFill: false, canView: false },
       }),
-      { status: 400, message: /fill and submit their own questionnaire, view submissions/ },
+      { status: 400, message: /Mark each selected designation or role/ },
+    )
+    await assert.rejects(
+      manage('saveAccessRule', {
+        item: { ...base, scopeKind, canFill: true, canView: true,
+          assignments: entries.map((a, i) => ({ ...a, canFill: i > 0, canView: false })) },
+      }),
+      { status: 400, message: /Mark each selected designation or role/ },
     )
   }
+  // Each one keeps its own marks; the rule fills and views when any of them does.
+  const { entries: districtEntries } = await manage('accessCatalogue', {
+    scopeKind: 'district',
+    reviewOnly: true,
+  })
+  const [first, second] = districtEntries
+  const marked = (
+    await manage('saveAccessRule', {
+      item: { ...base, name: 'District marks', scopeKind: 'district', canFill: false, canView: false,
+        assignments: [{ ...first, canFill: true, canView: false }, { ...second, canFill: false, canView: true }] },
+    })
+  ).rules.find((r) => r.name === 'District marks')
+  assert.deepEqual([marked.canFill, marked.canView], [true, true])
+  assert.deepEqual(
+    marked.assignments.map((a) => [a.sourceType, a.sourceId, a.canFill, a.canView]),
+    [[first.sourceType, first.sourceId, true, false], [second.sourceType, second.sourceId, false, true]],
+  )
+  await manage('deactivateAccessRule', {
+    item: { id: marked.id, revision: marked.revision, active: false },
+  })
   const unitRule = {
     ...base,
     assignments: (
@@ -287,7 +314,30 @@ test('independent grants follow each typed assignment and locale across forms, t
 
 test('above units, filling the body’s own questionnaire and viewing are granted separately', async () => {
   const { matchedScopes, memberRoleChoices } = await import('../server/sai-access.js')
-  const { validRulePermission } = await import('../src/data/sai-access.js')
+  const { validRulePermission, assignmentPermission } = await import('../src/data/sai-access.js')
+  // One rule marks each designation or role on its own.
+  const mixed = { active: true, reviewOnly: 0, scopeKind: 'district', canFill: true, canView: true, assignments: [
+    { sourceType: 'designation', sourceId: 51, name: 'Secretary', canFill: true, canView: false },
+    { sourceType: 'customRole', sourceId: 52, name: 'Coordinator', canFill: false, canView: true },
+    { sourceType: 'designation', sourceId: 53, name: 'President', canFill: true, canView: true },
+  ] }
+  const district = { kind: 'district', key: 'sc:2:9', level: 2 }
+  for (const [sourceType, sourceId, scopes, choices] of [
+    ['designation', 51, ['levelRespondent'], ['designation/51/sc:2:9/fill']],
+    ['customRole', 52, ['viewer'], ['customRole/52/sc:2:9']],
+    ['designation', 53, ['viewer', 'levelRespondent'], ['designation/53/sc:2:9', 'designation/53/sc:2:9/fill']],
+    ['designation', 54, [], []],
+  ]) {
+    const member = { assignments: [{ sourceType, sourceId, key: district.key, level: 2, localeName: 'D' }] }
+    const found = matchedScopes(member, [mixed], [district])
+    assert.deepEqual(Object.keys(found).filter((k) => found[k].length), scopes)
+    assert.deepEqual(memberRoleChoices(member, [mixed]).map((c) => c.id), choices)
+  }
+  // A rule saved before per-designation marks gives each entry the rule's; units ignore entry marks.
+  assert.deepEqual(assignmentPermission({ scopeKind: 'state', canFill: false, canView: true }, { sourceId: 1 }),
+    { canFill: false, canView: true })
+  assert.deepEqual(assignmentPermission({ scopeKind: 'unit', canFill: true, canView: false }, { canFill: false, canView: true }),
+    { canFill: true, canView: false })
   for (const scopeKind of ['national', 'state', 'district']) {
     for (const [canFill, canView] of [[true, false], [false, true], [true, true]])
       assert.equal(validRulePermission({ scopeKind, canFill, canView }), true)

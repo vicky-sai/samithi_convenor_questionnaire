@@ -19,9 +19,18 @@ export function memberIdentifier(value) {
   return /^(?:\d{6}|\d{10})$/.test(input) ? input : null
 }
 
+// What one designation or role of a rule may do. Above units each one carries its own
+// fill and view marks; rules saved before that carry them on the rule for every entry.
+export function assignmentPermission(rule, entry) {
+  if (rule.scopeKind === 'unit') return { canFill: Boolean(rule.canFill), canView: Boolean(rule.canView) }
+  return {
+    canFill: typeof entry?.canFill === 'boolean' ? entry.canFill : Boolean(rule.canFill),
+    canView: typeof entry?.canView === 'boolean' ? entry.canView : Boolean(rule.canView),
+  }
+}
+
 // Samithi / Bhajan Mandali assignments fill and submit their unit's questionnaire.
-// National, state and district assignments are marked separately: they fill and submit
-// their own body's questionnaire, view submissions and the tracker, or both.
+// Above units a rule fills when any of its entries fills and views when any views.
 export function validRulePermission({ scopeKind, canFill, canView }) {
   return (
     Object.hasOwn(scopeNames, scopeKind) &&

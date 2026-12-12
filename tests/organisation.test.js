@@ -1143,4 +1143,18 @@ test('district office bearers answer the district questionnaire when their rule 
   assert.equal(answering.cycle.id, c.id)
   assert.deepEqual(answering.accessModes.map((m) => m.name), ['Fill questionnaire · President · District · ' + district.Name])
   await assert.rejects(saiWorkspace(secretary, { action: 'cycleTracker', cycleId: c.id }), { status: 403 })
+  // One rule marks each designation on its own: the Coordinator only views, the Treasurer only fills.
+  await query('INSERT INTO sai_permission_rule(name,scope_kind,assignments,can_fill,can_view,active,review_only) VALUES (?,?,?,1,1,1,0)',
+    ['District marks', 'district', JSON.stringify([
+      { sourceType: 'designation', sourceId: 6804, name: 'District Coordinator', canFill: false, canView: true },
+      { sourceType: 'designation', sourceId: 6805, name: 'District Treasurer', canFill: true, canView: false },
+    ])])
+  const coordinator = await saiWorkspace(member(6804, 2, district), { action: 'state' })
+  assert.deepEqual(coordinator.accessModes.map((m) => m.id.endsWith('/fill')), [false])
+  const viewed = await saiWorkspace(member(6804, 2, district), { action: 'cycleTracker', cycleId: c.id })
+  assert.deepEqual(viewed.tree.map((n) => [n.name, n.category]), [[district.Name, 'district']])
+  const treasurer = await saiWorkspace(member(6805, 2, district), { action: 'state' })
+  assert.equal(treasurer.profile.role, 'convenor')
+  assert.deepEqual(treasurer.accessModes.map((m) => m.id.endsWith('/fill')), [true])
+  await assert.rejects(saiWorkspace(member(6805, 2, district), { action: 'cycleTracker', cycleId: c.id }), { status: 403 })
 })
