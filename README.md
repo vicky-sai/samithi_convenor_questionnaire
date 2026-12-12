@@ -74,7 +74,7 @@ Sessions last eight hours in an HttpOnly, SameSite=Strict cookie, which is marke
 | Local configuration editor or approver | Registered mobile | An account-specific code from `npm run access:code -- <mobile>`, valid for the current and previous five-minute window | Always |
 | Sai Connect member, pre-production | Six-digit Sai Connect ID or ten-digit registered mobile (+91 accepted) | A six-digit single-use code issued by an administrator, valid for 10 minutes and five attempts | Review sign-in mode with the live assignment catalogue and no SMS paths |
 | Sai Connect member, SMS | As above | An OTP delivered by the Sai Connect SMS provider | `SAICONNECT_AUTH_MODE=otp` with both OTP paths |
-| Demo and review accounts | Demo number or three-digit review ID | Demo code **123456** | Review sign-in mode. The local demo accounts also need an isolated demo with `SAICONNECT_ROLES_LIVE=false` outside Vercel production. |
+| Local demo accounts | Demo number | Demo code **123456** | An isolated demo only: review sign-in mode with `SAICONNECT_ROLES_LIVE=false`, outside Vercel production |
 
 ### Sai Connect levels and access rules
 
@@ -148,20 +148,20 @@ In pre-production review mode with the live assignment catalogue and no SMS path
 
 Configure `SAICONNECT_OTP_SEND_PATH` and `SAICONNECT_OTP_VERIFY_PATH` for the SMS provider. The adapter sends the verified Sai Connect ID and registered mobile, plus MemberID when supplied. It expects a challenge reference from the send endpoint and a positive verification for the same challenge and Sai Connect ID. SMS sign-in requires both endpoints. Set `SAICONNECT_AUTH_MODE=otp` to disable the sample sign-in routes.
 
-### Demo and review accounts
+### Local demo accounts
 
-In review mode, tick **Test Sai Connect access with a demo account** and use the demo code. These accounts use sample snapshots and retain changes between visits, so use fictional answers. The sign-in screen includes a demo guide.
+The portal has no demo sign-in for Sai Connect members; members sign in with their own Sai Connect ID or registered mobile. An isolated demo (`SAICONNECT_ROLES_LIVE=false`, outside Vercel production) keeps local demo accounts that sign in with their number and the demo code. They retain changes between visits, so use fictional answers.
 
-| Contact | Review ID | Initial scenario |
-| --- | --- | --- |
-| 9000000100 | — | Unregistered |
-| 9000000101 | 101 | New Samithi convenor |
-| 9000000102 | 102 | Partially filled Samithi form. Can switch between the Malleswaram questionnaire and the Bengaluru Urban submission list. |
-| 9000000103 | 103 | Submitted form and receipt. Can complete the open Shibpur draft. |
-| 9000000104 | 104 | District President (Kolkata) |
-| 9000000105 | 105 | State office (West Bengal) |
-| 9000000106 | 106 | National office, comparing both states |
-| 9000000110 | — | Bhajan Mandali convenor |
+| Contact | Initial scenario |
+| --- | --- |
+| 9000000100 | Unregistered |
+| 9000000101 | New Samithi convenor |
+| 9000000102 | Partially filled Samithi form |
+| 9000000103 | Filled Samithi form |
+| 9000000104 | District President |
+| 9000000105 | State office |
+| 9000000106 | National office |
+| 9000000110 | Bhajan Mandali convenor |
 
 The shared review portal includes **Access review · 2024** and **Access review · 2025**, two synthetic reporting rounds with five published questions each. To populate them on a database already provisioned for sample organisational captures, run `node --env-file=.env scripts/seed-access-review.js`. It uses the published framework, creates dedicated historical cycles and preserves existing reviewer edits on rerun.
 
