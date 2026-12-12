@@ -180,6 +180,7 @@ export default function App() {
               unit: workspace?.selectedUnit,
               cycleId: workspace?.cycle?.id,
               editionId: workspace?.selectedEditionId,
+              level: workspace?.frameworkLevel,
             }),
           )
         } catch {}
@@ -259,14 +260,14 @@ export default function App() {
       setPage('welcome')
     })
   const cycleApi = (action, data = {}) =>
-    api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, ...data })
+    api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, level: workspace.frameworkLevel, ...data })
   function questionSaved(edit) {
     setWorkspace((current) => ({
       ...current,
       masterEditions: current.masterEditions?.map((v) =>
         v.id === current.selectedEditionId ? { ...v, revision: edit.revision } : v),
       frameworks: current.frameworks.map((f) => {
-        if (f.id !== masterFrameworkId) return f
+        if (f.id !== (current.masterId || masterFrameworkId)) return f
         const draft = f.draft || f.live
         return {
           ...f,
@@ -305,6 +306,7 @@ export default function App() {
       const state = await api('state', {
         unit: workspace.selectedUnit,
         editionId: workspace.selectedEditionId,
+        level: workspace.frameworkLevel,
         cycleId,
       })
       enter(state)
@@ -665,7 +667,8 @@ export default function App() {
             legacyCycleSelector={renderCycleSelector(true)}
             onCycleSaved={cycleSaved}
             onQuestionSaved={questionSaved}
-            refresh={async (editionId = workspace.selectedEditionId) => setWorkspace(await cycleApi('state', { editionId }))}
+            refresh={async (editionId = workspace.selectedEditionId, level = workspace.frameworkLevel) =>
+              setWorkspace(await cycleApi('state', { editionId, level }))}
           />
         )}
         {cardPage && !convenor && (

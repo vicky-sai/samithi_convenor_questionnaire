@@ -23,6 +23,7 @@ import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
 import { settingsView, saveSetting, readSettings } from './portal-settings.js'
 import { cycleActiveSql } from './cycle-window.js'
+import { adminLevels, isLevelMaster, levelMaster, levelOf } from '../src/data/admin-levels.js'
 import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
@@ -307,13 +308,34 @@ async function reopenAffected(q, p, { cycleId, writable, bound, before, after })
   }
   return { reopened, waiting, held }
 }
-async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
+// The framework the Frameworks tab works on: the chosen edition's own, else the chosen
+// level's. District, state and national frameworks exist once an admin starts them.
+async function selectedMaster(b) {
+  if (b.editionId != null) {
+    const [row] = await query(
+      'SELECT f.code FROM framework_version v JOIN framework f ON f.id=v.framework_id WHERE v.id=?',
+      [b.editionId],
+    )
+    if (row && isLevelMaster(row.code)) return row.code
+  }
+  return levelMaster(b.level) || masterFrameworkId
+}
+// The levels offered in the Frameworks tab, and whether each one's framework exists.
+const frameworkLevels = (frames, master) => ({
+  masterId: master,
+  frameworkLevel: levelOf(master),
+  frameworkLevels: adminLevels.map(({ id, label, master: code }) => ({
+    id, label, started: frames.some((f) => f.id === code),
+  })),
+})
+async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId, masterId = masterFrameworkId) {
   const result = { profile: publicAccount(p), rights: p.rights }
   if (p.role === 'translator' || (p.role==='delegated' && p.rights.every(r=>r==='translate'))) {
     const frames = permits(p, 'translate')
-      ? await list('framework', null, false, editionId, masterOnly) : []
-    result.frameworks = frames.map(({ id, label }) => ({ id, label }))
-    const master = frames.find((f) => f.id === masterFrameworkId)
+      ? await list('framework', null, false, editionId, masterOnly, masterId) : []
+    result.frameworks = frames.map(({ id, label, level }) => ({ id, label, level }))
+    Object.assign(result, frameworkLevels(frames, masterId))
+    const master = frames.find((f) => f.id === masterId)
     if (masterOnly && master) {
       result.masterEditions = master.editions
       result.selectedEditionId = master.selectedId
@@ -334,11 +356,12 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
       ? await list(
           'framework',
           null,
-          masterOnly ? masterFrameworkId : undefined,
-          editionId, masterOnly && (configure || translates),
+          masterOnly ? masterId : undefined,
+          editionId, masterOnly && (configure || translates), masterId,
         )
       : []
-  const master = frames.find((f) => f.id === masterFrameworkId)
+  if (configure || translates) Object.assign(result, frameworkLevels(frames, masterId))
+  const master = frames.find((f) => f.id === masterId)
   if (masterOnly && (configure || translates) && master) {
     result.masterEditions = master.editions
     result.selectedEditionId = master.selectedId
@@ -347,15 +370,16 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     result.indicatorCodes = [
       ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
     ]
-  if (!configure && translates) result.frameworks = frames.map(({id,label}) => ({id,label}))
+  if (!configure && translates) result.frameworks = frames.map(({id,label,level}) => ({id,label,level}))
   if (configure)
     result.frameworks = await Promise.all(
       frames.map(async (f) => ({
         id: f.id,
         label: f.label,
+        level: f.level,
         published: f.published,
         live:
-          !masterOnly || f.id === masterFrameworkId
+          (!masterOnly || f.id === masterId) && f.published
             ? await versionCatalog(f.id, f.published)
             : null,
         draft: f.draft,
@@ -423,9 +447,10 @@ async function manage(p, b, cycle) {
       ? 'saveDefinition'
       : 'deleteQuestion'
     : b.action
-  const id = masterEdit || action === 'deleteMasterDataPoint' ? masterFrameworkId : b.id
+  const master = await selectedMaster(b)
+  const id = masterEdit || action === 'deleteMasterDataPoint' ? master : b.id
   async function loadFrame(readOnly = false) {
-    if (b.editionId != null && id !== masterFrameworkId)
+    if (b.editionId != null && id !== master)
       reject(400, 'Select an edition of the master framework.')
     const frame = await get('framework', id, b.editionId)
     if (frame && b.editionId != null && !readOnly && !frame.draft)
@@ -633,7 +658,7 @@ async function manage(p, b, cycle) {
     if (!masterEdit && b.editionId != null) reject(400, 'Use the master editor for named drafts.')
     const all = masterEdit
       ? [await loadFrame()].filter(Boolean)
-      : await list('framework')
+      : (await list('framework')).filter((f) => f.level === levelOf(id))
     const origin = all.find((f) => f.id === id)
     if (!origin) reject(404, 'Framework was not found.')
     if (action === 'deleteQuestion' && key !== 'questions')
@@ -845,6 +870,7 @@ async function manage(p, b, cycle) {
     if (action === 'cloneFramework') {
       if (!validId(b.newId) || typeof b.label !== 'string' || !b.label.trim())
         reject(400, 'Choose a valid category ID and name.')
+      if (isLevelMaster(b.newId)) reject(400, 'That category ID is kept for an admin level’s framework.')
       await write(
         'framework',
         b.newId,
@@ -1222,10 +1248,12 @@ export async function workspace(p, b) {
       [b.cycleId || 'initial'],
     )
     if (!cycle) reject(400, 'Choose an assessment cycle for this preview.')
-    const master = await get('framework', masterFrameworkId, b.editionId)
+    const code = await selectedMaster(b)
+    const master = await get('framework', code, b.editionId)
+    if (!master) reject(404, 'Framework was not found.')
     const catalog =
       master.draft || master.inspection ||
-      (await versionCatalog(masterFrameworkId, master.published))
+      (await versionCatalog(code, master.published))
     const source = await saiConnectSnapshot(
       { saiConnectSamithiId: '3912' },
       { ...catalog, period: { from: cycle.dateFrom, to: cycle.dateTo } },
@@ -1240,7 +1268,7 @@ export async function workspace(p, b) {
   }
   if (b.action === 'manageMasterDraft') {
     requireRight(p, 'frameworks')
-    return manageMasterDraft(b, p.phone)
+    return manageMasterDraft(b, p.phone, await selectedMaster(b))
   }
   if (b.action === 'masterVersions') {
     if (!permitsAny(p, editRights))
@@ -1255,7 +1283,7 @@ export async function workspace(p, b) {
        LEFT JOIN version_definition d ON d.version_id=v.id LEFT JOIN master_entity m ON m.id=d.entity_id
        WHERE f.code=? AND v.status IN ('PUBLISHED','ARCHIVED','DRAFT')
        GROUP BY v.id,v.version_no,v.published_at ORDER BY (v.status='DRAFT') DESC,v.version_no DESC,v.id`,
-        [masterFrameworkId],
+        [await selectedMaster(b)],
       ),
     }
   }
@@ -1361,7 +1389,8 @@ export async function workspace(p, b) {
     const cycle = choose(available)
     return b.action === 'state'
       ? {
-          ...(await reviewerState(p, cycle, b.masterWorkspace === true, b.includeUnitReport !== false, b.editionId)),
+          ...(await reviewerState(p, cycle, b.masterWorkspace === true, b.includeUnitReport !== false, b.editionId,
+            await selectedMaster(b))),
           cycle,
           cycles: available,
         }

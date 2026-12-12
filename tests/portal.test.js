@@ -3335,3 +3335,62 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
   assert.equal((await call('state', {}, cookie)).statusCode, 401)
   assert.equal((await call('requestOtp', {phone:profile.mobile})).statusCode, 403)
 })
+
+test('district, state and national frameworks are started, drafted and published separately', async () => {
+  const admin = await login('9000000109', true)
+  const approver = await login('9000000108', true)
+  const view = async (fields) => (await admin('state', { masterWorkspace: true, ...fields })).body
+  const samithiVersions = async () => (await admin('masterVersions')).body.versions
+  const before = await samithiVersions()
+  const unit = await view({})
+  assert.equal(unit.frameworkLevel, 'unit')
+  assert.equal(unit.masterId, 'samithi')
+  assert.deepEqual(unit.frameworkLevels.map((l) => [l.id, l.started]),
+    [['unit', true], ['district', false], ['state', false], ['national', false]])
+  assert.ok(unit.frameworks.every((f) => f.level === 'unit'))
+  const district = await view({ level: 'district' })
+  assert.equal(district.frameworkLevel, 'district')
+  assert.equal(district.masterEditions, undefined)
+  // A blank draft starts the District framework.
+  assert.equal((await approver('manageMasterDraft', { mode: 'blank', name: 'District start', level: 'district' })).statusCode, 403)
+  const blank = await admin('manageMasterDraft', { mode: 'blank', name: 'District start', level: 'district' })
+  assert.equal(blank.statusCode, 200, blank.body.error)
+  const started = await view({ editionId: blank.body.editionId })
+  assert.equal(started.frameworkLevel, 'district')
+  assert.equal(started.masterId, 'district')
+  assert.deepEqual(started.masterEditions.map((v) => v.name), ['District start'])
+  const districtFrame = started.frameworks.find((f) => f.id === 'district')
+  assert.equal(districtFrame.level, 'district')
+  assert.deepEqual(districtFrame.draft.questions, [])
+  // A copy of a published Samithi version starts the State framework.
+  const copy = (fields) => admin('manageMasterDraft', { mode: 'copy', name: 'From Samithi', level: 'state', ...fields })
+  assert.equal((await copy({ fromLevel: 'state', fromVersion: 1 })).statusCode, 400)
+  assert.equal((await copy({ fromLevel: 'unit', fromVersion: 999 })).statusCode, 404)
+  const copied = await copy({ fromLevel: 'unit', fromVersion: 1 })
+  assert.equal(copied.statusCode, 200, copied.body.error)
+  const stateView = await view({ editionId: copied.body.editionId })
+  const samithi = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.deepEqual(stateView.frameworks.find((f) => f.id === 'state').draft.questions.map((q) => q.id),
+    samithi.questions.map((q) => q.id))
+  const edition = stateView.masterEditions.find((v) => v.id === copied.body.editionId)
+  const published = await approver('publishConfig', { id: 'state', editionId: edition.id, revision: edition.revision })
+  assert.equal(published.statusCode, 200, published.body.error)
+  const statePublished = (await view({ level: 'state' })).frameworks.find((f) => f.id === 'state')
+  assert.equal(statePublished.published, 1)
+  // The Samithi framework is unchanged, and cycles cannot use the other levels yet.
+  assert.deepEqual(await samithiVersions(), before)
+  assert.deepEqual((await view({})).frameworkLevels.map((l) => l.started), [true, true, true, false])
+  const year = nextYear + 14
+  const refused = await admin('saveCycle', {
+    cycle: { name: 'State cycle', dateFrom: year + '-01-01', dateTo: year + '-01-31', opensOn: null, closesOn: null, status: 'draft', bindings: { state: 1 } },
+  })
+  assert.equal(refused.statusCode, 400)
+  assert.match(refused.body.error, /not available yet/)
+  // Discarding the only District draft leaves the framework started, with nothing to edit.
+  const draftEdition = started.masterEditions[0]
+  const discarded = await admin('manageMasterDraft', {
+    mode: 'discard', sourceId: draftEdition.id, sourceRevision: draftEdition.revision, level: 'district',
+  })
+  assert.equal(discarded.statusCode, 200, discarded.body.error)
+  assert.deepEqual((await view({ level: 'district' })).masterEditions, [])
+})

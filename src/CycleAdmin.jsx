@@ -180,7 +180,7 @@ export function CycleAdmin({
         setBusy(true)
         try {
           const catalogue =
-            master.published === Number(version)
+            master.published === Number(version) && master.live
               ? master.live
               : (
                   await api('cycleMaster', {

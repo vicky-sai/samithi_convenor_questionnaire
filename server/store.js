@@ -7,6 +7,7 @@ import {
 } from '../src/data/definition-codes.js'
 import { query, transaction, json } from './database.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { isLevelMaster, levelOf } from '../src/data/admin-levels.js'
 import { currentRights } from '../src/data/permissions.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { readCatalog, writeCatalog, clearDraft } from './catalog-store.js'
@@ -18,7 +19,8 @@ const frameworkSql = `SELECT f.id AS dbId,f.code AS id,f.portal_revision AS revi
   FROM framework f JOIN category c ON c.id=f.category_id`
 const accountSql =
   'SELECT external_subject AS id,active,portal_revision AS revision,portal_profile FROM app_user WHERE portal_profile IS NOT NULL'
-async function readFrames(q, id, draftFor, editionId, selectMaster = false) {
+// The chosen master (one per admin level) gets edition selection: its drafts and versions.
+async function readFrames(q, id, draftFor, editionId, selectMaster = false, master = masterFrameworkId) {
   const frames = await q(
     frameworkSql + (id ? ' WHERE f.code=?' : ' ORDER BY f.code'),
     id ? [id] : [],
@@ -39,6 +41,7 @@ async function readFrames(q, id, draftFor, editionId, selectMaster = false) {
     ids.map(String),
   )
   for (const f of frames) {
+    f.level = levelOf(f.id)
     const versions = editions.filter((v) => v.framework_id === f.dbId)
     f.versions = versions
       .filter((v) => ['PUBLISHED', 'ARCHIVED'].includes(v.status))
@@ -48,7 +51,7 @@ async function readFrames(q, id, draftFor, editionId, selectMaster = false) {
       versions.find((v) => v.status === 'PUBLISHED')?.version_no || 0
     const primaryDraft = versions.find((v) => v.status === 'DRAFT' && v.version_no === 0)
     let selected = primaryDraft
-    if (f.id === masterFrameworkId && (selectMaster || editionId != null)) {
+    if (f.id === master && (selectMaster || editionId != null)) {
       const choices = versions.filter((v) => ['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(v.status))
       selected = editionId == null
         ? primaryDraft || choices.find((v) => v.status === 'DRAFT') || choices.find((v) => v.status === 'PUBLISHED')
@@ -95,18 +98,18 @@ export async function get(kind, id, editionId) {
   return transaction(
     async (q) =>
       (kind === 'framework'
-        ? await readFrames(q, id, null, editionId)
+        ? await readFrames(q, id, null, editionId, false, isLevelMaster(id) ? id : masterFrameworkId)
         : await readForms(q, { id }))[0],
     true,
   )
 }
-export async function list(kind, cycleId, draftFor, editionId, selectMaster) {
+export async function list(kind, cycleId, draftFor, editionId, selectMaster, master) {
   if (kind === 'account')
     return (await query(accountSql + ' ORDER BY external_subject')).map(account)
   return transaction(
     (q) =>
       kind === 'framework'
-        ? readFrames(q, null, draftFor, editionId, selectMaster)
+        ? readFrames(q, null, draftFor, editionId, selectMaster, master)
         : readForms(q, { cycleId }),
     true,
   )

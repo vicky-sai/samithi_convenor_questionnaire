@@ -2,6 +2,7 @@ import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule, replaceQu
 import { cycleAssessmentStarted, supersedeCycleAssessment } from './question-assessment-job.js'
 import { cycleDateIssue, cycleStatusLabel, firstFutureDate } from '../src/data/cycle-dates.js'
 import { masterFrameworkId, cycleQuestions } from '../src/data/cycle-questionnaire.js'
+import { levelOf } from '../src/data/admin-levels.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object, applyCycleQuestions } from './cycle-questionnaire.js'
@@ -155,6 +156,9 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
       Object.values(bindings).some((v) => !Number.isSafeInteger(v) || v < 1))
   )
     fail(400, 'Choose at least one category and a published version.')
+  // District, state and national frameworks can be prepared, but not yet used by a cycle.
+  if (!initial && Object.keys(bindings).some((code) => levelOf(code) !== 'unit'))
+    fail(400, 'Cycles for districts, states or the national body are not available yet.')
   const id = value.id || creationId
   const result = await transaction(async (q) => {
     // Serialize calendar changes, including the first booking of an empty period.
