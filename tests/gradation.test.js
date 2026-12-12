@@ -8,6 +8,7 @@ import {
   criteriaText,
   evaluateSet,
   gradationScope,
+  gradeOrder,
   gradeOverall,
   gradePillar,
   observeCondition,
@@ -415,4 +416,18 @@ test('a configuration keeps only what it stores, and is checked as a whole', () 
   assert.match(warnings.join('\n'), /No overall rules/)
   assert.match(configIssues(cleanConfig({ pillars: { P1: { graded: 'yes' } }, sets: [] }), catalog).errors.join(), /Pillar P1: choose/)
   assert.deepEqual(configIssues(cleanConfig({}), catalog), { errors: [], warnings: [], scope: configIssues(cleanConfig({}), catalog).scope })
+})
+
+test('the chosen execution priority stays while it agrees with the rules', () => {
+  const set = (...rules) => ({ rules: rules.map(([grade, priority]) => ({ grade, priority })) })
+  assert.deepEqual(gradeOrder(set()), ['A', 'B', 'C'])
+  // No rules yet: any order can be chosen.
+  assert.deepEqual(gradeOrder(set(), 'CBA'), ['C', 'B', 'A'])
+  // One rule: the free places follow the choice, not A, B, C order.
+  assert.deepEqual(gradeOrder(set(['A', 2]), 'CAB'), ['C', 'A', 'B'])
+  assert.deepEqual(gradeOrder(set(['A', 2])), ['B', 'A', 'C'])
+  // A choice that no longer agrees with the stored places is not used.
+  assert.deepEqual(gradeOrder(set(['A', 1]), 'CAB'), ['A', 'B', 'C'])
+  assert.deepEqual(gradeOrder(set(['A', 3], ['B', 1], ['C', 2]), 'ABC'), ['B', 'C', 'A'])
+  assert.deepEqual(gradeOrder(set(), 'XYZ'), ['A', 'B', 'C'])
 })

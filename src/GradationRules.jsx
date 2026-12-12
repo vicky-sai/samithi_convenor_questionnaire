@@ -11,6 +11,8 @@ import {
   evaluateSet,
   fallbacks,
   gradeNames,
+  gradeOrder,
+  gradeOrders,
   grades,
   indicatorScopes,
   operatorSymbols,
@@ -104,15 +106,6 @@ const newRule = (grade, priority, level, scope, setPillar) => ({
   conditions: [newCondition(level === 'PILLAR' ? 'percentMeet' : 'pillarsCount', level, scope, setPillar)],
 })
 const newSet = (level, pillar = null) => ({ level, pillar, fallback: 'NONE', rules: [], guidance: [] })
-
-// Grades by execution priority. Grades without a rule fill the free places in A, B, C order.
-function gradeOrder(set) {
-  const slots = [null, null, null]
-  for (const r of set.rules) if (r.priority >= 1 && r.priority <= 3 && !slots[r.priority - 1]) slots[r.priority - 1] = r.grade
-  const missing = grades.filter((g) => !slots.includes(g))
-  return slots.map((g) => g ?? missing.shift())
-}
-const orders = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA']
 
 function ConditionRow({ condition: c, level, scope, setPillar, change, editable }) {
   const p = parameters[c.parameter]
@@ -289,7 +282,7 @@ function withLinks(rule, conditions, links) {
 
 // A rule's conditions read as a numbered list of sentences; one at a time opens below,
 // to view its settings or to edit them.
-function GradeRule({ set, grade, level, scope, change, editable }) {
+function GradeRule({ set, grade, order, level, scope, change, editable }) {
   const [open, setOpen] = useState(null) // { key, edit }
   const panel = useRef(null)
   useEffect(() => {
@@ -298,7 +291,6 @@ function GradeRule({ set, grade, level, scope, change, editable }) {
   const isOpen = (c, edit) => open?.key === c.key && (edit === undefined || open.edit === edit)
   const toggle = (c, edit) => setOpen(isOpen(c, edit) ? null : { key: c.key, edit })
   const rule = set.rules.find((r) => r.grade === grade)
-  const order = gradeOrder(set)
   const setRule = (next) =>
     change({ ...set, rules: next ? set.rules.map((r) => (r.grade === grade ? next : r)) : set.rules.filter((r) => r.grade !== grade) })
   if (!rule)
@@ -663,6 +655,8 @@ export function GradationRules({ catalog, config, onChange, editable }) {
   const [level, setLevel] = useState('PILLAR')
   const [pillarChoice, setPillarChoice] = useState('')
   const [grade, setGrade] = useState('A')
+  // The execution priority chosen for each rule set, kept for grades that have no rule yet.
+  const [chosenOrders, setChosenOrders] = useState({})
   const issues = useMemo(() => configIssues(config, catalog, true), [config, catalog])
   const { scope } = issues
   const usingDefault = defaultRulePillars(config, scope)
@@ -682,7 +676,8 @@ export function GradationRules({ catalog, config, onChange, editable }) {
       pillars: { ...config.pillars, [id]: { graded: current.graded, includeInOverall: current.includeInOverall, ...patch } },
     })
   }
-  const order = set ? gradeOrder(set) : grades
+  const orderKey = level + ':' + (target ?? '')
+  const order = set ? gradeOrder(set, chosenOrders[orderKey]) : grades
   const defaultSet = setFor('PILLAR', '')
   return (
     <div className="fa-stack gr-rules">
@@ -789,10 +784,11 @@ export function GradationRules({ catalog, config, onChange, editable }) {
               name="Execution priority"
               value={order.join('')}
               disabled={!editable}
-              items={orders.map((o) => [o, o.split('').join(' → ')])}
-              onChange={(o) =>
+              items={gradeOrders.map((o) => [o, o.split('').join(' → ')])}
+              onChange={(o) => {
+                setChosenOrders({ ...chosenOrders, [orderKey]: o })
                 replaceSet({ ...set, rules: set.rules.map((r) => ({ ...r, priority: o.indexOf(r.grade) + 1 })) })
-              }
+              }}
             />
             <Select
               name="When every rule is definitively not satisfied"
@@ -814,7 +810,7 @@ export function GradationRules({ catalog, config, onChange, editable }) {
               </button>
             ))}
           </div>
-          <GradeRule set={set} grade={grade} level={level} scope={scope} change={replaceSet} editable={editable} />
+          <GradeRule set={set} grade={grade} order={order} level={level} scope={scope} change={replaceSet} editable={editable} />
           <Findings set={set} scope={scope} change={replaceSet} editable={editable} />
           <Simulator
             key={level + (set.pillar ?? '')}
