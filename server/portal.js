@@ -9,7 +9,7 @@ import { get } from './store.js'
 import { PortalConfigurationError, sessionSecret as key, memberCodesEnabled } from './config.js'
 import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
-import { operatorCode, systemAdminPhone, validAdminPassword } from './access.js'
+import { isSystemAdmin, operatorCode, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
@@ -56,7 +56,7 @@ async function bodyOf(req) {
 function passwordAccount(account) {
   return (
     account &&
-    (account.phone === systemAdminPhone || account.role === 'admin' || account.role === 'translator')
+    (isSystemAdmin(account.phone) || account.role === 'admin' || account.role === 'translator')
   )
 }
 function passwordChallenge(subject, purpose) {

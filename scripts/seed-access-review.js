@@ -1,14 +1,13 @@
 // Populate the shared sample organisation with two historical reporting rounds.
 import assert from 'node:assert/strict'
 import { close, connect, query, transaction } from '../server/database.js'
-import { systemAdminPhone as actor } from '../server/access.js'
 import {
   generateOrganisationSnapshot,
   snapshotAction,
 } from '../server/organisation-snapshot.js'
 import { reviewConvenors } from '../server/organisation-sample.js'
 import { get, versionCatalog } from '../server/store.js'
-import { newForm } from '../server/fixtures.js'
+import { newForm, reviewAdminPhone as actor } from '../server/fixtures.js'
 import { saveForm } from '../server/form-store.js'
 import { listCycles, saveCycle } from '../server/cycles.js'
 import { validateCycleQuestions } from '../server/cycle-questionnaire.js'

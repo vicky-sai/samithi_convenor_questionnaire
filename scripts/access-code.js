@@ -1,10 +1,13 @@
 import { loadEnv } from 'vite'
-import { operatorCode, systemAdminPhone } from '../server/access.js'
+import { isSystemAdmin, operatorCode } from '../server/access.js'
 const phone = process.argv[2],
   secret =
     process.env.SESSION_SECRET ||
     loadEnv('development', process.cwd(), 'SESSION_SECRET').SESSION_SECRET
-if (phone === systemAdminPhone) {
+const admins =
+  process.env.SYSTEM_ADMIN_PHONES ??
+  loadEnv('development', process.cwd(), 'SYSTEM_ADMIN_PHONES').SYSTEM_ADMIN_PHONES
+if (isSystemAdmin(phone, { SYSTEM_ADMIN_PHONES: admins })) {
   console.error(
     'Sign in with the administrator password configured in ADMIN_PASSWORD.',
   )

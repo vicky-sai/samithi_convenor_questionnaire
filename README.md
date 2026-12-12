@@ -165,7 +165,7 @@ In review mode, tick **Test Sai Connect access with a demo account** and use the
 
 The shared review portal includes **Access review · 2024** and **Access review · 2025**, two synthetic reporting rounds with five published questions each. To populate them on a database already provisioned for sample organisational captures, run `node --env-file=.env scripts/seed-access-review.js`. It uses the published framework, creates dedicated historical cycles and preserves existing reviewer edits on rerun.
 
-For system administration, set `ADMIN_PASSWORD` in the ignored local `.env` file and in the Vercel environments that need administrator sign-in. Start the local portal with `npm run dev:local`, choose your language, enter **9000000109**, select **Continue**, then enter the password and select **Sign in**. Restart the local server after changing the password. The configuration editor (**9000000107**) and approver (**9000000108**) use an operator code, for example `npm run access:code -- 9000000107`. The command reads `SESSION_SECRET` from the environment or the local `.env` file.
+For system administration, set `ADMIN_PASSWORD` and `SYSTEM_ADMIN_PHONES` in the ignored local `.env` file and in the Vercel environments that need administrator sign-in. `SYSTEM_ADMIN_PHONES` lists the system administrators' 10-digit mobile numbers, separated by commas. It is a setting so that the numbers stay out of this public repository. Each number needs an active account under **Accounts**; a system administrator signs in with the password whatever the account's role, and cannot use a member code. Start the local portal with `npm run dev:local`, choose your language, enter a system administrator's number, select **Continue**, then enter the password and select **Sign in**. The shared review database keeps its demo system administrator, **9000000109**, which its seed scripts use. Restart the local server after changing the password. The configuration editor (**9000000107**) and approver (**9000000108**) use an operator code, for example `npm run access:code -- 9000000107`. The command reads `SESSION_SECRET` from the environment or the local `.env` file.
 
 ## Framework administration
 
@@ -431,13 +431,14 @@ Local development and preview use the MariaDB connection configured in the ignor
 | `MYSQL_PORT`, `MYSQL_PASSWORD` | | TCP port (default 3306) and password |
 | `MYSQL_SSL_CA` | | PEM certificate authority for a verified TLS connection |
 | `SESSION_SECRET` | Yes | At least 32 characters. Signs sessions, sign-in challenges, operator codes and member codes. |
-| `ADMIN_PASSWORD` | For password sign-in | Shared password for active admin profiles, the system administrator and translators |
+| `ADMIN_PASSWORD` | For password sign-in | Shared password for active admin profiles, the system administrators and translators |
+| `SYSTEM_ADMIN_PHONES` | For system administrators | Their 10-digit mobile numbers, separated by commas. Each needs an active account. Without it, only accounts with the admin or translator role use the password. |
 | `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY` | For Sai Connect | HTTPS origin and service credential |
 | `SAICONNECT_AUTH_MODE` | | `review` (default) or `otp` |
 | `SAICONNECT_OTP_SEND_PATH`, `SAICONNECT_OTP_VERIFY_PATH` | For SMS sign-in | Provider paths. Setting either turns off member sign-in codes. |
 | `SAICONNECT_ROLES_LIVE` | | `false` selects the sample assignment catalogue and the isolated demo. Vercel production always uses the live catalogue. |
 
-Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
+Vite copies the `MYSQL_*` settings, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SYSTEM_ADMIN_PHONES`, `SAICONNECT_BASE_URL` and `SAICONNECT_API_KEY` from `.env` into the local server. Set the other variables in the shell environment when running locally. Restart the server, or redeploy on Vercel, after changing a setting.
 
 Apply schema changes when provisioning or upgrading a database. Each command uses the database configured in `.env`. Requests at runtime need only data permissions. The historical V1.3 SQL seed in [`SDF_Relational_Database_V2/`](CONTEXT_SDF_Codex_Handover/SDF_Relational_Database_V2/README.md) is for reference only. The portal loads published questionnaire editions from MariaDB, and sign-in is unavailable on an unprovisioned database.
 

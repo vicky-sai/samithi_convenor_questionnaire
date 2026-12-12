@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
     ...mysqlEnvKeys,
     'SESSION_SECRET',
     'ADMIN_PASSWORD',
+    'SYSTEM_ADMIN_PHONES',
     'SAICONNECT_BASE_URL',
     'SAICONNECT_API_KEY',
   ]) {
