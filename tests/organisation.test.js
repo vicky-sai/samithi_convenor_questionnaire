@@ -853,8 +853,10 @@ test('the same administrators keep the Sai Connect choice lists, which are deact
   assert.equal(audit.detail, 'Deactivated Trainings (trainings, types 4)')
 
   const requested = []
+  let offline = false
   useSource(t, async (url) => {
     requested.push(url.pathname + url.search)
+    if (offline) return new Response('', { status: 500 })
     return Response.json({
       success: true,
       activityMaster: [{ activityTypeId: 4, activityTypeName: 'Trainings', activities: [
@@ -868,6 +870,20 @@ test('the same administrators keep the Sai Connect choice lists, which are deact
   ])
   assert.deepEqual(requested, ['/api/v2/activities?scope=all'])
   await assert.rejects(workspace(admin, { action: 'checkActivityMaster', endpoint: '//elsewhere.example/x' }), { status: 400 })
+
+  // The question editor reads the lists, with the activities when Sai Connect answers.
+  assert.equal(requested.length, 1)
+  const options = await workspace(admin, { action: 'choiceListOptions' })
+  assert.deepEqual(options.lists.map((l) => [l.code, l.active]),
+    [['spiritual', true], ['education', true], ['service', true], ['others', true], ['trainings', false]])
+  assert.deepEqual(options.types.map((type) => type.id), [4])
+  assert.deepEqual(requested.at(-1), '/api/v1/masters/activities')
+  await assert.rejects(workspace({ ...admin, rights: [] }, { action: 'choiceListOptions' }), { status: 403 })
+  offline = true
+  const unreachable = await workspace(admin, { action: 'choiceListOptions' })
+  assert.equal(unreachable.types, null)
+  assert.match(unreachable.error, /could not supply the activity master/)
+  assert.equal(unreachable.lists.length, 5)
 })
 
 test('a transfer moves both cycles of submission history to the new district while preserving each frozen location',async t=>{

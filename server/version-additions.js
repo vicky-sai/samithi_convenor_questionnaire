@@ -9,6 +9,9 @@ import { writeQuestionRule, cycleQuestionRules } from './question-assessment-sto
 import { validateCycleQuestions } from './cycle-questionnaire.js'
 import { choiceFields, masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { label } from '../src/framework.js'
+import { choiceListIssue } from '../src/data/choice-lists.js'
+import { displayCode } from '../src/data/definition-codes.js'
+import { readChoiceLists } from './choice-lists.js'
 
 const problem = (status, message) => Object.assign(Error(message), { status })
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -144,6 +147,12 @@ export async function addFromDraft(b, actor) {
       if (!match) throw problem(400, 'Choose options that are new in the draft.')
       return match
     })
+    const listIssue = choiceListIssue(
+      questionIds.map((id) => c.source.questions.find((x) => x.id === id)),
+      (await readChoiceLists(q)).lists,
+      displayCode,
+    )
+    if (listIssue) throw problem(409, listIssue)
     // The version as it is, plus the chosen additions at the end of their lists.
     const merged = structuredClone(c.published)
     for (const id of questionIds)

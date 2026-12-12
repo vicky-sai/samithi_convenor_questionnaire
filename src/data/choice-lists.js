@@ -94,3 +94,40 @@ export function listChoices(types, lists) {
   }
   return choices
 }
+
+// The list code in a source path such as activityMasters.spiritual, or null for other paths.
+export const listCode = (path) =>
+  typeof path === 'string' && path.startsWith('activityMasters.') ? path.slice('activityMasters.'.length) : null
+
+// Whether a question or any of its fields adds choices from a list.
+export const usesChoiceList = (items) =>
+  (items || []).some((item) => listCode(item.optionsSource) != null || usesChoiceList(item.fields))
+
+// Publishing refuses an answer that adds choices from a list that is missing or inactive.
+export function choiceListIssue(questions, lists, name = (question) => question.id) {
+  const byCode = new Map(lists.map((list) => [list.code, list]))
+  function visit(field, question) {
+    if (field.active === false) return ''
+    const code = listCode(field.optionsSource)
+    if (code != null) {
+      const where = name(question) + (field === question ? '' : ' · ' + (field.label?.en?.trim() || field.id))
+      const list = byCode.get(code)
+      if (!list)
+        return where + ' adds choices from ' + field.optionsSource +
+          ', which is not a Sai Connect choice list. Choose a list for this answer.'
+      if (!list.active)
+        return where + ' adds choices from ' + list.name +
+          ', which is inactive. Choose another list for this answer or activate it under Integration settings.'
+    }
+    for (const child of field.fields || []) {
+      const issue = visit(child, question)
+      if (issue) return issue
+    }
+    return ''
+  }
+  for (const question of questions) {
+    const issue = visit(question, question)
+    if (issue) return issue
+  }
+  return ''
+}

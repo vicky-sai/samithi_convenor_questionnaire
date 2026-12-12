@@ -59,6 +59,8 @@ import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
+import { ChoiceListPicker, ChoiceListProvider, useListPreview } from './ChoiceListPicker.jsx'
+import { usesChoiceList } from './data/choice-lists.js'
 import { PortalSettings } from './PortalSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
@@ -838,6 +840,10 @@ function ValueEditor({
         <details className="fa-disclosure" open>
           <summary>Answer choices ({item.options?.length || 0})</summary>
           <OptionsEditor item={item} change={change} locale={locale} />
+          {nested && (
+            <ChoiceListPicker value={item.optionsSource}
+              onChange={(v) => update('optionsSource', v)} />
+          )}
         </details>
       )}
       {['decimal', 'number'].includes(item.type) && (
@@ -945,16 +951,6 @@ function ValueEditor({
               choices={preceding}
               change={(v) => update('when', v)}
             />}
-            {['choice', 'multi'].includes(item.type) && (
-              <Field label="Where Sai Connect lists the choices">
-                <input
-                  value={item.optionsSource || ''}
-                  onChange={(e) =>
-                    update('optionsSource', e.target.value || undefined)
-                  }
-                />
-              </Field>
-            )}
             {(['number', 'decimal', 'date'].includes(item.type) || item.maxField || item.maxFields || item.totalOf) && (
               <>
                 {ruleFields('Answer code that sets the maximum', 'maxField', siblings.filter(f => item.type === 'date' ? f.type === 'date' : numeric(f)),
@@ -1640,7 +1636,8 @@ function AnswerPreview({ question, catalog, preceding, label = 'Preview answer',
       check={check} setCheck={setCheck} onClose={() => setOpen(false)} />, document.body)}
   </>
 }
-function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers, source, setSource, check, setCheck, onClose }) {
+function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers, source: sample, setSource, check, setCheck, onClose }) {
+  const { source, note } = useListPreview(usesChoiceList([question]), sample)
   const bound = bindSources({ ...catalog, questions: [...preceding, question] }, source)
   const q = bound.questions.find(f => f.id === question.id) || question
   const references = new Set([q.maxField, ...(q.maxFields || [])])
@@ -1657,7 +1654,8 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
   return <SidePanel title="Preview answer" onClose={onClose}>
       <div className="fa-dialog-body fa-stack">
         {catalog.dataPoints?.length > 0 && <details><summary>Sample Sai Connect data</summary>
-          <SampleData catalog={catalog} source={source} change={setSource} /></details>}
+          <SampleData catalog={catalog} source={sample} change={setSource} /></details>}
+        {note && <small role="status">{note}</small>}
         {dependencies.map(f => <div key={f.id} className="fa-field"><strong>{title(f.label)}</strong>
           <FieldEditor q={f} source={source} value={sampleValue(f)} siblings={answers} definitions={preceding}
             change={v => setAnswers({ ...answers, [f.id]:v })} /></div>)}
@@ -1773,7 +1771,8 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
       setLoading(false)
     }
   }
-  const list = visible(bindSources(catalog, source), answers, source)
+  const listed = useListPreview(usesChoiceList(catalog.questions), source)
+  const list = visible(bindSources(catalog, listed.source), answers, listed.source)
   const position = Math.max(0, Math.min(index, list.length - 1))
   const q = list[position]
   return (
@@ -1813,6 +1812,7 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
           <SampleData catalog={catalog} source={source} change={setSource} />
         </details>
       )}
+      {listed.note && <small role="status">{listed.note}</small>}
       {q ? (
         <>
           <span className="fa-kicker">
@@ -1829,9 +1829,9 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
             key={q.id}
             q={q}
             lang={locale}
-            value={materialize(q, answers[q.id], source)}
+            value={materialize(q, answers[q.id], listed.source)}
             change={(v) => setAnswers({ ...answers, [q.id]: v })}
-            source={source}
+            source={listed.source}
           />
           <div className="fa-line">
             <Action disabled={!position} onClick={() => setIndex(position - 1)}>
@@ -2793,6 +2793,7 @@ export function FrameworkAdmin({
     </Field>
   )
   return (
+    <ChoiceListProvider api={api}>
     <section className="fa-workspace" aria-label="Framework administration">
       <nav ref={tabRow} className="fa-tabs" aria-label="Administration areas">
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -3431,6 +3432,7 @@ export function FrameworkAdmin({
         </SidePanel>
       )}
     </section>
+    </ChoiceListProvider>
   )
 }
 export default FrameworkAdmin

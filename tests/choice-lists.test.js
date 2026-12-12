@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   activityTypes,
+  choiceListIssue,
   choiceListsError,
+  listCode,
+  usesChoiceList,
   defaultChoiceLists,
   listChoices,
   suggestedListCode,
@@ -89,4 +92,26 @@ test('a new list code is suggested from its name', () => {
   assert.equal(suggestedListCode('Constructor', []), 'constructor-2')
   for (const name of ['SSS Centenary Celebrations', 'A'.repeat(80), 'Spiritual Activity'])
     assert.ok(validListCode(suggestedListCode(name, [])), name)
+})
+
+test('publishing refuses an answer whose list is missing or inactive', () => {
+  const lists = [...defaultChoiceLists.lists, { code: 'events', name: 'Events', types: [5], active: false }]
+  const field = (optionsSource, extra = {}) => ({ id: 'activity', label: { en: 'Activity' }, type: 'choice', optionsSource, ...extra })
+  const question = (fields, extra = {}) => ({ id: 'Q1', type: 'records', fields, ...extra })
+  assert.equal(listCode('activityMasters.spiritual'), 'spiritual')
+  assert.equal(listCode('activityMaster'), null)
+  assert.equal(listCode(undefined), null)
+  assert.equal(usesChoiceList([question([field('activityMasters.spiritual')])]), true)
+  assert.equal(usesChoiceList([question([{ id: 'g', type: 'group', fields: [field(undefined)] }])]), false)
+  assert.equal(choiceListIssue([question([field('activityMasters.spiritual')])], lists), '')
+  assert.equal(choiceListIssue([question([field('membership.total')])], lists), '')
+  assert.equal(
+    choiceListIssue([question([field('activityMasters.nope')])], lists, (q) => 'PR-' + q.id),
+    'PR-Q1 · Activity adds choices from activityMasters.nope, which is not a Sai Connect choice list. Choose a list for this answer.',
+  )
+  assert.match(choiceListIssue([question([{ id: 'g', type: 'group', fields: [field('activityMasters.events')] }])], lists),
+    /^Q1 · Activity adds choices from Events, which is inactive\./)
+  // Inactive answers and questions are not published, so they are not checked.
+  assert.equal(choiceListIssue([question([field('activityMasters.nope', { active: false })])], lists), '')
+  assert.equal(choiceListIssue([question([field('activityMasters.nope')], { active: false })], lists), '')
 })
