@@ -2645,6 +2645,20 @@ test('an opened cycle can change its questions, reopening affected submissions a
   assert.equal(Number(groups.n), 2)
   const [guidance] = await query('SELECT COUNT(*) AS n FROM question_assessment_guidance WHERE rule_id=?', [stored.id])
   assert.equal(Number(guidance.n), 1)
+  // A completed cycle can change settings but cannot gain questions.
+  const done = await admin('saveCycle', { cycle: { ...(await cycleOf()), status: 'closed' } })
+  assert.equal(done.statusCode, 200, done.body.error)
+  const finished = await cycleOf()
+  const base = finished.questionnaire.samithi
+  const { excluded, ...restored } = base['PA-01']
+  assert.equal(excluded, true)
+  const adding = await admin('saveCycle', { cycle: { ...finished, questionnaire: { samithi: { ...base, 'PA-01': restored } } } })
+  assert.equal(adding.statusCode, 400)
+  assert.match(adding.body.error, /cannot be added to a completed/)
+  const settings = await admin('saveCycle', {
+    cycle: { ...finished, questionnaire: { samithi: { ...base, 'PA-04': { ...base['PA-04'], answerOptions: { unknown: true, applicable: true } } } } },
+  })
+  assert.equal(settings.statusCode, 200, settings.body.error)
 })
 
 test('a deactivated cycle refuses submissions and assessment, keeps its submissions read-only and can be reactivated', async (t) => {

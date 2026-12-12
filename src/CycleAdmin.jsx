@@ -515,6 +515,8 @@ export function CycleAdmin({
                 change={(value) => set('questionnaire', value)}
                 frozen={!configure || previous?.id === 'initial' || previous?.status === 'archived'}
                 criteriaLocked={!assessment || previous?.id === 'initial' || previous?.status === 'archived'}
+                noAdditions={previous?.status === 'closed' || draft.status === 'closed'}
+                saved={previous?.questionnaire || {}}
                 renderSettings={renderSettings}
               />
             )}

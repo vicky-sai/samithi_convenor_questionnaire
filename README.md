@@ -185,7 +185,7 @@ In **Administration → Assessment cycles**, choose **Add cycle** and work throu
 | --- | --- | --- |
 | `draft` | Draft | Dates, versions, questions and coverage can change |
 | `open` | In progress | Opened by an account with publishing permission. The reporting period and versions are fixed. Questions and settings can still change within those versions. Coverage can only grow with units from the linked snapshot. Convenors enter answers within the submission window. |
-| `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. |
+| `closed` | Completed | No further entry. Responses remain available for review and question assessment can run. Questions can be switched off and their settings changed, but no question can be added, because no one can answer it. |
 | `archived` | Archived | Historical cycle |
 
 | Date | Purpose | Rule |
