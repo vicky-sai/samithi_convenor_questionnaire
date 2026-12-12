@@ -12,11 +12,14 @@ import {
   normaliseSaiId,
   memberIdentifier,
   validRulePermission,
+  assignmentPermission,
 } from '../src/data/sai-access.js'
 import { questionLanguages } from './question-languages.js'
 import { adminPermissions, currentRights } from '../src/data/permissions.js'
 
 const positiveId = (v) => checkedId(v, 9007199254740991n)
+const levelPermissionMessage =
+  'Mark each selected designation or role to fill and submit the questionnaire, view submissions and the submission tracker, or both.'
 const text = (v, max) =>
   typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max
 const ruleSelect =
@@ -94,12 +97,23 @@ async function saveRule(profile, item, toggleOnly) {
     throw problem(400, 'Choose a valid rule and status.')
   let rule
   if (!toggleOnly) {
-    if (!validRulePermission(item))
+    // Above units each designation or role is marked to fill, view or both; one without
+    // marks takes the rule's. The rule fills when any of them fills and views when any views.
+    const marks =
+      item.scopeKind !== 'unit' && Array.isArray(item.assignments) && item.assignments.length
+        ? item.assignments.map((entry) => assignmentPermission(item, entry))
+        : null
+    if (marks?.some((m) => !m.canFill && !m.canView))
+      throw problem(400, levelPermissionMessage)
+    const permission = marks
+      ? { canFill: marks.some((m) => m.canFill), canView: marks.some((m) => m.canView) }
+      : { canFill: item.canFill, canView: item.canView }
+    if (!validRulePermission({ scopeKind: item.scopeKind, ...permission }))
       throw problem(
         400,
         item.scopeKind === 'unit'
           ? 'Samithi / Bhajan Mandali assignments require fill and submit permission.'
-          : 'Choose what national, state and district assignments may do: fill and submit their own questionnaire, view submissions and the submission tracker, or both.',
+          : levelPermissionMessage,
       )
     if (
       !text(item.name, 160) ||
@@ -117,7 +131,7 @@ async function saveRule(profile, item, toggleOnly) {
       Boolean(item.reviewOnly),
     )
     const selected = new Map()
-    for (const entry of item.assignments) {
+    for (const [i, entry] of item.assignments.entries()) {
       const match = catalogue.find(
         (r) =>
           r.sourceType === entry?.sourceType && r.sourceId === entry?.sourceId,
@@ -127,14 +141,15 @@ async function saveRule(profile, item, toggleOnly) {
           400,
           'Choose assignments available at the selected level.',
         )
-      selected.set(match.sourceType + ':' + match.sourceId, match)
+      selected.set(match.sourceType + ':' + match.sourceId, marks ? { ...match, ...marks[i] } : match)
     }
+    const assignments = [...selected.values()]
     rule = {
       name: item.name.trim(),
       scopeKind: item.scopeKind,
-      assignments: [...selected.values()],
-      canFill: item.canFill,
-      canView: item.canView,
+      assignments,
+      canFill: marks ? assignments.some((a) => a.canFill) : permission.canFill,
+      canView: marks ? assignments.some((a) => a.canView) : permission.canView,
       reviewOnly: Number(item.reviewOnly),
       active: item.active,
     }
@@ -392,10 +407,11 @@ export function memberRoleChoices(member, rules) {
       const id = [assignment.sourceType, assignment.sourceId, assignment.key].join('/')
       const designation = assignment.name || entry.name
       const name = [designation, scopeNames[rule.scopeKind], assignment.localeName].filter(Boolean).join(' · ')
-      // Above units, viewing and answering the body's own questionnaire are granted separately.
-      if (rule.scopeKind === 'unit' || rule.canView)
+      // Above units, each designation or role is marked to view, to answer its body's own questionnaire, or both.
+      const { canFill, canView } = assignmentPermission(rule, entry)
+      if (rule.scopeKind === 'unit' || canView)
         choices.set(id, { id, assignment, designation, scopeKind: rule.scopeKind, name })
-      if (rule.scopeKind !== 'unit' && rule.canFill)
+      if (rule.scopeKind !== 'unit' && canFill)
         choices.set(id + '/fill', { id: id + '/fill', assignment, designation, scopeKind: rule.scopeKind, fill: true,
           name: 'Fill questionnaire · ' + name })
     }
@@ -420,22 +436,25 @@ export function matchedScopes(member, rules, hierarchy, includeInactiveViewers =
   for (const assignment of member.assignments) {
     const node = byKey.get(assignment.key)
     if (!node || (node.active === false && (!includeInactiveViewers || node.kind === 'unit'))) continue
+    const entryOf = (rule) =>
+      rule.assignments.find(
+        (a) =>
+          a.sourceType === assignment.sourceType &&
+          a.sourceId === assignment.sourceId,
+      )
     const matching = rules.filter(
       (rule) =>
         rule.active &&
         rule.scopeKind === node.kind &&
         (rule.reviewOnly || node.level === saiAdminLevelIds[rule.scopeKind]) &&
-        rule.assignments.some(
-          (a) =>
-            a.sourceType === assignment.sourceType &&
-            a.sourceId === assignment.sourceId,
-        ),
+        entryOf(rule),
     )
-    const grants = matching.filter(rule => node.kind === 'unit' ? rule.canFill && !rule.canView : rule.canView)
+    const allows = (rule) => assignmentPermission(rule, entryOf(rule))
+    const grants = matching.filter(rule => node.kind === 'unit' ? rule.canFill && !rule.canView : allows(rule).canView)
     if (grants.length) add(node.kind === 'unit' ? respondent : viewer, node, grants, assignment)
-    // Above units, a rule that fills answers the body's own questionnaire, whether or not it views.
-    // The body must be active.
-    const fills = node.kind === 'unit' || node.active === false ? [] : matching.filter((rule) => rule.canFill)
+    // Above units, a designation or role marked to fill answers the body's own questionnaire,
+    // whether or not it views. The body must be active.
+    const fills = node.kind === 'unit' || node.active === false ? [] : matching.filter((rule) => allows(rule).canFill)
     if (fills.length) add(levelRespondent, node, fills, assignment)
   }
   return {

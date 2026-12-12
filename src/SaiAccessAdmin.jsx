@@ -5,6 +5,7 @@ import {
   memberIdentifier,
   scopeNames,
   validRulePermission,
+  assignmentPermission,
 } from './data/sai-access.js'
 import { adminPermissions } from './data/permissions.js'
 import { PermissionList } from './PermissionList.jsx'
@@ -54,23 +55,57 @@ function RuleFields({ item, edit, api }) {
   }, [api, key, attempt])
   const result = catalogue?.key === key ? catalogue : null
   const selected = new Set(item.assignments.map(assignmentKey))
+  // Above units each designation or role is marked to fill, view or both.
+  const perEntry = item.scopeKind !== 'unit'
+  const level = scopeNames[item.scopeKind].toLowerCase()
+  const marksOf = (entry) =>
+    item.assignments.find((a) => assignmentKey(a) === assignmentKey(entry))
+  // The rule fills when any of its designations or roles fills, and views when any views.
+  const withAssignments = (assignments) =>
+    edit({
+      ...item,
+      assignments,
+      ...(perEntry && {
+        canFill: assignments.some((a) => a.canFill),
+        canView: assignments.some((a) => a.canView),
+      }),
+    })
   const changeLevel = (scopeKind) =>
     edit({
       ...item,
       scopeKind,
       assignments: [],
       canFill: scopeKind === 'unit',
-      canView: scopeKind !== 'unit',
+      canView: false,
     })
   const setAssignment = (entry, on) =>
-    edit({
-      ...item,
-      assignments: on
+    withAssignments(
+      on
         ? [...item.assignments, entry]
         : item.assignments.filter(
             (a) => assignmentKey(a) !== assignmentKey(entry),
           ),
-    })
+    )
+  // A designation or role with neither mark is not part of the rule.
+  const setMark = (entry, field, on) => {
+    const current = marksOf(entry)
+    const next = {
+      ...entry,
+      canFill: Boolean(current?.canFill),
+      canView: Boolean(current?.canView),
+      [field]: on,
+    }
+    const keep = next.canFill || next.canView
+    withAssignments(
+      current
+        ? item.assignments.flatMap((a) =>
+            assignmentKey(a) === assignmentKey(entry) ? (keep ? [next] : []) : [a],
+          )
+        : keep
+          ? [...item.assignments, next]
+          : item.assignments,
+    )
+  }
   return (
     <>
       <p className="fa-note">
@@ -90,6 +125,17 @@ function RuleFields({ item, edit, api }) {
           ))}
         </select>
       </label>
+      {perEntry && (
+        <div className="fa-field">
+          <span>Permission within the assigned jurisdiction</span>
+          <small>
+            Mark each designation or role. <strong>Fill</strong>: fill and submit the {level}{' '}
+            questionnaire for their own{' '}
+            {item.scopeKind === 'national' ? 'national body' : level} only, in assessment cycles of this
+            level. <strong>View</strong>: view submissions and the submission tracker.
+          </small>
+        </div>
+      )}
       {!result && <p role="status">Loading assignments…</p>}
       {result?.error && (
         <p role="alert">
@@ -111,6 +157,46 @@ function RuleFields({ item, edit, api }) {
               a.sourceType === type &&
               !available.some((entry) => entry.sourceId === a.sourceId),
           )
+          if (perEntry)
+            return (
+              <fieldset key={type} className="fa-checks access-rule-matrix">
+                <legend>{heading}</legend>
+                {available.length + missing.length > 0 && (
+                  <div className="access-rule-matrix-row access-rule-matrix-head" aria-hidden="true">
+                    <span />
+                    <span>Fill</span>
+                    <span>View</span>
+                  </div>
+                )}
+                {available.concat(missing).map((a) => {
+                  const marks = marksOf(a)
+                  return (
+                    <div className="access-rule-matrix-row" key={assignmentKey(a)}>
+                      <span>{a.name}{missing.includes(a) && ' · Unavailable'}</span>
+                      <label className="access-rule-mark">
+                        <input
+                          type="checkbox"
+                          aria-label={'Fill and submit the ' + level + ' questionnaire · ' + a.name}
+                          checked={Boolean(marks?.canFill)}
+                          onChange={(e) => setMark(a, 'canFill', e.target.checked)}
+                        />
+                      </label>
+                      <label className="access-rule-mark">
+                        <input
+                          type="checkbox"
+                          aria-label={'View submissions and submission tracker · ' + a.name}
+                          checked={Boolean(marks?.canView)}
+                          onChange={(e) => setMark(a, 'canView', e.target.checked)}
+                        />
+                      </label>
+                    </div>
+                  )
+                })}
+                {!available.length && (
+                  <small>No assignments available at this level.</small>
+                )}
+              </fieldset>
+            )
           return (
             <fieldset key={type} className="fa-checks access-rule-choices">
               <legend>{heading}</legend>
@@ -130,39 +216,12 @@ function RuleFields({ item, edit, api }) {
             </fieldset>
           )
         })}
-      {item.scopeKind === 'unit' ? (
+      {item.scopeKind === 'unit' && (
         <div className="fa-field">
           <span>Permission within the assigned jurisdiction</span>
           <strong>Fill and submit questionnaire</strong>
           <small>Members can also view their unit’s submitted responses.</small>
         </div>
-      ) : (
-        <fieldset className="fa-checks access-rule-permissions">
-          <legend>Permission within the assigned jurisdiction</legend>
-          <label className="fa-tick">
-            <input
-              type="checkbox"
-              checked={item.canFill}
-              onChange={(e) => edit({ ...item, canFill: e.target.checked })}
-            />
-            <span>Fill and submit the {scopeNames[item.scopeKind].toLowerCase()} questionnaire</span>
-          </label>
-          <small>
-            For assessment cycles of this level. Members answer for their own{' '}
-            {item.scopeKind === 'national' ? 'national body' : scopeNames[item.scopeKind].toLowerCase()} only.
-          </small>
-          <label className="fa-tick">
-            <input
-              type="checkbox"
-              checked={item.canView}
-              onChange={(e) => edit({ ...item, canView: e.target.checked })}
-            />
-            <span>View submissions and submission tracker</span>
-          </label>
-          {!item.canFill && !item.canView && (
-            <small role="alert">Choose at least one permission.</small>
-          )}
-        </fieldset>
       )}
     </>
   )
@@ -260,18 +319,21 @@ export function SaiAccessAdmin({ api }) {
       ].filter(Boolean).join(' · ')
     if (tab === 'roles')
       return describeFeatures(row)
+    // Above units, list who fills and who views; a unit rule lists its assignments.
+    const lines = row.scopeKind === 'unit'
+      ? Object.entries(assignmentGroups).map(([type, heading]) =>
+          [heading, row.assignments.filter((a) => a.sourceType === type)])
+      : [['Fill and submit', 'canFill'], ['View submissions and tracker', 'canView']].map(([label, field]) =>
+          [label, row.assignments.filter((a) => assignmentPermission(row, a)[field])])
     return (
       <span className="access-rule-summary">
         <span>{[
           scopeNames[row.scopeKind],
-          row.canFill && 'Fill and submit',
-          row.canView && 'View submissions and tracker',
+          row.scopeKind === 'unit' && 'Fill and submit',
           row.reviewOnly && 'Review only',
         ].filter(Boolean).join(' · ')}</span>
-        {Object.entries(assignmentGroups).map(([type, heading]) => {
-          const names = row.assignments.filter((a) => a.sourceType === type).map((a) => a.name)
-          return names.length > 0 && <span key={type}><strong>{heading}</strong> · {names.join(', ')}</span>
-        })}
+        {lines.map(([label, entries]) =>
+          entries.length > 0 && <span key={label}><strong>{label}</strong> · {entries.map((a) => a.name).join(', ')}</span>)}
       </span>
     )
   }
@@ -399,6 +461,10 @@ export function SaiAccessAdmin({ api }) {
                     ...(tab === 'rules' && {
                       canFill: row.scopeKind === 'unit' || Boolean(row.canFill),
                       canView: row.scopeKind !== 'unit' && Boolean(row.canView),
+                      // Rules saved before per-designation marks give each entry the rule's.
+                      ...(row.scopeKind !== 'unit' && {
+                        assignments: row.assignments.map((a) => ({ ...a, ...assignmentPermission(row, a) })),
+                      }),
                     }),
                   })
                 }}

@@ -409,12 +409,38 @@
   line-height: 1.4;
 }
 .access-rule-choices .fa-tick input { margin: .15em 0 0; }
-/* Fill and view are ticked separately above units; each note sits under its tick. */
-.access-rule-permissions { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-.access-rule-permissions small {
-  margin: -.25rem 0 .25rem 24px;
-  color: var(--fa-muted);
+/* Above units each designation or role has its own Fill and View ticks. */
+.access-rule-matrix { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.access-rule-matrix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.25rem 3.25rem;
+  align-items: center;
+  gap: .5rem;
+  padding: .35rem 0;
+  border-top: 1px solid var(--fa-stroke);
+  font-size: .92rem;
   line-height: 1.4;
+}
+.access-rule-matrix-row > span:first-child { overflow-wrap: anywhere; }
+.access-rule-matrix-head {
+  border-top: 0;
+  padding-top: 0;
+  color: var(--fa-muted);
+  font-size: .8rem;
+  font-weight: 600;
+  text-align: center;
+}
+.access-rule-mark {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.access-rule-mark input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--fa-accent);
 }
 .access-rule-choices .fa-tick span,
 .access-rule-summary {
