@@ -1,10 +1,11 @@
 // Master default gradation rules in the Frameworks tab: one configuration per
 // category for each framework version, edited only while the version is a draft.
-import { query, transaction } from './database.js'
+import { json, query, transaction } from './database.js'
 import { readCatalog } from './catalog-store.js'
+import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { levelOf } from '../src/data/admin-levels.js'
 import { configIssues } from '../src/data/gradation.js'
-import { readGradeConfig, saveGradeConfig } from './gradation-store.js'
+import { configRow, readGradeConfig, saveGradeConfig } from './gradation-store.js'
 
 const fail = (status, message, extra = {}) => {
   throw Object.assign(new Error(message), { status, ...extra })
@@ -92,4 +93,121 @@ export async function publishIssues(master, editionId, catalog) {
       issues.push(...configIssues(config, catalog, false).errors.map((m) => `Gradation for ${c.name} · ${m}`))
   }
   return issues
+}
+
+// ---- Cycles -------------------------------------------------------------------------
+// A cycle category uses its bound version's master defaults until it has rules of its own.
+
+async function cycleRow(q, cycleId, lock = false) {
+  if (typeof cycleId !== 'string') fail(400, 'Choose an assessment cycle.')
+  const [cycle] = await q(
+    `SELECT AssessmentCycleID AS id,source_code AS code,name,status,JSON_EXTRACT(policy,'$.questionnaire') AS questionnaire
+    FROM assessment_cycle WHERE source_code=?${lock ? ' FOR UPDATE' : ''}`,
+    [cycleId],
+  )
+  if (!cycle) fail(404, 'Assessment cycle was not found.', { stale: true })
+  return cycle
+}
+// The categories a cycle binds, with the framework version each one uses.
+export async function cycleBindings(q, cycle) {
+  return q(
+    `SELECT b.category_id,c.code,COALESCE((SELECT x.portal_label FROM framework x WHERE x.category_id=c.id ORDER BY x.id LIMIT 1),c.code) AS name,
+    b.version_id,v.version_no,f.code AS source
+    FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework f ON f.id=b.framework_id
+    JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=? ORDER BY c.code`,
+    [cycle],
+  )
+}
+// The questions, settings and pillars a cycle category grades.
+export async function cycleCatalog(q, cycle, binding) {
+  const [version] = await q('SELECT * FROM framework_version WHERE id=?', [binding.version_id])
+  const rules = json(cycle.questionnaire) || {}
+  return applyCycleQuestions(await readCatalog(q, version), rules[binding.code])
+}
+// The rules a cycle category grades with: its own, else its version's master defaults.
+export async function effectiveGradeConfig(q, cycle, binding) {
+  const own = await readGradeConfig(q, { cycle: cycle.id, category: binding.category_id, version: binding.version_id })
+  return own
+    ? { config: own, source: 'cycle' }
+    : { config: await readGradeConfig(q, { version: binding.version_id, category: binding.category_id }), source: 'master' }
+}
+
+export function cycleGradationView(cycleId, canEdit) {
+  return transaction(async (q) => {
+    const cycle = await cycleRow(q, cycleId)
+    const bound = await cycleBindings(q, cycle.id)
+    const categories = []
+    for (const b of bound)
+      categories.push({
+        id: b.code,
+        name: b.name,
+        source: b.source,
+        version: b.version_no,
+        own: await readGradeConfig(q, { cycle: cycle.id, category: b.category_id, version: b.version_id }),
+        master: await readGradeConfig(q, { version: b.version_id, category: b.category_id }),
+      })
+    // Other cycles of the same level with rules of their own can be copied from.
+    const level = levelOf(bound[0]?.code || '')
+    const sources = (
+      await q(
+        `SELECT c.source_code AS cycleId,c.name,cat.code AS category FROM grade_config g
+        JOIN assessment_cycle c ON c.AssessmentCycleID=g.cycle_id JOIN category cat ON cat.id=g.category_id
+        WHERE g.cycle_id<>? ORDER BY c.reference_start DESC,c.AssessmentCycleID DESC,cat.code`,
+        [cycle.id],
+      )
+    ).filter((r) => levelOf(r.category) === level)
+    return { editable: canEdit && cycle.status !== 'ARCHIVED', categories, sources }
+  }, true)
+}
+
+// Save a cycle category's own rules, or remove them (config null) to use the master defaults again.
+export function saveCycleGradation(b, actor) {
+  return transaction(async (q) => {
+    const cycle = await cycleRow(q, b.cycleId, true)
+    if (cycle.status === 'ARCHIVED') fail(400, 'An archived cycle keeps its gradation rules.')
+    const binding = (await cycleBindings(q, cycle.id)).find((x) => x.code === b.category)
+    if (!binding) fail(400, 'Choose a category of this cycle.')
+    if (b.revision != null && !Number.isSafeInteger(b.revision)) fail(400, 'Reload the gradation rules and try again.')
+    const where = { cycle: cycle.id, category: binding.category_id, version: binding.version_id }
+    let revision = null,
+      config = null
+    if (b.config === null) {
+      const row = await configRow(q, where, true)
+      if ((row?.revision ?? null) !== (b.revision ?? null))
+        fail(409, 'The gradation rules were changed in another session. Reload and try again.', { stale: true })
+      if (row) await q('DELETE FROM grade_config WHERE id=?', [row.id])
+    } else {
+      const saved = await saveGradeConfig(q, where, b.config, b.revision ?? null, await cycleCatalog(q, cycle, binding))
+      revision = saved.revision
+      config = saved.config
+    }
+    await q(
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail,details)
+      SELECT id,?,'CYCLE',?,?,? FROM app_user WHERE external_subject=?`,
+      [
+        config ? 'Saved gradation rules' : 'Returned to the master gradation rules',
+        cycle.code,
+        (binding.name + (config ? ' · revision ' + revision : '')).slice(0, 512),
+        JSON.stringify({ category: binding.code, revision, rules: config }),
+        actor,
+      ],
+    )
+    return { revision, config: config && (await readGradeConfig(q, where)) }
+  })
+}
+
+// Errors in the rules each category of a cycle grades with, against its current
+// questions and settings. Reported after a cycle is saved; runs refuse them.
+export function cycleGradationIssues(cycleId) {
+  return transaction(async (q) => {
+    const cycle = await cycleRow(q, cycleId)
+    const issues = []
+    for (const binding of await cycleBindings(q, cycle.id)) {
+      const { config } = await effectiveGradeConfig(q, cycle, binding)
+      if (!config) continue
+      const [first] = configIssues(config, await cycleCatalog(q, cycle, binding), false).errors
+      if (first) issues.push(`${binding.name} · ${first}`)
+    }
+    return issues
+  }, true)
 }

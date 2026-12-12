@@ -5,7 +5,7 @@ import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submi
 import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
-import { gradationView, publishIssues, saveGradation } from './gradation-admin.js'
+import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1299,6 +1299,15 @@ export async function workspace(p, b) {
     requireRight(p, 'assessment')
     return saveGradation(await selectedMaster(b), b, p.phone)
   }
+  // A cycle's own gradation rules, per category.
+  if (b.action === 'cycleGradation') {
+    requireAny(p, ['cycles', 'assessment', 'publish'])
+    return cycleGradationView(b.cycleId, permits(p, 'assessment'))
+  }
+  if (b.action === 'saveCycleGradation') {
+    requireRight(p, 'assessment')
+    return saveCycleGradation(b, p.phone)
+  }
   if (b.action === 'cycleMaster') {
     requireAny(p, ['cycles', 'assessment'])
     const catalog =
@@ -1345,10 +1354,14 @@ export async function workspace(p, b) {
   }
   if (b.action === 'saveCycle') {
     requireAny(p, ['cycles', 'assessment'])
-    return saveCycle(b.cycle, p.phone, undefined, {
+    const result = await saveCycle(b.cycle, p.phone, undefined, {
       authorise: (needs) => requireAll(p, needs.size ? needs : ['cycles']),
       reopenAffected: (q, change) => reopenAffected(q, p, change),
     })
+    // Changed questions can leave gradation rules naming indicators no longer graded.
+    // The cycle is already saved, so this advisory check never fails the request.
+    const gradationIssues = await cycleGradationIssues(result.id).catch(() => [])
+    return gradationIssues.length ? { ...result, gradationIssues } : result
   }
   if (b.action === 'extendCycleClose') {
     requireRight(p, 'cycles')

@@ -154,3 +154,37 @@ test('master gradation rules are kept per category on working drafts and checked
   assert.equal(published.editable, false)
   assert.deepEqual(cleanConfig(published.configs.samithi), cleanConfig(fixed))
 })
+
+test('a cycle category uses its own rules once given them, and can return to the master defaults', async () => {
+  const view = await act('cycleGradation', { cycleId: 'initial' })
+  assert.deepEqual(view.categories.map((c) => [c.id, c.version, c.own, c.master]), [
+    ['bhajan-mandali', 1, null, null],
+    ['samithi', 1, null, null],
+  ])
+  assert.equal(view.editable, true)
+  const config = {
+    pillars: { FV: { graded: false, includeInOverall: false } },
+    sets: [{ level: 'PILLAR', pillar: null, fallback: 'C', rules: [rule('A', 1, [condition('a', 'completeness', { members: [], value: 100 })])], guidance: [] }],
+  }
+  const save = (body, user) => act('saveCycleGradation', { cycleId: 'initial', category: 'samithi', revision: null, config, ...body }, user)
+  // Version 1 assesses no indicators, so a rule cannot name one.
+  const named = structuredClone(config)
+  named.sets.push({ level: 'PILLAR', pillar: 'MP', fallback: 'NONE', guidance: [],
+    rules: [rule('A', 1, [condition('m', 'indicatorOutcome', { subject: 'MP-01', members: [], operator: 'eq', value: 'F' })])] })
+  await rejects(save({ config: named }), 400, /MP-01 is not assessed/)
+  await rejects(save({ category: 'district' }), 400)
+  await rejects(save({}, { role: 'admin', rights: ['cycles'], phone: '9000000109' }), 403)
+  const saved = await save()
+  assert.equal(saved.revision, 1)
+  assert.deepEqual(cleanConfig(saved.config), cleanConfig(config))
+  await rejects(save(), 409)
+  const own = (await act('cycleGradation', { cycleId: 'initial' })).categories.find((c) => c.id === 'samithi').own
+  assert.deepEqual(cleanConfig(own), cleanConfig(config))
+  await rejects(save({ config: null }), 409)
+  assert.deepEqual(await save({ config: null, revision: 1 }), { revision: null, config: null })
+  assert.equal((await act('cycleGradation', { cycleId: 'initial' })).categories.find((c) => c.id === 'samithi').own, null)
+  assert.deepEqual(
+    (await query("SELECT action_code AS a FROM audit_event WHERE object_type='CYCLE' AND object_id='initial' AND action_code LIKE '%gradation%' ORDER BY id")).map((r) => r.a),
+    ['Saved gradation rules', 'Returned to the master gradation rules'],
+  )
+})
