@@ -11,7 +11,9 @@ import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues,
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
-import { saiConnectSnapshot } from './sai-connect.js'
+import { activityMaster, saiConnectSnapshot } from './sai-connect.js'
+import { readChoiceLists, saveChoiceLists } from './choice-lists.js'
+import { activityTypes, choiceListIssue, endpointError } from '../src/data/choice-lists.js'
 import {
   snapshotActions,
   snapshotAction,
@@ -68,6 +70,8 @@ import {
   sourceLocked,
 } from '../src/framework.js'
 
+// Sai Connect choice lists, under Integration settings.
+const choiceListActions = ['getChoiceLists', 'saveChoiceLists', 'checkActivityMaster']
 export function reject(status, message) {
   throw Object.assign(new Error(message), { status })
 }
@@ -935,6 +939,8 @@ async function manage(p, b, cycle) {
     } else {
       if (!f.draft) reject(400, 'Save a draft before publishing.')
       validateCatalog(f.draft, null, true)
+      const listIssue = choiceListIssue(f.draft.questions, (await readChoiceLists()).lists, displayCode)
+      if (listIssue) reject(400, listIssue)
       const gradeIssues = await publishIssues(id, b.editionId, f.draft)
       if (gradeIssues.length) reject(400, gradeIssues[0])
       const missing = missingQuestionTranslation(
@@ -1315,6 +1321,17 @@ export async function workspace(p, b) {
     requireRight(p, 'frameworks')
     return manageMasterDraft(b, p.phone, await selectedMaster(b))
   }
+  if (b.action === 'choiceListOptions') {
+    // The question editor's Sai Connect lists, with the activities each adds when Sai Connect answers.
+    if (!permitsAny(p, editRights)) reject(403, 'Framework access required.')
+    const { endpoint, lists } = await readChoiceLists()
+    try {
+      return { lists, types: activityTypes(await activityMaster(endpoint)) }
+    } catch (error) {
+      if (error.status !== 503) throw error
+      return { lists, types: null, error: error.message }
+    }
+  }
   if (b.action === 'masterVersions') {
     if (!permitsAny(p, editRights))
       reject(403, 'Framework access required.')
@@ -1359,9 +1376,18 @@ export async function workspace(p, b) {
     if (!catalog) reject(404, 'Published framework version was not found.')
     return { catalog }
   }
-  if (['getOrganisationEndpoint', 'saveOrganisationEndpoint'].includes(b.action)) {
+  if (['getOrganisationEndpoint', 'saveOrganisationEndpoint', ...choiceListActions].includes(b.action)) {
     requireRight(p, p.role==='delegated'?'integrations':'cycles')
     if (p.role !== 'admin' && !(p.role==='delegated' && permits(p,'integrations'))) reject(403, 'System administrator access is required for integration settings.')
+    if (b.action === 'getChoiceLists') return readChoiceLists()
+    if (b.action === 'saveChoiceLists') return saveChoiceLists(b, p.phone)
+    if (b.action === 'checkActivityMaster') {
+      // Checks the endpoint being edited, before it is saved.
+      const endpoint = b.endpoint ?? (await readChoiceLists()).endpoint
+      const error = endpointError(endpoint)
+      if (error) reject(400, error)
+      return { types: activityTypes(await activityMaster(endpoint)) }
+    }
     return organisationEndpointSettings(b, p.phone)
   }
   if (snapshotActions.includes(b.action)) {

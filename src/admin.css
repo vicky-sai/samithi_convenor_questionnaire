@@ -1502,7 +1502,8 @@ label.fa-permission-row { cursor: pointer; }
 .org-cycle-source button.primary { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
 .fa-answer-question p { margin: .25rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .fa-answer-question small, .qa-condition-help { color: var(--fa-muted); font-weight: 400; }
-.qa-condition-help { display: block; margin-top: .25rem; line-height: 1.45; }
+/* The global summary small rule floats it right; floating, it overlapped and squeezed the conditions below. */
+.qa-condition-help { display: block; float: none; margin-top: .25rem; line-height: 1.45; }
 @media (max-width: 640px) {
   .fa-cycle-progress button { flex-direction: column; align-items: center; text-align: center; padding: .55rem .2rem; font-size: .8rem; }
   .fa-cycle-progress button span { flex: none; width: 1.6rem; }

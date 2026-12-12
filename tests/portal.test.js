@@ -2171,6 +2171,7 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
         success: true,
         activityMaster: [
           {
+            activityTypeId: 1,
             activityTypeName: 'Spiritual Activity',
             activities: [
               { activityId: 10, activityName: 'Active choice', isActive: true },
