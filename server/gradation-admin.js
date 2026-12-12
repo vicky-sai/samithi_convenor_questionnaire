@@ -4,12 +4,17 @@ import { json, query, transaction } from './database.js'
 import { readCatalog } from './catalog-store.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { levelOf } from '../src/data/admin-levels.js'
+import { categoryName } from '../src/data/tracker-category.js'
 import { cleanConfig, configIssues } from '../src/data/gradation.js'
 import { configRow, gradedLevels, readGradeConfig, saveGradeConfig, supersedeGradation } from './gradation-store.js'
 
 const fail = (status, message, extra = {}) => {
   throw Object.assign(new Error(message), { status, ...extra })
 }
+
+// The portal's name for a category, such as Bhajan Mandali, else its framework's label.
+// Unit categories share the master framework, so they have no label of their own.
+const named = (row) => ({ ...row, name: categoryName(row.code) === row.code ? row.name : categoryName(row.code) })
 
 // Unit categories share the master framework; every other level has a category of its own.
 export async function levelCategories(q, master) {
@@ -18,7 +23,7 @@ export async function levelCategories(q, master) {
     `SELECT c.id,c.code,COALESCE((SELECT f.portal_label FROM framework f WHERE f.category_id=c.id ORDER BY f.id LIMIT 1),c.code) AS name
     FROM category c WHERE c.active ORDER BY c.code`,
   )
-  return rows.filter((r) => levelOf(r.code) === level)
+  return rows.filter((r) => levelOf(r.code) === level).map(named)
 }
 
 async function edition(q, master, editionId, lock = false) {
@@ -110,13 +115,14 @@ async function cycleRow(q, cycleId, lock = false) {
 }
 // The categories a cycle binds, with the framework version each one uses.
 export async function cycleBindings(q, cycle) {
-  return q(
+  const rows = await q(
     `SELECT b.category_id,c.code,COALESCE((SELECT x.portal_label FROM framework x WHERE x.category_id=c.id ORDER BY x.id LIMIT 1),c.code) AS name,
     b.version_id,v.version_no,f.code AS source
     FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework f ON f.id=b.framework_id
     JOIN framework_version v ON v.id=b.version_id WHERE b.cycle_id=? ORDER BY c.code`,
     [cycle],
   )
+  return rows.map(named)
 }
 // The questions, settings and pillars a cycle category grades.
 export async function cycleCatalog(q, cycle, binding) {
