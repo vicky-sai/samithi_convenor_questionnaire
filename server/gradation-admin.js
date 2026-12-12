@@ -4,8 +4,8 @@ import { json, query, transaction } from './database.js'
 import { readCatalog } from './catalog-store.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { levelOf } from '../src/data/admin-levels.js'
-import { configIssues } from '../src/data/gradation.js'
-import { configRow, readGradeConfig, saveGradeConfig } from './gradation-store.js'
+import { cleanConfig, configIssues } from '../src/data/gradation.js'
+import { configRow, gradedLevels, readGradeConfig, saveGradeConfig, supersedeGradation } from './gradation-store.js'
 
 const fail = (status, message, extra = {}) => {
   throw Object.assign(new Error(message), { status, ...extra })
@@ -160,7 +160,20 @@ export function cycleGradationView(cycleId, canEdit) {
   }, true)
 }
 
+// The levels whose grades a change of rules affects. Pillar settings and pillar rules
+// change pillar grades, and so the overall grade; overall rules change only the overall grade.
+function changedLevels(before, after) {
+  const part = (config, level) => {
+    const c = cleanConfig(config || {})
+    return JSON.stringify({ pillars: c.pillars, sets: c.sets.filter((s) => s.level === level) })
+  }
+  if (part(before, 'PILLAR') !== part(after, 'PILLAR')) return ['PILLAR', 'OVERALL']
+  return part(before, 'OVERALL') !== part(after, 'OVERALL') ? ['OVERALL'] : []
+}
+
 // Save a cycle category's own rules, or remove them (config null) to use the master defaults again.
+// Once the category is graded, a change that affects its grades must be confirmed, and
+// supersedes them, so the gradation is run again.
 export function saveCycleGradation(b, actor) {
   return transaction(async (q) => {
     const cycle = await cycleRow(q, b.cycleId, true)
@@ -169,6 +182,14 @@ export function saveCycleGradation(b, actor) {
     if (!binding) fail(400, 'Choose a category of this cycle.')
     if (b.revision != null && !Number.isSafeInteger(b.revision)) fail(400, 'Reload the gradation rules and try again.')
     const where = { cycle: cycle.id, category: binding.category_id, version: binding.version_id }
+    const master = await readGradeConfig(q, { version: binding.version_id, category: binding.category_id })
+    const before = (await readGradeConfig(q, where)) || master
+    const graded = await gradedLevels(q, cycle.id, binding.category_id)
+    const affected = changedLevels(before, b.config === null ? master : b.config).filter((level) => graded.includes(level))
+    if (affected.length && b.confirmRerun !== true)
+      fail(409, `${binding.name} has been graded with these rules. Confirm the change to supersede its grades and run the gradation again.`, {
+        rerunRequired: true,
+      })
     let revision = null,
       config = null
     if (b.config === null) {
@@ -192,7 +213,8 @@ export function saveCycleGradation(b, actor) {
         actor,
       ],
     )
-    return { revision, config: config && (await readGradeConfig(q, where)) }
+    const superseded = affected.length ? await supersedeGradation(q, cycle.id, { category: binding.category_id, levels: affected }) : 0
+    return { revision, config: config && (await readGradeConfig(q, where)), superseded }
   })
 }
 

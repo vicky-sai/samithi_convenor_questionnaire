@@ -2,6 +2,7 @@ export const receiptActions = new Set([
   'submit',
   'publishConfig',
   'runQuestionAssessment',
+  'runGradation',
   'captureOrganisation',
   'finalizeCapture',
   'generateSnapshot',

@@ -49,6 +49,7 @@ function fromRows({ pillars, sets, rules, guidance, conditions, members }) {
   return {
     pillars: pillars.map((p) => ({ id: p.pillar_id, graded: Boolean(p.graded), includeInOverall: Boolean(p.include_in_overall) })),
     sets: sets.map((s) => ({
+      id: s.id,
       level: s.level,
       pillar: s.pillar_id,
       fallback: s.fallback,
@@ -167,7 +168,7 @@ async function entityCodes(q, version, ids) {
   return new Map(rows.map((r) => [r.id, r.code]))
 }
 // Ids of the given codes of one entity type, as the version names them, else by master code.
-async function entityIds(q, version, type, codes) {
+export async function entityIds(q, version, type, codes) {
   const wanted = [...new Set(codes)]
   if (!wanted.length) return new Map()
   const rows = await q(
@@ -183,7 +184,8 @@ async function entityIds(q, version, type, codes) {
   return found
 }
 
-// A configuration with codes, as the editor and the evaluator use it, or null.
+// A configuration with codes, as the editor and the evaluator use it, or null. Rule sets
+// carry their ids, for results; cleanConfig leaves them out.
 export async function readGradeConfig(q, where) {
   const row = await configRow(q, where)
   if (!row) return null
@@ -280,4 +282,43 @@ export async function copyVersionGradeConfigs(q, source, target) {
     const { insertId } = await q('INSERT INTO grade_config(version_id,category_id,revision) VALUES (?,?,1)', [target, c.category_id])
     await writeRows(q, insertId, fromRows(await loadRows(q, c.id)))
   }
+}
+
+// ---- Runs ---------------------------------------------------------------------------
+
+export const gradeEngines = { PILLAR: 'pillar-gradation-v1', OVERALL: 'overall-gradation-v1' }
+const runScope = (cycle, { category = null, units = null, levels }) => {
+  const engines = levels.map((l) => gradeEngines[l])
+  return {
+    where:
+      `a.cycle_id=? AND e.engine_version IN (${slots(engines)})` +
+      (category != null ? ' AND a.category_id=?' : '') +
+      (units ? ` AND a.unit_id IN (${slots(units)})` : ''),
+    args: [cycle, ...engines, ...(category != null ? [category] : []), ...(units || [])],
+  }
+}
+const runJoins = 'JOIN assessment_revision r ON r.id=e.revision_id JOIN assessment a ON a.id=r.assessment_id'
+
+// Grades made with rules or outcomes that have since changed are kept for the record, but
+// relabelled and made non-authoritative, so the next run grades those revisions again.
+export async function supersedeGradation(q, cycle, { category = null, units = null, levels = ['PILLAR', 'OVERALL'] } = {}) {
+  if (units && !units.length) return 0
+  const { where, args } = runScope(cycle, { category, units, levels })
+  await q(
+    `UPDATE evaluation_job j JOIN evaluation_run e ON e.id=j.run_id ${runJoins} SET j.status='SUPERSEDED'
+    WHERE ${where} AND j.status IN ('QUEUED','ERROR')`,
+    args,
+  )
+  const updated = await q(
+    `UPDATE evaluation_run e ${runJoins} SET e.engine_version=CONCAT(e.engine_version,':superseded'),e.authoritative=0 WHERE ${where}`,
+    args,
+  )
+  return updated.affectedRows
+}
+
+// The levels a cycle category has been graded at, current runs only.
+export async function gradedLevels(q, cycle, category) {
+  const { where, args } = runScope(cycle, { category, levels: ['PILLAR', 'OVERALL'] })
+  const rows = await q(`SELECT DISTINCT e.engine_version AS engine FROM evaluation_run e ${runJoins} WHERE ${where}`, args)
+  return Object.keys(gradeEngines).filter((level) => rows.some((r) => r.engine === gradeEngines[level]))
 }

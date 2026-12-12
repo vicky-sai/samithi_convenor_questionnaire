@@ -266,7 +266,7 @@ export async function submittedDetail(
     })
     const [run] = canEvaluate
       ? await q(
-          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.engine_version<>'question-assessment-v1' AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
+          "SELECT e.id FROM evaluation_run e JOIN assessment a ON a.id=? AND a.version_id=e.version_id WHERE e.revision_id=? AND e.engine_version NOT IN ('question-assessment-v1','pillar-gradation-v1','overall-gradation-v1') AND e.authoritative=1 AND e.status='COMPLETE' ORDER BY e.id DESC LIMIT 1",
           [row.assessmentId, rev.id],
         )
       : []

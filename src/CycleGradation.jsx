@@ -102,19 +102,38 @@ export function CycleGradation({ cycle, frameworks, api, guard }) {
     setError('')
     setNotice('')
     try {
-      const result = await api('saveCycleGradation', {
+      const request = {
         cycleId: cycle.id,
         category: current,
         revision: entry.own?.revision ?? null,
         config: config && cleanConfig(config),
-      })
+      }
+      let result
+      try {
+        result = await api('saveCycleGradation', request)
+      } catch (e) {
+        // Once the category is graded, a change replaces its grades.
+        if (!e.rerunRequired) throw e
+        if (
+          !(await ask(
+            'Replace the grades?',
+            `${entry.name} has already been graded in this cycle. Saving marks the affected grades as superseded. They stay in the history, and the gradation must be run again.`,
+            'Save and replace grades',
+          ))
+        )
+          return
+        result = await api('saveCycleGradation', { ...request, confirmRerun: true })
+      }
       setView({
         ...view,
         categories: view.categories.map((c) => (c.id === current ? { ...c, own: result.config } : c)),
       })
       const { [current]: _, ...rest } = edits
       setEdits(rest)
-      setNotice(config ? 'Gradation rules saved for this cycle.' : 'This category now uses the master default rules.')
+      setNotice(
+        (config ? 'Gradation rules saved for this cycle.' : 'This category now uses the master default rules.') +
+          (result.superseded ? ' Earlier grades were superseded. Run the gradation again.' : ''),
+      )
     } catch (e) {
       setError(e.message)
     } finally {

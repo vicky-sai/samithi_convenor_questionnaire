@@ -181,7 +181,7 @@ test('a cycle category uses its own rules once given them, and can return to the
   const own = (await act('cycleGradation', { cycleId: 'initial' })).categories.find((c) => c.id === 'samithi').own
   assert.deepEqual(cleanConfig(own), cleanConfig(config))
   await rejects(save({ config: null }), 409)
-  assert.deepEqual(await save({ config: null, revision: 1 }), { revision: null, config: null })
+  assert.deepEqual(await save({ config: null, revision: 1 }), { revision: null, config: null, superseded: 0 })
   assert.equal((await act('cycleGradation', { cycleId: 'initial' })).categories.find((c) => c.id === 'samithi').own, null)
   assert.deepEqual(
     (await query("SELECT action_code AS a FROM audit_event WHERE object_type='CYCLE' AND object_id='initial' AND action_code LIKE '%gradation%' ORDER BY id")).map((r) => r.a),

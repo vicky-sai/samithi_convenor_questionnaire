@@ -32,7 +32,10 @@ export async function transaction(fn, readOnly = false) {
     await db.query(
       readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION',
     )
-    const value = await fn((sql, args = []) => execute(db, sql, args))
+    const run = (sql, args = []) => execute(db, sql, args)
+    // Savepoints use the text protocol; prepared statements may not accept them.
+    run.text = (sql) => db.query(sql)
+    const value = await fn(run)
     await db.commit()
     return value
   } catch (error) {

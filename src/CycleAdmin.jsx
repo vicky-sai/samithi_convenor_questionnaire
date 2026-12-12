@@ -78,6 +78,7 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
+  const [retrying, setRetrying] = useState(null)
   const [extending, setExtending] = useState(null)
   const [adding, setAdding] = useState(null)
   const [step,setStep] = useState(0)
@@ -336,14 +337,31 @@ export function CycleAdmin({
       setBusy(false)
     }
   }
-  async function assess(cycle) {
+  // Question assessment, then pillar gradation, then overall gradation: each a separate run.
+  // Revisions that fail are set aside so the rest go on; a retry queues them again.
+  const runNames = { question: 'question assessment', PILLAR: 'pillar gradation', OVERALL: 'overall gradation' }
+  async function assess(cycle, kind = 'question', retry = false) {
     setBusy(true)
     setError('')
     setMessage('')
+    setRetrying(null)
     try {
-      const {processed,pending}=await api('runQuestionAssessment',{cycleId:cycle.id})
-      setMessage(cycle.name + ' · ' + (processed ? processed + ' submitted revisions assessed.' : 'No new submitted revisions with configured rules to assess.') +
-        (pending ? ' '+pending+' queued. Run again to continue.' : ''))
+      const { processed, pending, failed, unconfigured } = kind === 'question'
+        ? await api('runQuestionAssessment', { cycleId: cycle.id, ...(retry && { retry: true }) })
+        : await api('runGradation', { cycleId: cycle.id, stage: kind, ...(retry && { retry: true }) })
+      const done = kind === 'question' ? 'assessed' : 'graded'
+      setMessage([
+        cycle.name + ' · ' + (processed
+          ? processed + ' submitted revisions ' + done + '.'
+          : kind === 'question'
+            ? 'No new submitted revisions with configured rules to assess.'
+            : 'No new submitted revisions ready for ' + runNames[kind] + '.' +
+              (kind === 'OVERALL' ? ' Overall gradation uses the pillar grades, so run pillar gradation first.' : ' Pillar gradation uses the question assessment results, so run that first.')),
+        ...(pending ? [pending + ' queued. Run again to continue.'] : []),
+        ...(failed ? [failed + (failed === 1 ? ' revision' : ' revisions') + ' could not be processed and ' + (failed === 1 ? 'was' : 'were') + ' set aside. The reason is recorded with each run; retry once the cause is fixed.'] : []),
+        ...(unconfigured?.length ? ['Not ' + done + ' for lack of rules: ' + unconfigured.join(', ') + '.'] : []),
+      ].join(' '))
+      if (failed) setRetrying({ cycle, kind })
     } catch(e) {setError(e.message)} finally {setBusy(false)}
   }
   // Deactivation is reversible: the cycle keeps its status, coverage and submissions.
@@ -632,6 +650,13 @@ export function CycleAdmin({
         </button>
       </div>
       {message && <p role="status">{message}</p>}
+      {retrying && (
+        <div className="fa-actions">
+          <button type="button" className="fa-action" disabled={busy} onClick={() => assess(retrying.cycle, retrying.kind, true)}>
+            Retry the revisions set aside
+          </button>
+        </div>
+      )}
       {error && !draft && (
         <p className="fa-error" role="alert">
           {error}
@@ -689,7 +714,11 @@ export function CycleAdmin({
           </div>
           <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
           {(publish || assessment) && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
-            <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>}
+            <>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c)}>Run question assessment</button>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'PILLAR')}>Run pillar gradation</button>
+              <button type="button" className="fa-action" disabled={busy} onClick={()=>assess(c, 'OVERALL')}>Run overall gradation</button>
+            </>}
           {configure && c.status === 'open' && c.closesOn && (
             <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
               onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>
