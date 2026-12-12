@@ -1212,3 +1212,20 @@ summary small {
 dialog[role="alertdialog"] .modal-inner { overflow-wrap: anywhere; }
 
 .member-signin-code { font-size: 2rem; font-weight: 700; letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+/* A unit's answer from its previous cycle, read-only beside the question. */
+.sdf-earlier {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: #faf8fc;
+}
+.sdf-earlier summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--purple);
+}
+.sdf-earlier > div {
+  margin-top: 8px;
+  color: var(--muted);
+}

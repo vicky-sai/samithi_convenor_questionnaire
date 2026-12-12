@@ -38,9 +38,18 @@ export async function settingsView() {
 }
 
 function describe(key, value) {
-  if (key !== 'responseVisibility') return JSON.stringify(value)
   const names = (on) => responseLevels.filter((l) => value[l] === on).map((l) => responseLevelNames[l]).join(', ')
-  return ['Answers visible to: ' + (names(true) || 'none'), 'Tracking only: ' + (names(false) || 'none')].join(' · ')
+  if (key === 'responseVisibility')
+    return ['Answers visible to: ' + (names(true) || 'none'), 'Tracking only: ' + (names(false) || 'none')].join(' · ')
+  if (key === 'responseExport')
+    return ['Answers downloadable by: ' + (names(true) || 'none'), 'No downloads: ' + (names(false) || 'none')].join(' · ')
+  if (key === 'reopenOnNewQuestions')
+    return value.automatic
+      ? 'Submitted questionnaires reopen automatically when new questions apply'
+      : 'Submitted questionnaires with new questions wait to be reopened by hand'
+  if (key === 'previousCycleAnswers')
+    return value.convenors ? 'Convenors see their previous cycle answers' : 'Convenors do not see previous cycle answers'
+  return JSON.stringify(value)
 }
 
 export async function saveSetting({ key, value, revision }, actor) {

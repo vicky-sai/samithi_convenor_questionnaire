@@ -252,7 +252,7 @@ export async function addFromDraft(b, actor) {
     await q(
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
       SELECT id,'Added questions from a draft','CYCLE',?,? FROM app_user WHERE external_subject=?`,
-      [c.cycle.code, ('Version ' + c.version.version_no + ' · switched off in ' + policies.size + ' cycles · ' + summary.join(', ')).slice(0, 1000), actor],
+      [c.cycle.code, ('Version ' + c.version.version_no + ' · switched off in ' + policies.size + ' cycles · ' + summary.join(', ')).slice(0, 512), actor],
     )
     return { added: summary, cycles: policies.size }
   })

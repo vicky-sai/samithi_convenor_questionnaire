@@ -17,7 +17,7 @@ import { SubmissionReader } from './SubmissionReader.jsx'
 import { cycleStatusLabel } from './data/cycle-dates.js'
 import './submission-tracker.css'
 
-import { categoryName } from './data/tracker-category.js'
+import { categoryName, categoryPlural } from './data/tracker-category.js'
 const zero = { required: 0, submitted: 0, pending: 0, percent: 0 }
 export function CycleStats({ categories = {} }) {
   return (
@@ -36,10 +36,12 @@ export function CycleStats({ categories = {} }) {
         </tr>
       </thead>
       <tbody>
-        {[
-          ['samithi', 'Samithis'],
-          ['bhajan-mandali', 'Bhajan Mandalis'],
-        ].map(([key, name]) => {
+        {/* Unit cycles list Samithis and Bhajan Mandalis; a district, state or national cycle lists its level. */}
+        {(Object.keys(categories).length
+          ? Object.keys(categories)
+          : ['samithi', 'bhajan-mandali']
+        ).map((key) => {
+          const name = categoryPlural(key)
           const c = categories[key] || zero
           return (
             <tr key={key}>
@@ -415,7 +417,8 @@ export function CycleTracker({ cycle, onBack, lang = 'en', canReopen = false, ca
         </div>
         <div id={filterId} className="st-filters" hidden={!filtersOpen}>
           {data?.levels.includes('state') && select('state', 'State', data.states)}
-          {select('district', 'District', data?.districts || [])}
+          {(!data || data.levels.includes('district')) &&
+            select('district', 'District', data?.districts || [])}
           {select(
             'category',
             'Category',

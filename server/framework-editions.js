@@ -2,6 +2,7 @@ import {readQuestionRules, writeQuestionRule} from './question-assessment-store.
 import { transaction } from './database.js'
 import { clearDraft } from './catalog-store.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { levelLabel, levelMaster, levelOf } from '../src/data/admin-levels.js'
 
 // A stale failure tells the editor to reload the editions it chose from.
 function fail(status, message, stale = false) {
@@ -47,32 +48,66 @@ async function copyContents(q, source, target) {
   for (const {entity,rule} of await readQuestionRules(q,source)) await writeQuestionRule(q,target,entity,rule)
 }
 
+// A district, state or national framework is created with its first draft. Its
+// category and framework take the level as their code.
+async function startLevel(q, level) {
+  const code = levelMaster(level)
+  const labelKey = 'category/' + code + '/label'
+  if ((await q('SELECT id FROM category WHERE code=?', [code])).length)
+    fail(409, 'The category code ' + code + ' is already in use, so this framework cannot be started.')
+  try {
+    await q('INSERT INTO translation_key(code) VALUES (?) ON DUPLICATE KEY UPDATE id=id', [labelKey])
+    const category = await q('INSERT INTO category(code,label_key) VALUES (?,?)', [code, labelKey])
+    const framework = await q('INSERT INTO framework(category_id,code,portal_label) VALUES (?,?,?)',
+      [category.insertId, code, levelLabel(level)])
+    return { id: framework.insertId }
+  } catch (error) {
+    if (error?.code === 'ER_DUP_ENTRY') fail(409, 'This framework was started in another session. Reload and try again.', true)
+    throw error
+  }
+}
+
 // A blank draft starts with no pillars, questions, indicators, data points or
 // rules. It shares only the languages and indicator classes of every edition.
-export function manageMasterDraft(b, actor) {
+// A copy takes a published version of another level's framework as its start.
+export function manageMasterDraft(b, actor, master = masterFrameworkId) {
+  const level = levelOf(master)
   const name = typeof b.name === 'string' ? b.name.trim() : ''
   const blank = b.mode === 'blank'
+  const copy = b.mode === 'copy'
   if (
-    (b.mode === 'create' || b.mode === 'rename' || blank) &&
+    (b.mode === 'create' || b.mode === 'rename' || blank || copy) &&
     (!name || name.length > 100)
   )
     fail(400, 'Enter a draft name of up to 100 characters.')
-  if (!['create', 'blank', 'replace', 'rename', 'discard'].includes(b.mode))
+  if (!['create', 'blank', 'copy', 'replace', 'rename', 'discard'].includes(b.mode))
     fail(400, 'Choose a draft action.')
+  const from = copy ? levelMaster(b.fromLevel) : null
+  if (copy && (!from || from === master || !Number.isSafeInteger(b.fromVersion)))
+    fail(400, 'Choose a published version of another level’s framework to copy.')
   return transaction(async (q) => {
-    const [frame] = await q(
+    let [frame] = await q(
       'SELECT id FROM framework WHERE code=? FOR UPDATE',
-      [masterFrameworkId],
+      [master],
     )
+    if (!frame && (blank || copy) && level !== 'unit') frame = await startLevel(q, level)
     if (!frame) fail(404, 'The master framework is unavailable.')
     const versions = await q(
       'SELECT * FROM framework_version WHERE framework_id=?',
       [frame.id],
     )
-    const source = blank ? null : versions.find((v) => v.id === b.sourceId)
+    const [copied] = copy
+      ? await q(
+          `SELECT v.* FROM framework_version v JOIN framework f ON f.id=v.framework_id
+          WHERE f.code=? AND v.version_no=? AND v.status IN ('PUBLISHED','ARCHIVED')`,
+          [from, b.fromVersion],
+        )
+      : []
+    if (copy && !copied) fail(404, 'The version to copy is unavailable.')
+    const source = blank ? null : copy ? copied : versions.find((v) => v.id === b.sourceId)
     if (!blank && (!source || !['PUBLISHED', 'ARCHIVED', 'DRAFT'].includes(source.status)))
       fail(404, 'The source edition is unavailable.')
-    if (!blank && source.lock_version !== b.sourceRevision)
+    if (!blank && !copy && source.lock_version !== b.sourceRevision)
       fail(
         409,
         'The source edition changed. Reload the versions and try again.',
@@ -84,7 +119,7 @@ export function manageMasterDraft(b, actor) {
     if (b.mode === 'discard' && source.status !== 'DRAFT')
       fail(409, 'Only a working draft can be discarded.', true)
     if (
-      b.mode !== 'create' && !blank &&
+      b.mode !== 'create' && !blank && !copy &&
       (target?.status !== 'DRAFT' ||
         (b.mode === 'replace' &&
           (source.id === target.id ||
@@ -96,7 +131,7 @@ export function manageMasterDraft(b, actor) {
         true,
       )
     if (
-      (b.mode === 'rename' || b.mode === 'create' || blank) &&
+      (b.mode === 'rename' || b.mode === 'create' || blank || copy) &&
       versions.some(
         (v) =>
           v.status === 'DRAFT' &&
@@ -131,12 +166,14 @@ export function manageMasterDraft(b, actor) {
         )
       ).insertId
     } else {
-      if (b.mode === 'create') {
+      if (b.mode === 'create' || copy) {
+        // The new draft belongs to this framework, also when it copies another level's.
         id = (
           await q(
             `INSERT INTO framework_version(framework_id,version_no,edition_name,status,translation_release_id,portal_metadata)
-          SELECT framework_id,?,?, 'DRAFT',translation_release_id,portal_metadata FROM framework_version WHERE id=?`,
+          SELECT ?,?,?, 'DRAFT',translation_release_id,portal_metadata FROM framework_version WHERE id=?`,
             [
+              frame.id,
               versions.some((v) => v.version_no === 0) ? null : 0,
               name,
               source.id,

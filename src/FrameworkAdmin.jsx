@@ -3,6 +3,7 @@ import {AssessmentDataPoint} from './AssessmentDataPoint.jsx'
 import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
+import { isLevelMaster, levelLabel } from './data/admin-levels.js'
 import {
   sectionAbbreviation,
   displayCode,
@@ -2320,6 +2321,10 @@ export function FrameworkAdmin({
   const rights = state.rights || []
   const can = (right) => rights.includes(right)
   const frameworks = state.frameworks || []
+  // Each admin level has its own framework; cycles and accounts still use Samithi and Bhajan Mandali only.
+  const levels = state.frameworkLevels || []
+  const level = state.frameworkLevel || 'unit'
+  const unitFrameworks = frameworks.filter((f) => (f.level || 'unit') === 'unit')
   const tabs = [
     {
       id: 'framework',
@@ -2362,6 +2367,16 @@ export function FrameworkAdmin({
   const [legacySubmissions, setLegacySubmissions] = useState(false)
   const [tabId, setTab] = useState('')
   const tab = tabs.find((t) => t.id === tabId)?.id || tabs[0]?.id
+  // Keep the chosen tab in view when the tab row scrolls sideways, without moving the page.
+  const tabRow = useRef(null)
+  useEffect(() => {
+    const row = tabRow.current
+    const button = row?.querySelector('[aria-current="page"]')
+    if (!button) return
+    if (button.offsetLeft < row.scrollLeft) row.scrollLeft = button.offsetLeft
+    else if (button.offsetLeft + button.offsetWidth > row.scrollLeft + row.clientWidth)
+      row.scrollLeft = button.offsetLeft + button.offsetWidth - row.clientWidth
+  }, [tab])
   const editions = state.masterEditions || []
   const edition = editions.find((v) => v.id === state.selectedEditionId)
   const isDraft = edition?.status === 'DRAFT'
@@ -2371,7 +2386,7 @@ export function FrameworkAdmin({
   const editableKind = (rowKind) =>
     rowKind === 'point' ? editablePoints
       : configurable || (isDraft && can('assessment') && rowKind !== 'section')
-  const storedFrame = frameworks.find((f) => f.id === masterFrameworkId)
+  const storedFrame = frameworks.find((f) => f.id === (state.masterId || masterFrameworkId))
   const frame = storedFrame && { ...storedFrame, draftRevision: edition?.revision ?? storedFrame.draftRevision }
   const catalog = frame?.draft || frame?.inspection || frame?.live
   const [translationEditing, setTranslationEditing] = useState(false)
@@ -2400,6 +2415,23 @@ export function FrameworkAdmin({
       frame ? [[frame.id, frame.draftRevision]] : [],
     )
     setEditor(next)
+  }
+  async function switchLevel(next) {
+    if (lock.current || translationEditing) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await refresh(null, next)
+      setSection('')
+      setEditor(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
   }
   async function switchEdition(id) {
     if (lock.current || translationEditing) return
@@ -2617,6 +2649,12 @@ export function FrameworkAdmin({
       case 'blank':
         run('manageMasterDraft', { mode: 'blank', name: editor.name }, 'Blank working draft created.')
         break
+      case 'copyLevel': {
+        const [fromLevel, fromVersion] = editor.from.split(':')
+        run('manageMasterDraft', { mode: 'copy', fromLevel, fromVersion: Number(fromVersion), name: editor.name },
+          'Working draft created from ' + levelLabel(fromLevel) + ' version ' + fromVersion + '.')
+        break
+      }
       case 'rename':
       case 'restore': {
         const rename = editor.mode === 'rename'
@@ -2712,12 +2750,29 @@ export function FrameworkAdmin({
     versions: 'Version summary',
     restore: 'Use for a draft',
     blank: 'New blank draft',
+    copyLevel: 'Copy another level’s framework',
     rename: 'Rename draft',
     discard: 'Discard working draft?',
     import: 'Copy an existing item',
     reopen: 'Reopen submission',
     account: editor?.isNew ? 'Add account' : 'Edit account',
   }
+  const levelSelector = levels.length > 0 && (
+    <Field label="Framework level">
+      <select value={level} disabled={busy || translationEditing} onChange={(e) => switchLevel(e.target.value)}>
+        {levels.map((l) => (
+          <option key={l.id} value={l.id}>{l.label}{l.started ? '' : ' · Not started'}</option>
+        ))}
+      </select>
+    </Field>
+  )
+  // Published versions of the other levels' frameworks, to start a draft from.
+  const copySources = frameworks
+    .filter((f) => isLevelMaster(f.id) && f.level !== level && f.versions?.length)
+    .flatMap((f) => [...f.versions].reverse().map((version) => ({
+      key: f.level + ':' + version,
+      label: levelLabel(f.level) + ' · Version ' + version + (version === f.published ? ' · Active' : ''),
+    })))
   const editionSelector = edition && (
     <Field label="Framework version or draft">
       <select value={edition.id} disabled={busy || translationEditing}
@@ -2735,7 +2790,7 @@ export function FrameworkAdmin({
   )
   return (
     <section className="fa-workspace" aria-label="Framework administration">
-      <nav className="fa-tabs" aria-label="Administration areas">
+      <nav ref={tabRow} className="fa-tabs" aria-label="Administration areas">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             type="button"
@@ -2760,11 +2815,36 @@ export function FrameworkAdmin({
           {error}
         </div>
       )}
+      {tab === 'framework' && level !== 'unit' && !(frame && catalog) && (
+        <div className="fa-frame">
+          <div className="fa-frame-name">
+            <h2>{levelLabel(level)} framework</h2>
+            {levelSelector}
+            <small>
+              This level's framework has not been started. Start it with a blank draft, or copy a published version of
+              another level's framework and change its questions and indicators. It keeps the same structure, answer types
+              and assessment settings, and is published separately.
+            </small>
+          </div>
+          {can('frameworks') && (
+            <div className="fa-actions">
+              <Action icon={Plus} disabled={busy} onClick={() => open({ mode: 'blank', name: '' })}>
+                New blank draft
+              </Action>
+              <Action icon={Copy} disabled={busy || !copySources.length}
+                onClick={() => open({ mode: 'copyLevel', from: copySources[0]?.key || '', name: '' })}>
+                Copy another level's framework
+              </Action>
+            </div>
+          )}
+        </div>
+      )}
       {tab === 'framework' && frame && catalog && (
         <>
           <div className="fa-frame">
             <div className="fa-frame-name">
-              <h2>Master framework</h2>
+              <h2>{level === 'unit' ? 'Master framework' : levelLabel(level) + ' framework'}</h2>
+              {levelSelector}
               {editionSelector}
               {edition && <small>{isDraft ? 'Working draft · Revision ' + edition.revision :
                 edition.status === 'PUBLISHED' ? 'Active published version · Read only' : 'Earlier published version · Read only'}</small>}
@@ -2976,6 +3056,7 @@ export function FrameworkAdmin({
           onSaved={onCycleSaved}
           canRead={state.canReadSubmissions || can('responses')}
           canReopen={can('reopen')}
+          reopenAutomatically={state.reopenAutomatically !== false}
           cards={state.cards}
           cycles={state.cycles}
           frameworks={frameworks}
@@ -2985,6 +3066,7 @@ export function FrameworkAdmin({
       )}
       {tab === 'translations' && (
         <>
+          {levelSelector}
           {editionSelector}
           <Translations
             key={tab + edition?.id}
@@ -3215,7 +3297,20 @@ export function FrameworkAdmin({
                 {editor.mode === 'blank' && (
                   <p>Start a working draft with no sections, pillars, questions, indicators or Sai Connect data points. Published versions and other drafts are unchanged.</p>
                 )}
-                {(editor.mode === 'rename' || editor.mode === 'blank' || (editor.mode === 'restore' && editor.destination === 'create')) && (
+                {editor.mode === 'copyLevel' && (
+                  <>
+                    <p>
+                      Start a {levelLabel(level)} working draft from a published version of another level's framework.
+                      That framework is unchanged; edit the copy's questions and indicators before publishing it.
+                    </p>
+                    <Field label="Copy from">
+                      <select required value={editor.from} onChange={(e) => updateEditor('from', e.target.value)}>
+                        {copySources.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                      </select>
+                    </Field>
+                  </>
+                )}
+                {(editor.mode === 'rename' || editor.mode === 'blank' || editor.mode === 'copyLevel' || (editor.mode === 'restore' && editor.destination === 'create')) && (
                   <Field label="Draft name">
                     <input required maxLength={100} value={editor.name} onChange={(e) => updateEditor('name', e.target.value)} />
                   </Field>
@@ -3230,7 +3325,7 @@ export function FrameworkAdmin({
                   <AccountEditor
                     item={editor.item}
                     isNew={editor.isNew}
-                    frameworks={frameworks}
+                    frameworks={unitFrameworks}
                     change={(v) => updateEditor('item', v)}
                   />
                 )}
@@ -3308,6 +3403,7 @@ export function FrameworkAdmin({
                         definition: 'Save draft',
                         restore: editor.destination === 'replace' ? 'Replace selected draft' : 'Create draft',
                         blank: 'Create draft',
+                        copyLevel: 'Create draft',
                         rename: 'Save name',
                         discard: 'Discard draft',
                         publish: 'Publish version',

@@ -1,7 +1,8 @@
-export const eligible = (r) =>
-  r.kind === 'unit' && r.active !== 0 && Boolean(r.binding)
+// A cycle covers the rows of its admin level: units, or districts, states or the national body.
+export const eligible = (r, level = 'unit') =>
+  r.kind === level && r.active !== 0 && Boolean(r.binding)
 
-export function coverageTree(rows, filter, selected) {
+export function coverageTree(rows, filter, selected, level = 'unit') {
   const children = new Map(),
     leaves = new Map(),
     branchCounts = new Map(),
@@ -24,7 +25,7 @@ export function coverageTree(rows, filter, selected) {
         String(row.districtId) === filter.district ||
         String(row.unitId) === filter.district) &&
       (!filter.included ||
-        (row.kind === 'unit' &&
+        (row.kind === level &&
           selected.has(row.unitId) === (filter.included === 'yes')))
     for (let r = row; r; r = byId.get(r.parentId)) {
       if (r.kind !== 'unit') {
@@ -41,7 +42,7 @@ export function coverageTree(rows, filter, selected) {
         }
       }
       if (match) visible.add(r.unitId)
-      if (eligible(row)) {
+      if (eligible(row, level)) {
         if (!leaves.has(r.unitId)) leaves.set(r.unitId, [])
         leaves.get(r.unitId).push(row.unitId)
       }

@@ -5,6 +5,8 @@ import { connect, query, transaction, json, inOperation } from './database.js'
 import { insertRows, readCatalog } from './catalog-store.js'
 import { validateCycleQuestions } from './cycle-questionnaire.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
+import { bindingLevel } from '../src/data/admin-levels.js'
+import { cycleLevelSql } from './cycle-window.js'
 import {
   checkedId,
   levels,
@@ -14,8 +16,9 @@ import {
   problem,
 } from './organisation-source.js'
 
+// level is the kind of snapshot row the cycle covers: 'unit', 'district', 'state' or 'national'.
 const cycleSql = `SELECT AssessmentCycleID AS id,source_code AS code,name,status,reference_start,reference_end,
-  snapshot_generation AS generation,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,coverage_confirmed_at AS confirmed,lock_version AS revision,
+  ${cycleLevelSql('assessment_cycle.AssessmentCycleID')} AS level,snapshot_generation AS generation,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,coverage_confirmed_at AS confirmed,lock_version AS revision,
   IF(snapshot_generation IS NULL,NULL,COALESCE((SELECT source_mode FROM snapshot_import WHERE id=snapshot_generation),'live')) AS capturedSource FROM assessment_cycle WHERE source_code=?`
 async function cycleRow(q, code, lock = false) {
   if (typeof code !== 'string' || !code)
@@ -461,10 +464,14 @@ async function useCapture(q, c, actor, id, operation, units) {
       )
     ).map((r) => r.code),
   )
+  // A level cycle covers rows of its level. Captures carry a category only for units.
   const eligible = new Set(
     rows
       .filter(
-        (r) => r.kind === 'unit' && r.active !== 0 && bindings.has(r.category),
+        (r) =>
+          r.kind === c.level &&
+          r.active !== 0 &&
+          bindings.has(c.level === 'unit' ? r.category : c.level),
       )
       .map((r) => r.unitId),
   )
@@ -490,6 +497,12 @@ async function useCapture(q, c, actor, id, operation, units) {
       FROM organisation_capture_unit n JOIN organisation_capture h ON h.id=n.capture_id
       LEFT JOIN organisation_capture_unit p ON p.capture_id=n.capture_id AND p.unit_id=n.parent_id WHERE n.capture_id=? AND n.kind=?`,
       [c.id, id, kind],
+    )
+  if (c.level !== 'unit')
+    await q(
+      `UPDATE organisation_snapshot s JOIN category cat ON cat.code=? SET s.category_id=cat.id
+      WHERE s.AssessmentCycleID=? AND s.level_kind=?`,
+      [c.level, c.id, c.level],
     )
   for (let i = 0; i < selected.length; i += 500) {
     const part = selected.slice(i, i + 500)
@@ -636,7 +649,7 @@ async function ready(q, c, rows) {
     selected = rows.filter((r) => r.selected)
   if (!c.generation) errors.push('Generate an organisational snapshot.')
   if (!selected.length) errors.push('Select at least one participating unit.')
-  if (selected.some((r) => r.kind !== 'unit' || r.active === 0 || !r.binding))
+  if (selected.some((r) => r.kind !== c.level || r.active === 0 || !r.binding))
     errors.push(
       'Every selected unit needs an eligible category and published framework binding.',
     )
@@ -654,8 +667,9 @@ async function ready(q, c, rows) {
     )
   if (c.status === 'DRAFT' && c.generation) {
     const [clash] = await q(
-      "SELECT name FROM assessment_cycle WHERE AssessmentCycleID<>? AND status IN ('OPEN','CLOSED','ARCHIVED') AND reference_start<=? AND reference_end>=? LIMIT 1",
-      [c.id, c.reference_end, c.reference_start],
+      `SELECT name FROM assessment_cycle WHERE AssessmentCycleID<>? AND status IN ('OPEN','CLOSED','ARCHIVED') AND reference_start<=? AND reference_end>=?
+      AND ${cycleLevelSql('assessment_cycle.AssessmentCycleID')}=? LIMIT 1`,
+      [c.id, c.reference_end, c.reference_start, c.level],
     )
     if (clash) errors.push('The reporting period overlaps ' + clash.name + '.')
     const [expired] = await q(
@@ -694,8 +708,9 @@ async function review(q, c, compareCode) {
     ? [await cycleRow(q, compareCode)]
     : await q(
         `SELECT AssessmentCycleID AS id,name FROM assessment_cycle
-    WHERE reference_start<? AND snapshot_generation IS NOT NULL ORDER BY reference_start DESC,AssessmentCycleID DESC LIMIT 1`,
-        [c.reference_start],
+    WHERE reference_start<? AND snapshot_generation IS NOT NULL AND ${cycleLevelSql('assessment_cycle.AssessmentCycleID')}=?
+    ORDER BY reference_start DESC,AssessmentCycleID DESC LIMIT 1`,
+        [c.reference_start, c.level],
       )
   const history = await q(
     `SELECT i.id,i.created_at AS at,i.operation,i.outcome,i.explanation,u.external_subject AS actor FROM snapshot_import i
@@ -806,7 +821,7 @@ async function extendCoverage(q, c, b, actor) {
   if (!Array.isArray(b.units) || !b.units.length)
     throw problem(400, 'Choose at least one unit to add.')
   const rows = await q(rowsSql, [c.id])
-  const addable = new Set(rows.filter((r) => r.kind === 'unit' && r.active !== 0 && r.binding && !r.selected).map((r) => r.unitId))
+  const addable = new Set(rows.filter((r) => r.kind === c.level && r.active !== 0 && r.binding && !r.selected).map((r) => r.unitId))
   const ids = [...new Set(b.units)]
   if (ids.some((id) => !addable.has(id)))
     throw problem(400, 'Choose units from the linked snapshot that are not yet covered.')
@@ -829,9 +844,9 @@ async function extendCoverage(q, c, b, actor) {
         `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status)
         SELECT s.AssessmentCycleID,s.unit_id,b.version_id,s.category_id,'NOT_STARTED' FROM organisation_snapshot s
         JOIN cycle_framework b ON b.cycle_id=s.AssessmentCycleID AND b.category_id=s.category_id
-        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind='unit' AND s.unit_id IN (${slots})
+        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind=? AND s.unit_id IN (${slots})
         AND NOT EXISTS (SELECT 1 FROM assessment a WHERE a.cycle_id=s.AssessmentCycleID AND a.unit_id=s.unit_id)`,
-        [c.id, ...part],
+        [c.id, c.level, ...part],
       )
     ).affectedRows
   }
@@ -854,7 +869,7 @@ async function removeCoverage(q, c, b, actor) {
   if (!reason || reason.length > 300)
     throw problem(400, 'Enter a reason of up to 300 characters for removing these units.')
   const rows = await q(rowsSql, [c.id])
-  const covered = new Set(rows.filter((r) => r.kind === 'unit' && r.selected).map((r) => r.unitId))
+  const covered = new Set(rows.filter((r) => r.kind === c.level && r.selected).map((r) => r.unitId))
   const ids = [...new Set(b.units)]
   if (ids.some((id) => !covered.has(id)))
     throw problem(400, 'Choose units that are covered by this cycle.')
@@ -1117,11 +1132,15 @@ async function snapshotStep(b, actor) {
             )
           : []
         const allowed = new Set(bindings.map((row) => row.code))
+        // A level cycle covers rows of its level. Captures carry a category only for units.
+        const level = bindingLevel([...allowed])
+        const participant = (row) =>
+          level === 'unit' ? allowed.has(row.category) : row.kind === level
         const selectedKeys = new Set(
           previouslySelected.map((row) => row.sourceKey),
         )
         return {
-          draft: r,
+          draft: { ...r, level },
           rows: rows.map((row) => {
             const parentId = parents.get(row.key)
             return {
@@ -1131,10 +1150,10 @@ async function snapshotStep(b, actor) {
               name: row.name,
               category: row.category,
               active: row.active,
-              binding: !r.cycleId || allowed.has(row.category),
+              binding: !r.cycleId || participant(row),
               selected:
                 selectedKeys.has(row.key) &&
-                allowed.has(row.category) &&
+                participant(row) &&
                 row.active !== 0,
               districtId: row.kind === 'unit' ? parentId : null,
               stateId:
@@ -1328,7 +1347,7 @@ async function snapshotStep(b, actor) {
           throw problem(400, 'Generate a snapshot and select eligible units.')
         const eligible = new Set(
           rows
-            .filter((r) => r.kind === 'unit' && r.active !== 0 && r.binding)
+            .filter((r) => r.kind === c.level && r.active !== 0 && r.binding)
             .map((r) => r.unitId),
         )
         const ids = new Set(b.units)
@@ -1402,8 +1421,8 @@ async function snapshotStep(b, actor) {
         `INSERT INTO assessment(cycle_id,unit_id,version_id,category_id,status)
         SELECT s.AssessmentCycleID,s.unit_id,b.version_id,s.category_id,'NOT_STARTED' FROM organisation_snapshot s
         JOIN cycle_framework b ON b.cycle_id=s.AssessmentCycleID AND b.category_id=s.category_id
-        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind='unit'`,
-        [c.id],
+        WHERE s.AssessmentCycleID=? AND s.selected=1 AND s.level_kind=?`,
+        [c.id, c.level],
       )
       await q(
         "UPDATE assessment_cycle SET status='OPEN',lock_version=lock_version+1 WHERE AssessmentCycleID=?",

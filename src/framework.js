@@ -1,6 +1,11 @@
+import { levelOf } from './data/admin-levels.js'
+
 export const unitProfileFields = ['state', 'district', 'samithi']
-export const unitProfileConfirmed = confirmations =>
-  unitProfileFields.every(field => confirmations?.[field] === true)
+// A district, state or national questionnaire confirms only the details it has:
+// a state has no district or state above it. Pass the form's unit to allow that.
+export const unitProfileConfirmed = (confirmations, unit) =>
+  unitProfileFields.every(field => confirmations?.[field] === true ||
+    (unit != null && levelOf(unit.category) !== 'unit' && !unit[field]))
 
 import { selectionInstruction } from './data/selection-instruction.js'
 

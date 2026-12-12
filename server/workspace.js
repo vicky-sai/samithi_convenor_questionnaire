@@ -21,7 +21,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
-import { settingsView, saveSetting } from './portal-settings.js'
+import { settingsView, saveSetting, readSettings } from './portal-settings.js'
+import { cycleActiveSql } from './cycle-window.js'
+import { adminLevels, isLevelMaster, levelMaster, levelOf } from '../src/data/admin-levels.js'
 import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
@@ -200,6 +202,31 @@ async function unitForm(unit, cycle, create, assigned = null) {
     previousSubmission: previous ? {record: formView(previous, previousCatalog), catalog: formCatalog(previousCatalog)} : null,
   }
 }
+// The unit's last submitted answers from an earlier cycle, read-only, when the settings
+// allow it: the most recent cycle by reporting period that is not deactivated.
+async function previousCycleAnswers(form, cycle) {
+  if (form?.unitId == null || !(await readSettings()).settings.previousCycleAnswers.convenors) return null
+  const [earlier] = await query(
+    `SELECT a.id AS assessmentId,c.source_code AS cycleId,c.name AS cycleName,cat.code AS category,
+      f.code AS source,v.version_no AS version
+    FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+    JOIN assessment_cycle cur ON cur.source_code=?
+    JOIN category cat ON cat.id=a.category_id
+    JOIN cycle_framework b ON b.cycle_id=a.cycle_id AND b.category_id=a.category_id
+    JOIN framework f ON f.id=b.framework_id JOIN framework_version v ON v.id=a.version_id
+    WHERE a.unit_id=? AND c.AssessmentCycleID<>cur.AssessmentCycleID AND c.reference_start<cur.reference_start
+      AND ${cycleActiveSql('c.')}
+      AND EXISTS(SELECT 1 FROM assessment_revision r WHERE r.assessment_id=a.id AND r.status='FROZEN')
+    ORDER BY c.reference_start DESC,c.AssessmentCycleID DESC LIMIT 1`,
+    [cycle.id, form.unitId],
+  )
+  if (!earlier) return null
+  const [record] = await readForms(query, { assessmentId: earlier.assessmentId, frozenOnly: true })
+  const catalog = record && (await versionCatalog(earlier.source, earlier.version, earlier.cycleId, earlier.category))
+  if (!catalog) return null
+  const bound = bindSources(catalog, record.source)
+  return { cycleName: earlier.cycleName, record: formView(record, bound), catalog: formCatalog(bound) }
+}
 function publicAccount(a) {
   const { audit, saiParticipation, saiViewUnitIds, ...rest } = a
   return rest
@@ -251,10 +278,13 @@ function reopenSubmission(f, p, reason) {
 }
 // A submitted questionnaire whose unit now has to answer a question that was hidden
 // before is reopened, so the convenor can answer it and submit again. Outside the
-// submission window it is only counted, until the close date is extended.
+// submission window it is only counted, until the close date is extended. When the
+// settings turn automatic reopening off, it stays submitted and is listed instead.
 async function reopenAffected(q, p, { cycleId, writable, bound, before, after }) {
+  const automatic = (await readSettings(q)).settings.reopenOnNewQuestions.automatic
   let reopened = 0,
     waiting = 0
+  const held = []
   for (const f of await readForms(q, { cycleId })) {
     if (!f.has_submitted) continue
     const b = bound.find((x) => x.category_code === f.unit?.category)
@@ -264,6 +294,10 @@ async function reopenAffected(q, p, { cycleId, writable, bound, before, after })
     const shown = new Set(assessmentSummary(view(before), f).items.map((x) => x.id))
     const added = assessmentSummary(view(after), f).remaining.filter((x) => !shown.has(x.id))
     if (!added.length) continue
+    if (!automatic) {
+      held.push(f.unit?.samithi || String(f.unitId))
+      continue
+    }
     if (!writable) {
       waiting++
       continue
@@ -272,15 +306,36 @@ async function reopenAffected(q, p, { cycleId, writable, bound, before, after })
     if (!(await saveForm(q, f, f.revision, false, f.unitId))) conflict()
     reopened++
   }
-  return { reopened, waiting }
+  return { reopened, waiting, held }
 }
-async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId) {
+// The framework the Frameworks tab works on: the chosen edition's own, else the chosen
+// level's. District, state and national frameworks exist once an admin starts them.
+async function selectedMaster(b) {
+  if (b.editionId != null) {
+    const [row] = await query(
+      'SELECT f.code FROM framework_version v JOIN framework f ON f.id=v.framework_id WHERE v.id=?',
+      [b.editionId],
+    )
+    if (row && isLevelMaster(row.code)) return row.code
+  }
+  return levelMaster(b.level) || masterFrameworkId
+}
+// The levels offered in the Frameworks tab, and whether each one's framework exists.
+const frameworkLevels = (frames, master) => ({
+  masterId: master,
+  frameworkLevel: levelOf(master),
+  frameworkLevels: adminLevels.map(({ id, label, master: code }) => ({
+    id, label, started: frames.some((f) => f.id === code),
+  })),
+})
+async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId, masterId = masterFrameworkId) {
   const result = { profile: publicAccount(p), rights: p.rights }
   if (p.role === 'translator' || (p.role==='delegated' && p.rights.every(r=>r==='translate'))) {
     const frames = permits(p, 'translate')
-      ? await list('framework', null, false, editionId, masterOnly) : []
-    result.frameworks = frames.map(({ id, label }) => ({ id, label }))
-    const master = frames.find((f) => f.id === masterFrameworkId)
+      ? await list('framework', null, false, editionId, masterOnly, masterId) : []
+    result.frameworks = frames.map(({ id, label, level }) => ({ id, label, level }))
+    Object.assign(result, frameworkLevels(frames, masterId))
+    const master = frames.find((f) => f.id === masterId)
     if (masterOnly && master) {
       result.masterEditions = master.editions
       result.selectedEditionId = master.selectedId
@@ -291,6 +346,8 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
   if ((result.canReadSubmissions || permits(p, 'reopen')) && masterOnly)
     result.cards = cycleCards(await coverageRows(trackerScope(p)))
   const configure = permitsAny(p, editRights)
+  // The cycle editor says whether saving can reopen submitted questionnaires.
+  if (configure) result.reopenAutomatically = (await readSettings()).settings.reopenOnNewQuestions.automatic
   const translates = permits(p,'translate')
   const audit = permits(p, 'audit')
   const dashboard = includeUnitReport && permits(p, 'dashboard')
@@ -299,11 +356,12 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
       ? await list(
           'framework',
           null,
-          masterOnly ? masterFrameworkId : undefined,
-          editionId, masterOnly && (configure || translates),
+          masterOnly ? masterId : undefined,
+          editionId, masterOnly && (configure || translates), masterId,
         )
       : []
-  const master = frames.find((f) => f.id === masterFrameworkId)
+  if (configure || translates) Object.assign(result, frameworkLevels(frames, masterId))
+  const master = frames.find((f) => f.id === masterId)
   if (masterOnly && (configure || translates) && master) {
     result.masterEditions = master.editions
     result.selectedEditionId = master.selectedId
@@ -312,15 +370,16 @@ async function reviewerState(p, cycle, masterOnly, includeUnitReport, editionId)
     result.indicatorCodes = [
       ...new Set((await indicatorCodeOwners()).map((row) => row.code)),
     ]
-  if (!configure && translates) result.frameworks = frames.map(({id,label}) => ({id,label}))
+  if (!configure && translates) result.frameworks = frames.map(({id,label,level}) => ({id,label,level}))
   if (configure)
     result.frameworks = await Promise.all(
       frames.map(async (f) => ({
         id: f.id,
         label: f.label,
+        level: f.level,
         published: f.published,
         live:
-          !masterOnly || f.id === masterFrameworkId
+          (!masterOnly || f.id === masterId) && f.published
             ? await versionCatalog(f.id, f.published)
             : null,
         draft: f.draft,
@@ -388,9 +447,10 @@ async function manage(p, b, cycle) {
       ? 'saveDefinition'
       : 'deleteQuestion'
     : b.action
-  const id = masterEdit || action === 'deleteMasterDataPoint' ? masterFrameworkId : b.id
+  const master = await selectedMaster(b)
+  const id = masterEdit || action === 'deleteMasterDataPoint' ? master : b.id
   async function loadFrame(readOnly = false) {
-    if (b.editionId != null && id !== masterFrameworkId)
+    if (b.editionId != null && id !== master)
       reject(400, 'Select an edition of the master framework.')
     const frame = await get('framework', id, b.editionId)
     if (frame && b.editionId != null && !readOnly && !frame.draft)
@@ -598,7 +658,7 @@ async function manage(p, b, cycle) {
     if (!masterEdit && b.editionId != null) reject(400, 'Use the master editor for named drafts.')
     const all = masterEdit
       ? [await loadFrame()].filter(Boolean)
-      : await list('framework')
+      : (await list('framework')).filter((f) => f.level === levelOf(id))
     const origin = all.find((f) => f.id === id)
     if (!origin) reject(404, 'Framework was not found.')
     if (action === 'deleteQuestion' && key !== 'questions')
@@ -810,6 +870,7 @@ async function manage(p, b, cycle) {
     if (action === 'cloneFramework') {
       if (!validId(b.newId) || typeof b.label !== 'string' || !b.label.trim())
         reject(400, 'Choose a valid category ID and name.')
+      if (isLevelMaster(b.newId)) reject(400, 'That category ID is kept for an admin level’s framework.')
       await write(
         'framework',
         b.newId,
@@ -1187,10 +1248,12 @@ export async function workspace(p, b) {
       [b.cycleId || 'initial'],
     )
     if (!cycle) reject(400, 'Choose an assessment cycle for this preview.')
-    const master = await get('framework', masterFrameworkId, b.editionId)
+    const code = await selectedMaster(b)
+    const master = await get('framework', code, b.editionId)
+    if (!master) reject(404, 'Framework was not found.')
     const catalog =
       master.draft || master.inspection ||
-      (await versionCatalog(masterFrameworkId, master.published))
+      (await versionCatalog(code, master.published))
     const source = await saiConnectSnapshot(
       { saiConnectSamithiId: '3912' },
       { ...catalog, period: { from: cycle.dateFrom, to: cycle.dateTo } },
@@ -1205,7 +1268,7 @@ export async function workspace(p, b) {
   }
   if (b.action === 'manageMasterDraft') {
     requireRight(p, 'frameworks')
-    return manageMasterDraft(b, p.phone)
+    return manageMasterDraft(b, p.phone, await selectedMaster(b))
   }
   if (b.action === 'masterVersions') {
     if (!permitsAny(p, editRights))
@@ -1220,7 +1283,7 @@ export async function workspace(p, b) {
        LEFT JOIN version_definition d ON d.version_id=v.id LEFT JOIN master_entity m ON m.id=d.entity_id
        WHERE f.code=? AND v.status IN ('PUBLISHED','ARCHIVED','DRAFT')
        GROUP BY v.id,v.version_no,v.published_at ORDER BY (v.status='DRAFT') DESC,v.version_no DESC,v.id`,
-        [masterFrameworkId],
+        [await selectedMaster(b)],
       ),
     }
   }
@@ -1326,7 +1389,8 @@ export async function workspace(p, b) {
     const cycle = choose(available)
     return b.action === 'state'
       ? {
-          ...(await reviewerState(p, cycle, b.masterWorkspace === true, b.includeUnitReport !== false, b.editionId)),
+          ...(await reviewerState(p, cycle, b.masterWorkspace === true, b.includeUnitReport !== false, b.editionId,
+            await selectedMaster(b))),
           cycle,
           cycles: available,
         }
@@ -1381,6 +1445,7 @@ export async function workspace(p, b) {
       cycles: available,
       selectedUnit: unit.phone,
       ...(previousSubmission && { previousSubmission }),
+      previousCycle: await previousCycleAnswers(f, cycle),
       assessment: f ? formView(f, catalog) : null,
       catalog: f ? formCatalog(catalog) : null,
       units,
@@ -1420,7 +1485,7 @@ export async function workspace(p, b) {
         reject(400, 'Select a listed detail and confirm Yes or No.')
       f.confirmations[b.field] = b.value
     } else {
-      if (!unitProfileConfirmed(f.confirmations))
+      if (!unitProfileConfirmed(f.confirmations, f.unit))
         reject(400, 'Confirm Yes for all three unit details before continuing.')
       if (['answer', 'skip', 'clear'].includes(b.action)) {
         const q = visible(catalog, f.answers, f.source).find((q) => q.id === b.id)

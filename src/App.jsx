@@ -131,7 +131,7 @@ export default function App() {
     setPage(
       record.has_submitted
         ? 'receipt'
-        : !unitProfileConfirmed(record.confirmations)
+        : !unitProfileConfirmed(record.confirmations, record.unit)
           ? 'details'
           : 'form',
     )
@@ -180,6 +180,7 @@ export default function App() {
               unit: workspace?.selectedUnit,
               cycleId: workspace?.cycle?.id,
               editionId: workspace?.selectedEditionId,
+              level: workspace?.frameworkLevel,
             }),
           )
         } catch {}
@@ -259,14 +260,14 @@ export default function App() {
       setPage('welcome')
     })
   const cycleApi = (action, data = {}) =>
-    api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, ...data })
+    api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, level: workspace.frameworkLevel, ...data })
   function questionSaved(edit) {
     setWorkspace((current) => ({
       ...current,
       masterEditions: current.masterEditions?.map((v) =>
         v.id === current.selectedEditionId ? { ...v, revision: edit.revision } : v),
       frameworks: current.frameworks.map((f) => {
-        if (f.id !== masterFrameworkId) return f
+        if (f.id !== (current.masterId || masterFrameworkId)) return f
         const draft = f.draft || f.live
         return {
           ...f,
@@ -305,6 +306,7 @@ export default function App() {
       const state = await api('state', {
         unit: workspace.selectedUnit,
         editionId: workspace.selectedEditionId,
+        level: workspace.frameworkLevel,
         cycleId,
       })
       enter(state)
@@ -617,7 +619,7 @@ export default function App() {
                 {...{ profile, a, busy, t }}
                 saving={savingAnswers || Boolean(failure)}
                 onSave={(field, value) => enqueue('confirm', field, value)}
-                onContinue={() => unitProfileConfirmed(savedAssessment.confirmations) && go('form')}
+                onContinue={() => unitProfileConfirmed(savedAssessment.confirmations, savedAssessment.unit) && go('form')}
               />
             )}
             {page === 'receipt' && <Receipt {...{ a, t, lang }} cycleName={workspace.cycle.name} cycleSelector={workspace.cycles.length > 1 && cycleSelector} onView={() => setModal('submittedResponses')} />}
@@ -653,6 +655,7 @@ export default function App() {
               enqueue={enqueue}
               saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
+              earlier={workspace.previousCycle}
             />
           </QuestionLanguage>
         )}
@@ -664,7 +667,8 @@ export default function App() {
             legacyCycleSelector={renderCycleSelector(true)}
             onCycleSaved={cycleSaved}
             onQuestionSaved={questionSaved}
-            refresh={async (editionId = workspace.selectedEditionId) => setWorkspace(await cycleApi('state', { editionId }))}
+            refresh={async (editionId = workspace.selectedEditionId, level = workspace.frameworkLevel) =>
+              setWorkspace(await cycleApi('state', { editionId, level }))}
           />
         )}
         {cardPage && !convenor && (
@@ -681,6 +685,15 @@ export default function App() {
           </div>
         </SidePanel>
       )}
+      {modal === 'previousCycle' && convenor && workspace.previousCycle && (
+        <SidePanel dismissOnBackdrop title="Previous cycle answers" onClose={() => setModal('')}>
+          <div className="fa-dialog-body">
+            <p>{workspace.previousCycle.record.unit?.samithi} · {workspace.previousCycle.cycleName}</p>
+            <small>Read-only, for reference. These answers are not copied into this cycle.</small>
+            <ResponseList catalog={workspace.previousCycle.catalog} record={workspace.previousCycle.record} lang={lang}/>
+          </div>
+        </SidePanel>
+      )}
       {modal === 'formOptions' && convenor && (
         <SidePanel dismissOnBackdrop title="Form options" onClose={() => setModal('')}>
           <div className="fa-dialog-body convenor-options-list">
@@ -688,6 +701,9 @@ export default function App() {
             {unitSelector}
             {!a?.has_submitted && workspace.previousSubmission && (
               <button className="secondary" onClick={() => setModal('submittedResponses')}>View last submitted responses</button>
+            )}
+            {workspace.previousCycle && (
+              <button className="secondary" onClick={() => setModal('previousCycle')}>View answers from {workspace.previousCycle.cycleName}</button>
             )}
             {a?.source?.status === 'unlinked' && (
               <small>Ask your administrator to link this unit to its Sai Connect Samithi ID to load its data.</small>

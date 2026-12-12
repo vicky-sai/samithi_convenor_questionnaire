@@ -2647,9 +2647,23 @@ test('an opened cycle can change its questions, reopening affected submissions a
   const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
   let cycle = await cycleOf()
   assert.equal(cycle.assessmentStarted, false)
+  // With automatic reopening switched off, the submission stays submitted and is listed.
+  const { saveSetting } = await import('../server/portal-settings.js')
+  assert.equal((await admin('state', { cycleId: id })).body.reopenAutomatically, true)
+  await saveSetting({ key: 'reopenOnNewQuestions', value: { automatic: false }, revision: 0 }, '9000000109')
+  assert.equal((await admin('state', { cycleId: id })).body.reopenAutomatically, false)
+  const held = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
+  assert.equal(held.statusCode, 200, held.body.error)
+  assert.equal(held.body.questionChange.reopened, 0)
+  assert.equal(held.body.questionChange.held.length, 1)
+  assert.equal((await convenor('state', { cycleId: id })).body.assessment.has_submitted, true)
+  const excludedAgain = await admin('saveCycle', { cycle: { ...(await cycleOf()), questionnaire: { samithi: { 'PA-01': { excluded: true } } } } })
+  assert.equal(excludedAgain.statusCode, 200, excludedAgain.body.error)
+  await saveSetting({ key: 'reopenOnNewQuestions', value: { automatic: true }, revision: 1 }, '9000000109')
+  cycle = await cycleOf()
   const included = await admin('saveCycle', { cycle: { ...cycle, questionnaire: { samithi: {} } } })
   assert.equal(included.statusCode, 200, included.body.error)
-  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0 })
+  assert.deepEqual(included.body.questionChange, { superseded: 0, reopened: 1, waiting: 0, held: [] })
   const reopened = (await convenor('state', { cycleId: id })).body
   assert.equal(reopened.assessment.has_submitted, false)
   assert.ok(reopened.catalog.questions.some((q) => q.id === 'PA-01'))
@@ -2681,7 +2695,7 @@ test('an opened cycle can change its questions, reopening affected submissions a
   assert.equal(kept.engine_version, 'question-assessment-v1')
   const confirmed = await admin('saveCycle', { cycle: { ...change, confirmRerun: true } })
   assert.equal(confirmed.statusCode, 200, confirmed.body.error)
-  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0 })
+  assert.deepEqual(confirmed.body.questionChange, { superseded: 1, reopened: 0, waiting: 0, held: [] })
   const [run] = await query('SELECT engine_version,authoritative FROM evaluation_run WHERE revision_id=?', [frozen.id])
   assert.deepEqual({ ...run }, { engine_version: 'question-assessment-v1:superseded', authoritative: 0 })
   assert.equal((await cycleOf()).assessmentStarted, false)
@@ -2729,6 +2743,21 @@ test('an opened cycle can change its questions, reopening affected submissions a
     cycle: { ...finished, questionnaire: { samithi: { ...base, 'PA-04': { ...base['PA-04'], answerOptions: { unknown: true, applicable: true } } } } },
   })
   assert.equal(settings.statusCode, 200, settings.body.error)
+  // A later cycle can show these answers to the convenor, read-only, once the settings allow it.
+  const later = await admin('saveCycle', {
+    cycle: { name: 'Later questions', dateFrom: year + '-06-01', dateTo: year + '-06-30', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(later.statusCode, 200, later.body.error)
+  const laterReady = await confirmedCoverage(admin, later.body.id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: later.body.id, revision: laterReady.cycle.revision })).statusCode, 200)
+  assert.equal((await convenor('state', { cycleId: later.body.id })).body.previousCycle, null)
+  await saveSetting({ key: 'previousCycleAnswers', value: { convenors: true }, revision: 0 }, '9000000109')
+  const reference = (await convenor('state', { cycleId: later.body.id })).body
+  assert.equal(reference.previousCycle.cycleName, 'Live questions')
+  assert.equal(reference.previousCycle.record.has_submitted, true)
+  assert.ok(reference.previousCycle.catalog.questions.length)
+  assert.equal(reference.assessment.has_submitted, false)
+  await saveSetting({ key: 'previousCycleAnswers', value: { convenors: false }, revision: 1 }, '9000000109')
 })
 
 test('an in-progress cycle takes new questions and options from a draft into its own version', async (t) => {
@@ -3305,4 +3334,133 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
   assert.equal((await call('verifyPassword', {challenge:body.challenge, password})).statusCode, 401)
   assert.equal((await call('state', {}, cookie)).statusCode, 401)
   assert.equal((await call('requestOtp', {phone:profile.mobile})).statusCode, 403)
+})
+
+test('district, state and national frameworks are started, drafted and published separately', async () => {
+  const admin = await login('9000000109', true)
+  const approver = await login('9000000108', true)
+  const view = async (fields) => (await admin('state', { masterWorkspace: true, ...fields })).body
+  const samithiVersions = async () => (await admin('masterVersions')).body.versions
+  const before = await samithiVersions()
+  const unit = await view({})
+  assert.equal(unit.frameworkLevel, 'unit')
+  assert.equal(unit.masterId, 'samithi')
+  assert.deepEqual(unit.frameworkLevels.map((l) => [l.id, l.started]),
+    [['unit', true], ['district', false], ['state', false], ['national', false]])
+  assert.ok(unit.frameworks.every((f) => f.level === 'unit'))
+  const district = await view({ level: 'district' })
+  assert.equal(district.frameworkLevel, 'district')
+  assert.equal(district.masterEditions, undefined)
+  // A blank draft starts the District framework.
+  assert.equal((await approver('manageMasterDraft', { mode: 'blank', name: 'District start', level: 'district' })).statusCode, 403)
+  const blank = await admin('manageMasterDraft', { mode: 'blank', name: 'District start', level: 'district' })
+  assert.equal(blank.statusCode, 200, blank.body.error)
+  const started = await view({ editionId: blank.body.editionId })
+  assert.equal(started.frameworkLevel, 'district')
+  assert.equal(started.masterId, 'district')
+  assert.deepEqual(started.masterEditions.map((v) => v.name), ['District start'])
+  const districtFrame = started.frameworks.find((f) => f.id === 'district')
+  assert.equal(districtFrame.level, 'district')
+  assert.deepEqual(districtFrame.draft.questions, [])
+  // A copy of a published Samithi version starts the State framework.
+  const copy = (fields) => admin('manageMasterDraft', { mode: 'copy', name: 'From Samithi', level: 'state', ...fields })
+  assert.equal((await copy({ fromLevel: 'state', fromVersion: 1 })).statusCode, 400)
+  assert.equal((await copy({ fromLevel: 'unit', fromVersion: 999 })).statusCode, 404)
+  const copied = await copy({ fromLevel: 'unit', fromVersion: 1 })
+  assert.equal(copied.statusCode, 200, copied.body.error)
+  const stateView = await view({ editionId: copied.body.editionId })
+  const samithi = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.deepEqual(stateView.frameworks.find((f) => f.id === 'state').draft.questions.map((q) => q.id),
+    samithi.questions.map((q) => q.id))
+  const edition = stateView.masterEditions.find((v) => v.id === copied.body.editionId)
+  const published = await approver('publishConfig', { id: 'state', editionId: edition.id, revision: edition.revision })
+  assert.equal(published.statusCode, 200, published.body.error)
+  const statePublished = (await view({ level: 'state' })).frameworks.find((f) => f.id === 'state')
+  assert.equal(statePublished.published, 1)
+  // The Samithi framework is unchanged, and a cycle cannot mix levels.
+  assert.deepEqual(await samithiVersions(), before)
+  assert.deepEqual((await view({})).frameworkLevels.map((l) => l.started), [true, true, true, false])
+  const year = nextYear + 14
+  const refused = await admin('saveCycle', {
+    cycle: { name: 'Mixed cycle', dateFrom: year + '-01-01', dateTo: year + '-01-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1, state: 1 } },
+  })
+  assert.equal(refused.statusCode, 400)
+  assert.match(refused.body.error, /one admin level/)
+  // Discarding the only District draft leaves the framework started, with nothing to edit.
+  const draftEdition = started.masterEditions[0]
+  const discarded = await admin('manageMasterDraft', {
+    mode: 'discard', sourceId: draftEdition.id, sourceRevision: draftEdition.revision, level: 'district',
+  })
+  assert.equal(discarded.statusCode, 200, discarded.body.error)
+  assert.deepEqual((await view({ level: 'district' })).masterEditions, [])
+})
+
+// Runs after the State framework is published above.
+test('a state cycle covers states with the State framework, beside a Samithi cycle of the same period', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const year = nextYear + 15
+  const period = { dateFrom: year + '-01-01', dateTo: year + '-01-31', opensOn: null, closesOn: null, status: 'draft' }
+  const unitCycle = await admin('saveCycle', { cycle: { name: 'Unit period', ...period, bindings: { samithi: 1 } } })
+  assert.equal(unitCycle.statusCode, 200, unitCycle.body.error)
+  const unitReady = await confirmedCoverage(admin, unitCycle.body.id, [3912])
+  const unitOpened = await admin('openCycle', { cycleId: unitCycle.body.id, revision: unitReady.cycle.revision })
+  assert.equal(unitOpened.statusCode, 200, unitOpened.body.error)
+  // Cycles of different levels may cover the same period.
+  const created = await admin('saveCycle', { cycle: { name: 'State period', ...period, bindings: { state: 1 } } })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const listed = created.body.cycles.find((c) => c.id === id)
+  assert.equal(listed.level, 'state')
+  assert.deepEqual(listed.bindingSources, { state: 'state' })
+  assert.equal(created.body.cycles.find((c) => c.id === unitCycle.body.id).level, 'unit')
+  // The snapshot binds the State framework to state rows only.
+  const snapshot = (await admin('organisationSnapshot', { cycleId: id })).body
+  assert.equal(snapshot.cycle.level, 'state')
+  const states = snapshot.rows.filter((r) => r.kind === 'state')
+  assert.deepEqual(states.map((r) => [r.name, r.category, Boolean(r.binding)]), [['West Bengal', 'state', true]])
+  assert.ok(snapshot.rows.filter((r) => r.kind !== 'state').every((r) => !r.binding))
+  const units = snapshot.rows.filter((r) => r.kind === 'unit').map((r) => r.unitId)
+  const cover = (ids, revision) => admin('saveCoverage', { cycleId: id, revision, units: ids })
+  assert.equal((await cover(units, snapshot.cycle.revision)).statusCode, 400)
+  const saved = await cover([states[0].unitId], snapshot.cycle.revision)
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  const confirmed = await admin('confirmCoverage', { cycleId: id, revision: saved.body.cycle.revision })
+  assert.equal(confirmed.statusCode, 200, confirmed.body.error)
+  // The level is fixed once a snapshot is linked.
+  const moved = await admin('saveCycle', {
+    cycle: { ...listed, revision: confirmed.body.cycle.revision, bindings: { samithi: 1 }, bindingSources: {}, questionnaire: {} },
+  })
+  assert.equal(moved.statusCode, 400)
+  assert.match(moved.body.error, /level is fixed/)
+  const opened = await admin('openCycle', { cycleId: id, revision: confirmed.body.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const assessments = await query(
+    `SELECT s.name,cat.code AS category,f.code AS framework FROM assessment a JOIN assessment_cycle c ON c.AssessmentCycleID=a.cycle_id
+    JOIN organisation_snapshot s ON s.AssessmentCycleID=a.cycle_id AND s.unit_id=a.unit_id JOIN category cat ON cat.id=a.category_id
+    JOIN framework_version v ON v.id=a.version_id JOIN framework f ON f.id=v.framework_id WHERE c.source_code=?`,
+    [id],
+  )
+  assert.deepEqual(assessments.map((a) => ({ ...a })), [{ name: 'West Bengal', category: 'state', framework: 'state' }])
+  // Participants of both levels, with their places in the hierarchy.
+  const participants = async (code) =>
+    (await query('SELECT samithi,category,district,state FROM cycle_participant WHERE cycle_code=?', [code])).map((r) => ({ ...r }))
+  assert.deepEqual(await participants(id), [{ samithi: 'West Bengal', category: 'state', district: null, state: null }])
+  assert.deepEqual(await participants(unitCycle.body.id), [{ samithi: 'Samithi A', category: 'samithi', district: 'District A', state: 'West Bengal' }])
+  // The tracker groups states under the national body; unit cycles keep their categories.
+  const cards = (await admin('trackerCycles')).body.cards
+  assert.deepEqual(cards.find((c) => c.id === id).categories, { state: { required: 1, submitted: 0, pending: 1, percent: 0 } })
+  assert.deepEqual(Object.keys(cards.find((c) => c.id === unitCycle.body.id).categories), ['samithi', 'bhajan-mandali'])
+  const tracker = (await admin('cycleTracker', { cycleId: id })).body
+  assert.deepEqual(tracker.levels, ['national'])
+  assert.deepEqual(tracker.states, [])
+  assert.deepEqual(tracker.districts, [])
+  assert.deepEqual(tracker.tree.map((n) => [n.level, n.name, n.required]), [['national', 'India', 1]])
+  assert.deepEqual(tracker.tree[0].children.map((n) => [n.name, n.category, n.status]), [['West Bengal', 'state', 'Not Started']])
+  const unitTracker = (await admin('cycleTracker', { cycleId: unitCycle.body.id })).body
+  assert.deepEqual(unitTracker.levels, ['national', 'state', 'district'])
+  // A second State cycle may not overlap the opened one.
+  const overlapping = await admin('saveCycle', { cycle: { name: 'State overlap', ...period, bindings: { state: 1 } } })
+  assert.equal(overlapping.statusCode, 400)
+  assert.match(overlapping.body.error, /overlaps/)
 })

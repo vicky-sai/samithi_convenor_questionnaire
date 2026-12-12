@@ -140,6 +140,22 @@ function RuleFields({ item, edit, api }) {
         {item.scopeKind === 'unit' && (
           <small>Members can also view their unit’s submitted responses.</small>
         )}
+        {item.scopeKind !== 'unit' && (
+          <label className="fa-tick">
+            <input
+              type="checkbox"
+              checked={item.canFill}
+              onChange={(e) => edit({ ...item, canFill: e.target.checked })}
+            />
+            Also fill and submit the {scopeNames[item.scopeKind].toLowerCase()} questionnaire
+          </label>
+        )}
+        {item.scopeKind !== 'unit' && (
+          <small>
+            For assessment cycles of this level. Members answer for their own{' '}
+            {item.scopeKind === 'national' ? 'national body' : scopeNames[item.scopeKind].toLowerCase()} only.
+          </small>
+        )}
       </div>
     </>
   )
@@ -373,8 +389,9 @@ export function SaiAccessAdmin({ api }) {
                   edit({
                     ...row,
                     active: Boolean(row.active),
+                    // Older fill-only grants above units open as view only.
                     ...(tab === 'rules' && {
-                      canFill: row.scopeKind === 'unit',
+                      canFill: row.scopeKind === 'unit' || (Boolean(row.canFill) && Boolean(row.canView)),
                       canView: row.scopeKind !== 'unit',
                     }),
                   })

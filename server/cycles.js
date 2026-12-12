@@ -2,6 +2,7 @@ import {cycleQuestionRules, withoutAssessmentRules, writeQuestionRule, replaceQu
 import { cycleAssessmentStarted, supersedeCycleAssessment } from './question-assessment-job.js'
 import { cycleDateIssue, cycleStatusLabel, firstFutureDate } from '../src/data/cycle-dates.js'
 import { masterFrameworkId, cycleQuestions } from '../src/data/cycle-questionnaire.js'
+import { bindingLevel, levelMaster, levelOf } from '../src/data/admin-levels.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object, applyCycleQuestions } from './cycle-questionnaire.js'
@@ -11,7 +12,7 @@ import {
   generateOrganisationSnapshot,
   prepareCapture,
 } from './organisation-snapshot.js'
-import { cycleOpenSql } from './cycle-window.js'
+import { cycleLevelSql, cycleOpenSql, levelCodesSql, participantSql } from './cycle-window.js'
 import { cycleQuestionNeeds } from './permission-changes.js'
 
 export const formKey = (phone, cycleId) =>
@@ -56,7 +57,16 @@ async function readCycles(q, withQuestions = false) {
         AND st.AdminLevelID=d.ParentAdminLevelID AND st.LocaleID=d.ParentLocaleID
       GROUP BY c.AssessmentCycleID,h.name`)
     for (const { AssessmentCycleID, ...summary } of rows)
-      organisationByCycle.set(AssessmentCycleID, summary)
+      organisationByCycle.set(AssessmentCycleID, { ...summary, participants: 0 })
+    // Cycles for districts, states or the national body count the bodies they cover.
+    for (const { AssessmentCycleID, participants } of await q(`SELECT s.AssessmentCycleID,COUNT(*) AS participants
+      FROM organisation_snapshot s JOIN assessment_cycle c ON c.AssessmentCycleID=s.AssessmentCycleID
+      JOIN cycle_framework b ON b.cycle_id=s.AssessmentCycleID AND b.category_id=s.category_id
+      JOIN category cat ON cat.id=s.category_id AND ${participantSql('s', 'cat')}
+      WHERE s.selected=1 AND s.level_kind IN (${levelCodesSql}) AND (c.status<>'DRAFT' OR COALESCE(s.operational,1)=1)
+      GROUP BY s.AssessmentCycleID`))
+      if (organisationByCycle.has(AssessmentCycleID))
+        organisationByCycle.get(AssessmentCycleID).participants = Number(participants)
   }
   const byVersion = new Map()
   if (withQuestions && bindings.length) {
@@ -96,6 +106,7 @@ async function readCycles(q, withQuestions = false) {
       const questionnaire = withQuestions ? await cycleQuestionRules(q,AssessmentCycleID,json(stored) || {}) : {}
       return {
         ...cycle,
+        level: bindingLevel(categories.map((b) => b.code)),
         writable: Boolean(cycle.writable),
         deactivated: Boolean(cycle.deactivatedAt),
         bindings: Object.fromEntries(
@@ -155,6 +166,10 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
       Object.values(bindings).some((v) => !Number.isSafeInteger(v) || v < 1))
   )
     fail(400, 'Choose at least one category and a published version.')
+  // A cycle assesses one admin level: Samithis and Bhajan Mandalis, or districts, states or the national body.
+  const level = initial ? 'unit' : bindingLevel(Object.keys(bindings))
+  if (!initial && Object.keys(bindings).some((code) => levelOf(code) !== level))
+    fail(400, 'A cycle assesses one admin level. Choose categories of the same level.')
   const id = value.id || creationId
   const result = await transaction(async (q) => {
     // Serialize calendar changes, including the first booking of an empty period.
@@ -190,9 +205,19 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
       status !== old.status
     )
       fail(400, 'A completed assessment cycle cannot be reopened.')
-    const occupied = await q(
-      "SELECT source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,LOWER(status) AS status FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')",
-    )
+    // The snapshot's coverage was chosen for the cycle's level, so the level stays once it exists.
+    if (old?.snapshotGeneration && !initial) {
+      const [current] = await q(`SELECT ${cycleLevelSql('?')} AS level`, [old.AssessmentCycleID])
+      if (current.level !== level)
+        fail(400, 'The admin level is fixed once an organisational snapshot is linked to the cycle.')
+    }
+    // Reporting periods may not overlap within a level. Cycles of different levels may run together.
+    const occupied = (
+      await q(
+        `SELECT source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,LOWER(status) AS status,
+        ${cycleLevelSql('assessment_cycle.AssessmentCycleID')} AS level FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')`,
+      )
+    ).filter((other) => other.level === level)
     const issue = cycleDateIssue(value, old, occupied)
     if (issue) fail(400, issue)
     if (
@@ -246,7 +271,7 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
               current.some(
                 (r) =>
                   bindings[r.code] !== r.version ||
-                  (value.bindingSources?.[r.code] || masterFrameworkId) !== r.source,
+                  (value.bindingSources?.[r.code] || levelMaster(levelOf(r.code))) !== r.source,
               )))
       }
       if (detailsChanged) needs.add('cycles')
@@ -330,7 +355,7 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
             before: previous,
             after: rules,
           })
-        : { reopened: 0, waiting: 0 }
+        : { reopened: 0, waiting: 0, held: [] }
       questionChange = { superseded, ...reopen }
       await q(
         `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
@@ -341,7 +366,8 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
             started ? superseded + ' question assessment runs superseded; run the assessment again' : 'Assessment not started',
             reopen.reopened + ' submissions reopened',
             ...(reopen.waiting ? [reopen.waiting + ' submissions need answers after the close date is extended'] : []),
-          ].join(' · '),
+            ...(reopen.held?.length ? [reopen.held.length + ' submissions have new questions and wait to be reopened: ' + reopen.held.join(', ')] : []),
+          ].join(' · ').slice(0, 512),
           actor,
         ],
       )
@@ -357,10 +383,11 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
       await q('DELETE FROM question_assessment_rule WHERE cycle_id=?',[cycle])
       await q('DELETE FROM cycle_framework WHERE cycle_id=?', [cycle])
       for (const [code, v] of Object.entries(bindings)) {
-        // Existing drafts can retain a legacy binding or switch to the master.
-        const source = value.bindingSources?.[code] || masterFrameworkId
+        // Existing drafts can retain a legacy binding or switch to the master of the cycle's level.
+        const master = levelMaster(level)
+        const source = value.bindingSources?.[code] || master
         if (
-          source !== masterFrameworkId &&
+          source !== master &&
           !existing.some((b) => b.code === code && b.source === source)
         )
           fail(400, 'Choose a published master version.')

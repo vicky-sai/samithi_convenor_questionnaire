@@ -15,6 +15,7 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
+import { adminLevels, levelCount, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
 // Structural equality for saved questionnaire settings, whatever the key order.
 function same(a, b) {
@@ -30,15 +31,17 @@ function unitCount(count, singular, plural) {
 }
 
 function CycleOrganisationSummary({ cycle }) {
-  const { captureName, samithis, mandalis, states, districts } =
+  const { captureName, samithis, mandalis, states, districts, participants } =
     cycle.organisationCoverage
-  const total = samithis + mandalis
-  const counts = [
+  const level = cycle.level || 'unit'
+  // A district, state or national cycle counts the bodies it covers.
+  const total = level === 'unit' ? samithis + mandalis : participants || 0
+  const counts = level === 'unit' ? [
     unitCount(total, 'unit', 'units'),
     unitCount(samithis, 'Samithi', 'Samithis'),
     unitCount(mandalis, 'Bhajan Mandali', 'Bhajan Mandalis'),
-  ]
-  if (states || districts) {
+  ] : [levelCount(level, total)]
+  if (level === 'unit' && (states || districts)) {
     counts.push(unitCount(states, 'state', 'states'), unitCount(districts, 'district', 'districts'))
   }
   return (
@@ -51,7 +54,7 @@ function CycleOrganisationSummary({ cycle }) {
       </div>
       <div>
         <dt>Organisational coverage</dt>
-        <dd>{total ? counts.join(' · ') : 'No units selected'}</dd>
+        <dd>{total ? counts.join(' · ') : 'No ' + levelNoun(level, 0) + ' selected'}</dd>
       </div>
     </dl>
   )
@@ -65,6 +68,7 @@ export function CycleAdmin({
   cards,
   canRead,
   canReopen,
+  reopenAutomatically = true,
   frameworks,
   api,
   refresh,
@@ -85,7 +89,6 @@ export function CycleAdmin({
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [category, setCategory] = useState('')
-  const master = frameworks.find((f) => f.id === masterFrameworkId)
   const saving = useRef(false)
   const [draft, setDraft] = useState(null),
     [error, setError] = useState(''),
@@ -93,6 +96,15 @@ export function CycleAdmin({
     [message, setMessage] = useState('')
   const changed = draft && draft !== original.current
   const editing = Boolean(draft)
+  // A cycle assesses one admin level with that level's framework.
+  const level = draft?.level || 'unit'
+  const master = frameworks.find((f) => f.id === levelMaster(level))
+  const levelFrameworks = frameworks.filter((f) => (f.level || 'unit') === level)
+  const unitMaster = frameworks.find((f) => f.id === masterFrameworkId)
+  // Levels with a published framework can be chosen. The level is fixed once a snapshot is linked.
+  const levelChoices = adminLevels.filter(
+    (l) => l.id === 'unit' || frameworks.some((f) => f.id === l.master && f.published) || l.id === level,
+  )
   useEffect(() => {
     if (editing) setupHeading.current?.focus()
     else if (returnButton.current) {
@@ -119,9 +131,12 @@ export function CycleAdmin({
         opensOn: '',
         closesOn: '',
         status: 'draft',
+        level: 'unit',
         bindings: Object.fromEntries(
-          master?.published
-            ? frameworks.map((f) => [f.id, master.published])
+          unitMaster?.published
+            ? frameworks
+                .filter((f) => (f.level || 'unit') === 'unit')
+                .map((f) => [f.id, unitMaster.published])
             : [],
         ),
       }
@@ -140,10 +155,12 @@ export function CycleAdmin({
     setError('')
   }
   const previous = draft?.id ? cycles.find((c) => c.id === draft.id) : undefined
+  // Reporting periods may not overlap within a level.
+  const sameLevel = cycles.filter((c) => (c.level || 'unit') === level)
   const frozen = previous && previous.status !== 'draft'
   const earliest = firstFutureDate()
   const dateError = draft
-    ? cycleDateIssue(draft, previous, cycles, earliest, true)
+    ? cycleDateIssue(draft, previous, sameLevel, earliest, true)
     : ''
   function minimum(field, start) {
     const existing = previous?.[field]
@@ -152,6 +169,32 @@ export function CycleAdmin({
         ? existing
         : earliest
     return start && start > min ? start : min
+  }
+  async function chooseLevel(next) {
+    if (next === level) return
+    if (
+      Object.keys(draft.questionnaire || {}).length &&
+      !(await ask(
+        'Change the admin level?',
+        'The cycle will use the ' + (levelLabel(next) || next) + ' framework. Question choices made for the current level are removed.',
+        'Change level',
+      ))
+    )
+      return
+    const nextMaster = frameworks.find((f) => f.id === levelMaster(next))
+    const included = frameworks.filter((f) => (f.level || 'unit') === next)
+    setError('')
+    setDraft({
+      ...draft,
+      level: next,
+      bindings: Object.fromEntries(
+        nextMaster?.published ? included.map((f) => [f.id, nextMaster.published]) : [],
+      ),
+      bindingSources: Object.fromEntries(
+        nextMaster?.published ? included.map((f) => [f.id, nextMaster.id]) : [],
+      ),
+      questionnaire: {},
+    })
   }
   async function bindCategory(frame, version) {
     const bindings = { ...draft.bindings }
@@ -173,17 +216,17 @@ export function CycleAdmin({
       delete bindings[frame.id]
       delete questionnaire[frame.id]
     } else {
-      bindingSources[frame.id] = masterFrameworkId
+      bindingSources[frame.id] = master.id
       bindings[frame.id] = Number(version)
       if (rules) {
         setBusy(true)
         try {
           const catalogue =
-            master.published === Number(version)
+            master.published === Number(version) && master.live
               ? master.live
               : (
                   await api('cycleMaster', {
-                    id: masterFrameworkId,
+                    id: master.id,
                     version: Number(version),
                   })
                 ).catalog
@@ -210,7 +253,7 @@ export function CycleAdmin({
     setDraft({ ...draft, bindings, bindingSources, questionnaire })
   }
   function validDetails() {
-    const issue = !draft.name.trim() ? 'Enter a cycle name.' : cycleDateIssue(draft, previous, cycles) ||
+    const issue = !draft.name.trim() ? 'Enter a cycle name.' : cycleDateIssue(draft, previous, sameLevel) ||
       (!Object.keys(draft.bindings).length && draft.id !== 'initial' ? 'Choose a participating category and version.' : '')
     if (issue) {
       setError(issue)
@@ -241,7 +284,9 @@ export function CycleAdmin({
       (assessed
         ? 'Question assessment has already run for ' + previous.name + '. Saving marks its current results as superseded. They stay in the history, and the question assessment must be run again with the new settings. '
         : '') +
-        'Submitted questionnaires that now need answers to added questions will be reopened for their convenors.',
+        (reopenAutomatically
+          ? 'Submitted questionnaires that now need answers to added questions will be reopened for their convenors.'
+          : 'Submitted questionnaires that now need answers to added questions stay submitted. The settings say to reopen them by hand from View Submissions.'),
       assessed ? 'Save and replace results' : 'Save changes',
     )
   }
@@ -270,6 +315,7 @@ export function CycleAdmin({
       setMessage(['Assessment cycle saved.',
         ...(change?.reopened ? [change.reopened + (change.reopened === 1 ? ' submission was' : ' submissions were') + ' reopened for the added questions.'] : []),
         ...(change?.waiting ? [change.waiting + (change.waiting === 1 ? ' submission needs' : ' submissions need') + ' answers to added questions. Extend the close date, then reopen them from View Submissions.'] : []),
+        ...(change?.held?.length ? [change.held.length + (change.held.length === 1 ? ' submission has' : ' submissions have') + ' new questions to answer and ' + (change.held.length === 1 ? 'stays' : 'stay') + ' submitted until reopened from View Submissions: ' + change.held.join(', ') + '.'] : []),
         ...(change?.superseded ? ['Earlier question assessment results were superseded. Run the question assessment again.'] : []),
       ].join(' '))
     } catch (e) {
@@ -428,16 +474,39 @@ export function CycleAdmin({
                     closing date.
                   </small>
                 </fieldset>
+                {levelChoices.length > 1 && (
+                  <label className="fa-field">
+                    Admin level
+                    <select
+                      value={level}
+                      disabled={frozen || Boolean(previous?.snapshotGeneration)}
+                      onChange={(e) => chooseLevel(e.target.value)}
+                    >
+                      {levelChoices.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.id === 'unit' ? 'Samithis and Bhajan Mandalis' : l.label + ' · ' + levelNoun(l.id, 2)}
+                        </option>
+                      ))}
+                    </select>
+                    <small>
+                      {previous?.snapshotGeneration && !frozen
+                        ? 'The level is fixed because an organisational snapshot is linked to this cycle.'
+                        : 'Who is assessed. Each level answers its own framework. Cycles of different levels may cover the same period.'}
+                    </small>
+                  </label>
+                )}
                 <fieldset className="fa-checks">
                   <legend>
-                    Participating units and master versions
+                    {level === 'unit'
+                      ? 'Participating units and master versions'
+                      : 'Participating ' + levelNoun(level, 2) + ' and framework versions'}
                   </legend>
-                  {frameworks.map((f) => {
+                  {levelFrameworks.map((f) => {
                     const version = draft.bindings[f.id]
                     const legacy =
                       version &&
                       draft.bindingSources?.[f.id] &&
-                      draft.bindingSources[f.id] !== masterFrameworkId
+                      draft.bindingSources[f.id] !== master?.id
                     return (
                       <div className="fa-stack" key={f.id}>
                         <label className="fa-tick">
@@ -473,7 +542,7 @@ export function CycleAdmin({
                               )}
                               {master?.versions.map((v) => (
                                 <option key={v} value={v}>
-                                  Master version {v}
+                                  {level === 'unit' ? 'Master version' : 'Version'} {v}
                                   {v === master.published
                                     ? ' · Active'
                                     : ''}
@@ -578,13 +647,14 @@ export function CycleAdmin({
           <div className="fa-record-info">
             <h3>{c.name}</h3>
             <small>
+              {c.level && c.level !== 'unit' && levelLabel(c.level) + ' level · '}
               {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}{c.deactivated && ' · Deactivated'}
             </small>
             <CycleOrganisationSummary cycle={c} />
             {c.deactivated && <small>Deactivated. No submissions are accepted, and submissions already made are left out of question assessment and progress figures.</small>}
             {cards && !c.deactivated && <CycleStats categories={cards.find(card=>card.id===c.id)?.categories}/>}
             {cards && !cards.some(card=>card.id===c.id) && <small>No confirmed coverage in your submission scope.</small>}
-            <details><summary>Questionnaire versions</summary>{frameworks.map((f) => {
+            <details><summary>Questionnaire versions</summary>{frameworks.filter((f) => (f.level || 'unit') === (c.level || 'unit')).map((f) => {
               const version = c.bindings[f.id]
               if (!version)
                 return <small key={f.id}>{f.label} · Not included</small>

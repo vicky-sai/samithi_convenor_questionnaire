@@ -67,6 +67,7 @@ export function Assessment({
   onSubmit,
   onProfile,
   onInvalidEdit,
+  earlier = null,
 }) {
   const dictionary = useQuestionDictionary()
   const summary = assessmentSummary(catalog, a)
@@ -99,6 +100,9 @@ export function Assessment({
   const position = fieldPage(orderedFields, cards, fieldId)
   const currentField = cards[position]
   const L = text => label(text, lang, dictionary)
+  // The unit's answer from its previous cycle, shown read-only for reference.
+  const earlierQuestion = q && earlier?.catalog.questions.find((x) => x.id === q.id)
+  const earlierValue = earlierQuestion && earlier.record.answers[q.id]
   function step(index) {
     setFieldId(cards[index]?.id)
     setAttemptedNext(false)
@@ -225,6 +229,14 @@ export function Assessment({
           </small>
           <h2 lang={lang} className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           <QuestionGuidance q={q} lang={lang} />
+          {earlierValue != null && (
+            <details className="sdf-earlier">
+              <summary>{L('Answer given in {cycle}').replace('{cycle}', earlier.cycleName)}</summary>
+              <div>
+                <AnswerText q={earlierQuestion} value={earlierValue} source={earlier.record.source} lang={lang} />
+              </div>
+            </details>
+          )}
           {currentField && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}', position + 1).replace('{total}', cards.length)}</p>}
           <FieldEditor {...{ q, source: a.source, lang }} value={clearedRows ?? value} change={update}
             pageField={currentField?.id} siblings={a.answers} definitions={catalog.questions}
