@@ -1,4 +1,5 @@
-import { CycleTracker, CycleStats } from './SubmissionHistory.jsx'
+import { CycleTracker } from './SubmissionHistory.jsx'
+import { CycleCard, runLevel } from './CycleCard.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import {
   cycleDateIssue,
@@ -16,7 +17,7 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
-import { adminLevels, levelCount, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
+import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
 // Structural equality for saved questionnaire settings, whatever the key order.
 function same(a, b) {
@@ -28,61 +29,6 @@ function same(a, b) {
   return keys.length === other.length && keys.every((k) => same(a[k], b[k]))
 }
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-function unitCount(count, singular, plural) {
-  return count + ' ' + (count === 1 ? singular : plural)
-}
-
-// The levels a cycle's submissions go through after it closes, as its progress names them.
-const progressKeys = { question: 'question', PILLAR: 'pillar', OVERALL: 'overall' }
-const runVerbs = { question: 'Assessing', PILLAR: 'Grading pillars', OVERALL: 'Grading overall' }
-
-// A run in progress: how far it has got, with a way to stop after the current batch.
-function RunProgress({ run, onStop }) {
-  const done = run.total == null ? null : Math.min(run.total, run.startDone + run.processed)
-  return (
-    <div className="cy-run" role="status" aria-live="polite">
-      <span>
-        {runVerbs[run.kind]}… {done == null ? run.processed + ' processed' : done + ' of ' + run.total}
-        {run.failed > 0 && ' · ' + run.failed + ' set aside'}
-      </span>
-      {done != null && run.total > 0 && <progress max={run.total} value={done} aria-label="Progress" />}
-      <button type="button" className="st-link" disabled={run.stopping} onClick={onStop}>
-        {run.stopping ? 'Stopping…' : 'Stop'}
-      </button>
-    </div>
-  )
-}
-
-function CycleOrganisationSummary({ cycle }) {
-  const { captureName, samithis, mandalis, states, districts, participants } =
-    cycle.organisationCoverage
-  const level = cycle.level || 'unit'
-  // A district, state or national cycle counts the bodies it covers.
-  const total = level === 'unit' ? samithis + mandalis : participants || 0
-  const counts = level === 'unit' ? [
-    unitCount(total, 'unit', 'units'),
-    unitCount(samithis, 'Samithi', 'Samithis'),
-    unitCount(mandalis, 'Bhajan Mandali', 'Bhajan Mandalis'),
-  ] : [levelCount(level, total)]
-  if (level === 'unit' && (states || districts)) {
-    counts.push(unitCount(states, 'state', 'states'), unitCount(districts, 'district', 'districts'))
-  }
-  return (
-    <dl className="fa-cycle-organisation">
-      <div>
-        <dt>Linked snapshot</dt>
-        <dd>
-          {captureName || (cycle.captureId ? 'Snapshot ' + cycle.captureId : 'No linked snapshot')}
-        </dd>
-      </div>
-      <div>
-        <dt>Organisational coverage</dt>
-        <dd>{total ? counts.join(' · ') : 'No ' + levelNoun(level, 0) + ' selected'}</dd>
-      </div>
-    </dl>
-  )
-}
-
 export function CycleAdmin({
   configure,
   assessment = false,
@@ -100,7 +46,6 @@ export function CycleAdmin({
   renderSettings,
 }) {
   const [tracking,setTracking]=useState(null)
-  const [retrying, setRetrying] = useState(null)
   // One run at a time. It continues batch after batch until nothing is queued or it is stopped.
   const [running, setRunning] = useState(null)
   const stopRun = useRef(false)
@@ -374,8 +319,7 @@ export function CycleAdmin({
     stopRun.current = false
     setError('')
     setMessage('')
-    setRetrying(null)
-    const level = cycle.progress?.[progressKeys[kind]]
+    const level = runLevel(cycle, kind)
     let processed = 0,
       pending = 0,
       failed = 0,
@@ -412,7 +356,6 @@ export function CycleAdmin({
         ...(failed ? [failed + (failed === 1 ? ' revision' : ' revisions') + ' could not be processed and ' + (failed === 1 ? 'was' : 'were') + ' set aside. The reason is recorded with each run; retry once the cause is fixed.'] : []),
         ...(unconfigured.length ? ['Not ' + done + ' for lack of rules: ' + unconfigured.join(', ') + '.'] : []),
       ].join(' '))
-      if (failed) setRetrying({ cycle, kind })
     } catch (e) {
       if (mounted.current) setError(e.message)
     } finally {
@@ -695,6 +638,8 @@ export function CycleAdmin({
     </section>
   )
   const term = search.trim().toLowerCase()
+  // Stages follow the India date, as the submission window does.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const filtered = cycles.filter(c => (!status || c.status === status) && (!category || c.bindings[category]) &&
     (!term || [c.name, c.organisationCoverage?.captureName].some(text => text?.toLowerCase().includes(term))))
   return (
@@ -712,13 +657,6 @@ export function CycleAdmin({
         </button>
       </div>
       {message && <p role="status">{message}</p>}
-      {retrying && (
-        <div className="fa-actions">
-          <button type="button" className="fa-action" disabled={busy || !!running} onClick={() => assess(retrying.cycle, retrying.kind, true)}>
-            Retry the revisions set aside
-          </button>
-        </div>
-      )}
       {error && !draft && (
         <p className="fa-error" role="alert">
           {error}
@@ -737,82 +675,40 @@ export function CycleAdmin({
         {(search || status || category) && <button className="st-link" onClick={() => { setSearch(''); setStatus(''); setCategory('') }}>Clear filters</button>}
       </div>
       {!filtered.length && <p role="status">{cycles.length ? 'No cycles match these filters.' : 'No assessment cycles yet.'}</p>}
-      {filtered.map((c) => (
-        <article className="fa-record fa-cycle-card st-cycle" key={c.id}>
-          <div className="fa-record-info">
-            <h3>{c.name}</h3>
-            <small>
-              {c.level && c.level !== 'unit' && levelLabel(c.level) + ' level · '}
-              {c.dateFrom} – {c.dateTo} · {cycleStatusLabel(c.status)}{c.deactivated && ' · Deactivated'}
-            </small>
-            <CycleOrganisationSummary cycle={c} />
-            {c.deactivated && <small>Deactivated. No submissions are accepted, and submissions already made are left out of question assessment and progress figures.</small>}
-            {cards && !c.deactivated && <CycleStats categories={cards.find(card=>card.id===c.id)?.categories}/>}
-            {cards && !cards.some(card=>card.id===c.id) && <small>No confirmed coverage in your submission scope.</small>}
-            <details><summary>Questionnaire versions</summary>{frameworks.filter((f) => (f.level || 'unit') === (c.level || 'unit')).map((f) => {
-              const version = c.bindings[f.id]
-              if (!version)
-                return <small key={f.id}>{f.label} · Not included</small>
-              const sections = c.coverage?.[f.id] || []
-              const included = sections.reduce((n, s) => n + s.included, 0)
-              const total = sections.reduce((n, s) => n + s.total, 0)
-              return (
-                <details key={f.id}>
-                  <summary>
-                    {f.label} · Version {version} · {included} of {total}{' '}
-                    questions · {sections.filter((s) => s.included).length} of{' '}
-                    {sections.length} sections and pillars
-                  </summary>
-                  <ul>
-                    {sections.map((s, i) => (
-                      <li key={i}>
-                        {s.section} · {s.included} of {s.total} questions
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )
-            })}</details>
-          </div>
-          <div className="st-cycle-actions">{cards?.some(card => card.id === c.id) && <button className="fa-action" onClick={()=>setTracking(c)}>View Submissions</button>}
-          {(publish || assessment) && !c.deactivated && (['closed','archived'].includes(c.status) || (c.status==='open' && c.closesOn && c.closesOn < new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))) &&
-            <>
-              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c)}>Run question assessment</button>
-              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c, 'PILLAR')}>Run pillar gradation</button>
-              <button type="button" className="fa-action" disabled={busy || !!running} onClick={()=>assess(c, 'OVERALL')}>Run overall gradation</button>
-            </>}
-          {running?.cycleId === c.id && <RunProgress run={running} onStop={stop} />}
-          {configure && c.status === 'open' && c.closesOn && (
-            <button id={'cycle-extend-' + c.id} type="button" className="fa-action" disabled={busy}
-              onClick={() => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' })}>
-              Extend close date
-            </button>
-          )}
-          {publish && c.id !== 'initial' && c.status === 'open' && !c.deactivated && (
-            <button id={'cycle-add-' + c.id} type="button" className="fa-action" disabled={busy}
-              onClick={() => { setMessage(''); setAdding(c) }}>
-              Add from draft
-            </button>
-          )}
-          {publish && c.id !== 'initial' && c.status !== 'draft' && (
-            <button id={'cycle-active-' + c.id} type="button" className="fa-action" disabled={busy} onClick={() => setActive(c)}>
-              {c.deactivated ? 'Reactivate' : 'Deactivate'}
-            </button>
-          )}
-          <button id={'cycle-coverage-' + c.id} className="fa-action" onClick={() => edit(c, 2)}>
-            Unit coverage
-          </button>
-          <button
-            id={'cycle-edit-' + c.id}
-            hidden={!configure && !assessment}
-            className="fa-action"
-            aria-label={'Edit ' + c.name}
-            onClick={() => edit(c)}
-          >
-            Edit
-          </button></div>
-        </article>
-      ))}
+      <div className="cy-list">
+        {filtered.map((c) => (
+          <CycleCard
+            key={c.id}
+            cycle={c}
+            card={cards?.find((card) => card.id === c.id)}
+            scoped={Boolean(cards)}
+            frameworks={frameworks}
+            today={today}
+            busy={busy}
+            running={running?.cycleId === c.id ? running : null}
+            runBlocked={Boolean(running)}
+            can={{
+              edit: configure || assessment,
+              configure,
+              publish,
+              run: publish || assessment,
+              track: Boolean(cards?.some((card) => card.id === c.id)),
+            }}
+            on={{
+              track: () => setTracking(c),
+              edit: (start) => edit(c, start),
+              run: (kind, retry) => assess(c, kind, retry),
+              stop,
+              extend: () => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' }),
+              add: () => {
+                setMessage('')
+                setAdding(c)
+              },
+              toggleActive: () => setActive(c),
+            }}
+          />
+        ))}
+      </div>
       {extending && (
         <SidePanel title="Extend close date" onClose={() => !busy && setExtending(null)}>
           <form className="fa-dialog-body fa-stack" onSubmit={extendClose}>
@@ -836,7 +732,7 @@ export function CycleAdmin({
       {adding && (
         <CycleDraftAdditions cycle={adding} frameworks={frameworks} api={api} refresh={refresh}
           onClose={() => {
-            document.getElementById('cycle-add-' + adding.id)?.focus()
+            document.getElementById('cycle-more-' + adding.id)?.focus()
             setAdding(null)
           }}
           onDone={async ({ added, cycles: switchedOff, version }) => {

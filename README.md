@@ -193,7 +193,9 @@ Turning on **Use in the pillar grade** also selects **Use directly in the overal
 
 ## Assessment cycles
 
-In **Administration → Assessment cycles**, choose **Add cycle** and work through three steps on the same screen: cycle details, **Questions and settings**, then **Unit coverage**. A cycle can cover Samithi, Bhajana Mandali or both. The cycle list shows each category's version and included questions by section.
+In **Administration → Assessment cycles**, choose **Add cycle** and work through four steps on the same screen: cycle details, **Questions and settings**, **Unit coverage**, then **Gradation**. A cycle can cover Samithi, Bhajana Mandali or both.
+
+Each cycle in the list is a card that leads with its stage: **Setting up**, **Opens …**, **Open for submissions**, **Question assessment**, **Pillar gradation**, **Overall gradation** or **Graded**, with **· needs rules** or **· N set aside** when something needs attention. Five steps show how far it has got (set up, submissions, question assessment, pillar gradation and overall gradation), each with its count, such as 1,240 of 3,056. Below them, **Next step** says what to do and offers the one action that does it, such as **Run question assessment**. A bar shows how many units have submitted. **View submissions** and **Edit** sit beside the stage, and **More** holds **Unit coverage**, **Extend close date**, **Add from draft** and **Deactivate**. **Details** opens the reporting period and submission window, the snapshot and coverage, submissions by category, the counts for each assessment level, and each category's version and included questions by section.
 
 | Status | Shown as | Meaning |
 | --- | --- | --- |
@@ -298,7 +300,7 @@ Install or update the assessment tables with `npm run db:question-assessment` be
 | Not applicable | An applicability exclusion applies |
 | Unable to assess | Evidence needed for a decision is missing, unknown or conflicting |
 
-Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with the assessment criteria or publishing permission selects **Assessment cycles → Run question assessment**. Each click assesses up to five submitted revisions using the frozen rules and evidence. If the portal shows more revisions queued, select the action again to continue. Completed revisions are skipped on later runs. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall grades build on these outcomes; see [Pillar and overall gradation](#pillar-and-overall-gradation).
+Questions with assessment turned off are recorded as not assessed, and an invalid rule is recorded as a configuration error. After the cycle closes or its submission deadline passes, an admin with the assessment criteria or publishing permission selects **Run question assessment** in the cycle's **Next step**. The run assesses submitted revisions in batches of five, using the frozen rules and evidence, and keeps going until none is left. The card shows its progress, and **Stop** ends it after the batch in progress; leaving the page stops it the same way. Running again continues where it stopped, and completed revisions are skipped. There is no scheduled job, so a submitted form can have no outcome yet. Pillar and overall grades build on these outcomes; see [Pillar and overall gradation](#pillar-and-overall-gradation).
 
 ## Sai Connect integration
 
@@ -330,9 +332,9 @@ Pillar gradation (Level 2) grades each pillar from the indicator outcomes of que
 
 **Cycle rules.** For each category, a cycle uses its bound version's defaults until it takes its own copy in the fourth setup step, **Gradation**. The copy can start from the master defaults, another category in the cycle, an earlier cycle of the same level, or blank. **Use the master default rules** removes it. The rules are checked against the cycle's own questions and settings, and saving the cycle reports rules that its question changes have made unusable. Editing needs the assessment criteria permission. Archived cycles keep their rules.
 
-**Runs.** After question assessment, choose **Assessment cycles → Run pillar gradation**, then **Run overall gradation**. Each click grades up to five submitted revisions. Select it again while revisions are queued. A category without rules for the level is named and left out. Each run stores the grades, the outcomes and settings it used, the trace of each rule and the findings. If a cycle's rules change after a run, saving asks for confirmation, and the affected grades are kept but superseded. Pillar settings and rules affect both levels, and overall rules only the overall grade. Question outcomes that are superseded take their grades with them. Run the gradation again to replace them.
+**Runs.** The levels run in order, each from the cycle's **Next step**: **Run pillar gradation** once every submitted revision that question assessment applies to is assessed, then **Run overall gradation** once pillar gradation is complete. The server refuses a level whose previous level is not complete, and says how many revisions are left. A run continues in batches until none is left, as for question assessment. A category without rules for the level is named and left out, and the card counts its submissions under **No rules** in **Details**. Each run stores the grades, the outcomes and settings it used, the trace of each rule and the findings. If a cycle's rules change after a run, saving asks for confirmation, and the affected grades are kept but superseded. Pillar settings and rules affect both levels, and overall rules only the overall grade. Question outcomes that are superseded take their grades with them. Run the gradation again to replace them.
 
-A revision that fails to process is set aside, with the reason recorded on its run, and the rest of the queue continues. The result says how many were set aside, and **Retry the revisions set aside** queues them again once the cause is fixed. Question assessment runs work the same way.
+A revision that fails to process is set aside, with the reason recorded on its run, and the rest of the queue continues. The card shows how many were set aside, and **Retry set-aside revisions** queues them again once the cause is fixed. Set-aside revisions keep the next level waiting until a retry processes them. Question assessment runs work the same way.
 
 **Who sees grades.** The submission reader lists the pillar and overall grades with their findings, and the workbook fills its **Pillar gradation** and **Overall gradation** sheets. Portal accounts see them with **View dashboards**, as for question outcomes. Sai Connect viewers see them only where **Settings → Pillar and overall grades** is on for their level. Convenors do not see grades.
 
@@ -367,13 +369,13 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `server/sai-connect.js`, `sai-connect-catalog.js`, `sai-assignment-catalogue.js` | Unit profile and activity master, profile data-point catalogue, assignment catalogue |
 | `server/submission-tracker.js` | Coverage-based tracker, cycle cards and submission reader queries |
 | `server/question-assessment-job.js`, `question-assessment-store.js` | Level 1 runs and rule storage |
-| `server/gradation-store.js`, `gradation-admin.js`, `gradation-job.js`, `gradation-results.js`, `job-isolation.js` | Pillar and overall gradation rules, their editing, runs and reported grades, and setting aside failed jobs |
+| `server/gradation-store.js`, `gradation-admin.js`, `gradation-job.js`, `gradation-results.js`, `cycle-progress.js`, `job-isolation.js` | Pillar and overall gradation rules, their editing, runs and reported grades, and setting aside failed jobs |
 | `server/definitions.js`, `question-languages.js`, `presentation.js`, `fixtures.js` | Catalogue validation, translation status, browser projections and the demo roster |
 | `server/idempotency.js`, `database.js`, `config.js`, `request-timing.js` | Request receipts, connection pool and transactions, configuration and `Server-Timing` |
 | `src/App.jsx` | Sign-in, workspace selection and convenor pages |
 | `src/Assessment.jsx`, `Fields.jsx`, `useAnswerQueue.js`, `framework.js` | Questionnaire, answer inputs, save queue and the validation, conditions and progress shared with the server |
 | `src/FrameworkAdmin.jsx` | Administration workspace and framework editor |
-| `src/CycleAdmin.jsx`, `CycleQuestions.jsx`, `OrganisationSnapshot.jsx` | Cycle setup, questions and settings, snapshots and coverage |
+| `src/CycleAdmin.jsx`, `CycleCard.jsx`, `CycleQuestions.jsx`, `OrganisationSnapshot.jsx`, `src/data/cycle-stage.js` | Cycle list and cards with their stage, cycle setup, questions and settings, snapshots and coverage |
 | `src/SubmissionHistory.jsx`, `SubmissionReader.jsx`, `submission-workbook.js`, `submission-export.js` | Tracker, reader, Excel workbook and print or PDF export |
 | `src/QuestionAssessment.jsx`, `src/data/question-assessment.js` | Rule editor and evaluator |
 | `src/GradationRules.jsx`, `GradationAdmin.jsx`, `CycleGradation.jsx`, `src/data/gradation.js` | Gradation rule builder, master and cycle gradation, and the shared evaluator |
