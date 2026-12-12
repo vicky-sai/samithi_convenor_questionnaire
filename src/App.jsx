@@ -677,7 +677,7 @@ export default function App() {
       </main>
       <Footer />
       {modal === 'submittedResponses' && convenor && submitted && (
-        <SidePanel dismissOnBackdrop title="Submitted responses" onClose={() => setModal('')}>
+        <SidePanel dismissOnBackdrop title={t('submittedResponses')} onClose={() => setModal('')}>
           <div className="fa-dialog-body">
             <p>{submitted.record.unit.samithi} · {workspace.cycle.name}</p>
             <CyclePeriod cycle={workspace.cycle} lang={lang} />
@@ -686,7 +686,7 @@ export default function App() {
         </SidePanel>
       )}
       {modal === 'previousCycle' && convenor && workspace.previousCycle && (
-        <SidePanel dismissOnBackdrop title="Previous cycle answers" onClose={() => setModal('')}>
+        <SidePanel dismissOnBackdrop title={t('previousAnswers')} onClose={() => setModal('')}>
           <div className="fa-dialog-body">
             <p>{workspace.previousCycle.record.unit?.samithi} · {workspace.previousCycle.cycleName}</p>
             <small>Read-only, for reference. These answers are not copied into this cycle.</small>
