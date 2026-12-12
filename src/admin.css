@@ -1592,3 +1592,115 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
   .gr-condition-actions { grid-column: 2; }
 }
 .gr-rules .fa-error ul, .gr-rules .fa-note ul { margin: 6px 0 0; padding-inline-start: 1.2rem; }
+
+/* Assessment cycle cards: the stage leads, one next step, details folded away. */
+.cy-list { display: grid; gap: 14px; }
+.cy-card {
+  --tone: #7b7482; --tone-bg: #f3f1f5; --tone-line: #e2dde7;
+  display: grid; gap: 16px; padding: 18px 20px 14px; background: #fff;
+  border: 1px solid var(--fa-stroke); border-radius: 14px;
+  box-shadow: inset 4px 0 0 var(--tone);
+}
+.cy-tone-info { --tone: var(--fa-accent); --tone-bg: var(--fa-light); --tone-line: #e2d5ec; }
+.cy-tone-active { --tone: #9a6100; --tone-bg: #fdf4e3; --tone-line: #f0dcb4; }
+.cy-tone-attention { --tone: #b0453b; --tone-bg: #fcefed; --tone-line: #f1cfca; }
+.cy-tone-success { --tone: #2f7a4b; --tone-bg: #eaf5ee; --tone-line: #cbe6d4; }
+.cy-tone-muted { --tone: #a39cab; --tone-bg: #f6f5f8; --tone-line: #e6e2ea; }
+.cy-card.is-deactivated { background: #fcfbfd; }
+.cy-card.is-deactivated .cy-steps { opacity: .6; }
+
+.cy-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: start; }
+.cy-title { display: grid; gap: 4px; min-inline-size: 0; }
+.cy-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cy-title-line h3 { margin: 0; font-family: inherit; font-size: 1.2rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.cy-stage {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px;
+  background: var(--tone-bg); color: var(--tone); font-size: .8rem; font-weight: 700; white-space: nowrap;
+}
+.cy-stage::before { content: ''; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
+.cy-tag { padding: 2px 9px; border: 1px solid var(--fa-stroke); border-radius: 999px; font-size: .75rem; font-weight: 600; color: var(--fa-muted); }
+.cy-tag.is-danger { border-color: #e7b9b3; color: #9b3a31; background: #fcefed; }
+.cy-meta { margin: 0; color: var(--fa-muted); font-size: .88rem; }
+.cy-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* Five steps from set-up to overall gradation, joined by a line that fills as they complete. */
+.cy-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cy-step { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; padding-inline: 4px; text-align: center; }
+.cy-step + .cy-step::before {
+  content: ''; position: absolute; inset-block-start: 14px; inset-inline-end: 50%; inline-size: 100%; block-size: 2px;
+  background: #e4dfe9;
+}
+.cy-step.is-done::before, .cy-step.is-current::before, .cy-step.is-attention::before { background: var(--fa-accent); }
+.cy-dot {
+  position: relative; z-index: 1; display: inline-grid; place-items: center; inline-size: 30px; block-size: 30px;
+  border: 2px solid #d9d2df; border-radius: 50%; background: #fff; color: var(--fa-muted); font-size: .8rem; font-weight: 700;
+}
+.cy-step.is-done .cy-dot { background: var(--fa-accent); border-color: var(--fa-accent); color: #fff; }
+.cy-step.is-current .cy-dot { border-color: var(--tone); color: var(--tone); box-shadow: 0 0 0 4px var(--tone-bg); }
+.cy-step.is-attention .cy-dot { border-color: #b0453b; color: #b0453b; background: #fcefed; box-shadow: 0 0 0 4px #fcefed; }
+.cy-step.is-skipped .cy-dot { border-style: dashed; }
+.cy-step-name { margin-block-start: 4px; font-size: .84rem; font-weight: 600; line-height: 1.25; color: #322b38; }
+.cy-step.is-upcoming .cy-step-name, .cy-step.is-skipped .cy-step-name { color: var(--fa-muted); font-weight: 500; }
+.cy-step small { font-size: .76rem; line-height: 1.3; color: var(--fa-muted); }
+.cy-step.is-current small { color: var(--tone); font-weight: 600; }
+.cy-step.is-attention small { color: #b0453b; font-weight: 600; }
+
+/* The one thing to do next, tinted with the stage colour. */
+.cy-next {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px;
+  padding: 12px 14px; border: 1px solid var(--tone-line); border-radius: 11px; background: var(--tone-bg);
+}
+.cy-next-text { display: grid; gap: 2px; flex: 1 1 18rem; }
+.cy-next-label { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tone); }
+.cy-next p { margin: 0; font-size: .93rem; line-height: 1.45; }
+.cy-next-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cy-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex: 1 1 20rem; font-weight: 600; font-size: .9rem; }
+.cy-run progress { flex: 1 1 10rem; min-inline-size: 8rem; block-size: 8px; accent-color: var(--fa-accent); }
+
+.cy-submissions { display: grid; grid-template-columns: auto minmax(6rem, 1fr) auto; align-items: center; gap: 12px; font-size: .88rem; }
+.cy-submissions-label { color: var(--fa-muted); font-weight: 600; }
+.cy-bar { display: block; block-size: 8px; border-radius: 999px; background: #eee9f2; overflow: hidden; }
+.cy-bar > span { display: block; block-size: 100%; min-inline-size: 2px; border-radius: inherit; background: var(--fa-accent); }
+.cy-submissions-count { white-space: nowrap; color: var(--fa-muted); }
+.cy-submissions-count strong { color: #322b38; }
+
+.cy-details { border-block-start: 1px solid var(--fa-stroke); padding-block-start: 10px; }
+.cy-details > summary { cursor: pointer; inline-size: fit-content; font-size: .86rem; font-weight: 600; color: var(--fa-accent); }
+.cy-details-body { display: grid; gap: 16px; padding-block: 12px 4px; }
+.cy-details-body h4 { margin: 0 0 6px; font-size: .86rem; font-weight: 700; color: #322b38; }
+.cy-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 10px 18px; margin: 0; font-size: .88rem; }
+.cy-facts dt { color: var(--fa-muted); font-size: .8rem; }
+.cy-facts dd { margin: 0; }
+.cy-versions { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .86rem; color: var(--fa-muted); }
+.cy-versions ul { margin: 4px 0 0; padding-inline-start: 1.2rem; }
+
+/* More: a small menu of further actions. */
+.cy-more { position: relative; }
+.cy-more > summary { list-style: none; cursor: pointer; }
+.cy-more > summary::-webkit-details-marker { display: none; }
+.cy-more > summary::after { content: '▾'; margin-inline-start: 6px; font-size: .75em; }
+.cy-menu {
+  position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 6px); z-index: 20; display: grid; min-inline-size: 13rem;
+  padding: 6px; background: #fff; border: 1px solid var(--fa-stroke); border-radius: 10px; box-shadow: 0 10px 28px rgb(50 30 70 / .14);
+}
+.cy-menu button { padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: #322b38; font: inherit; font-size: .88rem; text-align: start; cursor: pointer; }
+.cy-menu button:hover:enabled, .cy-menu button:focus-visible { background: var(--fa-light); }
+.cy-menu button.is-danger { color: #9b3a31; }
+.cy-menu button:disabled { opacity: .5; cursor: default; }
+.cy-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 52rem) {
+  .cy-head { grid-template-columns: minmax(0, 1fr); }
+  .cy-head-actions { justify-content: flex-start; }
+}
+/* On narrow screens the steps run down the card. */
+@media (max-width: 40rem) {
+  .cy-card { padding: 14px 14px 12px; }
+  .cy-steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .cy-step { grid-template-columns: 30px minmax(0, 1fr); justify-items: start; column-gap: 10px; row-gap: 0; text-align: start; padding: 0; }
+  .cy-step .cy-dot { grid-row: span 2; }
+  .cy-step-name { margin: 0; align-self: end; }
+  .cy-step + .cy-step::before { inset-block-start: -10px; inset-inline: 14px auto; inline-size: 2px; block-size: 12px; }
+  .cy-submissions { grid-template-columns: minmax(0, 1fr) auto; }
+  .cy-bar { grid-column: 1 / -1; grid-row: 2; }
+}

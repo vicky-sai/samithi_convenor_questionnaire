@@ -1,0 +1,70 @@
+// The stage an assessment cycle card shows, without a database.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { cycleStage, formatDay, formatRange } from '../src/data/cycle-stage.js'
+
+const today = '2027-02-03'
+const level = (total, done = 0, failed = 0, unruled = 0) => ({ total, done, failed, queued: 0, unruled })
+const closed = (question, pillar = level(question.total), overall = level(pillar.total)) => ({
+  status: 'closed', opensOn: '2027-01-30', closesOn: '2027-01-31',
+  progress: { submitted: question.total + question.unruled, question, pillar, overall },
+})
+const states = (stage) => stage.steps.map((s) => s.state).join(' ')
+const captions = (stage) => stage.steps.map((s) => s.caption)
+
+test('dates read as days and ranges', () => {
+  assert.equal(formatDay('2027-02-01'), '1 Feb 2027')
+  assert.equal(formatRange('2027-01-30', '2027-01-31'), '30 Jan – 31 Jan 2027')
+  assert.equal(formatRange('2026-12-30', '2027-01-02'), '30 Dec 2026 – 2 Jan 2027')
+})
+
+test('before closing: set up, then scheduled or open for submissions', () => {
+  const draft = cycleStage({ status: 'draft' }, today)
+  assert.deepEqual([draft.key, draft.label, draft.tone, states(draft)], ['setup', 'Setting up', 'neutral', 'current upcoming upcoming upcoming upcoming'])
+  assert.equal(draft.next.action.kind, 'edit')
+  const scheduled = cycleStage({ status: 'open', opensOn: '2027-02-05', closesOn: '2027-02-09' }, today)
+  assert.deepEqual([scheduled.label, captions(scheduled)[1]], ['Opens 5 Feb 2027', 'Opens 5 Feb 2027'])
+  const open = cycleStage({ status: 'open', opensOn: '2027-02-01', closesOn: '2027-02-05' }, today)
+  assert.deepEqual([open.label, open.tone, states(open), captions(open)[1]], ['Open for submissions', 'info', 'done current upcoming upcoming upcoming', 'Until 5 Feb 2027'])
+  assert.equal(open.next.action.kind, 'track')
+  // Past its close date, an open cycle is assessed like a closed one.
+  assert.equal(cycleStage({ status: 'open', closesOn: '2027-02-02', progress: null }, today).key, 'empty')
+})
+
+test('after closing, each level in turn, and only the current one can run', () => {
+  const first = cycleStage(closed(level(3, 1)), today)
+  assert.deepEqual([first.key, first.label, first.tone], ['question', 'Question assessment', 'active'])
+  assert.equal(states(first), 'done done current upcoming upcoming')
+  assert.deepEqual(captions(first).slice(1), ['Closed 31 Jan 2027', '1 of 3', 'Waiting', 'Waiting'])
+  assert.deepEqual(first.next.action, { kind: 'run', level: 'question', label: 'Run question assessment' })
+  assert.equal(first.next.text, '2 submitted revisions to assess.')
+
+  const pillar = cycleStage(closed(level(3, 3), level(3, 0)), today)
+  assert.deepEqual([pillar.key, states(pillar)], ['pillar', 'done done done current upcoming'])
+  assert.equal(pillar.next.action.level, 'PILLAR')
+  const overall = cycleStage(closed(level(3, 3), level(3, 3), level(3, 2)), today)
+  assert.deepEqual([overall.key, overall.next.action.label], ['overall', 'Run overall gradation'])
+  const graded = cycleStage(closed(level(3, 3), level(3, 3), level(3, 3)), today)
+  assert.deepEqual([graded.key, graded.label, graded.tone, states(graded)], ['graded', 'Graded', 'success', 'done done done done done'])
+})
+
+test('set-aside revisions hold the next level until retried', () => {
+  const mixed = cycleStage(closed(level(5, 2, 1)), today)
+  assert.deepEqual([mixed.tone, mixed.steps[2].state, mixed.steps[2].caption], ['attention', 'attention', '2 of 5 · 1 set aside'])
+  assert.equal(mixed.next.text, '2 submitted revisions to assess, and 1 set aside after failing.')
+  assert.deepEqual(mixed.next.secondary, { kind: 'retry', level: 'question', label: 'Retry 1 set aside' })
+  const only = cycleStage(closed(level(5, 3, 2)), today)
+  assert.deepEqual([only.label, only.next.action.kind], ['Question assessment · 2 set aside', 'retry'])
+  assert.match(only.next.text, /^2 submitted revisions were set aside after failing\..*Pillar gradation waits until they are assessed\.$/)
+})
+
+test('a level without rules, and a cycle without submissions', () => {
+  const none = cycleStage(closed(level(0, 0, 0, 4)), today)
+  assert.deepEqual([none.label, none.tone, none.steps[2].caption, none.next.action.step], ['Question assessment · needs rules', 'attention', 'No rules', 1])
+  const noPillar = cycleStage(closed(level(3, 3), level(0)), today)
+  assert.deepEqual([noPillar.key, noPillar.next.action], ['pillar', { kind: 'edit', step: 3, label: 'Gradation rules' }])
+  const empty = cycleStage({ status: 'closed', closesOn: '2027-01-31', progress: null }, today)
+  assert.deepEqual([empty.label, states(empty)], ['Closed · no submissions', 'done done skipped skipped skipped'])
+  const leftOut = cycleStage(closed(level(3, 3, 0, 2), level(3, 3), level(3, 3)), today)
+  assert.match(leftOut.next.text, /2 submitted questionnaires were left out for lack of rules/)
+})
