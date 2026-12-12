@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  cleanConfig,
+  configIssues,
   criteriaText,
   evaluateSet,
   gradationScope,
@@ -332,4 +334,41 @@ test('criteria text changes with the rules and with the indicators they read', (
   const other = structuredClone(catalog)
   other.questions[3].indicator.critical = true
   assert.equal(criteriaText(s, gradationScope(other, { P3: { graded: false } }), 'P1'), base)
+})
+
+test('a configuration keeps only what it stores, and is checked as a whole', () => {
+  const raw = {
+    extra: true,
+    pillars: { P2: { graded: true, includeInOverall: false, note: 'x' }, P1: { graded: false, includeInOverall: true } },
+    sets: [
+      {
+        level: 'OVERALL', pillar: 'P1', fallback: 'NONE', id: 7,
+        rules: [rule('A', 1, [pillarCondition('pillarsCount', { members: ['B', 'A'], scope: 'direct', classification: 'E', empty: undefined })], 'all', 3)],
+      },
+    ],
+  }
+  const clean = cleanConfig(raw)
+  assert.deepEqual(Object.keys(clean.pillars), ['P1', 'P2'])
+  assert.deepEqual(clean.pillars.P2, { graded: true, includeInOverall: false })
+  const [overall] = clean.sets
+  assert.equal(overall.pillar, null)
+  assert.equal(overall.id, undefined)
+  assert.deepEqual(overall.guidance, [])
+  assert.equal(overall.rules[0].min, null)
+  const [c] = overall.rules[0].conditions
+  assert.deepEqual([c.members, c.scope, c.classification, c.critical, c.empty], [['A', 'B'], null, null, false, 'unknown'])
+  assert.deepEqual(cleanConfig(clean), clean)
+
+  const pillarSet = (pillar) => set('PILLAR', [rule('A', 1, [indicatorCondition('countMeet')])], { pillar })
+  const config = cleanConfig({
+    pillars: { P2: { graded: false, includeInOverall: true } },
+    sets: [pillarSet('P1'), pillarSet('P2'), pillarSet('P1')],
+  })
+  const { errors, warnings } = configIssues(config, catalog, false)
+  assert.match(errors.join(), /Rules for Pillar one: there can be only one/)
+  assert.match(warnings.join('\n'), /Rules for Pillar two: the pillar is not graded/)
+  assert.match(warnings.join('\n'), /Pillar Pillar three is graded but has no rules/)
+  assert.match(warnings.join('\n'), /No overall rules/)
+  assert.match(configIssues(cleanConfig({ pillars: { P1: { graded: 'yes' } }, sets: [] }), catalog).errors.join(), /Pillar P1: choose/)
+  assert.deepEqual(configIssues(cleanConfig({}), catalog), { errors: [], warnings: [], scope: configIssues(cleanConfig({}), catalog).scope })
 })

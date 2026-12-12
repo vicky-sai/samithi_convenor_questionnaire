@@ -5,6 +5,7 @@ import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submi
 import { issueMemberCode } from './sai-login.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
+import { gradationView, publishIssues, saveGradation } from './gradation-admin.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -932,6 +933,8 @@ async function manage(p, b, cycle) {
     } else {
       if (!f.draft) reject(400, 'Save a draft before publishing.')
       validateCatalog(f.draft, null, true)
+      const gradeIssues = await publishIssues(id, b.editionId, f.draft)
+      if (gradeIssues.length) reject(400, gradeIssues[0])
       const missing = missingQuestionTranslation(
         f.draft,
         await languagePacks(query, null, f.draft.translationReleaseId),
@@ -1286,6 +1289,15 @@ export async function workspace(p, b) {
         [await selectedMaster(b)],
       ),
     }
+  }
+  // Master default gradation rules of a framework edition, per category.
+  if (b.action === 'gradation') {
+    if (!permitsAny(p, editRights)) reject(403, 'Framework access required.')
+    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'))
+  }
+  if (b.action === 'saveGradation') {
+    requireRight(p, 'assessment')
+    return saveGradation(await selectedMaster(b), b, p.phone)
   }
   if (b.action === 'cycleMaster') {
     requireAny(p, ['cycles', 'assessment'])

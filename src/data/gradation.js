@@ -178,6 +178,8 @@ export function ruleText(rule, scope, level) {
 
 // ---- Validation ---------------------------------------------------------------------
 
+const maxConditions = 20
+const maxGuidance = 50
 const isText = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max
 const twoDecimals = (v) => Number.isFinite(v) && Math.abs(Math.round(v * 100) - v * 100) < 1e-9
 
@@ -241,6 +243,7 @@ function checkSet(set, scope, pillars, review) {
     if (!Object.hasOwn(joins, rule.join)) fail(`${where}: choose how its conditions are joined.`)
     const conditions = Array.isArray(rule.conditions) ? rule.conditions : []
     if (!conditions.length) fail(`${where}: add at least one condition.`)
+    if (conditions.length > maxConditions) fail(`${where}: use at most ${maxConditions} conditions.`)
     if (rule.join === 'minimum' && (!Number.isInteger(rule.min) || rule.min < 1 || rule.min > conditions.length))
       fail(`${where}: choose how many conditions must be met, between 1 and ${conditions.length}.`)
     if (rule.join !== 'minimum' && rule.min != null) fail(`${where}: only “At least N” uses a number of conditions.`)
@@ -251,6 +254,8 @@ function checkSet(set, scope, pillars, review) {
       keys.add(c?.key)
     }
   }
+  if (Array.isArray(set.guidance) && set.guidance.length > maxGuidance)
+    fail(`Use at most ${maxGuidance} findings.`)
   for (const g of Array.isArray(set.guidance) ? set.guidance : []) {
     const byResult = g?.result != null
     if (byResult ? !Object.hasOwn(resultCodes, g.result) || g.condition != null || g.expected != null
@@ -472,6 +477,108 @@ export function gradeOverall(config, scope, pillarGrades, outcomes) {
 export const pillarValue = (status, grade) =>
   status === 'GRADED' ? grade : status === 'NOT_APPLICABLE' ? 'NA' : status === 'NOT_GRADED' ? null : 'UD'
 
+// ---- Whole configurations -----------------------------------------------------------
+
+// Only the properties a configuration stores, so saved and edited copies compare equal.
+// Values are kept as given: validation, not cleaning, decides whether they are usable.
+export function cleanConfig(raw) {
+  const pillars = {}
+  const given = raw?.pillars && typeof raw.pillars === 'object' && !Array.isArray(raw.pillars) ? raw.pillars : {}
+  for (const id of Object.keys(given).sort())
+    pillars[id] = { graded: given[id]?.graded, includeInOverall: given[id]?.includeInOverall }
+  const list = (v) => (Array.isArray(v) ? v : [])
+  return {
+    pillars,
+    sets: list(raw?.sets).map((s) => ({
+      level: s?.level,
+      pillar: s?.level === 'PILLAR' ? s?.pillar ?? null : null,
+      fallback: s?.fallback,
+      rules: list(s?.rules).map((r) => ({
+        grade: r?.grade,
+        priority: r?.priority,
+        join: r?.join,
+        min: r?.join === 'minimum' ? r?.min ?? null : null,
+        conditions: list(r?.conditions).map(cleanCondition),
+      })),
+      guidance: list(s?.guidance).map((g) => ({
+        result: g?.result ?? null,
+        condition: g?.result != null ? null : g?.condition ?? null,
+        expected: g?.result != null ? null : g?.expected ?? null,
+        finding: g?.finding,
+        recommendation: g?.recommendation ?? '',
+        responsibility: g?.responsibility ?? '',
+      })),
+    })),
+  }
+}
+function cleanCondition(c) {
+  const p = parameters[c?.parameter]
+  const group = p?.population === 'indicators'
+  const order = p?.members || []
+  return {
+    key: c?.key,
+    parameter: c?.parameter,
+    scope: group || p?.subject === 'indicator' ? c?.scope ?? null : null,
+    classification: group ? c?.classification ?? null : null,
+    critical: group ? c?.critical ?? false : false,
+    subject: p?.subject ? c?.subject ?? null : null,
+    members: !p?.members ? [] : Array.isArray(c?.members)
+      ? [...c.members].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : c?.members,
+    operator: c?.operator,
+    value: c?.value,
+    empty: c?.empty ?? 'unknown',
+  }
+}
+
+// What a rule set is called in messages.
+export function setName(set, scope) {
+  if (set?.level === 'OVERALL') return 'Overall rules'
+  if (set?.pillar == null) return 'Default pillar rules'
+  return 'Rules for ' + (scope.pillars.find((p) => p.id === set.pillar)?.name || 'pillar ' + set.pillar)
+}
+// The pillars that use the default pillar rules.
+export const defaultRulePillars = (config, scope) =>
+  scope.pillars
+    .filter((p) => p.graded && !config.sets.some((s) => s.level === 'PILLAR' && s.pillar === p.id))
+    .map((p) => p.id)
+
+// Every issue of a cleaned configuration against a framework catalogue. The server
+// checks errors only; the editor also runs the sample-case review.
+export function configIssues(config, catalog, review = true) {
+  const scope = gradationScope(catalog, config.pillars)
+  const errors = [],
+    warnings = []
+  for (const [id, s] of Object.entries(config.pillars))
+    if (typeof s.graded !== 'boolean' || typeof s.includeInOverall !== 'boolean')
+      errors.push(`Pillar ${id}: choose whether it is graded and counted in the overall grade.`)
+  if (config.sets.length > 200) errors.push('Use at most 200 rule sets.')
+  const seen = new Set()
+  for (const set of config.sets) {
+    const name = setName(set, scope)
+    if (set.pillar != null && (typeof set.pillar !== 'string' || set.pillar.length > 120)) {
+      errors.push(`${name}: choose a pillar.`)
+      continue
+    }
+    const key = set.level + ':' + (set.pillar ?? '')
+    if (seen.has(key)) errors.push(`${name}: there can be only one.`)
+    seen.add(key)
+    const own = set.level === 'PILLAR' && set.pillar != null
+    const pillar = own && scope.pillars.find((p) => p.id === set.pillar)
+    if (pillar && !pillar.graded) warnings.push(`${name}: the pillar is not graded, so these rules are not used.`)
+    const pillars = set.level === 'PILLAR' && set.pillar == null ? defaultRulePillars(config, scope) : []
+    const issues = review ? setIssues(set, scope, pillars) : { errors: setErrors(set, scope), warnings: [] }
+    errors.push(...issues.errors.map((m) => `${name}: ${m}`))
+    warnings.push(...issues.warnings.map((m) => `${name}: ${m}`))
+  }
+  if (config.sets.length) {
+    for (const p of scope.pillars)
+      if (p.graded && !pillarRules(config, p.id))
+        warnings.push(`Pillar ${p.name} is graded but has no rules, so it is reported as not graded.`)
+    if (!overallRules(config)) warnings.push('No overall rules are configured, so no overall grade is given.')
+  }
+  return { errors, warnings, scope }
+}
+
 // ---- Sample-case review -------------------------------------------------------------
 
 // A small deterministic generator, so the same rules always give the same warnings.
@@ -515,9 +622,11 @@ function coverageWarnings(set, scope, pillars) {
     : [scopeContext(scope, 'OVERALL')]
   if (!contexts.length) return []
   const satisfied = new Set()
-  let uncovered = 0
+  let uncovered = 0,
+    total = 0
   for (const ctx of contexts)
     for (const sample of samples(ctx)) {
+      total++
       const r = evaluateSet(set, sample, scope)
       for (const t of r.traces) if (t.truth === true) satisfied.add(t.grade)
       if (r.status === 'NO_MATCH') uncovered++
@@ -526,7 +635,7 @@ function coverageWarnings(set, scope, pillars) {
     .filter((r) => !satisfied.has(r.grade))
     .map((r) => `The Grade ${r.grade} rule was not satisfied in any sample case. Check that its conditions can be met together.`)
   if (uncovered)
-    warnings.push(`${uncovered} sample case${uncovered === 1 ? '' : 's'} matched no grade. Widen the rules or configure a fallback; until then such cases are reported as “No matching grade”.`)
+    warnings.push(`${uncovered} of ${total} sample cases matched no grade. Widen the rules or configure a fallback; until then such cases are reported as “No matching grade”.`)
   return warnings
 }
 
