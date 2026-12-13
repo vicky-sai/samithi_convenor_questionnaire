@@ -1,6 +1,7 @@
 import { copy } from './copy.js'
 import { selectionInstruction } from './data/selection-instruction.js'
 import { limitName } from './data/answer-limits.js'
+import { answerMatrix } from './data/answer-matrix.js'
 import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useId, useState } from 'react'
 import {
@@ -35,16 +36,29 @@ export function QuestionGuidance({ q, lang = 'en' }) {
   )
 }
 
-export function AnswerText({ q, value, lang = 'en', source }) {
+// `review` lays grouped answers out for reading on the review screens: see ReviewFields.
+export function AnswerText({ q, value, lang = 'en', source, review = false }) {
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary)
   if (value?.notApplicable) return L('Not applicable')
   if (value?.unknown) return L(q.unknownLabel || 'I don’t know')
   if (!present(value)) return '—'
   if (q.type === 'records' || q.type === 'group') {
-    const rows = q.type === 'records' || (q.allowAddRecords && Array.isArray(value)) ? value : [value]
+    const listed = q.type === 'records' || (q.allowAddRecords && Array.isArray(value))
+    const rows = listed ? value : [value]
     if (!Array.isArray(rows)) return '—'
     if (!rows.length) return L('No records')
+    if (review && !listed) return <ReviewFields {...{ q, row: rows[0], lang, source, L }} />
+    if (review) return (
+      <div className="sdf-answer-records">
+        {rows.map((row, i) => (
+          <section key={i}>
+            <p className="sdf-answer-record-title">{L('Record')} {i + 1}</p>
+            <ReviewFields {...{ q, row, lang, source, L }} />
+          </section>
+        ))}
+      </div>
+    )
     return rows.map((row, i) => (
       <dl className="sdf-values" key={i}>
         {fields(q)
@@ -75,6 +89,48 @@ export function AnswerText({ q, value, lang = 'en', source }) {
     )
   }
   return String(value)
+}
+// One record of grouped answers: a table when the fields are named "Row · Column"
+// (see answerMatrix), otherwise one line per field with its answer.
+function ReviewFields({ q, row, lang, source, L }) {
+  const shown = fields(q).filter((f) => matches(f.when, row || {}, source))
+  const answer = (f) => present(row?.[f.id])
+    ? <AnswerText q={f} value={row[f.id]} lang={lang} source={source} review />
+    : <span className="sdf-answer-empty" aria-label={L('No response')}>—</span>
+  const matrix = answerMatrix(shown, (f) => L(f.label))
+  if (matrix) return (
+    <div className="sdf-answer-matrix" style={{ '--columns': matrix.columns.length }}>
+      <table>
+        <thead>
+          <tr>
+            <td />
+            {matrix.columns.map((column) => <th scope="col" key={column}>{column}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {matrix.rows.map((name) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              {matrix.columns.map((column) => {
+                const f = matrix.cell(name, column)
+                return <td key={column}>{f && answer(f)}</td>
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  return (
+    <dl className="sdf-answer-fields">
+      {shown.map((f) => (
+        <div key={f.id}>
+          <dt>{L(f.label)}</dt>
+          <dd>{answer(f)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 // A list can show one record at a time: the convenor form moves between records
 // with its own Previous and Next (recordPage, onRecordPage); a preview passes
