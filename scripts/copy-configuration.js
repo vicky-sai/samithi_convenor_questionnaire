@@ -1,6 +1,6 @@
 // Copies the portal configuration from the database in MYSQL_DATABASE to a new
 // database on the same server, without questionnaire content:
-//   npm run db:copy-configuration -- --to <database> [--check]
+//   npm run db:copy-configuration -- --to <database> [--frameworks] [--check]
 // It first runs the database setup on the target (tables, then starter records
 // such as the SYSTEM_ADMIN_PHONES administrators), then copies, in one
 // transaction:
@@ -9,11 +9,15 @@
 //   the Sai Connect access rules;
 // - settings and integrations: the Settings tab, the Sai Connect choice lists
 //   and the hierarchy endpoint;
-// - language and indicator classification names.
-// Frameworks, questions, data points, cycles, submissions, results and change
-// history stay behind, because they all belong to the questionnaire content.
+// - language and indicator classification names;
+// - the categories and their frameworks, without versions, so that a new
+//   master version can be started with a blank draft.
+// Framework versions, which hold the questions, indicators, pillars and data
+// points, stay behind, and so do cycles, submissions, results and change
+// history, which depend on them.
 // The target must not have been used yet; otherwise nothing is copied.
-// --check reports what would be copied and changes nothing.
+// --frameworks copies only the categories and frameworks, to a target that has
+// none. --check reports what would be copied and changes nothing.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { connect } from '../server/database.js'
@@ -21,6 +25,7 @@ import { systemAdminPhones } from '../server/access.js'
 
 const args = process.argv.slice(2)
 const check = args.includes('--check')
+const frameworksOnly = args.includes('--frameworks')
 const source = process.env.MYSQL_DATABASE
 const target = args[args.indexOf('--to') + 1]
 const name = /^\w{1,64}$/
@@ -61,6 +66,7 @@ const inUse = [
   ['portal_setting', '1=1'],
   ['sai_permission_rule', 'review_only=0'],
   ['sai_access_rule', 'review_only=0'],
+  ['category', '1=1'],
   ['framework', '1=1'],
   ['assessment_cycle', '1=1'],
 ]
@@ -69,15 +75,64 @@ const db = await connect()
 const rows = async (sql, values = []) => (await db.query(sql, values))[0]
 const count = async (table, where = '1=1') =>
   Number((await rows(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`))[0].n)
+// Categories and their frameworks, without versions. A category's label key
+// comes along without its translations, so each framework keeps its English
+// label as its portal label, as the source shows it.
+async function copyFrameworks(copied) {
+  await db.query(
+    `INSERT INTO ${to('translation_key')}(code,context)
+     SELECT k.code,k.context FROM ${from('translation_key')} k
+     WHERE k.code IN (SELECT label_key FROM ${from('category')})
+       AND k.code NOT IN (SELECT code FROM ${to('translation_key')})`,
+  )
+  copied.category = (
+    await db.query(
+      `INSERT INTO ${to('category')}(id,code,label_key,active)
+       SELECT id,code,label_key,active FROM ${from('category')}`,
+    )
+  )[0].affectedRows
+  copied.framework = (
+    await db.query(
+      `INSERT INTO ${to('framework')}(id,category_id,code,portal_revision,portal_label)
+       SELECT f.id,f.category_id,f.code,f.portal_revision,
+         COALESCE(f.portal_label,(SELECT e.content FROM ${from('category')} c
+           JOIN ${from('translation_key')} k ON k.code=c.label_key
+           JOIN ${from('translation_entry')} e ON e.key_id=k.id AND e.locale_code='en'
+           WHERE c.id=f.category_id ORDER BY e.release_id DESC LIMIT 1))
+       FROM ${from('framework')} f`,
+    )
+  )[0].affectedRows
+}
 try {
   const [exists] = await rows('SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?', [target])
   if (!exists) throw new Error(`the database ${target} does not exist. Create it with CHARACTER SET utf8mb4 first.`)
 
   if (check) {
     console.log(`From ${source}, would copy:`)
-    for (const [table, , where] of plan) console.log(`  ${table}: ${await count(from(table), where)} rows`)
+    if (!frameworksOnly)
+      for (const [table, , where] of plan) console.log(`  ${table}: ${await count(from(table), where)} rows`)
+    for (const table of ['category', 'framework']) console.log(`  ${table}: ${await count(from(table))} rows`)
     const [{ n }] = await rows('SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA=?', [target])
     console.log(`${target} has ${n} tables. Nothing was changed.`)
+  } else if (frameworksOnly) {
+    const used = []
+    for (const table of ['category', 'framework']) {
+      const n = await count(to(table))
+      if (n) used.push(`${n} ${table} rows`)
+    }
+    if (used.length)
+      throw new Error(`${target} already has frameworks (${used.join(', ')}). Nothing was copied.`)
+    await db.beginTransaction()
+    const copied = {}
+    await copyFrameworks(copied)
+    await db.query(
+      `INSERT INTO ${to('audit_event')}(actor_id,action_code,object_type,object_id,operation_detail,details)
+       VALUES (NULL,'Copy frameworks','DATABASE',?,?,?)`,
+      [source, `Copied the categories and frameworks, without versions, from ${source}.`, JSON.stringify(copied)],
+    )
+    await db.commit()
+    for (const [table, n] of Object.entries(copied)) console.log(`  ${table}: ${n} rows`)
+    console.log(`Copied the categories and frameworks from ${source} to ${target}, without versions.`)
   } else {
     // Tables and starter records first, with the same steps as every deployment.
     const env = { ...process.env, MYSQL_DATABASE: target }
@@ -144,6 +199,7 @@ try {
       if (mode !== 'merge' && result.affectedRows !== copied[table])
         throw new Error(`${table}: copied ${result.affectedRows} of ${copied[table]} rows.`)
     }
+    await copyFrameworks(copied)
 
     // A system administrator created by the setup takes the name the source knows.
     let renamed = 0
