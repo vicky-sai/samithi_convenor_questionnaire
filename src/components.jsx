@@ -9,6 +9,7 @@ import {
   Languages,
   MapPin,
   NotebookPen,
+  ScanSearch,
   Smartphone,
   Sprout,
   UserRound,
@@ -46,44 +47,56 @@ export function Header({ lang, profile, onLogout }) {
     </header>
   )
 }
+// What the diagnostic is for, beside the language choice on the landing page.
+const purposes = [
+  [NotebookPen, 'Reflect', 'Answer questions about your unit’s members, activities and service.'],
+  [ScanSearch, 'Understand', 'See its strengths and the areas to develop, pillar by pillar.'],
+  [Sprout, 'Grow', 'Plan the next steps that strengthen your Samithi’s service.'],
+]
+// An illustrative profile across six pillars, drawn on three rings. It shows no real data.
+const ring = (r) => [0, 1, 2, 3, 4, 5].map((k) => {
+  const angle = (Math.PI / 3) * k - Math.PI / 2
+  return [120 + r * Math.cos(angle), 120 + r * Math.sin(angle)]
+})
+const shape = (radii) => radii.map((r, k) => ring(r)[k])
+const points = (list) => list.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ')
+const current = shape([88, 62, 78, 54, 92, 70])
+function DiagnosticWheel() {
+  return (
+    <svg className="intro-wheel" viewBox="0 0 240 240" aria-hidden="true" focusable="false">
+      {[100, 70, 40].map((r) => <polygon key={r} className="wheel-ring" points={points(ring(r))} />)}
+      {ring(100).map(([x, y], k) => <line key={k} className="wheel-spoke" x1="120" y1="120" x2={x} y2={y} />)}
+      <polygon className="wheel-earlier" points={points(shape([60, 50, 58, 40, 66, 52]))} />
+      <polygon className="wheel-now" points={points(current)} />
+      {current.map(([x, y], k) => <circle key={k} className="wheel-dot" cx={x} cy={y} r="4.5" />)}
+    </svg>
+  )
+}
 export function Greeting({ lang }) {
   return (
-    <article
-      className="postcard"
-      aria-label="Centenary greeting from Prasanthi Nilayam"
-    >
-      <div className="paper-border" aria-hidden="true" />
-      <div className="post-inner">
-        <div className="post-origin">
-          <span className="origin-star">✧</span> Prasanthi Nilayam
-        </div>
-        <div className="post-text">
-          <h2 className={lang === 'en' ? undefined : 'translated'}>{copy(lang, 'thanks')}</h2>
-          <span className="gilt-line">
-            <i />✦<i />
-          </span>
-          <blockquote>“Love All, Serve All.”</blockquote>
-          <div className="signature">Sri Sathya Sai Baba</div>
-        </div>
-        <figure className="photo">
-          <img
-            src="/media/swami-blessing.webp"
-            alt="Bhagawan Sri Sathya Sai Baba raising his right hand in blessing"
-          />
-          <figcaption>Bhagawan Sri Sathya Sai Baba</figcaption>
-        </figure>
-        <div className="postmark" aria-hidden="true">
-          <span>PRASANTHI</span>
-          <strong>100</strong>
-          <span>NILAYAM</span>
-        </div>
-        <div className="post-foot">
-          <span className="post-line" /> <Flower2 size={15} />{' '}
-          <span>Centenary Greetings</span>
-          <span className="post-line" />
-        </div>
+    <article className="diagnostic-intro" aria-labelledby="diagnostic-intro-title">
+      <div className="intro-copy">
+        <p className={'intro-greeting' + (lang === 'en' ? '' : ' translated')} lang={lang}>
+          {copy(lang, 'thanks')}
+        </p>
+        <h2 id="diagnostic-intro-title">See where your Samithi stands, and how it can grow.</h2>
+        <p className="intro-lead">
+          A guided self-review for Samithis and Bhajan Mandalis. Your responses build a clear
+          picture of your unit across the developmental pillars.
+        </p>
+        <ul className="intro-purposes">
+          {purposes.map(([Icon, title, text]) => (
+            <li key={title}>
+              <span className="intro-icon"><Icon size={18} /></span>
+              <span>
+                <strong>{title}</strong>
+                <small>{text}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="airmail" aria-hidden="true" />
+      <DiagnosticWheel />
     </article>
   )
 }
@@ -169,7 +182,7 @@ export function Footer() {
       <span>
         <Flower2 size={17} /> Sri Sathya Sai Seva Organisations, India
       </span>
-      <span>Samithi Development Framework</span>
+      <span>Organisational Diagnostic Framework</span>
     </footer>
   )
 }
