@@ -430,7 +430,7 @@ export default function App() {
           </div>
         ) : <div className="page-heading">
           <div>
-            {page === 'admin' && <div className="eyebrow"><span />Samithi Development Framework</div>}
+            {page === 'admin' && <div className="eyebrow"><span />Organisational Diagnostic Framework</div>}
             <h1>{title}</h1>
             {isViewer ? <PortalIdentity profile={profile} workspace={workspace} /> : <p>
               {page === 'welcome'
