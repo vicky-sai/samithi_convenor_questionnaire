@@ -5,6 +5,7 @@ import {
   cycleDateIssue,
   cycleStatusLabel,
   firstFutureDate,
+  indiaToday,
   windowChangeWarnings,
 } from './data/cycle-dates.js'
 import React, { useEffect, useRef, useState } from 'react'
@@ -138,6 +139,8 @@ export function CycleAdmin({
   const sameLevel = cycles.filter((c) => (c.level || 'unit') === level)
   const frozen = previous && previous.status !== 'draft'
   const earliest = firstFutureDate()
+  // The submission window may open or close today.
+  const windowEarliest = indiaToday()
   const dateError = draft
     ? cycleDateIssue(draft, previous, sameLevel, earliest, true)
     : ''
@@ -148,10 +151,11 @@ export function CycleAdmin({
       : []
   function minimum(field, start) {
     const existing = previous?.[field]
+    const first = ['opensOn', 'closesOn'].includes(field) ? windowEarliest : earliest
     const min =
-      frozen && existing && draft[field] === existing && existing < earliest
+      frozen && existing && draft[field] === existing && existing < first
         ? existing
-        : earliest
+        : first
     return start && start > min ? start : min
   }
   async function chooseLevel(next) {
@@ -461,7 +465,7 @@ export function CycleAdmin({
     const next = new Date(cycle.closesOn + 'T00:00:00Z')
     next.setUTCDate(next.getUTCDate() + 1)
     const day = next.toISOString().slice(0, 10)
-    const first = firstFutureDate()
+    const first = indiaToday()
     return day > first ? day : first
   }
   async function extendClose(e) {

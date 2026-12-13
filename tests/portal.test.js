@@ -2041,7 +2041,13 @@ test('calendar validations use India dates and protect concurrent cycle bookings
     )
   }
   assert.match(
-    cycleDateIssue({ ...draft, opensOn: '2027-01-01' }, null, [], '2027-01-02'),
+    cycleDateIssue({ ...draft, opensOn: '2026-12-31' }, null, [], '2027-01-02'),
+    /later/,
+  )
+  // The submission window may open today; the reporting period starts tomorrow.
+  assert.equal(cycleDateIssue({ ...draft, opensOn: '2027-01-01' }, null, [], '2027-01-02'), '')
+  assert.match(
+    cycleDateIssue({ ...draft, dateFrom: '2027-01-01' }, null, [], '2027-01-02'),
     /later/,
   )
   const historical = {

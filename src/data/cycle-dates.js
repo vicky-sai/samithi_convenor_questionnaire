@@ -20,6 +20,14 @@ export function firstFutureDate(now = new Date()) {
     .slice(0, 10)
 }
 
+// The reporting period starts tomorrow or later. The submission window may open or close
+// today: the opening day counts from 00:00 and the close date until midnight, India time.
+const dayBefore = (date) => {
+  const day = new Date(date + 'T00:00:00Z')
+  day.setUTCDate(day.getUTCDate() - 1)
+  return day.toISOString().slice(0, 10)
+}
+
 export function cycleDateIssue(
   cycle,
   previous,
@@ -33,11 +41,13 @@ export function cycleDateIssue(
     opensOn: 'Opens on',
     closesOn: 'Closes on',
   }
+  const windowFields = ['opensOn', 'closesOn']
   for (const [field, label] of Object.entries(labels)) {
     const date = cycle[field]
+    const earliest = windowFields.includes(field) ? dayBefore(firstFuture) : firstFuture
     if (
       (date == null || date === '') &&
-      (partial || field === 'opensOn' || field === 'closesOn')
+      (partial || windowFields.includes(field))
     )
       continue
     if (
@@ -48,11 +58,11 @@ export function cycleDateIssue(
     )
       return 'Enter a valid date for “' + label + '”.'
     if (
-      date < firstFuture &&
+      date < earliest &&
       !(previous && previous.status !== 'draft' && date === previous[field])
     )
       return (
-        '“' + label + '” must be ' + firstFuture + ' or later (India time).'
+        '“' + label + '” must be ' + earliest + ' or later (India time).'
       )
   }
   if (cycle.dateFrom && cycle.dateTo && cycle.dateFrom > cycle.dateTo)
