@@ -677,6 +677,16 @@ async function ready(q, c, rows) {
       [c.id],
     )
     if (expired) errors.push('The submission period has ended.')
+    // The reporting period is a prior period: it ends before submissions open, on the
+    // opening date or, without one, today (India time). Drafts saved earlier may not.
+    const [unfinished] = await q(
+      `SELECT DATE_FORMAT(reference_end,'%Y-%m-%d') AS dateTo,opens_at IS NOT NULL AS dated FROM assessment_cycle
+      WHERE AssessmentCycleID=? AND reference_end>=COALESCE(DATE(opens_at+INTERVAL 330 MINUTE),DATE(UTC_TIMESTAMP(6)+INTERVAL 330 MINUTE))`,
+      [c.id],
+    )
+    if (unfinished)
+      errors.push('The reporting period ends on ' + unfinished.dateTo + ', so submissions cannot open ' +
+        (unfinished.dated ? 'on the opening date' : 'today') + '. Change the reporting period or set Opens on to a later day.')
     const [policy] = await q(
       'SELECT policy FROM assessment_cycle WHERE AssessmentCycleID=?',
       [c.id],

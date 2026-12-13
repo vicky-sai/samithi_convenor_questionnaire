@@ -73,7 +73,7 @@ test('imports, reconciles, preserves history and freezes confirmed assessments t
     if (wait) await wait
     return Response.json(body)
   })
-  const yr = new Date().getFullYear() + 2
+  const yr = new Date().getFullYear() - 58
   const values = {
     name: 'First snapshot',
     status: 'draft',
@@ -625,7 +625,7 @@ test('reuses an independent capture across drafts with separate coverage and fro
   const mandali = saved.rows.find((r) => r.category === 'bhajan-mandali')
   body.data.find((r) => String(r.LocaleID) === String(13912)).Name =
     'New name after capture'
-  const year = new Date().getFullYear() + 9
+  const year = new Date().getFullYear() - 51
   const create = (name, bindings) =>
     saveCycle(
       {
@@ -907,7 +907,7 @@ test('a transfer moves both cycles of submission history to the new district whi
   const cycles=[]
   for(const [idx,scope] of [origin,destination].entries()) {
     unit.ParentLocaleID=scope
-    const year=new Date().getUTCFullYear()+25+idx
+    const year=new Date().getUTCFullYear()-35+idx
     const c=await saveCycle({name:'District transfer '+year,status:'draft',dateFrom:year+'-01-01',dateTo:year+'-02-01',bindings:{samithi:1}},actor)
     const action=(action,attrs={})=>snapshotAction({action,cycleId:c.id,...attrs},actor)
     let v=await action('organisationSnapshot')
@@ -1016,7 +1016,7 @@ test('a failed hierarchy import is recorded, leaves existing records unchanged a
   await snapshotAction({ action: 'discardCapture', ...recovered }, actor)
 
   // A cycle with a linked snapshot and confirmed coverage.
-  const year = new Date().getFullYear() + 12
+  const year = new Date().getFullYear() - 48
   const name = 'Failed import ' + year
   const { id: cycleId } = await saveCycle(
     {
@@ -1145,7 +1145,7 @@ test('district office bearers answer the district questionnaire when their rule 
   useSource(t, async () => Response.json(body))
   const district = body.data.find((r) => r.AdminLevelName === 'District')
   const state = body.data.find((r) => r.AdminLevelName === 'State')
-  const year = new Date().getUTCFullYear() + 27
+  const year = new Date().getUTCFullYear() - 33
   const c = await saveCycle({ name: 'District answers ' + year, status: 'draft', dateFrom: year + '-01-01', dateTo: year + '-02-01', bindings: { district: 1 } }, actor)
   assert.equal(c.snapshotIssue, undefined)
   const act = (action, attrs = {}) => snapshotAction({ action, cycleId: c.id, ...attrs }, actor)

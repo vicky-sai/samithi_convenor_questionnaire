@@ -6,6 +6,7 @@ import {
   cycleStatusLabel,
   firstFutureDate,
   indiaToday,
+  latestPeriodEnd,
   windowChangeWarnings,
 } from './data/cycle-dates.js'
 import React, { useEffect, useRef, useState } from 'react'
@@ -139,8 +140,9 @@ export function CycleAdmin({
   const sameLevel = cycles.filter((c) => (c.level || 'unit') === level)
   const frozen = previous && previous.status !== 'draft'
   const earliest = firstFutureDate()
-  // The submission window may open or close today.
+  // The submission window may open or close today. The reporting period ends before it opens.
   const windowEarliest = indiaToday()
+  const periodLatest = draft ? latestPeriodEnd(draft.opensOn, windowEarliest) : ''
   const dateError = draft
     ? cycleDateIssue(draft, previous, sameLevel, earliest, true)
     : ''
@@ -151,11 +153,10 @@ export function CycleAdmin({
       : []
   function minimum(field, start) {
     const existing = previous?.[field]
-    const first = ['opensOn', 'closesOn'].includes(field) ? windowEarliest : earliest
     const min =
-      frozen && existing && draft[field] === existing && existing < first
+      frozen && existing && draft[field] === existing && existing < windowEarliest
         ? existing
-        : first
+        : windowEarliest
     return start && start > min ? start : min
   }
   async function chooseLevel(next) {
@@ -526,16 +527,21 @@ export function CycleAdmin({
                           type="date"
                           required
                           disabled={frozen}
-                          min={minimum(
-                            k,
-                            k === 'dateTo' && draft.dateFrom,
-                          )}
+                          min={k === 'dateTo' ? draft.dateFrom || undefined : undefined}
+                          max={frozen ? undefined : periodLatest}
                           value={draft[k]}
                           onChange={(e) => set(k, e.target.value)}
                         />
                       </label>
                     ))}
                   </div>
+                  {!frozen && (
+                    <small>
+                      A prior period: it must end before submissions open,
+                      that is before Opens on or, without it, before the day
+                      the cycle is opened.
+                    </small>
+                  )}
                 </fieldset>
                 <fieldset className="fa-cycle-dates">
                   <legend>

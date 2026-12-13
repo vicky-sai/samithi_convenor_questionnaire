@@ -1,7 +1,7 @@
 // Submission window rules and warnings, without a database.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cycleDateIssue, firstFutureDate, indiaToday, windowChangeWarnings } from '../src/data/cycle-dates.js'
+import { cycleDateIssue, firstFutureDate, indiaToday, latestPeriodEnd, windowChangeWarnings } from '../src/data/cycle-dates.js'
 
 const today = '2027-02-03'
 const warn = (before, after) => windowChangeWarnings(before, after, today)
@@ -47,21 +47,38 @@ test('moving the opening date is explained', () => {
   assert.equal(warn(scheduled, { opensOn: '2027-02-12', closesOn: '2027-02-15' }).length, 2)
 })
 
-test('the submission window may open and close today; the reporting period starts tomorrow', () => {
+test('the submission window may open and close today', () => {
   const now = new Date('2027-02-03T10:00:00Z') // 3 Feb 2027, 15:30 India time
   const first = firstFutureDate(now)
   assert.equal(first, '2027-02-04')
-  const cycle = { dateFrom: '2027-03-01', dateTo: '2027-03-31', opensOn: '2027-02-03', closesOn: '2027-02-03' }
+  const cycle = { dateFrom: '2027-01-01', dateTo: '2027-01-31', opensOn: '2027-02-03', closesOn: '2027-02-03' }
   assert.equal(cycleDateIssue(cycle, null, [], first), '')
   assert.equal(cycleDateIssue({ ...cycle, opensOn: '2027-02-02' }, null, [], first),
     '“Opens on” must be 2027-02-03 or later (India time).')
   assert.equal(cycleDateIssue({ ...cycle, closesOn: '2027-02-02', opensOn: '' }, null, [], first),
     '“Closes on” must be 2027-02-03 or later (India time).')
-  assert.equal(cycleDateIssue({ ...cycle, dateFrom: '2027-02-03' }, null, [], first),
-    '“Date from” must be 2027-02-04 or later (India time).')
   // Extending a close date to today, as the extension check does.
   assert.equal(cycleDateIssue({ closesOn: '2027-02-03' }, null, [], first, true), '')
-  // Unchanged earlier dates of an opened cycle stay valid.
-  const opened = { ...cycle, opensOn: '2027-01-10', status: 'open' }
-  assert.equal(cycleDateIssue(opened, opened, [], first), '')
+})
+
+test('the reporting period is a prior period: it ends before submissions open', () => {
+  const first = '2027-01-02' // today is 1 Jan 2027
+  const issue = (cycle, previous = null) => cycleDateIssue(cycle, previous, [], first)
+  // Opening on 1 Jan 2027 assesses any period up to 31 Dec 2026.
+  assert.equal(issue({ dateFrom: '2026-01-01', dateTo: '2026-12-31' }), '')
+  assert.equal(issue({ dateFrom: '2026-01-01', dateTo: '2026-12-31', opensOn: '2027-01-01' }), '')
+  assert.equal(issue({ dateFrom: '1990-04-01', dateTo: '1991-03-31' }), '')
+  assert.equal(issue({ dateFrom: '2026-12-01', dateTo: '2027-01-01' }),
+    '“Date to” must be 2026-12-31 or earlier, because the reporting period must end before the cycle opens. For a period that has not ended yet, set “Opens on” to a day after it ends.')
+  assert.match(issue({ dateFrom: '2027-01-01', dateTo: '2027-01-31' }), /must be 2026-12-31 or earlier/)
+  // A period that has not ended can be prepared with an opening date after it.
+  assert.equal(issue({ dateFrom: '2027-01-01', dateTo: '2027-03-31', opensOn: '2027-04-01' }), '')
+  assert.equal(issue({ dateFrom: '2027-01-01', dateTo: '2027-03-31', opensOn: '2027-03-31' }),
+    '“Date to” must be before “Opens on” (2027-03-31), because the reporting period must end before submissions open.')
+  assert.equal(latestPeriodEnd('2027-04-01', '2027-01-01'), '2027-03-31')
+  assert.equal(latestPeriodEnd('', '2027-01-01'), '2026-12-31')
+  // An opened cycle's period is fixed: it is checked again only if its opening date changes.
+  const opened = { dateFrom: '2027-03-01', dateTo: '2027-03-31', opensOn: null, closesOn: null, status: 'open' }
+  assert.equal(issue({ ...opened, closesOn: '2027-05-01' }, opened), '')
+  assert.match(issue({ ...opened, opensOn: '2027-02-01' }, opened), /must be before “Opens on”/)
 })

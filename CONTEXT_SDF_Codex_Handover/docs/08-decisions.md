@@ -28,6 +28,10 @@ Approved December 2026. The sign-in screen no longer offers **Test Sai Connect a
 
 Approved December 2026. Sai Connect members sign in with a one-time password sent by SMS through 24x7sms (HTTP API 2.0, template-based, with the DLT-approved sender ID and template). `SDF_TESTING_MODE` chooses the method: unset or `false` sends the SMS; `true` keeps the earlier testing approach, in which an administrator issues a private sign-in code valid for 10 minutes, and allows the isolated local demo. It replaces `SAICONNECT_AUTH_MODE` and the Sai Connect OTP paths, which were never configured. The portal generates the code and sends it only to the mobile registered in Sai Connect, never to a typed number. A code lasts 5 minutes, works once and allows five attempts; a member can request one SMS a minute, and only a keyed hash is stored. The method applies to every Sai Connect member, convenors and office bearers alike. Portal accounts keep their password or operator codes.
 
+## Reporting period before the submission window
+
+Approved December 2026. A cycle assesses a prior period. Its reporting period must end before submissions open: before **Opens on** or, without it, before the day the cycle is opened, in India time. A cycle opening on 1 January 2027 can assess any period up to 31 December 2026, but not one that includes or follows that day. Before, the reporting period had to start tomorrow or later. A cycle for a period that has not ended yet can be prepared in advance by setting **Opens on** after the period ends. The editor and the server check the rule when a cycle is saved, and again when it is opened, so drafts saved under the earlier rule must be changed before they open. The period of an opened cycle stays fixed; it is checked again only if the cycle's opening date changes. **Opens on** and **Closes on** may be today or later.
+
 ## Pillar and overall gradation
 
 Approved December 2026 for Levels 2 and 3, following `SDF_Gradation_Requirements.html` and `SDF_Gradation_UI_Prototype.html`.

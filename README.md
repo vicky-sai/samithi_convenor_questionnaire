@@ -211,10 +211,10 @@ Each cycle in the list is a card that leads with its stage: **Setting up**, **Op
 
 | Date | Purpose | Rule |
 | --- | --- | --- |
-| Reporting period (from, to) | The period the answers describe | Required and inclusive. Must not overlap any in-progress, completed or archived cycle. Fixed once the cycle opens. |
+| Reporting period (from, to) | The period the answers describe | Required and inclusive. A prior period: it must end before submissions open, that is before **Opens on** or, without it, before the day the cycle is opened. A cycle opening on 1 January 2027 can assess any period up to 31 December 2026. Must not overlap any in-progress, completed or archived cycle. Fixed once the cycle opens. |
 | Opens on, closes on | The submission window | Optional inclusive calendar days in India time. Without **Opens on**, submissions start when the cycle is opened. Without **Closes on**, they continue until the cycle is marked **Completed**, and question assessment can run only after that. |
 
-A new reporting period must start tomorrow or later in India time. **Opens on** and **Closes on** may be today or later: a cycle opening today accepts submissions as soon as it is opened, and one closing today accepts them until midnight. The server uses the same date checks as the editor.
+**Opens on** and **Closes on** may be today or later in India time: a cycle opening today accepts submissions as soon as it is opened, and one closing today accepts them until midnight. The server uses the same date checks as the editor. To prepare a cycle before its period ends, set **Opens on** to a day after the period. Opening a cycle checks the period again, so a draft saved under the earlier rule, which required a period starting tomorrow or later, must be changed before it opens.
 
 The dates of an in-progress cycle can also be changed in the cycle editor. Changes to when convenors can submit, other than a later close date, are listed under the dates and must be confirmed when saving: an earlier close date, a close date added or removed, and a different opening date. A later opening date pauses submissions until that day; answers already saved are kept.
 

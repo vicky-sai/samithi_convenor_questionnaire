@@ -20,13 +20,16 @@ export function firstFutureDate(now = new Date()) {
     .slice(0, 10)
 }
 
-// The reporting period starts tomorrow or later. The submission window may open or close
-// today: the opening day counts from 00:00 and the close date until midnight, India time.
-const dayBefore = (date) => {
+// The submission window may open or close today: the opening day counts from 00:00 and the
+// close date until midnight, India time. The reporting period is a prior period: it must end
+// before submissions open, on Opens on or, without one, on the day the cycle is opened.
+export const dayBefore = (date) => {
   const day = new Date(date + 'T00:00:00Z')
   day.setUTCDate(day.getUTCDate() - 1)
   return day.toISOString().slice(0, 10)
 }
+// The last day the reporting period may cover, given the opening date and today's India date.
+export const latestPeriodEnd = (opensOn, today = indiaToday()) => dayBefore(opensOn || today)
 
 export function cycleDateIssue(
   cycle,
@@ -42,9 +45,9 @@ export function cycleDateIssue(
     closesOn: 'Closes on',
   }
   const windowFields = ['opensOn', 'closesOn']
+  const today = dayBefore(firstFuture)
   for (const [field, label] of Object.entries(labels)) {
     const date = cycle[field]
-    const earliest = windowFields.includes(field) ? dayBefore(firstFuture) : firstFuture
     if (
       (date == null || date === '') &&
       (partial || windowFields.includes(field))
@@ -58,17 +61,27 @@ export function cycleDateIssue(
     )
       return 'Enter a valid date for “' + label + '”.'
     if (
-      date < earliest &&
+      windowFields.includes(field) &&
+      date < today &&
       !(previous && previous.status !== 'draft' && date === previous[field])
     )
       return (
-        '“' + label + '” must be ' + earliest + ' or later (India time).'
+        '“' + label + '” must be ' + today + ' or later (India time).'
       )
   }
   if (cycle.dateFrom && cycle.dateTo && cycle.dateFrom > cycle.dateTo)
     return 'Date to must be on or after Date from.'
   if (cycle.opensOn && cycle.closesOn && cycle.opensOn > cycle.closesOn)
     return 'Closes on must be on or after Opens on.'
+  // An opened cycle's period is fixed, so it is checked again only if its opening date changes.
+  const opened = previous && previous.status !== 'draft'
+  if (cycle.dateTo && (!opened || (cycle.opensOn || '') !== (previous.opensOn || ''))) {
+    const latest = latestPeriodEnd(cycle.opensOn, today)
+    if (cycle.dateTo > latest)
+      return cycle.opensOn
+        ? '“Date to” must be before “Opens on” (' + cycle.opensOn + '), because the reporting period must end before submissions open.'
+        : '“Date to” must be ' + latest + ' or earlier, because the reporting period must end before the cycle opens. For a period that has not ended yet, set “Opens on” to a day after it ends.'
+  }
   if (!cycle.dateFrom || !cycle.dateTo) return ''
   const conflict = others.find(
     (other) =>

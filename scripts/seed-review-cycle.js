@@ -4,11 +4,9 @@ import { saveCycle } from '../server/cycles.js'
 import { generateOrganisationSnapshot } from '../server/organisation-snapshot.js'
 import { reviewAdminPhone } from '../server/fixtures.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
-import { firstFutureDate } from '../src/data/cycle-dates.js'
+import { dayBefore, indiaToday } from '../src/data/cycle-dates.js'
 
 const code = 'organisation-snapshot-review'
-const nextDay = (date) =>
-  new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10)
 const db = await connect()
 try {
   const [[{ locked }]] = await db.execute(
@@ -37,15 +35,16 @@ try {
     [code],
   )
   if (!cycle) {
-    const [last] = await query(
-      'SELECT MAX(reference_end) AS lastEnd FROM assessment_cycle',
+    // A prior period of 30 days, before every booked cycle's period, so it overlaps none.
+    const [first] = await query(
+      "SELECT MIN(reference_start) AS firstStart FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')",
     )
-    const tomorrow = firstFutureDate()
-    const dateFrom =
-      last.lastEnd && last.lastEnd >= tomorrow
-        ? nextDay(last.lastEnd)
-        : tomorrow
-    const dateTo = new Date(Date.parse(dateFrom) + 29 * 86400000)
+    const yesterday = dayBefore(indiaToday())
+    const dateTo =
+      first.firstStart && first.firstStart <= yesterday
+        ? dayBefore(first.firstStart)
+        : yesterday
+    const dateFrom = new Date(Date.parse(dateTo) - 29 * 86400000)
       .toISOString()
       .slice(0, 10)
     const result = await saveCycle(
