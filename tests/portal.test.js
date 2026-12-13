@@ -25,7 +25,8 @@ import { materialize, issue, progress } from '../src/framework.js'
 import { portal } from '../server/portal.js'
 import { formCatalog } from '../server/presentation.js'
 
-const nextYear = new Date().getUTCFullYear() + 1
+// A reporting period ends before its cycle opens, so test cycles cover distinct past years.
+const pastYear = new Date().getUTCFullYear() - 40
 await isolatedDatabase()
 await seedPortal()
 delete process.env.VERCEL
@@ -822,15 +823,15 @@ test('named assessment cycles isolate forms, dates, pinned versions, history and
   assert.equal(legacy.assessment.has_submitted, true)
   const values = {
     name: 'National cycle 2027',
-    dateFrom: `${nextYear}-01-01`,
-    dateTo: `${nextYear}-03-31`,
+    dateFrom: `${pastYear}-01-01`,
+    dateTo: `${pastYear}-03-31`,
     status: 'draft',
     bindings: { samithi: 1 },
   }
   assert.equal((await dp('saveCycle', { cycle: values })).statusCode, 403)
   for (const patch of [
     { dateTo: '2026-02-30' },
-    { dateTo: '2025-01-01' },
+    { dateTo: firstFutureDate() },
     { bindings: { samithi: 999 } },
     { opensOn: '2027-03-01', closesOn: '2027-02-01' },
   ]) {
@@ -1516,8 +1517,8 @@ test('cycle questionnaires link published questions and enforce category-specifi
   }
   const cycle = {
     name: 'Tailored questionnaire',
-    dateFrom: `${nextYear}-07-01`,
-    dateTo: `${nextYear}-12-31`,
+    dateFrom: `${pastYear}-07-01`,
+    dateTo: `${pastYear}-12-31`,
     status: 'draft',
     bindings: { samithi: 1, 'bhajan-mandali': 1 },
     questionnaire: { samithi: rules },
@@ -1972,8 +1973,8 @@ test('both categories can use different versions of the master and keep their ow
   const result = await admin('saveCycle', {
     cycle: {
       name: 'Split master versions',
-      dateFrom: `${nextYear + 1}-01-01`,
-      dateTo: `${nextYear + 1}-06-30`,
+      dateFrom: `${pastYear + 1}-01-01`,
+      dateTo: `${pastYear + 1}-06-30`,
       status: 'draft',
       bindings: { samithi: 1, 'bhajan-mandali': version },
       questionnaire: { 'bhajan-mandali': { 'PA-01': { excluded: true } } },
@@ -2023,7 +2024,7 @@ test('calendar validations use India dates and protect concurrent cycle bookings
   await mockParticipatingUnits(t)
   assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
   const admin = await login('9000000109')
-  const year = nextYear + 3
+  const year = pastYear + 3
   const draft = {
     name: 'Calendar check',
     dateFrom: year + '-03-01',
@@ -2034,15 +2035,28 @@ test('calendar validations use India dates and protect concurrent cycle bookings
     bindings: { samithi: 1 },
   }
   const save = (cycle) => admin('saveCycle', { cycle })
-  for (const field of ['dateFrom', 'dateTo', 'opensOn', 'closesOn']) {
+  for (const patch of [
+    { opensOn: '2000-01-01' },
+    { closesOn: '2000-01-01' },
+    { dateFrom: year + '-04-01' },
+    { dateTo: firstFutureDate() },
+    { dateFrom: '2099-01-01', dateTo: '2099-01-31', opensOn: '2099-01-31' },
+  ]) {
     assert.equal(
-      (await save({ ...draft, [field]: '2000-01-01' })).statusCode,
+      (await save({ ...draft, ...patch })).statusCode,
       400,
+      JSON.stringify(patch),
     )
   }
   assert.match(
-    cycleDateIssue({ ...draft, opensOn: '2027-01-01' }, null, [], '2027-01-02'),
+    cycleDateIssue({ ...draft, opensOn: '2026-12-31' }, null, [], '2027-01-02'),
     /later/,
+  )
+  // The submission window may open today; the reporting period must end before it opens.
+  assert.equal(cycleDateIssue({ ...draft, opensOn: '2027-01-01' }, null, [], '2027-01-02'), '')
+  assert.match(
+    cycleDateIssue({ ...draft, dateFrom: '2026-12-01', dateTo: '2027-01-01' }, null, [], '2027-01-02'),
+    /must end before the cycle opens/,
   )
   const historical = {
     ...draft,
@@ -2490,7 +2504,7 @@ test('an open cycle close date can only be extended to a later date', async (t) 
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')
   const approver = await login('9000000108', true)
-  const year = nextYear + 7
+  const year = new Date().getUTCFullYear() + 8 // a future period, opening after it ends
   const created = await admin('saveCycle', {
     cycle: {
       name: 'Extension check', dateFrom: year + '-05-01', dateTo: year + '-05-31',
@@ -2530,7 +2544,7 @@ test('an in-progress cycle can add units from its linked snapshot without touchi
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')
   const convenor = await login('9000000103')
-  const year = nextYear + 8
+  const year = pastYear + 8
   const created = await admin('saveCycle', {
     cycle: { name: 'Coverage extension', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
   })
@@ -2612,7 +2626,7 @@ test('an opened cycle can change its questions, reopening affected submissions a
   const convenor = await login('9000000103')
   const { get, put } = await import('../server/store.js')
   const { newForm } = await import('../server/fixtures.js')
-  const year = nextYear + 10
+  const year = pastYear + 10
   const created = await admin('saveCycle', {
     cycle: {
       name: 'Live questions', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null,
@@ -2753,7 +2767,7 @@ test('an in-progress cycle takes new questions and options from a draft into its
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true)
   const convenor = await login('9000000103')
-  const year = nextYear + 13
+  const year = pastYear + 13
   const created = await admin('saveCycle', {
     cycle: { name: 'Draft additions', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
   })
@@ -2838,7 +2852,7 @@ test('a deactivated cycle refuses submissions and assessment, keeps its submissi
   const convenor = await login('9000000103')
   const { get, put } = await import('../server/store.js')
   const { newForm } = await import('../server/fixtures.js')
-  const year = nextYear + 11
+  const year = pastYear + 11
   const created = await admin('saveCycle', {
     cycle: { name: 'Deactivation check', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
   })
@@ -2960,7 +2974,7 @@ test('the split editing permissions each allow only their own part of a change',
   assert.equal((await criteria('deleteMasterDataPoint', { editionId, pointId: point.id, revision: draft.draftRevision })).statusCode, 403)
   assert.equal((await criteria('manageMasterDraft', { mode: 'rename', sourceId: editionId, sourceRevision: draft.draftRevision, name: 'Renamed' })).statusCode, 403)
   // Cycles: details and settings need the cycle permission, cycle criteria the assessment one.
-  const year = nextYear + 12
+  const year = pastYear + 12
   const made = await cycles('saveCycle', {
     cycle: { name: 'Split cycle', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 }, deferSnapshot: true },
   })
@@ -3370,7 +3384,7 @@ test('district, state and national frameworks are started, drafted and published
   // The Samithi framework is unchanged, and a cycle cannot mix levels.
   assert.deepEqual(await samithiVersions(), before)
   assert.deepEqual((await view({})).frameworkLevels.map((l) => l.started), [true, true, true, false])
-  const year = nextYear + 14
+  const year = pastYear + 14
   const refused = await admin('saveCycle', {
     cycle: { name: 'Mixed cycle', dateFrom: year + '-01-01', dateTo: year + '-01-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1, state: 1 } },
   })
@@ -3389,7 +3403,7 @@ test('district, state and national frameworks are started, drafted and published
 test('a state cycle covers states with the State framework, beside a Samithi cycle of the same period', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')
-  const year = nextYear + 15
+  const year = pastYear + 15
   const period = { dateFrom: year + '-01-01', dateTo: year + '-01-31', opensOn: null, closesOn: null, status: 'draft' }
   const unitCycle = await admin('saveCycle', { cycle: { name: 'Unit period', ...period, bindings: { samithi: 1 } } })
   assert.equal(unitCycle.statusCode, 200, unitCycle.body.error)

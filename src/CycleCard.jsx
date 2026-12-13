@@ -4,7 +4,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { CycleStats } from './SubmissionHistory.jsx'
-import { cycleStage, formatInstant, formatRange } from './data/cycle-stage.js'
+import { cycleStage, formatInstant, formatRange, formatWindow } from './data/cycle-stage.js'
 import { levelCount, levelLabel, levelNoun } from './data/admin-levels.js'
 
 const progressKeys = { question: 'question', PILLAR: 'pillar', OVERALL: 'overall' }
@@ -303,7 +303,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
             </div>
             <div>
               <dt>Submission window</dt>
-              <dd>{c.opensOn && c.closesOn ? formatRange(c.opensOn, c.closesOn) : 'Not set'}</dd>
+              <dd>{formatWindow(c.opensOn, c.closesOn)}</dd>
             </div>
             <Coverage cycle={c} />
           </dl>

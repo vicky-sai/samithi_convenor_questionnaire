@@ -24,6 +24,13 @@ export function formatRange(from, to) {
   if (from.slice(0, 4) !== to.slice(0, 4)) return formatDay(from) + ' – ' + formatDay(to)
   return formatDay(from).replace(/ \d{4}$/, '') + ' – ' + formatDay(to)
 }
+// The submission window. Without an opening date submissions start when the cycle is
+// opened; without a close date they continue until the cycle is marked Completed.
+export function formatWindow(opensOn, closesOn) {
+  if (opensOn && closesOn) return formatRange(opensOn, closesOn)
+  if (closesOn) return 'Until ' + formatDay(closesOn)
+  return (opensOn ? 'From ' + formatDay(opensOn) : 'No dates') + ' · open until marked Completed'
+}
 // An instant, such as when grades were finalised, as its India date.
 export const formatInstant = (iso) => (iso ? formatDay(new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '')
 const count = (n, one, many) => n.toLocaleString('en-IN') + ' ' + (n === 1 ? one : many)

@@ -5,6 +5,9 @@ import {
   cycleDateIssue,
   cycleStatusLabel,
   firstFutureDate,
+  indiaToday,
+  latestPeriodEnd,
+  windowChangeWarnings,
 } from './data/cycle-dates.js'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -137,15 +140,23 @@ export function CycleAdmin({
   const sameLevel = cycles.filter((c) => (c.level || 'unit') === level)
   const frozen = previous && previous.status !== 'draft'
   const earliest = firstFutureDate()
+  // The submission window may open or close today. The reporting period ends before it opens.
+  const windowEarliest = indiaToday()
+  const periodLatest = draft ? latestPeriodEnd(draft.opensOn, windowEarliest) : ''
   const dateError = draft
     ? cycleDateIssue(draft, previous, sameLevel, earliest, true)
     : ''
+  // Changes to an in-progress cycle's window that give convenors less time, or none.
+  const windowWarnings =
+    draft && previous?.status === 'open' && draft.status === 'open'
+      ? windowChangeWarnings(previous, draft)
+      : []
   function minimum(field, start) {
     const existing = previous?.[field]
     const min =
-      frozen && existing && draft[field] === existing && existing < earliest
+      frozen && existing && draft[field] === existing && existing < windowEarliest
         ? existing
-        : earliest
+        : windowEarliest
     return start && start > min ? start : min
   }
   async function chooseLevel(next) {
@@ -272,6 +283,9 @@ export function CycleAdmin({
     if (saving.current || !form.current?.reportValidity() || !validDetails()) return
     const live = frozen && !same(draft.questionnaire, previous?.questionnaire)
     let confirmRerun = live && previous.assessmentStarted
+    if (windowWarnings.length &&
+      !(await ask('Change the submission window?', windowWarnings.join(' '), 'Change the window')))
+      return
     if (live && !(await confirmLiveChange(confirmRerun))) return
     saving.current = true
     setBusy(true)
@@ -452,7 +466,7 @@ export function CycleAdmin({
     const next = new Date(cycle.closesOn + 'T00:00:00Z')
     next.setUTCDate(next.getUTCDate() + 1)
     const day = next.toISOString().slice(0, 10)
-    const first = firstFutureDate()
+    const first = indiaToday()
     return day > first ? day : first
   }
   async function extendClose(e) {
@@ -513,16 +527,21 @@ export function CycleAdmin({
                           type="date"
                           required
                           disabled={frozen}
-                          min={minimum(
-                            k,
-                            k === 'dateTo' && draft.dateFrom,
-                          )}
+                          min={k === 'dateTo' ? draft.dateFrom || undefined : undefined}
+                          max={frozen ? undefined : periodLatest}
                           value={draft[k]}
                           onChange={(e) => set(k, e.target.value)}
                         />
                       </label>
                     ))}
                   </div>
+                  {!frozen && (
+                    <small>
+                      A prior period: it must end before submissions open,
+                      that is before Opens on or, without it, before the day
+                      the cycle is opened.
+                    </small>
+                  )}
                 </fieldset>
                 <fieldset className="fa-cycle-dates">
                   <legend>
@@ -548,9 +567,18 @@ export function CycleAdmin({
                     ))}
                   </div>
                   <small>
-                    Leave either date empty if there is no opening or
-                    closing date.
+                    Leave Opens on empty to accept submissions as soon as
+                    the cycle is opened, and Closes on empty to accept them
+                    until the cycle is marked Completed.
                   </small>
+                  {windowWarnings.length > 0 && (
+                    <div className="fa-note" role="status">
+                      <strong>This changes when convenors can submit.</strong>
+                      <ul>
+                        {windowWarnings.map((w) => <li key={w}>{w}</li>)}
+                      </ul>
+                    </div>
+                  )}
                 </fieldset>
                 {levelChoices.length > 1 && (
                   <label className="fa-field">
