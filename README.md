@@ -31,6 +31,8 @@ The counts describe the imported definitions in `src/data/v13-profile.json` and 
 
 Some document items share a card. For example, YS-07a contains six youth counts, and MP-09 preserves the two Centenary years. Office positions and other fixed rows retain their identities. Blank counts, unknown counts and zero have distinct meanings.
 
+**Importing V1.3 into a database.** `npm run db:import-questionnaire -- --to <database> --reference <database>` puts these definitions into a working draft of the master framework of Samithis and Bhajan Mandalis: the unit profile, the nine pillars and the reflections, with every question's answer type, choices, limits and conditions, and the Sai Connect profile data points that fill the profile, mapped as `scripts/map-sai-connect.js` maps them. Every pillar, question, field and choice is translated into the eleven regional languages: with the reference database's wording for the same phrase where it has one (its master's working draft, or else its published version), and otherwise with the V1.3 translation set in `tests/fixtures/question-languages.json.gz`. Translations stay drafts for review in **Translation**; data point labels stay in English. The draft is the target's working draft if it has no pillars or questions yet (its data points are kept, and questions link to the one with the same Sai Connect path), or else a new working draft named "Questionnaire V1.3". Nothing is published, and a working draft that already has questions is refused. `--check` reports what would be imported, compares the questions with the reference's master by code, and changes nothing.
+
 | Answer type | Behaviour |
 | --- | --- |
 | Single select | Choices side by side or in a stack. More than eight choices default to a dropdown. |
