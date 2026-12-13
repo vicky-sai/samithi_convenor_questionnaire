@@ -1,5 +1,7 @@
 import React, { useId, useLayoutEffect, useRef } from 'react'
 import {
+  BellRing,
+  CalendarClock,
   Check,
   ChevronDown,
   CircleCheck,
@@ -9,6 +11,7 @@ import {
   Languages,
   MapPin,
   NotebookPen,
+  RefreshCw,
   ScanSearch,
   Smartphone,
   Sprout,
@@ -263,6 +266,41 @@ export function PortalIdentity({ profile, workspace }) {
 
 // The convenor heading keeps one line: who is signed in, as what, for which unit.
 // The full details are under Form options.
+// Shown to a convenor whose unit has no cycle to take part in yet.
+const nextSteps = [
+  [BellRing, 'A cycle opens', 'The portal administrators open a cycle for your unit.'],
+  [NotebookPen, 'Share your responses', 'Answer at your own pace. Your progress is saved as you go.'],
+  [CircleCheck, 'Submit', 'Review your answers and submit before the cycle closes.'],
+]
+export function NoCycle({ unit, busy, onCheck }) {
+  return (
+    <section className="no-cycle" aria-labelledby="no-cycle-title">
+      <div className="no-cycle-badge" aria-hidden="true"><CalendarClock size={30} /></div>
+      <h2 id="no-cycle-title">No participating cycles are active</h2>
+      <p className="no-cycle-lead">
+        There is no open cycle for {unit || 'your unit'} right now, so there is nothing to fill
+        in yet. When the next cycle opens, your questionnaire will be ready here.
+      </p>
+      <ol className="no-cycle-steps" aria-label="What happens next">
+        {nextSteps.map(([Icon, title, text]) => (
+          <li key={title}>
+            <span aria-hidden="true"><Icon size={18} /></span>
+            <div>
+              <strong>{title}</strong>
+              <small>{text}</small>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="no-cycle-actions">
+        <button type="button" className="primary" disabled={busy} onClick={onCheck}>
+          <RefreshCw size={16} aria-hidden="true" /> Check again
+        </button>
+        <p>Expected a cycle to be open? Please contact your portal administrator.</p>
+      </div>
+    </section>
+  )
+}
 export function IdentitySummary({ profile, workspace }) {
   const text = [profile.signedInName || profile.name, workspace.designation || 'Convenor', profile.samithi]
     .filter(Boolean).join(' · ')
