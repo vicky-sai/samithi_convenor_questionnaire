@@ -8,9 +8,11 @@
 // - organisational snapshots, with their units and those units' identities, to a
 //   target that has no snapshots or unit aliases of its own. Whoever took a
 //   snapshot is recorded by number only, with no role and no sign-in rights.
-// - the Sai Connect data points of each framework, from its published version
-//   (or its working draft when it has none), into the same framework's working
-//   draft in the target, which must exist and have no data points. They are saved
+// - the Sai Connect data points of each level's framework (see admin-levels.js),
+//   from its published version (or its working draft when it has none), into
+//   the same framework's working draft in the target, which must exist and have
+//   no data points. Other frameworks' versions date from before categories
+//   shared their level's framework, and new cycles do not use them. They are saved
 //   as the portal saves a draft, after the same validation. Calculated data
 //   points stay behind, because they are calculated from questions.
 // Change history stays behind too; the copy itself is recorded in the target's.
@@ -18,6 +20,7 @@ import { json } from '../server/database.js'
 import { clearDraft, readCatalog, writeCatalog } from '../server/catalog-store.js'
 import { validateCatalog } from '../server/definitions.js'
 import { wordingKeys } from '../src/data/translation-text.js'
+import { isLevelMaster, levelLabel, levelMaster, levelOf } from '../src/data/admin-levels.js'
 
 // The catalogue store caches translations by release id, and both databases have
 // their own releases with overlapping ids, so the source is read through a
@@ -194,6 +197,14 @@ export async function copyRest({ db, dst, source, target, check }) {
       any = true
       const origin = version.status === 'PUBLISHED' ? `version ${version.version_no}` : 'the working draft'
       const say = (text) => lines.push(`  ${f.code}: ${text}`)
+      if (!isLevelMaster(f.code)) {
+        const level = levelOf(f.code)
+        say(
+          `${plural(points.length, 'data point')} in ${origin}, not copied: ${levelLabel(level)} share the ` +
+            `${levelMaster(level)} framework, and only its data points are used.`,
+        )
+        continue
+      }
       const [frame] = await q(`SELECT id FROM framework WHERE code=?${lock}`, [f.code])
       const [draft] = frame
         ? await q(`SELECT * FROM framework_version WHERE framework_id=? AND status='DRAFT' AND version_no=0${lock}`, [frame.id])

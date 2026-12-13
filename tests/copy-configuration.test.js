@@ -185,6 +185,16 @@ test('--rest copies the admin accounts, organisational snapshots and data points
       },
     ],
   })
+  // A category framework's own version is not used by new cycles, so its data points stay behind.
+  const { insertId: legacy } = await query(
+    "INSERT INTO framework_version(framework_id,version_no,translation_release_id,status) VALUES (18,1,5,'PUBLISHED')",
+  )
+  await writeCatalog(query, legacy, {
+    sections: [],
+    questions: [],
+    indicators: [],
+    dataPoints: [{ id: 'mandali-members', path: 'unit.members', dataType: 'number', label: { en: 'Members' } }],
+  })
   // Shared wording comes from the release's translations, and goes with the data point.
   await query("INSERT INTO translation_key(code) VALUES ('point/members')")
   await query(
@@ -212,6 +222,10 @@ test('--rest copies the admin accounts, organisational snapshots and data points
   assert.match(
     preview.stdout,
     /samithi: 1 data point from version 1 into the working draft; calculated from questions, so not copied: total\./,
+  )
+  assert.match(
+    preview.stdout,
+    /bhajan-mandali: 1 data point in version 1, not copied: Samithi and Bhajan Mandali share the samithi framework, and only its data points are used\./,
   )
   assert.match(preview.stdout, /Nothing was changed\./)
   assert.deepEqual(await accounts(), [['9000000301', 'admin'], ['9000000302', 'admin']])
