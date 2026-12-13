@@ -2438,6 +2438,10 @@ export function FrameworkAdmin({
   const storedFrame = frameworks.find((f) => f.id === (state.masterId || masterFrameworkId))
   const frame = storedFrame && { ...storedFrame, draftRevision: edition?.revision ?? storedFrame.draftRevision }
   const catalog = frame?.draft || frame?.inspection || frame?.live
+  // A level's framework is started with a first draft. The master framework of
+  // Samithis and Bhajan Mandalis exists in every provisioned database, but may
+  // have no versions yet.
+  const notStarted = !(frame && catalog) && (level !== 'unit' || Boolean(frame))
   const [translationEditing, setTranslationEditing] = useState(false)
   const [kind, setKind] = useState('question')
   const [term, setTerm] = useState('')
@@ -2865,15 +2869,15 @@ export function FrameworkAdmin({
           {error}
         </div>
       )}
-      {tab === 'framework' && level !== 'unit' && !(frame && catalog) && (
+      {tab === 'framework' && notStarted && (
         <div className="fa-frame">
           <div className="fa-frame-name">
-            <h2>{levelLabel(level)} framework</h2>
+            <h2>{level === 'unit' ? 'Master framework' : levelLabel(level) + ' framework'}</h2>
             {levelSelector}
             <small>
-              This level's framework has not been started. Start it with a blank draft, or copy a published version of
-              another level's framework and change its questions and indicators. It keeps the same structure, answer types
-              and assessment settings, and is published separately.
+              {level === 'unit'
+                ? 'The master framework has no versions yet. Start it with a blank draft, or copy a published version of another level\'s framework and change its questions and indicators.'
+                : 'This level\'s framework has not been started. Start it with a blank draft, or copy a published version of another level\'s framework and change its questions and indicators. It keeps the same structure, answer types and assessment settings, and is published separately.'}
             </small>
           </div>
           {can('frameworks') && (
@@ -3082,7 +3086,7 @@ export function FrameworkAdmin({
           </div>
         </>
       )}
-      {tab === 'framework' && !catalog && (
+      {tab === 'framework' && !catalog && !(level === 'unit' && notStarted) && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
       {tab === 'access' && <SaiAccessAdmin api={api} />}
