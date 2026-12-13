@@ -57,6 +57,7 @@ import {
   materialize,
   sourceLocked,
   startingRecords,
+  totalAvailable,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
@@ -1594,9 +1595,28 @@ function DefinitionEditor({ editor, setEditor }) {
       {item.unknown && (
         <LocalText record={item} prop="unknownLabel" label="Unknown answer label" locale={locale} change={change} />
       )}
-      {item.type === 'group' && (
-        <LocalText record={item} prop="totalLabel" label="Total label" locale={locale} change={change} />
-      )}
+      {item.type === 'group' && (() => {
+        const summable = totalAvailable(item)
+        return (
+          <div className="fa-stack">
+            <Tick
+              label="Show a total of the fields"
+              checked={item.totalLabel}
+              disabled={!item.totalLabel && !summable}
+              onChange={(on) => {
+                const { totalLabel, ...rest } = item
+                change(on ? { ...rest, totalLabel: { en: 'Total' } } : rest)
+              }}
+            />
+            {!item.totalLabel && !summable && (
+              <small>A total can be shown when every field in the group is a whole number or decimal.</small>
+            )}
+            {item.totalLabel && (
+              <LocalText record={item} prop="totalLabel" label="Total label" locale={locale} change={change} required />
+            )}
+          </div>
+        )
+      })()}
       <details className="fa-disclosure">
         <summary>When to show this question</summary>
         <Condition
