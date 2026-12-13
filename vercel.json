@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "regions": ["bom1"],
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run db:setup && npm run build",
   "outputDirectory": "dist"
 }

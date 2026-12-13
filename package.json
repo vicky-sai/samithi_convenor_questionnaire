@@ -20,7 +20,8 @@
     "sms:check": "node --env-file-if-exists=.env scripts/sms-check.js",
     "db:translation-scope": "node --env-file-if-exists=.env scripts/install-translation-scope.js",
     "db:question-assessment": "node --env-file-if-exists=.env scripts/install-question-assessment.js",
-    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.js"
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.js",
+    "db:setup": "node --env-file-if-exists=.env scripts/setup-database.js"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.0",
