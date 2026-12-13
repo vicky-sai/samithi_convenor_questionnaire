@@ -11,6 +11,7 @@ import {
   NotebookPen,
   Smartphone,
   Sprout,
+  UserRound,
   X,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
@@ -245,6 +246,16 @@ export function PortalIdentity({ profile, workspace }) {
       {jurisdiction.scope && jurisdiction.locale !== jurisdiction.scope && detail('Assigned locale', jurisdiction.locale)}
     </React.Fragment>)}
   </dl>
+}
+
+// The convenor heading keeps one line: who is signed in, as what, for which unit.
+// The full details are under Form options.
+export function IdentitySummary({ profile, workspace }) {
+  const text = [profile.signedInName || profile.name, workspace.designation || 'Convenor', profile.samithi]
+    .filter(Boolean).join(' · ')
+  return <p className="identity-summary" title={text}>
+    <UserRound size={15} aria-hidden="true" /><span>{text}</span>
+  </p>
 }
 
 export function Verification({ profile, a, onSave, busy, saving, t, onContinue }) {

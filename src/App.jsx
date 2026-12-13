@@ -27,6 +27,7 @@ import {
   Footer,
   Greeting,
   Header,
+  IdentitySummary,
   Journey,
   PortalIdentity,
   LanguageChooser,
@@ -389,7 +390,7 @@ export default function App() {
           <div className="convenor-heading">
             <div>
               <h1>{title}</h1>
-              <PortalIdentity profile={profile} workspace={workspace} />
+              <IdentitySummary profile={profile} workspace={workspace} />
               <CyclePeriod cycle={workspace.cycle} lang={lang} />
               {page !== 'receipt' && workspace.cycles.length > 1 &&
                 <button className="text-button" onClick={() => setModal('formOptions')}>Change assessment cycle</button>}
@@ -682,6 +683,10 @@ export default function App() {
       {modal === 'formOptions' && convenor && (
         <SidePanel dismissOnBackdrop title="Form options" onClose={() => setModal('')}>
           <div className="fa-dialog-body convenor-options-list">
+            <section className="convenor-identity" aria-label="Signed-in details">
+              <h3>Signed-in details</h3>
+              <PortalIdentity profile={profile} workspace={workspace} />
+            </section>
             {workspace.cycles.length > 1 ? cycleSelector : <p>{workspace.cycle?.name}</p>}
             {unitSelector}
             {!a?.has_submitted && workspace.previousSubmission && (
