@@ -694,6 +694,9 @@ function ValueEditor({
   const legacySource = item.sourceMode !== 'manual' && item.dataPoint == null && item.source
   const selectedPoint = item.dataPoint ?? (legacySource && points.find((p) => p.path === item.source)?.id)
   const linked = item.sourceMode !== 'manual' && (item.dataPoint != null || Boolean(legacySource))
+  // A record list linked to a Sai Connect list takes its rows from Sai Connect.
+  // Convenors answer the fields that are not linked to its columns.
+  const sourceList = linked && item.type === 'records' && item.dataPoint != null
   function setSource(point, useConnect) {
     const next = {
       ...item,
@@ -811,7 +814,8 @@ function ValueEditor({
             checked={item.required}
             onChange={(v) => update('required', v)}
           />
-          {linked && <small>{item.sourceMode === 'readOnly' || item.readOnly ? 'Supplied by Sai Connect · Read only' : 'Linked to Sai Connect'}</small>}
+          {linked && <small>{sourceList ? 'Rows supplied by Sai Connect · Convenors answer the fields not linked to it'
+            : item.sourceMode === 'readOnly' || item.readOnly ? 'Supplied by Sai Connect · Read only' : 'Linked to Sai Connect'}</small>}
           {!nested && (
             <Tick label="Allow “Not applicable”" checked={item.applicable} onChange={(v) => update('applicable', v)} />
           )}
@@ -861,11 +865,12 @@ function ValueEditor({
         <section className="fa-compound-fields fa-stack">
           <label className="fa-record-permission">
             <input type="checkbox"
-              checked={item.allowAddRecords ?? (item.type === 'records')}
+              checked={sourceList ? false : item.allowAddRecords ?? (item.type === 'records')}
               disabled={linked}
               onChange={(e) => update('allowAddRecords', e.target.checked)} />
             <span>Allow respondents to add records
-              <small>{linked ? 'This answer is read-only.'
+              <small>{sourceList ? 'Rows come from Sai Connect. Respondents cannot add or remove them.'
+                : linked ? 'This answer is read-only.'
                 : item.type === 'group' ? 'Each additional record repeats the fields in this group.'
                 : 'Turn off to keep a fixed set of editable rows.'}</small>
             </span>
@@ -928,6 +933,7 @@ function ValueEditor({
               <details className="fa-disclosure">
                 <summary>Starting entries and rules</summary>
                 <div className="fa-stack">
+                  {sourceList && <small role="note">Not used while this list is linked to Sai Connect: its rows come from Sai Connect.</small>}
                   {numberInput('Minimum rows', 'minRows', { min: 0, max: 500 }, 'For example, enter 2 to require at least two rows when this list is filled.')}
                   {ruleFields(
                     'Answer codes that identify a unique entry',
@@ -1655,7 +1661,7 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
   return <SidePanel title="Preview answer" onClose={onClose}>
       <div className="fa-dialog-body fa-stack">
         {catalog.dataPoints?.length > 0 && <details><summary>Sample Sai Connect data</summary>
-          <SampleData catalog={catalog} source={sample} change={setSource} /></details>}
+          <SampleData catalog={catalog} source={sample} change={setSource} question={question} /></details>}
         {note && <small role="status">{note}</small>}
         {dependencies.map(f => <div key={f.id} className="fa-field"><strong>{title(f.label)}</strong>
           <FieldEditor q={f} source={source} value={sampleValue(f)} siblings={answers} definitions={preceding}
@@ -1686,7 +1692,9 @@ function Preview({ catalog, loadLive }) {
     </div>
   )
 }
-function SampleData({ catalog, source, change }) {
+// Preview answer passes the question being previewed, so its sample rows are
+// entered with that question's own fields.
+function SampleData({ catalog, source, change, question }) {
   const points = catalog.dataPoints || []
   const [id, setId] = useState('')
   const point = points.find((p) => p.id === id)
@@ -1700,13 +1708,34 @@ function SampleData({ catalog, source, change }) {
   }
   const field =
     point &&
-    (findField(catalog.questions) || {
+    (findField(question ? [question, ...catalog.questions] : catalog.questions) || {
       type: Object.hasOwn(types, pointAnswerType(point))
         ? pointAnswerType(point)
         : 'text',
       label: point.label,
     })
-  function setValue(value) {
+  // Sample rows keep a linked column under its own name, as Sai Connect sends it,
+  // so every answer linked to the same list reads the sample value.
+  const columns = new Map(), byColumn = new Map()
+  if (field?.type === 'records') {
+    const prefix = point.path + '[].'
+    for (const f of field.fields || []) {
+      const column = !['manual', 'backend'].includes(f.sourceMode) &&
+        points.find((p) => p.id === f.dataPoint)
+      if (!column || column.active === false || !column.path?.startsWith(prefix)) continue
+      const name = column.path.slice(prefix.length)
+      columns.set(f.id, name)
+      if (!byColumn.has(name)) byColumn.set(name, f.id)
+    }
+  }
+  const rename = (rows, key) =>
+    Array.isArray(rows) && columns.size
+      ? rows.map((row) => row && typeof row === 'object' && !Array.isArray(row)
+        ? Object.fromEntries(Object.entries(row).map(([k, v]) => [key(k), v]))
+        : row)
+      : rows
+  function setValue(next) {
+    const value = rename(next, (k) => columns.get(k) ?? k)
     const data = structuredClone(source.data)
     let parent = data
     const path = sourcePathKeys(point.path)
@@ -1740,7 +1769,7 @@ function SampleData({ catalog, source, change }) {
           <FieldEditor
             key={id}
             q={editableExample(field)}
-            value={pathValue(source.data, point.path)}
+            value={rename(pathValue(source.data, point.path), (k) => byColumn.get(k) ?? k)}
             change={setValue}
           />
           <Action onClick={() => setValue(undefined)}>
