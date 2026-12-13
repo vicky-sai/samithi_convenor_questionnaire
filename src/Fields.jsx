@@ -1,5 +1,6 @@
 import { copy } from './copy.js'
 import { selectionInstruction } from './data/selection-instruction.js'
+import { limitName } from './data/answer-limits.js'
 import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useId, useState } from 'react'
 import {
@@ -8,6 +9,7 @@ import {
   fields,
   issue,
   label,
+  limitValue,
   matches,
   materialize,
   options,
@@ -77,8 +79,12 @@ export function AnswerText({ q, value, lang = 'en', source }) {
 // A list can show one record at a time: the convenor form moves between records
 // with its own Previous and Next (recordPage, onRecordPage); a preview passes
 // pageRecords and gets Previous and Next buttons under the record.
+// `context` holds the whole form ({answers, questions}) so limits can read earlier
+// questions. At the top level it defaults to `siblings` and `definitions`; nested
+// fields receive the same context.
 export function FieldEditor({ q, value, change, source, lang = 'en', siblings = {}, definitions = [],
-  validate = false, complete = false, pageField, recordPage, onRecordPage, pageRecords = false }) {
+  validate = false, complete = false, pageField, recordPage, onRecordPage, pageRecords = false, context }) {
+  const scope = context || { answers: siblings, questions: definitions }
   const groupName = useId()
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary),
@@ -96,7 +102,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
   useEffect(() => {
     if (!complete || !repeating) return
     for (const [i,row] of pages.entries()) {
-      const bad = fields(q).find(f => matches(f.when,row,source) && issue(f,row?.[f.id],source,row))
+      const bad = fields(q).find(f => matches(f.when,row,source) && issue(f,row?.[f.id],source,row,true,scope))
       if (bad) {setRowPage(i); setPartId(bad.id); return}
     }
   }, [complete, value, q.id])
@@ -139,9 +145,9 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
     )
   const unknown = value?.unknown, notApplicable = value?.notApplicable
   const marker = unknown || notApplicable
-  const problem = validate && issue(q, value, source, siblings, complete)
+  const problem = validate && issue(q, value, source, siblings, complete, scope)
   const limits = [...new Set([q.maxField, ...(q.maxFields || [])].filter(Boolean))].map(id => ({
-    id, name: L(definitions.find(f => f.id === id)?.label) || id, value: siblings[id],
+    id, name: limitName(id, definitions, scope.questions, L), value: limitValue(id, siblings, scope),
   }))
   const formatting = cap => cap.name + (present(cap.value) && typeof cap.value !== 'object' ? ' (' + cap.value + ')' : '')
   const capError = ['This count exceeds its corresponding total.', 'This date exceeds its corresponding limit.'].includes(problem)
@@ -176,6 +182,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
               ) : (
                 <FieldEditor
                   q={f} validate={validate && !marker} complete={complete} siblings={local} definitions={q.fields}
+                  context={scope}
                   value={local[f.id]}
                   source={source}
                   lang={lang}
@@ -294,7 +301,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                 return (
                   <details className="sdf-record" key={i} open={repeatingGroup || undefined}
                     ref={node => {
-                      if (node && complete && recordIssue(q, row, i, source)) node.open = true
+                      if (node && complete && recordIssue(q, row, i, source, true, scope)) node.open = true
                     }}>
                     <summary>{title}</summary>
                     {body}

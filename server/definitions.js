@@ -4,7 +4,8 @@ import {calculationError} from '../src/data/record-calculation.js'
 import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, indicatorNumber, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
-import { options, validDate } from '../src/framework.js'
+import { limitReference, options, validDate } from '../src/framework.js'
+import { earlierLimitError } from '../src/data/answer-limits.js'
 export const validId = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,249}$/.test(id) &&
@@ -103,7 +104,8 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
     const error=calculationError(p.calculation,c)
     if (error) fail(p.id + ' · ' + error)
   }
-  function field(q, prior, previous, depth = 0, siblings = previous, path = q.id) {
+  // `earlier` lists the questions before the top-level question that holds `q`.
+  function field(q, prior, previous, depth = 0, siblings = previous, path = q.id, earlier = previous) {
     if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
       fail('Choose whether respondents can add records for ' + q.id + '.')
     if (q.type === 'records' && q.allowAddRecords === false &&
@@ -155,6 +157,11 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
     if (q.maxFields != null && !Array.isArray(q.maxFields)) fail('Choose valid limiting responses for ' + q.id + '.')
     if (q.maxField || q.maxFields?.length) {
       for (const id of [q.maxField, ...(q.maxFields || [])].filter(Boolean)) {
+        if (limitReference(id)?.question) {
+          const error = earlierLimitError(q, id, earlier, path.split('/field/').join(' · '))
+          if (error) fail(error)
+          continue
+        }
         const ref = siblings.find(f => f.id === id && f.id !== q.id)
         if (!ref || !(q.type === 'date' ? ref.type === 'date' : ['number', 'decimal'].includes(q.type) &&
           ['number', 'decimal'].includes(ref.type))) fail('Choose a compatible limiting response for ' + q.id + '.')
@@ -198,6 +205,7 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
           depth + 1,
           q.fields,
           path + '/field/' + f.id,
+          earlier,
         ),
       )
     }
