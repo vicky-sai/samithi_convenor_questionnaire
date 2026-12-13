@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { responseSourceError } from '../src/data/evidence-source.js'
 import {calculationError} from '../src/data/record-calculation.js'
 import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
-import { displayCode, questionId } from '../src/data/definition-codes.js'
+import { displayCode, indicatorNumber, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
 import { options, validDate } from '../src/framework.js'
 export const validId = (id) =>
@@ -204,10 +204,14 @@ export function validateCatalog(c, old, publish = false) {
     const existing = new Map((old?.[group] || []).map((q) => [q.id, q]))
     for (const q of c[group]) {
       const prior = existing.get(q.id)
-      if (prior && prior.section !== q.section)
-        fail(
-          'The section or pillar is locked. To use another section, copy the indicator.',
-        )
+      // A question can move to another section with a number under that section's
+      // abbreviation. Evidence-only indicators stay in their pillar.
+      if (prior && prior.section !== q.section) {
+        if (group !== 'questions')
+          fail('The section or pillar is locked. To use another section, copy the indicator.')
+        if (questionId(q.section, indicatorNumber(q)) !== displayCode(q))
+          fail(`Choose an indicator number in the new section for ${displayCode(prior)}.`)
+      }
       if (
         q.indicatorNumber !== undefined &&
         (typeof q.indicatorNumber !== 'string' ||

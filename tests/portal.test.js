@@ -1558,6 +1558,43 @@ test('section abbreviations and indicator numbers use a stable namespace across 
   assert.equal(reused.body.stale, undefined)
 })
 
+test('a question moves to another section of a draft with a number under that section', async () => {
+  const admin = await login('9000000109', true)
+  const state = async (editionId) => (await admin('state', { masterWorkspace: true, editionId })).body
+  const live = (await state()).masterEditions.find((v) => v.status === 'PUBLISHED')
+  const created = await admin('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Move test',
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const editionId = created.body.editionId
+  const edition = async () => (await state(editionId)).masterEditions.find((v) => v.id === editionId)
+  const load = async (id) => (await state(id)).frameworks.find((f) => f.id === 'samithi')
+  const original = (await load(editionId)).draft.questions.find((q) => q.id === 'OD-02')
+  const save = async (item) => admin('saveMasterDefinition', {
+    editionId, kind: 'question', item, revisions: { samithi: (await edition()).revision },
+  })
+  assert.equal((await save({ ...original, section: 'FV' })).statusCode, 400)
+  const taken = await save({ ...original, section: 'FV', indicatorNumber: '01a' })
+  assert.equal(taken.statusCode, 409)
+  assert.match(taken.body.error, /FV-01a is already assigned/)
+  const moved = await save({ ...original, section: 'FV', indicatorNumber: '90' })
+  assert.equal(moved.statusCode, 200, moved.body.error)
+  assert.equal(moved.body.edit.moved, true)
+  assert.deepEqual(moved.body.edit.codes, ['FV-90'])
+  const draft = (await load(editionId)).draft
+  const pillar = draft.questions.filter((q) => q.section === 'FV')
+  assert.equal(pillar.at(-1).id, 'OD-02')
+  assert.equal(pillar.at(-1).indicatorNumber, '90')
+  assert.ok((await state(editionId)).indicatorCodes.includes('FV-90'))
+  // The published version keeps the question in its section, under its code.
+  const published = (await load(live.id)).inspection.questions.find((q) => q.id === 'OD-02')
+  assert.equal(published.section, 'OD')
+  assert.equal(published.indicatorNumber, undefined)
+  const { revision } = await edition()
+  const removed = await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: revision })
+  assert.equal(removed.statusCode, 200, removed.body.error)
+})
+
 test('cycle questionnaires link published questions and enforce category-specific options', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true),
