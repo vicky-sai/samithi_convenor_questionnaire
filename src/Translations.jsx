@@ -8,6 +8,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { api } from './api.js'
+import { useConfirmation } from './Confirmation.jsx'
 import { languages } from './data/catalog.js'
 import { keepUnsavedWork } from './data/translation-conflicts.js'
 
@@ -155,6 +156,7 @@ export function Translations({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const ask = useConfirmation()
   useEffect(() => {
     let current = true
     setData(null)
@@ -226,6 +228,17 @@ export function Translations({
   }
   const dirty =
     Object.keys(changes).length > 0 || Object.keys(reviews).length > 0
+  // Reviewed phrases with wording can be approved together, one language at a time.
+  const approvableField = (f) => f.status === 'reviewed' && f.text.trim()
+  const approvable = items.flatMap((entry) =>
+    visibleFields(entry)
+      .filter(approvableField)
+      .map((f) => ({ group: entry.group, itemId: entry.id, key: f.key })),
+  )
+  const allReviewed = (data?.items || []).reduce(
+    (total, entry) => total + entry.fields.filter(approvableField).length,
+    0,
+  )
   useEffect(() => {
     onEditingChange?.(dirty || busy)
     return () => onEditingChange?.(false)
@@ -330,6 +343,59 @@ export function Translations({
       setBusy(false)
     }
   }
+  function bulkNote() {
+    const phrases = (n) => n + ' reviewed ' + language.english + (n === 1 ? ' phrase is' : ' phrases are')
+    const hidden = allReviewed - approvable.length
+    if (!allReviewed) return `No ${language.english} phrases are waiting for approval.`
+    if (!approvable.length)
+      return `${phrases(allReviewed)} hidden by the filter or search. Show Reviewed or All phrases to approve them.`
+    return (
+      `${phrases(approvable.length)} shown and can be approved together.` +
+      (hidden ? ` ${hidden} more ${hidden === 1 ? 'is' : 'are'} hidden by the filter or search.` : '') +
+      (dirty ? ' Save or discard your changes first.' : '')
+    )
+  }
+  async function approveAll() {
+    if (!approvable.length || busy || dirty) return
+    const count = approvable.length
+    const phrases = count === 1 ? 'phrase' : 'phrases'
+    const confirmed = await ask(
+      `Approve ${count} ${language.english} ${phrases}?`,
+      `This approves the ${count} reviewed ${language.english} ${phrases} shown by the current filter and search. Other phrases are left as they are.`,
+      `Approve ${count}`,
+    )
+    if (!confirmed) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api('approveTranslations', {
+        id: frame,
+        editionId,
+        locale,
+        revision: data.revision,
+        phrases: approvable,
+      })
+      reset()
+      setNotice(
+        `${result.approved} ${language.english} ${result.approved === 1 ? 'translation' : 'translations'} approved.`,
+      )
+      setReload((v) => v + 1)
+      await onSaved?.()
+    } catch (e) {
+      if (!e?.stale) return setError(e.message)
+      // Another session saved first. Show its wording and approve nothing.
+      const latest = await api('translationList', { id: frame, locale, editionId }).catch(() => null)
+      if (!latest || latest.revision === data.revision) return setError(e.message)
+      setData(latest)
+      setError(
+        'Another session saved changes to this edition, so nothing was approved. ' +
+          'The latest wording is shown. Check the reviewed phrases and approve again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
   if (!language)
     return (
       <section className="fa-panel fa-stack">
@@ -410,6 +476,19 @@ export function Translations({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {canApprove && data && (
+        <div className="fa-note translation-bulk">
+          <p>{bulkNote()}</p>
+          <button
+            type="button"
+            className="fa-action accent"
+            disabled={!approvable.length || busy || dirty}
+            onClick={approveAll}
+          >
+            Approve all reviewed{approvable.length ? ' · ' + approvable.length : ''}
+          </button>
+        </div>
+      )}
       {!data && !error && frame && <p role="status">Loading wording…</p>}
       {error && !dirty && (
         <button

@@ -65,6 +65,8 @@ The questionnaire is available in English, Hindi, Tamil, Telugu, Kannada, Malaya
 
 Publishing a framework is blocked while active questionnaire wording lacks a translation, or while a phrase with a review status is not yet approved.
 
+**Approving many phrases at once.** An approver can tick **Approve translation** phrase by phrase, or approve one language in one step. Choose the language, then **Reviewed** or **All phrases** under **Show phrases**, and narrow the list with the search if needed. **Approve all reviewed** approves every reviewed phrase that has wording and is shown, in that language only, after a confirmation that gives the count. Phrases in Draft, Missing or English changed are left as they are. Save or discard unsaved changes first. If another session saves the edition in the meantime, nothing is approved and the latest wording is shown, so the approver can check it and approve again. The change history records one entry with the language and the number approved.
+
 ## Sign-in and access
 
 Sessions last eight hours in an HttpOnly, SameSite=Strict cookie, which is marked Secure on Vercel.
@@ -360,7 +362,7 @@ The React application sends every request as JSON to `POST /api/portal`, with an
 | Sign-in and workspace | `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout`, `questionLanguage` |
 | Questionnaire | `confirm`, `answer`, `skip`, `clear`, `submit` |
 | Submissions | `trackerCycles`, `cycleTracker`, `submissionDetail`, `workbookRevisions`, `reopenSubmissions`, `reopenForm`, `viewResponse`, `exportReport` |
-| Framework | `saveMasterDefinition`, `deleteMasterQuestion`, `deleteMasterDataPoint`, `saveConfig`, `restoreConfig`, `cloneFramework`, `publishConfig`, `manageMasterDraft`, `masterVersions`, `cycleMaster`, `translationList`, `saveTranslation`, `previewSaiConnect`, `gradation`, `saveGradation` |
+| Framework | `saveMasterDefinition`, `deleteMasterQuestion`, `deleteMasterDataPoint`, `saveConfig`, `restoreConfig`, `cloneFramework`, `publishConfig`, `manageMasterDraft`, `masterVersions`, `cycleMaster`, `translationList`, `saveTranslation`, `approveTranslations`, `previewSaiConnect`, `gradation`, `saveGradation` |
 | Cycles and assessment | `saveCycle`, `runQuestionAssessment`, `cycleGradation`, `saveCycleGradation`, `runGradation` and the snapshot actions listed under [Assessment cycles](#assessment-cycles) |
 | Accounts and access | `saveAccount`, `accessConfiguration`, `accessCatalogue`, `saveAccessRule`, `deactivateAccessRule`, `saveAccessRole`, `saveAccessAdmin`, `issueMemberCode` |
 
