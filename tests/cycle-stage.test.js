@@ -1,7 +1,7 @@
 // The stage an assessment cycle card shows, without a database.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cycleStage, formatDay, formatRange } from '../src/data/cycle-stage.js'
+import { cycleStage, formatDay, formatRange, formatWindow } from '../src/data/cycle-stage.js'
 
 const today = '2027-02-03'
 const level = (total, done = 0, failed = 0, unruled = 0) => ({ total, done, failed, queued: 0, unruled })
@@ -16,6 +16,13 @@ test('dates read as days and ranges', () => {
   assert.equal(formatDay('2027-02-01'), '1 Feb 2027')
   assert.equal(formatRange('2027-01-30', '2027-01-31'), '30 Jan – 31 Jan 2027')
   assert.equal(formatRange('2026-12-30', '2027-01-02'), '30 Dec 2026 – 2 Jan 2027')
+})
+
+test('the submission window reads correctly with either date left blank', () => {
+  assert.equal(formatWindow('2027-01-30', '2027-01-31'), '30 Jan – 31 Jan 2027')
+  assert.equal(formatWindow(null, '2027-01-31'), 'Until 31 Jan 2027')
+  assert.equal(formatWindow('2027-01-30', null), 'From 30 Jan 2027 · open until marked Completed')
+  assert.equal(formatWindow(null, null), 'No dates · open until marked Completed')
 })
 
 test('before closing: set up, then scheduled or open for submissions', () => {
