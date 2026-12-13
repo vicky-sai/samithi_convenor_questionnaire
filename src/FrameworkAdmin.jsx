@@ -1388,6 +1388,19 @@ function DefinitionEditor({ editor, setEditor }) {
   const savedNumber = numbered && (indicatorNumber(item) || item.id)
   const change = (next) => setEditor({ ...editor, item: next })
   const update = (k, v) => change({ ...item, [k]: v })
+  // Moving a question to another section suggests the next free number under its
+  // abbreviation. Back in its saved section, it keeps its saved number.
+  const savedSection = !editor.isNew && catalog.questions.find((q) => q.id === item.id)?.section
+  function moveTo(section) {
+    if (section === savedSection)
+      return setEditor({ ...editor, item: { ...item, section }, number: undefined })
+    const number = suggestedNumber(section, editor.usedCodes || [])
+    setEditor({
+      ...editor,
+      item: { ...item, section, ...(editor.isNew && { id: questionId(section, number) }) },
+      number,
+    })
+  }
   const ordered = catalog.sections.flatMap((s) =>
     catalog.questions.filter((q) => q.section === s.id),
   )
@@ -1397,10 +1410,27 @@ function DefinitionEditor({ editor, setEditor }) {
     <div className={numbered ? 'fa-stack fa-indicator-details' : 'fa-stack'}>
       {numbered ? (
         <div className="fa-indicator-identity">
-          <div className="fa-pillar-name">
-            <span>Section / pillar</span>
-            <strong>{sectionTitle(parent)}</strong>
-          </div>
+          {kind === 'question' ? (
+            <label className="fa-pillar-name">
+              <span>Section / pillar</span>
+              <select
+                required
+                value={item.section}
+                onChange={(e) => moveTo(e.target.value)}
+              >
+                {catalog.sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {sectionTitle(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="fa-pillar-name">
+              <span>Section / pillar</span>
+              <strong>{sectionTitle(parent)}</strong>
+            </div>
+          )}
           <label className="fa-number-input">
             <span className="fa-number-label">Indicator number</span>
             <span className="fa-number-prefix" aria-hidden="true">
@@ -2468,6 +2498,7 @@ export function FrameworkAdmin({
     next.revisions = Object.fromEntries(
       frame ? [[frame.id, frame.draftRevision]] : [],
     )
+    if (next.mode === 'definition') next.usedCodes = usedCodes
     setEditor(next)
   }
   async function switchLevel(next) {
@@ -2527,7 +2558,8 @@ export function FrameworkAdmin({
       if (
         action === 'saveMasterDefinition' &&
         data.kind === 'question' &&
-        !data.isNew
+        !data.isNew &&
+        !result.edit?.moved
       )
         onQuestionSaved(result.edit)
       else await refresh(result.editionId)
@@ -2647,6 +2679,9 @@ export function FrameworkAdmin({
           return
         }
         if (['section', 'question'].includes(editor.kind)) {
+          const saved = !editor.isNew && editor.kind === 'question' &&
+            editor.catalog.questions.find((q) => q.id === next.id)
+          const target = editor.catalog.sections.find((s) => s.id === next.section)
           run(
             'saveMasterDefinition',
             {
@@ -2656,7 +2691,9 @@ export function FrameworkAdmin({
               isNew: Boolean(editor.isNew),
               revisions: editor.revisions,
             },
-            'Master draft saved.',
+            saved && saved.section !== next.section
+              ? `Moved ${displayCode(saved)} to ${sectionTitle(target)} as ${displayCode(next)}.`
+              : 'Master draft saved.',
           )
           break
         }

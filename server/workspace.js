@@ -835,13 +835,26 @@ async function manage(p, b, cycle) {
           !c.sections.some((s) => s.id === entry.section)
         )
           reject(400, 'Add the parent section to ' + f.label + ' first.')
+        // A question moved to another section goes to the end of that section.
+        const moved = key === 'questions' && prior && prior.section !== entry.section
+        const others = moved ? c[key].filter((v) => v.id !== entry.id) : []
+        const after = others.findLastIndex((v) => v.section === entry.section)
         draft = {
           ...c,
-          [key]: prior
-            ? c[key].map((v) => (v.id === entry.id ? entry : v))
-            : [...c[key], entry],
+          [key]: moved
+            ? others.toSpliced(after < 0 ? others.length : after + 1, 0, entry)
+            : prior
+              ? c[key].map((v) => (v.id === entry.id ? entry : v))
+              : [...c[key], entry],
         }
-        validateCatalog(draft, c)
+        try {
+          validateCatalog(draft, c)
+        } catch (e) {
+          // Display conditions must refer to earlier questions, which a move can break.
+          if (moved && e.status === 400)
+            e.message = `${displayCode(prior)} cannot move to that section: ${e.message}`
+          throw e
+        }
         if (f.draft && prior && key === 'questions') {
           const changed = [
             ...new Set([...Object.keys(prior), ...Object.keys(entry)]),
@@ -893,6 +906,8 @@ async function manage(p, b, cycle) {
             origin.draft[key].find((item) => item.id === b.item.id) || null,
           revision: origin.revision + 1,
           audit: origin.audit.at(-1),
+          // A moved question changes the order of questions, so the editor reloads.
+          moved: Boolean(sourceItem && key === 'questions' && sourceItem.section !== b.item.section),
           codes: assignments
             .filter((a) => a.kind === 'question')
             .map((a) => displayCode(a.item)),
