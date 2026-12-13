@@ -242,7 +242,11 @@ main.convenor-workspace {
   overflow-wrap: anywhere;
 }
 .cycle-period {
-  margin-top: .25rem;
+  margin-top: .7rem;
+  padding: .6rem .85rem;
+  border-inline-start: 4px solid var(--purple);
+  border-radius: .5rem;
+  background: #f3eef7;
   font-size: .85rem;
   color: var(--muted);
   line-height: 1.5;
@@ -251,7 +255,22 @@ main.convenor-workspace {
   margin: 0;
   color: var(--ink);
 }
-.cycle-period strong { margin-inline-end: .35rem; }
+.cycle-period-range span {
+  display: block;
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--purple);
+}
+.cycle-period-range strong {
+  display: block;
+  font-size: clamp(1.1rem, 2.6vw, 1.35rem);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--deep);
+}
+.cycle-period small { display: block; margin-top: .15rem; }
 .portal-identity {
   display: flex;
   flex-wrap: wrap;

@@ -43,18 +43,27 @@ function initialLang() {
     return 'en'
   }
 }
-function CyclePeriod({ cycle, lang }) {
+// The reporting period stands out: it is the period every answer describes.
+function CyclePeriod({ cycle, lang, showName = false }) {
   if (!cycle) return null
   const format = new Intl.DateTimeFormat(lang, {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   })
   const date = (value) => <time dateTime={value}>{format.format(new Date(value))}</time>
+  const period = cycle.dateFrom && cycle.dateTo
+  const notes = [
+    showName && cycle.name,
+    cycle.opensOn && <>Opens {date(cycle.opensOn)}</>,
+    cycle.closesOn && <>Closes {date(cycle.closesOn)}</>,
+  ].filter(Boolean)
+  if (!period && !notes.length) return null
   return <div className="cycle-period">
-    {cycle.dateFrom && cycle.dateTo && <p><strong>Reporting period</strong> {date(cycle.dateFrom)} – {date(cycle.dateTo)}</p>}
-    {(cycle.opensOn || cycle.closesOn) && <small>
-      {cycle.opensOn && <>Opens {date(cycle.opensOn)}</>}
-      {cycle.opensOn && cycle.closesOn && ' · '}
-      {cycle.closesOn && <>Closes {date(cycle.closesOn)}</>}
+    {period && <p className="cycle-period-range">
+      <span>Reporting period</span>
+      <strong>{date(cycle.dateFrom)} – {date(cycle.dateTo)}</strong>
+    </p>}
+    {notes.length > 0 && <small>
+      {notes.map((note, i) => <React.Fragment key={i}>{i > 0 && ' · '}{note}</React.Fragment>)}
     </small>}
   </div>
 }
@@ -391,7 +400,7 @@ export default function App() {
             <div>
               <h1>{title}</h1>
               <IdentitySummary profile={profile} workspace={workspace} />
-              <CyclePeriod cycle={workspace.cycle} lang={lang} />
+              <CyclePeriod cycle={workspace.cycle} lang={lang} showName />
               {otherOpenCycles.length > 0 && (
                 <div className="notice sdf-other-cycles" role="status">
                   <p>
