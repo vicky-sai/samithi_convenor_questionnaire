@@ -29,6 +29,7 @@ import {
   Header,
   IdentitySummary,
   Journey,
+  NoCycle,
   PortalIdentity,
   LanguageChooser,
   Receipt,
@@ -430,7 +431,7 @@ export default function App() {
           </div>
         ) : <div className="page-heading">
           <div>
-            {page === 'admin' && <div className="eyebrow"><span />Samithi Development Framework</div>}
+            {page === 'admin' && <div className="eyebrow"><span />Organisational Diagnostic Framework</div>}
             <h1>{title}</h1>
             {isViewer ? <PortalIdentity profile={profile} workspace={workspace} /> : <p>
               {page === 'welcome'
@@ -624,10 +625,14 @@ export default function App() {
             enter(await api('state',{accessMode:mode}))
           })}><option value="" disabled>Choose a role</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
         {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang} onViewerScope={updateViewerScope}/>}
-        {page === 'cycleReview' && (
+        {page === 'cycleReview' && !a && !workspace.cycle && (
+          <NoCycle unit={profile?.samithi} busy={busy}
+            onCheck={() => run(async () => enter(await api('state', { unit: workspace.selectedUnit })))} />
+        )}
+        {page === 'cycleReview' && (a || workspace.cycle) && (
           <section className="sdf-flow">
-            <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycle'}</h2>
-            <p>{workspace.cycle?.deactivated ? 'This cycle has been deactivated. Submissions are not accepted.' : workspace.cycle ? 'This cycle is outside its data-entry window.' : 'Your unit has no assessment cycle available for this questionnaire.'}</p>
+            <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycles are active'}</h2>
+            <p>{workspace.cycle?.deactivated ? 'This cycle has been deactivated. Submissions are not accepted.' : workspace.cycle ? 'This cycle is outside its data-entry window.' : 'There is no open cycle for your unit right now.'}</p>
             {a && (
               <ResponseList
                 catalog={workspace.catalog}

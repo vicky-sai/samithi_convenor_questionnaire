@@ -7,7 +7,9 @@ import {
   CircleDashed,
   CircleCheck,
   ListTree,
+  ChevronDown,
   ChevronRight,
+  Pencil,
   Layers,
   FileText,
   Users,
@@ -366,46 +368,62 @@ export function ResponseList(props) {
 }
 function ResponseContent({ catalog, record, lang, edit }) {
   const dictionary = useQuestionDictionary()
+  const L = (text) => label(text, lang, dictionary)
   const items = visible(catalog, record.answers, record.source)
+  const { completed } = assessmentSummary(catalog, record)
   const list = useRef(null)
   return (
     <div className="sdf-response-list" ref={list}>
       <div className="sdf-review-tools">{['Expand all', 'Collapse all'].map((text,i) =>
         <button type="button" className="text-button" key={text} onClick={() => {
           for (const section of list.current.querySelectorAll('details')) section.open = i === 0
-        }}>{label(text, lang, dictionary)}</button>)}</div>
+        }}>{L(text)}</button>)}</div>
       {catalog.sections
         .filter((s) => items.some((q) => q.section === s.id))
-        .map((s) => (
-          <details key={s.id}>
-            <summary>{sectionTitle(s, lang, dictionary)}</summary>
-            {items
-              .filter((q) => q.section === s.id)
-              .map((q) => (
-                <article key={q.id}>
-                  <strong>
-                    <small>{displayCode(q)}</small>{label(q.label, lang, dictionary)}
-                  </strong>
-                  {record.skipped?.includes(q.id) && <small className="sdf-skipped">{label('Skipped for now', lang, dictionary)}</small>}
-                  <div>
-                    <AnswerText
-                      {...{
-                        q,
-                        lang,
-                        value: record.answers[q.id],
-                        source: record.source,
-                      }}
-                    />
-                  </div>
-                  {edit && (
-                    <button className="text-button" onClick={() => edit(q.id)}>
-                      {label('Edit response', lang, dictionary)}
-                    </button>
-                  )}
-                </article>
-              ))}
-          </details>
-        ))}
+        .map((s) => {
+          const group = items.filter((q) => q.section === s.id)
+          const done = group.filter((q) => completed.has(q.id)).length
+          return (
+            <details key={s.id}>
+              <summary>
+                <span className="sdf-response-section">{sectionTitle(s, lang, dictionary)}</span>
+                <span className={'sdf-section-count' + (done === group.length ? ' complete' : '')}
+                  aria-label={done + ' of ' + group.length}>
+                  {done === group.length && <CircleCheck size={14} aria-hidden="true" />}
+                  {done}/{group.length}
+                </span>
+                <ChevronDown className="sdf-response-chevron" size={18} aria-hidden="true" />
+              </summary>
+              <div className="sdf-response-items">
+                {group.map((q) => (
+                  <article key={q.id} className="sdf-response">
+                    <div className="sdf-response-meta">
+                      <span className="sdf-response-code">{displayCode(q)}</span>
+                      {record.skipped?.includes(q.id) && <span className="sdf-skipped">{L('Skipped for now')}</span>}
+                    </div>
+                    <strong className="sdf-response-question">{L(q.label)}</strong>
+                    <div className="sdf-response-answer">
+                      <AnswerText
+                        {...{
+                          q,
+                          lang,
+                          value: record.answers[q.id],
+                          source: record.source,
+                        }}
+                        review
+                      />
+                    </div>
+                    {edit && (
+                      <button className="secondary sdf-response-edit" onClick={() => edit(q.id)}>
+                        <Pencil size={15} aria-hidden="true" /> {L('Edit response')}
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </details>
+          )
+        })}
     </div>
   )
 }
