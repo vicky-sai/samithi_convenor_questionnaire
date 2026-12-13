@@ -55,6 +55,8 @@ import {
   bindSources,
   sampleSource,
   materialize,
+  sourceLocked,
+  startingRecords,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
@@ -1669,7 +1671,7 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
         <strong>{title(q.label)}</strong>
         {shown ? <><QuestionGuidance q={q}/>
           <FieldEditor q={q} source={source} value={sampleValue(q)} siblings={values} definitions={preceding}
-            validate complete={check} change={v => setAnswers({ ...answers, [q.id]:v })} />
+            validate complete={check} change={v => setAnswers({ ...answers, [q.id]:v })} pageRecords />
           <Action onClick={() => setCheck(true)}>Check response</Action>
           {check && !issue(q,sampleValue(q),source,values) && <small role="status">Response accepted.</small>}
         </> : <small role="status">This question is hidden for these sample answers.</small>}
@@ -1783,6 +1785,7 @@ function SampleData({ catalog, source, change, question }) {
 function PreviewQuestions({ catalog, locale, loadLive }) {
   const dictionary = useQuestionDictionary()
   const [index, setIndex] = useState(0)
+  const [recordPage, setRecordPage] = useState(0)
   const [answers, setAnswers] = useState({})
   const [source, setSource] = useState(sampleSource)
   const [loading, setLoading] = useState(false)
@@ -1795,6 +1798,7 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
       setSource(source)
       setAnswers({})
       setIndex(0)
+      setRecordPage(0)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -1805,6 +1809,14 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
   const list = visible(bindSources(catalog, listed.source), answers, listed.source)
   const position = Math.max(0, Math.min(index, list.length - 1))
   const q = list[position]
+  // As in the convenor form, a list shows one record per screen and Previous
+  // and Next move between its records before moving between questions.
+  const value = q && materialize(q, answers[q.id], listed.source)
+  const paging = q?.type === 'records' && !value?.unknown && !value?.notApplicable &&
+    !sourceLocked(q, listed.source)
+  const records = paging ? (Array.isArray(value) ? value : startingRecords(q, listed.source)) : []
+  const record = Math.max(0, Math.min(recordPage, records.length - 1))
+  const show = (next) => { setIndex(next); setRecordPage(0) }
   return (
     <div className="fa-stack">
       <p className="fa-note">Preview responses stay in this window.</p>
@@ -1859,17 +1871,20 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
             key={q.id}
             q={q}
             lang={locale}
-            value={materialize(q, answers[q.id], listed.source)}
+            value={value}
             change={(v) => setAnswers({ ...answers, [q.id]: v })}
             source={listed.source}
+            recordPage={paging ? record : undefined}
+            onRecordPage={paging ? setRecordPage : undefined}
           />
           <div className="fa-line">
-            <Action disabled={!position} onClick={() => setIndex(position - 1)}>
+            <Action disabled={!position && !(paging && record > 0)}
+              onClick={() => paging && record > 0 ? setRecordPage(record - 1) : show(position - 1)}>
               Previous
             </Action>
             <Action
-              disabled={position === list.length - 1}
-              onClick={() => setIndex(position + 1)}
+              disabled={position === list.length - 1 && !(paging && record < records.length - 1)}
+              onClick={() => paging && record < records.length - 1 ? setRecordPage(record + 1) : show(position + 1)}
             >
               Next
             </Action>

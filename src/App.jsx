@@ -27,6 +27,7 @@ import {
   Footer,
   Greeting,
   Header,
+  IdentitySummary,
   Journey,
   PortalIdentity,
   LanguageChooser,
@@ -42,18 +43,27 @@ function initialLang() {
     return 'en'
   }
 }
-function CyclePeriod({ cycle, lang }) {
+// The reporting period stands out: it is the period every answer describes.
+function CyclePeriod({ cycle, lang, showName = false }) {
   if (!cycle) return null
   const format = new Intl.DateTimeFormat(lang, {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   })
   const date = (value) => <time dateTime={value}>{format.format(new Date(value))}</time>
+  const period = cycle.dateFrom && cycle.dateTo
+  const notes = [
+    showName && cycle.name,
+    cycle.opensOn && <>Opens {date(cycle.opensOn)}</>,
+    cycle.closesOn && <>Closes {date(cycle.closesOn)}</>,
+  ].filter(Boolean)
+  if (!period && !notes.length) return null
   return <div className="cycle-period">
-    {cycle.dateFrom && cycle.dateTo && <p><strong>Reporting period</strong> {date(cycle.dateFrom)} – {date(cycle.dateTo)}</p>}
-    {(cycle.opensOn || cycle.closesOn) && <small>
-      {cycle.opensOn && <>Opens {date(cycle.opensOn)}</>}
-      {cycle.opensOn && cycle.closesOn && ' · '}
-      {cycle.closesOn && <>Closes {date(cycle.closesOn)}</>}
+    {period && <p className="cycle-period-range">
+      <span>Reporting period</span>
+      <strong>{date(cycle.dateFrom)} – {date(cycle.dateTo)}</strong>
+    </p>}
+    {notes.length > 0 && <small>
+      {notes.map((note, i) => <React.Fragment key={i}>{i > 0 && ' · '}{note}</React.Fragment>)}
     </small>}
   </div>
 }
@@ -309,7 +319,7 @@ export default function App() {
     })
   const renderCycleSelector = (legacyOnly = false) => profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
-      Assessment cycle
+      {profile.role === 'convenor' ? 'Change cycle' : 'Assessment cycle'}
       <select
         disabled={dirty || busy}
         value={legacyOnly && workspace.cycle.captureId ? '' : workspace.cycle.id}
@@ -389,10 +399,8 @@ export default function App() {
           <div className="convenor-heading">
             <div>
               <h1>{title}</h1>
-              <PortalIdentity profile={profile} workspace={workspace} />
-              <CyclePeriod cycle={workspace.cycle} lang={lang} />
-              {page !== 'receipt' && workspace.cycles.length > 1 &&
-                <button className="text-button" onClick={() => setModal('formOptions')}>Change assessment cycle</button>}
+              <IdentitySummary profile={profile} workspace={workspace} />
+              <CyclePeriod cycle={workspace.cycle} lang={lang} showName />
               {otherOpenCycles.length > 0 && (
                 <div className="notice sdf-other-cycles" role="status">
                   <p>
@@ -682,6 +690,10 @@ export default function App() {
       {modal === 'formOptions' && convenor && (
         <SidePanel dismissOnBackdrop title="Form options" onClose={() => setModal('')}>
           <div className="fa-dialog-body convenor-options-list">
+            <section className="convenor-identity" aria-label="Signed-in details">
+              <h3>Signed-in details</h3>
+              <PortalIdentity profile={profile} workspace={workspace} />
+            </section>
             {workspace.cycles.length > 1 ? cycleSelector : <p>{workspace.cycle?.name}</p>}
             {unitSelector}
             {!a?.has_submitted && workspace.previousSubmission && (

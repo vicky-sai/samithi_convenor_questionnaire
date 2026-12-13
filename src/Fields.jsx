@@ -13,6 +13,7 @@ import {
   options,
   present,
   selected,
+  recordIssue,
   sourceLocked,
   sourceValue,
   startingRecords,
@@ -73,14 +74,18 @@ export function AnswerText({ q, value, lang = 'en', source }) {
   }
   return String(value)
 }
+// A list can show one record at a time: the convenor form moves between records
+// with its own Previous and Next (recordPage, onRecordPage); a preview passes
+// pageRecords and gets Previous and Next buttons under the record.
 export function FieldEditor({ q, value, change, source, lang = 'en', siblings = {}, definitions = [],
-  validate = false, complete = false, pageField }) {
+  validate = false, complete = false, pageField, recordPage, onRecordPage, pageRecords = false }) {
   const groupName = useId()
   const dictionary = useQuestionDictionary()
   const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
   const [rowPage, setRowPage] = useState(0)
   const [partId, setPartId] = useState(null)
+  const [ownRecord, setOwnRecord] = useState(0)
   const original = sourceValue(q, source)
   const repeating = q.type === 'group' && q.allowAddRecords === true
   const pages = repeating && Array.isArray(value) ? value : [value || {}]
@@ -193,6 +198,9 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
   const repeatingGroup = q.type === 'group' && q.allowAddRecords === true
   const records = Array.isArray(value) ? value : repeatingGroup ? [value || {}]
     : q.type === 'records' ? startingRecords(q, source) : []
+  const pagedRecords = q.type === 'records' && Boolean(onRecordPage || pageRecords)
+  const recordIndex = Math.max(0, Math.min(onRecordPage ? recordPage ?? 0 : ownRecord, records.length - 1))
+  const showRecord = onRecordPage || setOwnRecord
 
   return (
     <div className="sdf-input">
@@ -215,6 +223,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
             <>
               {records.map((row, i) => {
                 if (repeating && i !== rowIndex) return null
+                if (pagedRecords && i !== recordIndex) return null
                 const locked =
                   q.fixedRowsBy &&
                   q.initialRows?.some(
@@ -222,29 +231,25 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                   )
                 const supplied = suppliedFields(q, source, i)
                 const lockedFields = new Set([locked && q.fixedRowsBy, ...supplied].filter(Boolean))
-                const rowCheck = q.sourceRows
-                  ? { ...rowQuestion, allowAddRecords: false, fields: fields(q).filter((f) => !supplied.has(f.id)) }
-                  : { ...q, type: 'group', allowAddRecords: false }
                 const headline = fields(q).find((f) => present(row[f.id]))
-                return (
-                  <details className="sdf-record" key={i} open={repeatingGroup || undefined}
-                    ref={node => {
-                      if (node && complete && issue(rowCheck,row,source)) node.open = true
-                    }}>
-                    <summary>
-                      {L('Record')} {i + 1}
-                      {headline && (
-                        <>
-                          {' '}
-                          ·{' '}
-                          <AnswerText
-                            q={headline}
-                            value={row[headline.id]}
-                            lang={lang}
-                          />
-                        </>
-                      )}
-                    </summary>
+                const title = (
+                  <>
+                    {L('Record')} {i + 1}
+                    {pagedRecords && ' / ' + records.length}
+                    {headline && (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <AnswerText
+                          q={headline}
+                          value={row[headline.id]}
+                          lang={lang}
+                        />
+                      </>
+                    )}
+                  </>
+                )
+                const body = <>
                     {repeating && parts.length > 0 && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}',partIndex+1).replace('{total}',parts.length)}</p>}
                     {rowEditor(
                       row,
@@ -270,22 +275,50 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                       <button
                         type="button"
                         className="text-button"
-                        onClick={() =>
+                        onClick={() => {
                           change(records.filter((_, j) => j !== i))
-                        }
+                          if (pagedRecords) showRecord(Math.max(0, Math.min(i, records.length - 2)))
+                        }}
                       >
                         {L('Remove record')}
                       </button>
                     )}
+                </>
+                // One record per screen, always open.
+                if (pagedRecords) return (
+                  <section className="sdf-record sdf-record-page" key={i}>
+                    <h3 className="sdf-record-title">{title}</h3>
+                    {body}
+                  </section>
+                )
+                return (
+                  <details className="sdf-record" key={i} open={repeatingGroup || undefined}
+                    ref={node => {
+                      if (node && complete && recordIssue(q, row, i, source)) node.open = true
+                    }}>
+                    <summary>{title}</summary>
+                    {body}
                   </details>
                 )
               })}
+              {pagedRecords && !onRecordPage && records.length > 1 && (
+                <div className="sdf-actions sdf-record-nav">
+                  <button type="button" className="secondary" disabled={!recordIndex}
+                    onClick={() => setOwnRecord(recordIndex - 1)}>{copy(lang, 'previous')}</button>
+                  <button type="button" className="secondary" disabled={recordIndex === records.length - 1}
+                    onClick={() => setOwnRecord(recordIndex + 1)}>{copy(lang, 'next')}</button>
+                </div>
+              )}
               {q.allowAddRecords !== false && (
                 <button
                   type="button"
                   className="secondary"
                   disabled={records.length >= 500}
-                  onClick={() => {change([...records, {}]); if (repeating) {setRowPage(records.length); setPartId(null)} }}
+                  onClick={() => {
+                    change([...records, {}])
+                    if (repeating) {setRowPage(records.length); setPartId(null)}
+                    if (pagedRecords) showRecord(records.length)
+                  }}
                 >
                   {L('Add record')}
                 </button>

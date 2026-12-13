@@ -20,7 +20,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
-import { assessmentSummary, clearedValue, fieldPage, fields, matches, materialize, hasAnswer, issue, label, sectionTitle, sourceLocked, visible } from './framework.js'
+import { assessmentSummary, clearedValue, fieldPage, fields, matches, materialize, hasAnswer, issue, label, recordIssue, sectionTitle, sourceLocked, startingRecords, visible } from './framework.js'
 
 const icons = [
   FileText,
@@ -84,6 +84,7 @@ export function Assessment({
   const q = items.find((item) => item.id === current)
   const idx = items.indexOf(q)
   const [fieldId, setFieldId] = useState(null)
+  const [recordPage, setRecordPage] = useState(0)
   const [clearedRows, setClearedRows] = useState(null)
   const [invalidEdit, setInvalidEdit] = useState(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
@@ -99,6 +100,12 @@ export function Assessment({
   const cards = orderedFields.filter(f => matches(f.when, row, a.source))
   const position = fieldPage(orderedFields, cards, fieldId)
   const currentField = cards[position]
+  // A list shows one record per screen; Previous and Next move between its records.
+  const paging = q?.type === 'records' && !specialAnswer && !sourceLocked(q, a.source)
+  const shownRows = clearedRows ?? value
+  const records = paging ? (Array.isArray(shownRows) ? shownRows : startingRecords(q, a.source)) : []
+  const record = Math.max(0, Math.min(recordPage, records.length - 1))
+  const moreRecords = paging && record < records.length - 1
   const L = text => label(text, lang, dictionary)
   // The unit's answer from its previous cycle, shown read-only for reference.
   const earlierQuestion = q && earlier?.catalog.questions.find((x) => x.id === q.id)
@@ -107,6 +114,21 @@ export function Assessment({
     setFieldId(cards[index]?.id)
     setAttemptedNext(false)
     heading.current?.focus({ preventScroll: true })
+  }
+  function showRecord(index) {
+    setRecordPage(index)
+    setAttemptedNext(false)
+    reveal()
+  }
+  // Bring the top of the card into view, as when a new question opens.
+  function reveal() {
+    if (!heading.current) return
+    heading.current.focus({ preventScroll: true })
+    if (window.matchMedia('(max-width: 740px)').matches) {
+      heading.current.closest('.card').scrollIntoView({ block: 'start' })
+    } else {
+      window.scrollTo({ top: 0 })
+    }
   }
 
   function update(next) {
@@ -126,17 +148,13 @@ export function Assessment({
   useEffect(() => {
     if (!moved.current || !heading.current) return
     moved.current = false
-    heading.current.focus({ preventScroll: true })
-    if (window.matchMedia('(max-width: 740px)').matches) {
-      heading.current.closest('.card').scrollIntoView({ block: 'start' })
-    } else {
-      window.scrollTo({ top: 0 })
-    }
+    reveal()
   }, [current])
   function go(id) {
     moved.current = id !== current
     setCurrent(id)
     setFieldId(null)
+    setRecordPage(0)
     setClearedRows(null)
     setAttemptedNext(false)
     setEditingReview(false)
@@ -240,6 +258,7 @@ export function Assessment({
           {currentField && <p className="sdf-field-count">{L('Field {current} of {total}').replace('{current}', position + 1).replace('{total}', cards.length)}</p>}
           <FieldEditor {...{ q, source: a.source, lang }} value={clearedRows ?? value} change={update}
             pageField={currentField?.id} siblings={a.answers} definitions={catalog.questions}
+            recordPage={paging ? record : undefined} onRecordPage={paging ? showRecord : undefined}
             validate complete={attemptedNext} />
           {!sourceLocked(q, a.source) && (hasAnswer(value) || invalidEdit || a.edits[q.id]) &&
             <button type="button" className="text-button" disabled={busy} onClick={() => {
@@ -256,8 +275,9 @@ export function Assessment({
           <div className="sdf-actions">
             <button
               className="secondary"
-              disabled={busy || (!!invalidEdit && position === 0)}
-              onClick={() => position > 0 ? step(position - 1) : go(items[idx - 1]?.id || 'overview')}
+              disabled={busy || (!!invalidEdit && position === 0 && !(paging && record > 0))}
+              onClick={() => paging && record > 0 ? showRecord(record - 1)
+                : position > 0 ? step(position - 1) : go(items[idx - 1]?.id || 'overview')}
             >
               {t('previous')}
             </button>
@@ -271,8 +291,13 @@ export function Assessment({
             )}
             <button
               className="primary"
-              disabled={busy || (!!invalidEdit && !currentField)}
+              disabled={busy || (!!invalidEdit && !currentField && !moreRecords)}
               onClick={() => {
+                if (moreRecords) {
+                  if (completeIssue && recordIssue(q, records[record], record, a.source)) setAttemptedNext(true)
+                  else showRecord(record + 1)
+                  return
+                }
                 if (!specialAnswer && currentField && position < cards.length - 1) {
                   if ((q.required || hasAnswer(row)) && issue(currentField, row[currentField.id], a.source, row)) setAttemptedNext(true)
                   else step(position + 1)
@@ -281,6 +306,8 @@ export function Assessment({
                 if (completeIssue) {
                   const bad = cards.findIndex(f => issue(f, row[f.id], a.source, row))
                   if (bad >= 0) setFieldId(cards[bad].id)
+                  const badRecord = records.findIndex((r, i) => recordIssue(q, r, i, a.source))
+                  if (badRecord >= 0) setRecordPage(badRecord)
                   setAttemptedNext(true)
                 }
                 else {
@@ -289,7 +316,7 @@ export function Assessment({
                 }
               }}
             >
-              {!specialAnswer && position < cards.length - 1 ? t('next') : editingReview || idx === items.length - 1 ? t('review') : t('next')}
+              {moreRecords || (!specialAnswer && position < cards.length - 1) ? t('next') : editingReview || idx === items.length - 1 ? t('review') : t('next')}
             </button>
           </div>
         </article>
