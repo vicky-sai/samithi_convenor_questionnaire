@@ -310,7 +310,7 @@ export default function App() {
     })
   const renderCycleSelector = (legacyOnly = false) => profile && workspace?.cycle && (
     <label className="sdf-unit-switch sdf-cycle-switch">
-      Assessment cycle
+      {profile.role === 'convenor' ? 'Change cycle' : 'Assessment cycle'}
       <select
         disabled={dirty || busy}
         value={legacyOnly && workspace.cycle.captureId ? '' : workspace.cycle.id}
@@ -392,8 +392,6 @@ export default function App() {
               <h1>{title}</h1>
               <IdentitySummary profile={profile} workspace={workspace} />
               <CyclePeriod cycle={workspace.cycle} lang={lang} />
-              {page !== 'receipt' && workspace.cycles.length > 1 &&
-                <button className="text-button" onClick={() => setModal('formOptions')}>Change assessment cycle</button>}
               {otherOpenCycles.length > 0 && (
                 <div className="notice sdf-other-cycles" role="status">
                   <p>
