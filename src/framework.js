@@ -234,6 +234,11 @@ export function sourceLocked(q, source) {
     !present(sourceValue(q, source)),
   )
 }
+// A group's total adds its fields, so it can be offered when every field is a number.
+export function totalAvailable(q) {
+  const parts = fields(q)
+  return parts.length > 0 && parts.every((f) => ['number', 'decimal'].includes(f.type))
+}
 export function total(values, ids) {
   return ids?.length && ids.every((id) => number(values[id]))
     ? ids.reduce((s, id) => s + Number(values[id]), 0)
