@@ -1595,6 +1595,43 @@ test('a question moves to another section of a draft with a number under that se
   assert.equal(removed.statusCode, 200, removed.body.error)
 })
 
+test('a saved answer choice can be removed only while no published version has it', async () => {
+  const admin = await login('9000000109', true)
+  const state = async (editionId) => (await admin('state', { masterWorkspace: true, editionId })).body
+  const live = (await state()).masterEditions.find((v) => v.status === 'PUBLISHED')
+  const created = await admin('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Choice removal test',
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const editionId = created.body.editionId
+  const edition = async () => (await state(editionId)).masterEditions.find((v) => v.id === editionId)
+  const current = async () =>
+    (await state(editionId)).frameworks.find((f) => f.id === 'samithi').draft.questions.find((q) => q.id === 'OD-02')
+  const save = async (item) => admin('saveMasterDefinition', {
+    editionId, kind: 'question', item, revisions: { samithi: (await edition()).revision },
+  })
+  const question = await current()
+  const publishedChoice = question.options.at(-1)
+  const refused = await save({ ...question, options: question.options.slice(0, -1) })
+  assert.equal(refused.statusCode, 400)
+  assert.match(refused.body.error, /is in a published version, so it cannot be removed/)
+  // A choice added in the draft is saved, and can then be removed again.
+  const added = { id: 'draft-only', label: { en: 'Added in the draft' } }
+  assert.equal((await save({ ...question, options: [...question.options, added] })).statusCode, 200)
+  const withChoice = await current()
+  assert.ok(withChoice.options.some((o) => o.id === added.id))
+  const dropped = await save({ ...withChoice, options: withChoice.options.filter((o) => o.id !== added.id) })
+  assert.equal(dropped.statusCode, 200, dropped.body.error)
+  const after = await current()
+  assert.deepEqual(after.options.map((o) => o.id), question.options.map((o) => o.id))
+  assert.ok(after.options.some((o) => o.id === publishedChoice.id))
+  const { revision } = await edition()
+  assert.equal(
+    (await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: revision })).statusCode,
+    200,
+  )
+})
+
 test('cycle questionnaires link published questions and enforce category-specific options', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true),

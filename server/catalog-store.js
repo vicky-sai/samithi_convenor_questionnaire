@@ -11,6 +11,31 @@ function masterCode(code) {
         createHash('sha256').update(code).digest('hex').slice(0, 32)
 }
 
+// The stored code of a field or option, from its question and the steps below it,
+// built as catalogRows builds it.
+export function entityCode(questionId, steps) {
+  return steps.reduce(
+    (code, [prop, id]) => masterCode(code + '/' + prop + '/' + id),
+    masterCode(questionId),
+  )
+}
+
+// The removed choices (from removedChoices) that some non-draft version of any
+// framework contains. Submitted answers and cycles may refer to those.
+export async function publishedChoices(q, removed) {
+  if (!removed.length) return new Set()
+  const codes = removed.map((r) => entityCode(r.owner.id, r.steps))
+  const rows = await q(
+    `SELECT DISTINCT m.code FROM master_entity m
+    JOIN version_definition d ON d.entity_id=m.id
+    JOIN framework_version v ON v.id=d.version_id
+    WHERE m.entity_type='OPTION' AND v.status<>'DRAFT' AND m.code IN (${codes.map(() => '?').join(',')})`,
+    codes,
+  )
+  const found = new Set(rows.map((row) => row.code))
+  return new Set(removed.filter((r, i) => found.has(codes[i])).map((r) => r.path))
+}
+
 export async function insertRows(q, table, columns, rows, suffix = '') {
   for (let i = 0; i < rows.length; i += 150) {
     const batch = rows.slice(i, i + 150)

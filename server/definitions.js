@@ -19,7 +19,9 @@ export const validId = (id) =>
 const validSourcePath = (path) =>
   typeof path === 'string' &&
   path.split('.').every((key) => validId(key.replace(/\[\]$/, '')))
-export function validateCatalog(c, old, publish = false) {
+// `removable` lists the choices, by path, that may leave the catalogue: those in no
+// published version and used nowhere (see removedChoices).
+export function validateCatalog(c, old, publish = false, removable = new Set()) {
   const fail = (msg) => {
     throw Object.assign(new Error(msg), { status: 400 })
   }
@@ -38,13 +40,14 @@ export function validateCatalog(c, old, publish = false) {
   )
     fail('Check the reference period dates.')
   validateCatalogLanguages(c)
-  function definitions(list, prior = []) {
+  function definitions(list, prior = [], choicesOf) {
     if (!Array.isArray(list) || list.length > 2000)
       fail('Invalid definition list.')
     const ids = list.map((o) => o?.id)
     if (ids.some((id) => !validId(id)) || new Set(ids).size !== ids.length)
       fail('Definitions need unique stable IDs.')
-    if (prior.some((o) => !ids.includes(o.id)))
+    if (prior.some((o) => !ids.includes(o.id) &&
+      !(choicesOf && removable.has(choicesOf + '/option/' + o.id))))
       fail('Deactivate previously saved definitions to preserve their IDs.')
     for (const o of list)
       for (const k of ['active', 'categoryEnabled'])
@@ -100,7 +103,7 @@ export function validateCatalog(c, old, publish = false) {
     const error=calculationError(p.calculation,c)
     if (error) fail(p.id + ' · ' + error)
   }
-  function field(q, prior, previous, depth = 0, siblings = previous) {
+  function field(q, prior, previous, depth = 0, siblings = previous, path = q.id) {
     if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
       fail('Choose whether respondents can add records for ' + q.id + '.')
     if (q.type === 'records' && q.allowAddRecords === false &&
@@ -159,7 +162,7 @@ export function validateCatalog(c, old, publish = false) {
     }
     if (q.source && !validSourcePath(q.source))
       fail('Invalid source mapping path.')
-    if (q.options) definitions(q.options, prior?.options)
+    if (q.options) definitions(q.options, prior?.options, path)
     if (q.type === 'multi') {
       if (q.min != null && (!Number.isSafeInteger(q.min) || q.min < 0))
         fail('Minimum selections must be a whole number of zero or more.')
@@ -194,6 +197,7 @@ export function validateCatalog(c, old, publish = false) {
           q.fields.slice(0, i),
           depth + 1,
           q.fields,
+          path + '/field/' + f.id,
         ),
       )
     }
@@ -368,4 +372,80 @@ export function validateCatalog(c, old, publish = false) {
     )
   )
     fail('Publish at least one visible question.')
+}
+
+// Malformed input yields nothing in these helpers; validateCatalog reports it.
+const list = (value) => (Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [])
+
+// Answer choices that a catalogue drops from questions and fields it keeps. Each has
+// the path of its stored entity (question, then field and option steps) and the list
+// whose display conditions may refer to it.
+export function removedChoices(next, old) {
+  const removed = []
+  function walk(item, prior, owner, steps, scope) {
+    if (!prior) return
+    const kept = new Set(list(item.options).map((o) => o.id))
+    for (const option of list(prior.options))
+      if (!kept.has(option.id))
+        removed.push({
+          owner, item, option, scope,
+          steps: [...steps, ['option', option.id]],
+          path: [owner.id, ...steps.flat(), 'option', option.id].join('/'),
+        })
+    for (const f of list(item.fields))
+      walk(f, list(prior.fields).find((p) => p.id === f.id), owner, [...steps, ['field', f.id]], list(item.fields))
+  }
+  const questions = list(next?.questions)
+  for (const q of questions)
+    walk(q, list(old?.questions).find((p) => p.id === q.id), q, [], questions)
+  return removed
+}
+
+export const choiceName = (r) =>
+  `“${r.option.label?.en || r.option.id}” in ${displayCode(r.owner)}` +
+  (r.item === r.owner ? '' : ` (${r.item.label?.en || r.item.id})`)
+
+// Why the removed choices cannot go: a display condition, an assessment rule or a
+// data point calculation in the catalogue still refers to one of them.
+export function removedChoiceUse(next, old, removed) {
+  if (!removed.length) return undefined
+  function* leaves(w) {
+    if (!w || typeof w !== 'object') return
+    if (w.all || w.any) for (const row of list(w.all || w.any)) yield* leaves(row)
+    else yield w
+  }
+  for (const r of removed)
+    for (const other of r.scope)
+      for (const leaf of leaves(other.when))
+        if (leaf.id === r.item.id && Array.isArray(leaf.values) && leaf.values.includes(r.option.id))
+          return `${choiceName(r)} is used in the display condition of ` +
+            (r.item === r.owner ? displayCode(other) : `${other.label?.en || other.id} in ${displayCode(r.owner)}`) +
+            '. Change that condition first.'
+  // Rules and calculations are checked against the catalogue with the choices put back,
+  // so only a problem the removal causes is reported.
+  function restore(item, prior) {
+    if (!prior) return item
+    const copy = { ...item }
+    if (prior.options) {
+      const kept = new Set(list(item.options).map((o) => o.id))
+      copy.options = [...list(item.options), ...list(prior.options).filter((o) => !kept.has(o.id))]
+    }
+    if (item.fields) copy.fields = list(item.fields).map((f) => restore(f, list(prior.fields).find((p) => p.id === f.id)))
+    return copy
+  }
+  const questions = list(next.questions)
+  const restored = { ...next, questions: questions.map((q) => restore(q, list(old?.questions).find((p) => p.id === q.id))) }
+  const what = removed.length === 1 ? choiceName(removed[0]) : 'A removed choice'
+  for (const q of questions) {
+    const rule = q.indicator?.assessmentRule
+    if (rule == null) continue
+    const before = restored.questions.find((p) => p.id === q.id)
+    if (ruleError(rule, configuredEvidenceInputs(q, q.indicator, next)) &&
+      !ruleError(rule, configuredEvidenceInputs(before, before.indicator, restored)))
+      return `${what} is used in the assessment rule of ${displayCode(q)}. Change that rule first.`
+  }
+  for (const p of list(next.dataPoints))
+    if (p.calculation && calculationError(p.calculation, next) && !calculationError(p.calculation, restored))
+      return `${what} is used in the calculation of the data point ${p.label?.en || p.id}. Change that calculation first.`
+  return undefined
 }

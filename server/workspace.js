@@ -32,7 +32,7 @@ import { adminLevels, isLevelMaster, levelMaster, levelOf } from '../src/data/ad
 import { draftAdditions, addFromDraft } from './version-additions.js'
 import { catalogNeeds, definitionNeeds } from './permission-changes.js'
 import { query, transaction, json } from './database.js'
-import { languagePacks } from './catalog-store.js'
+import { languagePacks, publishedChoices } from './catalog-store.js'
 import {
   checkEnglishEdits,
   translationGroups,
@@ -56,7 +56,7 @@ import {
 import { listCycles, saveCycle, extendCycleClose, setCycleActive, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
-import { validId, validateCatalog } from './definitions.js'
+import { choiceName, removedChoiceUse, removedChoices, validId, validateCatalog } from './definitions.js'
 import {
   bindSources,
   label,
@@ -107,6 +107,20 @@ function requireAny(p, rights) {
 // A change that touches several parts needs the permission for each part.
 function requireAll(p, needs) {
   for (const right of needs) requireRight(p, right)
+}
+// A saved answer choice can be removed only while no published version has it and
+// nothing in the draft refers to it. Returns the paths validateCatalog may let go.
+async function removableChoices(next, prior) {
+  const removed = removedChoices(next, prior)
+  if (!removed.length) return new Set()
+  const published = await publishedChoices(query, removed)
+  const kept = removed.find((r) => published.has(r.path))
+  if (kept)
+    reject(400, `${choiceName(kept)} is in a published version, so it cannot be removed. ` +
+      'Untick Active in its choice settings to hide it instead.')
+  const use = removedChoiceUse(next, prior, removed)
+  if (use) reject(400, use)
+  return new Set(removed.map((r) => r.path))
 }
 async function write(kind, id, data, revision) {
   if (!(await put(kind, id, data, revision))) conflict()
@@ -847,8 +861,9 @@ async function manage(p, b, cycle) {
               ? c[key].map((v) => (v.id === entry.id ? entry : v))
               : [...c[key], entry],
         }
+        const removable = await removableChoices(draft, c)
         try {
-          validateCatalog(draft, c)
+          validateCatalog(draft, c, false, removable)
         } catch (e) {
           // Display conditions must refer to earlier questions, which a move can break.
           if (moved && e.status === 400)
@@ -957,7 +972,7 @@ async function manage(p, b, cycle) {
       const prior = f.draft || (await versionCatalog(f.id, f.published))
       const needs = catalogNeeds(prior, b.catalog)
       requireAll(p, needs.size ? needs : ['frameworks'])
-      validateCatalog(b.catalog, prior)
+      validateCatalog(b.catalog, prior, false, await removableChoices(b.catalog, prior))
       checkEnglishEdits(b.catalog, prior)
       if (b.catalog.translationReleaseId !== prior.translationReleaseId)
         reject(403, 'Keep the translation version assigned to this framework.')

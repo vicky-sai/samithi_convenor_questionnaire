@@ -527,9 +527,12 @@ function Condition({ value, choices, change }) {
     </div>
   )
 }
-function OptionsEditor({ item, change, locale, sourceOptions = false }) {
+// `published` is the item as the published version has it. Its choices can only be
+// deactivated; the server also checks older versions and other frameworks.
+function OptionsEditor({ item, change, locale, sourceOptions = false, published }) {
   const dictionary = useQuestionDictionary()
   const options = item.options || []
+  const publishedIds = new Set((published?.options || []).map((o) => o.id))
   const patch = (i, option) =>
     change({ ...item, options: setItem(options, i, option) })
   return (
@@ -589,9 +592,12 @@ function OptionsEditor({ item, change, locale, sourceOptions = false }) {
                   onChange={(e) => patch(i, { ...o, id: e.target.value })}
                 />
               </Field>
+              {!o._new && !sourceOptions && publishedIds.has(o.id) && (
+                <small>This choice is in a published version, so answers may use it. Untick Active to hide it; it cannot be removed.</small>
+              )}
             </div>
           </details>
-          {o._new && (
+          {(o._new || (!sourceOptions && !publishedIds.has(o.id))) && (
             <Action
               onClick={() =>
                 change({ ...item, options: options.filter((_, j) => j !== i) })
@@ -691,6 +697,7 @@ function ValueEditor({
   nested = false,
   preceding = [],
   siblings = [],
+  published,
 }) {
   const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
@@ -848,7 +855,7 @@ function ValueEditor({
       {['choice', 'multi'].includes(item.type) && (
         <details className="fa-disclosure" open>
           <summary>Answer choices ({item.options?.length || 0})</summary>
-          <OptionsEditor item={item} change={change} locale={locale} />
+          <OptionsEditor item={item} change={change} locale={locale} published={published} />
           {nested && (
             <ChoiceListPicker value={item.optionsSource}
               onChange={(v) => update('optionsSource', v)} />
@@ -904,6 +911,7 @@ function ValueEditor({
                           onChange={(e) => update('fields', setItem(fields, i, { ...f, id: e.target.value, _customCode: true }))} />
                       </Field>
                       <ValueEditor item={f} locale={locale} points={points} nested
+                        published={published?.fields?.find((p) => p.id === f.id)}
                         preceding={fields.slice(0, i)} siblings={fields.filter((_, index) => index !== i)}
                         change={(n) => update('fields', setItem(fields, i, n))} />
                       <details className="fa-disclosure">
@@ -1618,6 +1626,7 @@ function DefinitionEditor({ editor, setEditor }) {
         item={item}
         change={change}
         locale={locale}
+        published={editor.live?.questions?.find((q) => q.id === item.id)}
         preceding={preceding} siblings={preceding}
         points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
@@ -2518,7 +2527,10 @@ export function FrameworkAdmin({
     next.revisions = Object.fromEntries(
       frame ? [[frame.id, frame.draftRevision]] : [],
     )
-    if (next.mode === 'definition') next.usedCodes = usedCodes
+    if (next.mode === 'definition') {
+      next.usedCodes = usedCodes
+      next.live = frame?.live
+    }
     setEditor(next)
   }
   async function switchLevel(next) {
