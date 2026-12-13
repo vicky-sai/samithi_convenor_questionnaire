@@ -27,6 +27,21 @@ export function formView(form, catalog) {
       : q.type === 'group' && !v?.unknown && !v?.notApplicable
         ? scrubRow(q, v)
         : v
+  // Answers that read the same Sai Connect data each add their own declared fields.
+  const merge = (before, next) => {
+    if (Array.isArray(before) && Array.isArray(next) && before.length === next.length)
+      return before.map((row, i) => merge(row, next[i]))
+    if (
+      before && next && typeof before === 'object' && typeof next === 'object' &&
+      !Array.isArray(before) && !Array.isArray(next)
+    ) {
+      const merged = { ...before }
+      for (const [key, value] of Object.entries(next))
+        merged[key] = Object.hasOwn(before, key) ? merge(before[key], value) : value
+      return merged
+    }
+    return next === undefined ? before : next
+  }
   function addCheck(w) {
     if (w?.id?.startsWith('source.'))
       checks[JSON.stringify(w)] = matches(w, {}, form.source)
@@ -42,10 +57,11 @@ export function formView(form, catalog) {
         last = keys.pop()
       let cursor = data
       for (const k of keys) cursor = cursor[k] ??= {}
-      cursor[last] =
+      const value =
         form.source.provider === 'Sai Connect'
           ? projectSourceValue(q, raw)
           : scrubValue(q, raw)
+      cursor[last] = Object.hasOwn(cursor, last) ? merge(cursor[last], value) : value
     }
     fields(q).forEach(include)
   }

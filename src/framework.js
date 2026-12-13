@@ -71,6 +71,15 @@ export function pathValue(object, path) {
   }
   return read(object, 0)
 }
+// A column of a Sai Connect list is read by its own name within each row. Rows
+// that were already projected, and preview samples, are keyed by field id.
+function rowSourceValue(f, row) {
+  const value =
+    f.rowSource && row && typeof row === 'object'
+      ? pathValue(row, f.rowSource)
+      : undefined
+  return value === undefined ? row?.[f.id] : value
+}
 // Only fields declared in this answer may leave the server as respondent data.
 export function projectSourceValue(q, value) {
   if (value == null) return undefined
@@ -78,7 +87,7 @@ export function projectSourceValue(q, value) {
     const row = (v) =>
       Object.fromEntries(
         fields(q).flatMap((f) => {
-          const child = projectSourceValue(f, v?.[f.id])
+          const child = projectSourceValue(f, rowSourceValue(f, v))
           return child === undefined ? [] : [[f.id, child]]
         }),
       )
@@ -92,7 +101,7 @@ export function projectSourceValue(q, value) {
       ? row(value)
       : undefined
   }
-  if (q.type === 'text' && q.source?.includes('[]') && Array.isArray(value)) {
+  if (q.type === 'text' && (q.source || q.rowSource)?.includes('[]') && Array.isArray(value)) {
     const values = value.filter((v) =>
       ['string', 'number', 'boolean'].includes(typeof v),
     )
@@ -174,8 +183,35 @@ export function visible(catalog, answers, source) {
       ),
     )
 }
+// In a list supplied by Sai Connect, the rows, the fields linked to its columns
+// and any other value it gives are read-only. The convenor answers the rest.
+const suppliedIn = (q, row) =>
+  new Set(
+    fields(q)
+      .filter((f) => f.rowSource || hasAnswer(row?.[f.id]))
+      .map((f) => f.id),
+  )
+export function suppliedFields(q, source, index) {
+  return q.sourceRows
+    ? suppliedIn(q, sourceValue(q, source)?.[index])
+    : new Set()
+}
 export function sourceLocked(q, source) {
   if (q.totalOf?.length) return true
+  // With no rows from Sai Connect, or nothing left to answer, the list is read-only.
+  if (q.sourceRows) {
+    const rows = sourceValue(q, source)
+    return (
+      !Array.isArray(rows) ||
+      !rows.length ||
+      rows.every((row) => {
+        const supplied = suppliedIn(q, row)
+        return fields(q).every(
+          (f) => supplied.has(f.id) || !matches(f.when, row, source),
+        )
+      })
+    )
+  }
   if (q.sourceMode === 'manual' || (!q.source && !q.dataPoint && !q.sourceUnavailable))
     return false
   if (q.sourceMode === 'readOnly' && q.fallback === 'unavailable') return true
@@ -234,6 +270,19 @@ export function materialize(q, raw, source, siblings = {}) {
     return rowValues(q, raw, source)
   }
   if (q.type === 'records') {
+    // Rows supplied by Sai Connect keep their order and their supplied values.
+    if (q.sourceRows && Array.isArray(original)) {
+      const given = Array.isArray(raw) ? raw : []
+      return original.map((row, i) => {
+        const own = given[i] && typeof given[i] === 'object' && !Array.isArray(given[i])
+          ? given[i] : {}
+        const supplied = suppliedIn(q, row)
+        return rowValues(q, {
+          ...own,
+          ...Object.fromEntries([...supplied].map((id) => [id, row[id]])),
+        }, source)
+      })
+    }
     const rows = raw ?? q.initialRows
     if (!Array.isArray(rows)) return raw
     return rows.map((r) => rowValues(q, r, source))
@@ -310,6 +359,8 @@ export function issue(q, value, source, siblings = {}, complete = true) {
       return 'Please enter a response.'
     }
     const seen = new Set()
+    // Values supplied by Sai Connect are kept as given, even when they are not a listed option.
+    const supplied = q.type === 'records' && q.sourceRows ? sourceValue(q, source) : null
     for (const [i, row] of rows.entries()) {
       if (!row || typeof row !== 'object' || Array.isArray(row))
         return 'Enter the record details.'
@@ -318,8 +369,10 @@ export function issue(q, value, source, siblings = {}, complete = true) {
         if (seen.has(key)) return 'Each listed entry must be unique.'
         seen.add(key)
       }
+      const given = supplied ? suppliedIn(q, supplied[i]) : null
       for (const f of fields(q)) {
         if (!matches(f.when, row, source)) continue
+        if (given?.has(f.id)) continue
         const error = issue(f, row[f.id], source, row, complete)
         if (error)
           return (
@@ -480,22 +533,51 @@ export function assessmentSummary(catalog, record) {
   }
 }
 
+// Admin previews read sample data exactly as a live form reads Sai Connect data.
+export const sampleSource = () => ({ provider: 'Sai Connect', sample: true, data: {} })
+
 // Resolve the versioned data-point catalogue once, before rendering or accepting a write.
 export function bindSources(catalog, source) {
   const points = new Map((catalog.dataPoints || []).map((p) => [p.id, p]))
+  const linkedTo = (f) =>
+    !['manual', 'backend'].includes(f.sourceMode) && points.get(f.dataPoint)
+  // A list from Sai Connect keeps the rows it supplies. Each field linked to a
+  // column of the same list reads that column of its row.
+  function suppliedRows(list, path) {
+    const prefix = path + '[].'
+    return {
+      sourceRows: true,
+      allowAddRecords: false,
+      fixedRowsBy: undefined,
+      initialRows: undefined,
+      minRows: undefined,
+      uniqueBy: undefined,
+      fields: list.fields?.map((f) => {
+        const column = linkedTo(f)
+        if (!column || column.active === false || !column.path?.startsWith(prefix))
+          return f
+        const field = { ...f, rowSource: column.path.slice(prefix.length) }
+        for (const key of ['source', 'dataPoint', 'sourceMode', 'readOnly', 'fallback'])
+          delete field[key]
+        return field
+      }),
+    }
+  }
   function bind(f) {
     const p = points.get(f.dataPoint)
+    const live = source?.provider === 'Sai Connect' && linkedTo(f)
     let linked = p
       ? {
           ...f,
           source: p.active === false ? undefined : p.path,
           sourceUnavailable: p.active === false,
-          ...(source?.provider === 'Sai Connect' &&
-            !['manual', 'backend'].includes(f.sourceMode) && {
-              sourceMode: 'readOnly',
-              readOnly: true,
-              fallback: 'unavailable',
-            }),
+          ...(live && {
+            sourceMode: 'readOnly',
+            readOnly: true,
+            fallback: 'unavailable',
+          }),
+          ...(live && p.active !== false && f.type === 'records' &&
+            suppliedRows(f, p.path)),
         }
       : f
     const supplied = pathValue(source?.data, f.optionsSource)

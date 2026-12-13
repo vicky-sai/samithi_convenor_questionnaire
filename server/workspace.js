@@ -176,7 +176,8 @@ async function unitForm(unit, cycle, create, assigned = null) {
       const bound = bindSources(catalog, source)
       const answers = { ...form.answers }
       for (const q of bound.questions) {
-        const value = materialize(q, answers[q.id], source)
+        // Rows from Sai Connect replace any rows prepared before the unit was linked.
+        const value = materialize(q, q.sourceRows ? undefined : answers[q.id], source)
         if (value !== undefined) answers[q.id] = value
       }
       const visibleIds = new Set(
