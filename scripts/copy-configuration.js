@@ -1,6 +1,6 @@
 // Copies the portal configuration from the database in MYSQL_DATABASE to a new
 // database on the same server, without questionnaire content:
-//   npm run db:copy-configuration -- --to <database> [--frameworks] [--check]
+//   npm run db:copy-configuration -- --to <database> [--frameworks | --rest] [--check]
 // It first runs the database setup on the target (tables, then starter records
 // such as the SYSTEM_ADMIN_PHONES administrators), then copies, in one
 // transaction:
@@ -17,15 +17,21 @@
 // history, which depend on them.
 // The target must not have been used yet; otherwise nothing is copied.
 // --frameworks copies only the categories and frameworks, to a target that has
-// none. --check reports what would be copied and changes nothing.
+// none. --rest copies, to a target that already has the configuration, the
+// admin accounts, organisational snapshots and data points (see copy-rest.js).
+// --check reports what would be copied and changes nothing.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import mysql from 'mysql2/promise'
+import { mysqlConfig } from '../server/config.js'
 import { connect } from '../server/database.js'
 import { systemAdminPhones } from '../server/access.js'
+import { copyRest } from './copy-rest.js'
 
 const args = process.argv.slice(2)
 const check = args.includes('--check')
 const frameworksOnly = args.includes('--frameworks')
+const rest = args.includes('--rest')
 const source = process.env.MYSQL_DATABASE
 const target = args[args.indexOf('--to') + 1]
 const name = /^\w{1,64}$/
@@ -37,6 +43,7 @@ if (!args.includes('--to') || !name.test(target ?? ''))
   stop('name the target database: npm run db:copy-configuration -- --to <database>')
 if (!name.test(source ?? '')) stop('set MYSQL_DATABASE to the source database.')
 if (source === target) stop('the target must be a different database from MYSQL_DATABASE.')
+if (frameworksOnly && rest) stop('choose either --frameworks or --rest.')
 const from = (table) => `\`${source}\`.\`${table}\``
 const to = (table) => `\`${target}\`.\`${table}\``
 
@@ -72,6 +79,7 @@ const inUse = [
 ]
 
 const db = await connect()
+let dst
 const rows = async (sql, values = []) => (await db.query(sql, values))[0]
 const count = async (table, where = '1=1') =>
   Number((await rows(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`))[0].n)
@@ -107,7 +115,16 @@ try {
   const [exists] = await rows('SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?', [target])
   if (!exists) throw new Error(`the database ${target} does not exist. Create it with CHARACTER SET utf8mb4 first.`)
 
-  if (check) {
+  if (rest) {
+    dst = await mysql.createConnection(mysqlConfig({ ...process.env, MYSQL_DATABASE: target }))
+    const lines = await copyRest({ db, dst, source, target, check })
+    console.log(check ? `From ${source} to ${target}, would copy:` : `Copied from ${source} to ${target}:`)
+    for (const line of lines) console.log('  ' + line)
+    console.log(
+      'Left behind: the questionnaire, assessment cycles, framework versions, other portal accounts and the change history.' +
+        (check ? ' Nothing was changed.' : ''),
+    )
+  } else if (check) {
     console.log(`From ${source}, would copy:`)
     if (!frameworksOnly)
       for (const [table, , where] of plan) console.log(`  ${table}: ${await count(from(table), where)} rows`)
@@ -237,5 +254,6 @@ try {
   console.error('Copy failed: ' + error.message)
   process.exitCode = 1
 } finally {
+  await dst?.end()
   await db.end()
 }

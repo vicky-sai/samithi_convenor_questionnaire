@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import mysql from 'mysql2/promise'
 import { isolatedDatabase } from './mysql.js'
-import { query } from '../server/database.js'
+import { json, query } from '../server/database.js'
+import { writeCatalog } from '../server/catalog-store.js'
 
 await isolatedDatabase()
 delete process.env.VERCEL
@@ -147,4 +148,139 @@ test('--frameworks copies only the categories and frameworks, to a database that
   const again = copy('--to', framesOnly, '--frameworks')
   assert.equal(again.status, 1)
   assert.match(again.stderr, /already has frameworks \(2 category rows, 2 framework rows\)\. Nothing was copied\./)
+})
+
+test('--rest copies the admin accounts, organisational snapshots and data points', async () => {
+  // Source: another admin, a translator who took a snapshot, and data points in the published master version.
+  await query(`INSERT INTO app_user(external_subject,portal_profile) VALUES
+    ('9000000303',JSON_OBJECT('name','Second Admin','role','admin')),
+    ('9000000304',JSON_OBJECT('name','Translator','role','translator'))`)
+  await query("INSERT INTO stable_unit(source_key) VALUES ('sc:1:10'),('sc:4:20')")
+  const [{ id: nation }] = await query("SELECT id FROM stable_unit WHERE source_key='sc:1:10'")
+  const [{ id: unit }] = await query("SELECT id FROM stable_unit WHERE source_key='sc:4:20'")
+  await query('INSERT INTO unit_crosswalk(source_key,unit_id) VALUES (?,?),(?,?)', ['sc:1:10', nation, 'sc-functional:20', unit])
+  const [{ id: taker }] = await query("SELECT id FROM app_user WHERE external_subject='9000000304'")
+  const { insertId: capture } = await query(
+    "INSERT INTO organisation_capture(captured_at,source_mode,created_by,unit_count,name) VALUES (UTC_TIMESTAMP(6),'live',?,1,'December')",
+    [taker],
+  )
+  await query(
+    `INSERT INTO organisation_capture_unit(capture_id,unit_id,parent_id,level_id,locale_id,kind,name,category_id)
+     VALUES (?,?,NULL,1,10,'national','India',NULL),(?,?,?,4,20,'unit','Unit',7)`,
+    [capture, nation, capture, unit, nation],
+  )
+  const [{ id: version }] = await query('SELECT id FROM framework_version WHERE framework_id=17')
+  await writeCatalog(query, version, {
+    sections: [{ id: 's1', label: { en: 'Section' } }],
+    questions: [{ id: 'q1', section: 's1', type: 'number', label: { en: 'How many?' } }],
+    indicators: [],
+    dataPoints: [
+      { id: 'members', path: 'unit.members', dataType: 'number', label: { en: 'Members' } },
+      {
+        id: 'total',
+        path: 'calc.total',
+        dataType: 'number',
+        label: { en: 'Total' },
+        calculation: { question: 'q1', operation: 'count', field: '', filter: '', option: '' },
+      },
+    ],
+  })
+  // A category framework's own version is not used by new cycles, so its data points stay behind.
+  const { insertId: legacy } = await query(
+    "INSERT INTO framework_version(framework_id,version_no,translation_release_id,status) VALUES (18,1,5,'PUBLISHED')",
+  )
+  await writeCatalog(query, legacy, {
+    sections: [],
+    questions: [],
+    indicators: [],
+    dataPoints: [{ id: 'mandali-members', path: 'unit.members', dataType: 'number', label: { en: 'Members' } }],
+  })
+  // Shared wording comes from the release's translations, and goes with the data point.
+  await query("INSERT INTO translation_key(code) VALUES ('point/members')")
+  await query(
+    `INSERT INTO translation_entry SELECT 5,k.id,l.code,IF(l.code='en','Members','உறுப்பினர்கள்'),REPEAT('a',64),'APPROVED'
+     FROM translation_key k JOIN (SELECT 'en' AS code UNION SELECT 'ta') l WHERE k.code='point/members'`,
+  )
+  // Target: a working draft of the master, and a unit identity of its own.
+  await inTarget("INSERT INTO $t.stable_unit(source_key) VALUES ('9000000999')")
+  await inTarget(
+    `INSERT INTO $t.framework_version(framework_id,version_no,translation_release_id,status)
+     SELECT 17,0,MAX(id),'DRAFT' FROM $t.translation_release WHERE status='PUBLISHED'`,
+  )
+  const accounts = async () =>
+    (
+      await inTarget(
+        "SELECT external_subject AS phone,JSON_UNQUOTE(JSON_EXTRACT(portal_profile,'$.role')) AS role FROM $t.app_user ORDER BY 1",
+      )
+    ).map((r) => [r.phone, r.role])
+  const count = async (table) => Number((await inTarget(`SELECT COUNT(*) AS n FROM $t.${table}`))[0].n)
+
+  const preview = copy('--to', target, '--rest', '--check')
+  assert.equal(preview.status, 0, preview.stdout + preview.stderr)
+  assert.match(preview.stdout, /Admin accounts: 1 \(Second Admin\); already in .+, left unchanged: Source Admin\./)
+  assert.match(preview.stdout, /Organisational snapshots: 1, with 2 units\./)
+  assert.match(
+    preview.stdout,
+    /samithi: 1 data point from version 1 into the working draft; calculated from questions, so not copied: total\./,
+  )
+  assert.match(
+    preview.stdout,
+    /bhajan-mandali: 1 data point in version 1, not copied: Samithi and Bhajan Mandali share the samithi framework, and only its data points are used\./,
+  )
+  assert.match(preview.stdout, /Nothing was changed\./)
+  assert.deepEqual(await accounts(), [['9000000301', 'admin'], ['9000000302', 'admin']])
+  assert.equal(await count('organisation_capture'), 0)
+
+  const run = copy('--to', target, '--rest')
+  assert.equal(run.status, 0, run.stdout + run.stderr)
+  // Admins only; whoever took a snapshot is recorded without a role.
+  assert.deepEqual(await accounts(), [
+    ['9000000301', 'admin'],
+    ['9000000302', 'admin'],
+    ['9000000303', 'admin'],
+    ['9000000304', null],
+  ])
+  assert.deepEqual(
+    await inTarget('SELECT c.name,u.external_subject AS taker FROM $t.organisation_capture c JOIN $t.app_user u ON u.id=c.created_by'),
+    [{ name: 'December', taker: '9000000304' }],
+  )
+  // Units keep their identities by source key, whatever their ids in the target.
+  assert.deepEqual(
+    (
+      await inTarget(
+        `SELECT n.kind,s.source_key AS unit,p.source_key AS parent FROM $t.organisation_capture_unit n
+         JOIN $t.stable_unit s ON s.id=n.unit_id LEFT JOIN $t.stable_unit p ON p.id=n.parent_id ORDER BY n.level_id`,
+      )
+    ).map((r) => [r.kind, r.unit, r.parent]),
+    [['national', 'sc:1:10', null], ['unit', 'sc:4:20', 'sc:1:10']],
+  )
+  assert.deepEqual(
+    (await inTarget('SELECT w.source_key AS alias,s.source_key AS unit FROM $t.unit_crosswalk w JOIN $t.stable_unit s ON s.id=w.unit_id'))
+      .map((r) => [r.alias, r.unit])
+      .sort(),
+    [['sc-functional:20', 'sc:4:20'], ['sc:1:10', 'sc:1:10']],
+  )
+  // The plain data point, with its translations; the calculated one stays behind with the questions.
+  const points = await inTarget(
+    `SELECT m.code,d.definition FROM $t.version_definition d JOIN $t.master_entity m ON m.id=d.entity_id
+     JOIN $t.framework_version v ON v.id=d.version_id WHERE v.framework_id=17 AND v.status='DRAFT'`,
+  )
+  assert.deepEqual(
+    points.map((p) => [p.code, json(p.definition).label]),
+    [['members', { en: 'Members', ta: 'உறுப்பினர்கள்' }]],
+  )
+  assert.equal(await count('framework_version'), 1)
+  assert.equal(
+    Number((await inTarget("SELECT COUNT(*) AS n FROM $t.audit_event WHERE action_code='Copy admins, snapshots and data points'"))[0].n),
+    1,
+  )
+
+  // A second run changes nothing.
+  const again = copy('--to', target, '--rest')
+  assert.equal(again.status, 0, again.stdout + again.stderr)
+  assert.match(again.stdout, /Admin accounts: 0; already in .+, left unchanged: Source Admin, Second Admin\./)
+  assert.match(again.stdout, /Organisational snapshots: not copied, because .+ already has snapshots or unit aliases of its own\./)
+  assert.match(again.stdout, /samithi: not copied: the working draft in .+ already has 1 data point\./)
+  assert.equal(await count('organisation_capture'), 1)
+  assert.equal(await count('organisation_capture_unit'), 2)
 })
