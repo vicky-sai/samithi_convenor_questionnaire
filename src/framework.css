@@ -432,6 +432,9 @@ main.convenor-workspace {
 .submission-branch > summary small { margin-inline-start: .5rem; font-weight: 400; }
 
 .sdf-question .sdf-question-title:lang(en) { font-family: 'Cormorant Garamond',Georgia,serif; font-weight: 700; font-size: clamp(1.5rem,3vw,1.9rem); line-height: 1.36; }
+/* Other languages keep the same hierarchy: the question stands above its options and notes.
+   Their scripts use the system font, so the size is set for it and lines get more room. */
+.sdf-question .sdf-question-title:not(:lang(en)) { font-weight: 700; font-size: clamp(1.2rem,2.4vw,1.45rem); line-height: 1.55; color: var(--ink); }
 .sdf-question .sdf-question-note, .sdf-question-note { font-size: .9rem; line-height: 1.5; color: #615a69; }
 .sdf-input .sdf-limit, .sdf-field-error { display:block; margin-block: .3rem; font-size:.82rem; line-height:1.4; }
 .sdf-input .sdf-field-error { color:#982a30; }
