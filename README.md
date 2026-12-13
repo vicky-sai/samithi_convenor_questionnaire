@@ -212,9 +212,11 @@ Each cycle in the list is a card that leads with its stage: **Setting up**, **Op
 | Date | Purpose | Rule |
 | --- | --- | --- |
 | Reporting period (from, to) | The period the answers describe | Required and inclusive. Must not overlap any in-progress, completed or archived cycle. Fixed once the cycle opens. |
-| Opens on, closes on | The submission window | Optional inclusive calendar days in India time. A blank boundary imposes no limit on that side. |
+| Opens on, closes on | The submission window | Optional inclusive calendar days in India time. Without **Opens on**, submissions start when the cycle is opened. Without **Closes on**, they continue until the cycle is marked **Completed**, and question assessment can run only after that. |
 
 New dates must be tomorrow or later in India time. The server uses the same date checks as the editor.
+
+The dates of an in-progress cycle can also be changed in the cycle editor. Changes to when convenors can submit, other than a later close date, are listed under the dates and must be confirmed when saving: an earlier close date, a close date added or removed, and a different opening date. A later opening date pauses submissions until that day; answers already saved are kept.
 
 To give convenors more time, choose **Extend close date** on an in-progress cycle that has a close date. The new date must be later than the current one, and tomorrow or later in India time. Only the close date changes. Submissions already made stay as they are, and the extension is recorded in the cycle's audit history as **Extended close date**. Completed cycles cannot be extended.
 

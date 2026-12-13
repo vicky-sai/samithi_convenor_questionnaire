@@ -1,3 +1,5 @@
+import { formatDay } from './cycle-stage.js'
+
 export const cycleStatusLabel = (status) =>
   ({
     draft: 'Draft',
@@ -6,6 +8,10 @@ export const cycleStatusLabel = (status) =>
     archived: 'Archived',
     prepared: 'Prepared',
   })[status] || status
+
+// Today's date in India, YYYY-MM-DD.
+export const indiaToday = (now = new Date()) =>
+  new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10)
 
 export function firstFutureDate(now = new Date()) {
   // India uses UTC+05:30 year-round. All four fields are calendar dates.
@@ -72,4 +78,26 @@ export function cycleDateIssue(
       '). Choose a different reporting period.'
     )
   return ''
+}
+
+// What changing an in-progress cycle's submission window means for convenors. A later
+// close date is an extension and needs no warning; other changes to when they can submit do.
+export function windowChangeWarnings(previous, next, today = indiaToday()) {
+  const before = { opens: previous?.opensOn || '', closes: previous?.closesOn || '' }
+  const after = { opens: next?.opensOn || '', closes: next?.closesOn || '' }
+  const warnings = []
+  if (before.closes && !after.closes)
+    warnings.push('Without a close date, convenors can submit until the cycle is marked Completed, and question assessment cannot run until then.')
+  else if (!before.closes && after.closes)
+    warnings.push('Submissions will stop after ' + formatDay(after.closes) + '. Until now the cycle had no close date.')
+  else if (after.closes < before.closes)
+    warnings.push('Submissions will stop after ' + formatDay(after.closes) + ' instead of ' + formatDay(before.closes) + ', so convenors have less time.')
+  const accepting = !before.opens || before.opens <= today
+  if (after.opens > today && after.opens !== before.opens)
+    warnings.push(accepting
+      ? 'Convenors cannot enter or submit answers until ' + formatDay(after.opens) + '. Answers already saved are kept.'
+      : 'Submissions will start on ' + formatDay(after.opens) + ' instead of ' + formatDay(before.opens) + '.')
+  else if (!accepting && (!after.opens || after.opens <= today))
+    warnings.push('Convenors can submit from today instead of ' + formatDay(before.opens) + '.')
+  return warnings
 }

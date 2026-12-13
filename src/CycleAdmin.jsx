@@ -5,6 +5,7 @@ import {
   cycleDateIssue,
   cycleStatusLabel,
   firstFutureDate,
+  windowChangeWarnings,
 } from './data/cycle-dates.js'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -140,6 +141,11 @@ export function CycleAdmin({
   const dateError = draft
     ? cycleDateIssue(draft, previous, sameLevel, earliest, true)
     : ''
+  // Changes to an in-progress cycle's window that give convenors less time, or none.
+  const windowWarnings =
+    draft && previous?.status === 'open' && draft.status === 'open'
+      ? windowChangeWarnings(previous, draft)
+      : []
   function minimum(field, start) {
     const existing = previous?.[field]
     const min =
@@ -272,6 +278,9 @@ export function CycleAdmin({
     if (saving.current || !form.current?.reportValidity() || !validDetails()) return
     const live = frozen && !same(draft.questionnaire, previous?.questionnaire)
     let confirmRerun = live && previous.assessmentStarted
+    if (windowWarnings.length &&
+      !(await ask('Change the submission window?', windowWarnings.join(' '), 'Change the window')))
+      return
     if (live && !(await confirmLiveChange(confirmRerun))) return
     saving.current = true
     setBusy(true)
@@ -548,9 +557,18 @@ export function CycleAdmin({
                     ))}
                   </div>
                   <small>
-                    Leave either date empty if there is no opening or
-                    closing date.
+                    Leave Opens on empty to accept submissions as soon as
+                    the cycle is opened, and Closes on empty to accept them
+                    until the cycle is marked Completed.
                   </small>
+                  {windowWarnings.length > 0 && (
+                    <div className="fa-note" role="status">
+                      <strong>This changes when convenors can submit.</strong>
+                      <ul>
+                        {windowWarnings.map((w) => <li key={w}>{w}</li>)}
+                      </ul>
+                    </div>
+                  )}
                 </fieldset>
                 {levelChoices.length > 1 && (
                   <label className="fa-field">
