@@ -53,6 +53,7 @@ import {
   sectionTitle,
   visible,
   bindSources,
+  sampleSource,
   materialize,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
@@ -1626,7 +1627,7 @@ function DefinitionEditor({ editor, setEditor }) {
 // only while its panel is shown, so many closed previews in a list cost nothing.
 function AnswerPreview({ question, catalog, preceding, label = 'Preview answer', ariaLabel, icon }) {
   const [answers, setAnswers] = useState({})
-  const [source, setSource] = useState({ data: {} })
+  const [source, setSource] = useState(sampleSource)
   const [open, setOpen] = useState(false)
   const [check, setCheck] = useState(false)
   return <>
@@ -1666,7 +1667,7 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
           <Action onClick={() => setCheck(true)}>Check response</Action>
           {check && !issue(q,sampleValue(q),source,values) && <small role="status">Response accepted.</small>}
         </> : <small role="status">This question is hidden for these sample answers.</small>}
-        <Action onClick={() => { setAnswers({}); setSource({data:{}}); setCheck(false) }}>Reset preview</Action>
+        <Action onClick={() => { setAnswers({}); setSource(sampleSource()); setCheck(false) }}>Reset preview</Action>
       </div>
     </SidePanel>
 }
@@ -1720,7 +1721,7 @@ function SampleData({ catalog, source, change }) {
     }
     if (value === undefined) delete parent[path.at(-1)]
     else parent[path.at(-1)] = value
-    change({ data })
+    change({ ...source, data })
   }
   return (
     <div className="fa-stack">
@@ -1754,7 +1755,7 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
   const dictionary = useQuestionDictionary()
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
-  const [source, setSource] = useState({ data: {} })
+  const [source, setSource] = useState(sampleSource)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   async function previewLive() {
@@ -1780,12 +1781,12 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
       <p className="fa-note">Preview responses stay in this window.</p>
       {loadLive && (
         <div className="fa-line">
-          {source.provider === 'Sai Connect' ? (
+          {!source.sample ? (
             <>
               <strong>Sai Connect · Samithi 3912</strong>
               <Action
                 onClick={() => {
-                  setSource({ data: {} })
+                  setSource(sampleSource())
                   setAnswers({})
                 }}
               >
@@ -1806,7 +1807,7 @@ function PreviewQuestions({ catalog, locale, loadLive }) {
           {error}
         </p>
       )}
-      {!source.provider && (
+      {source.sample && (
         <details className="fa-disclosure">
           <summary>Try sample Sai Connect information</summary>
           <SampleData catalog={catalog} source={source} change={setSource} />

@@ -16,6 +16,7 @@ import {
   sourceLocked,
   sourceValue,
   startingRecords,
+  suppliedFields,
   total,
 } from './framework.js'
 
@@ -149,12 +150,11 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
     )
     change(needs ? { selection: next, detail: value?.detail || '' } : next)
   }
-  function rowEditor(row, update, lockedField, visibleField = pageField) {
-    const local = materialize(
-      { ...q, type: 'group', source: undefined },
-      row,
-      source,
-    )
+  // A row of a Sai Connect list is edited like any other row; its supplied values are shown read-only.
+  const rowQuestion = { ...q, type: 'group', source: undefined,
+    ...(q.sourceRows && { sourceRows: undefined, sourceMode: 'manual' }) }
+  function rowEditor(row, update, lockedFields, visibleField = pageField) {
+    const local = materialize(rowQuestion, row, source)
     return (
       <div className="sdf-group">
         {fields(q)
@@ -166,7 +166,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                 {f.required && ' *'}
               </span>
               <QuestionGuidance q={f} lang={lang} />
-              {lockedField === f.id ? (
+              {lockedFields?.has(f.id) ? (
                 <AnswerText q={f} value={local[f.id]} lang={lang} />
               ) : (
                 <FieldEditor
@@ -220,11 +220,16 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                   q.initialRows?.some(
                     (r) => r[q.fixedRowsBy] === row[q.fixedRowsBy],
                   )
+                const supplied = suppliedFields(q, source, i)
+                const lockedFields = new Set([locked && q.fixedRowsBy, ...supplied].filter(Boolean))
+                const rowCheck = q.sourceRows
+                  ? { ...rowQuestion, allowAddRecords: false, fields: fields(q).filter((f) => !supplied.has(f.id)) }
+                  : { ...q, type: 'group', allowAddRecords: false }
                 const headline = fields(q).find((f) => present(row[f.id]))
                 return (
                   <details className="sdf-record" key={i} open={repeatingGroup || undefined}
                     ref={node => {
-                      if (node && complete && issue({...q,type:'group',allowAddRecords:false},row,source)) node.open = true
+                      if (node && complete && issue(rowCheck,row,source)) node.open = true
                     }}>
                     <summary>
                       {L('Record')} {i + 1}
@@ -245,7 +250,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                       row,
                       (next) =>
                         change(records.map((r, j) => (j === i ? next : r))),
-                      locked ? q.fixedRowsBy : null,
+                      lockedFields,
                       repeating ? parts[partIndex]?.id : undefined,
                     )}
                     {repeating && <div className="sdf-actions">

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FieldEditor, AnswerText } from './Fields.jsx'
 import { SidePanel } from './SidePanel.jsx'
-import { bindSources, materialize, label as title } from './framework.js'
+import { bindSources, materialize, sampleSource, label as title } from './framework.js'
 import { evidenceInputs, frozenEvidence } from './data/question-assessment.js'
 
 // Sample values persist while the editor stays open; evidence is derived only
@@ -16,7 +16,7 @@ export default function IndicatorPreview({
   icon: Icon,
 }) {
   const [open, setOpen] = useState(false)
-  const [source, setSource] = useState({ data: {} })
+  const [source, setSource] = useState(sampleSource)
   const [answers, setAnswers] = useState({})
   return (
     <>
