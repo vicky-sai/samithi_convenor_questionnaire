@@ -1275,6 +1275,66 @@ test('a changed phrase with complete regional wording needs approval before publ
   assert.equal(approved.reviewByPhrase['["label"]'].ta, 'approved')
 })
 
+test('an approver approves the reviewed phrases of one language together', async () => {
+  const admin = await login('9000000109', true)
+  const id = 'bulk-approval'
+  assert.equal(
+    (await admin('cloneFramework', { id: 'samithi', newId: id, label: 'Bulk approval' })).statusCode,
+    200,
+  )
+  const list = async (locale) => (await admin('translationList', { id, locale })).body
+  const status = async (locale, phrase) =>
+    (await list(locale)).items
+      .find((i) => i.group === phrase.group && i.id === phrase.itemId)
+      .fields.find((f) => f.key === phrase.key).status
+  // Two reviewed phrases in different items, and one left as a draft.
+  const wording = await list('ta')
+  const [first, second, third] = wording.items
+    .flatMap((i) => {
+      const f = i.fields.find((f) => f.text.trim() && f.status === 'draft')
+      return f ? [{ group: i.group, itemId: i.id, key: f.key }] : []
+    })
+  assert.ok(third)
+  for (const phrase of [first, second]) {
+    const r = await admin('saveTranslation', {
+      id, locale: 'ta', group: phrase.group, itemId: phrase.itemId,
+      revision: (await list('ta')).revision, changes: [],
+      reviews: [{ key: phrase.key, status: 'reviewed' }],
+    })
+    assert.equal(r.statusCode, 200, r.body.error)
+  }
+  const approver = await login('9000000108', true)
+  const editor = await login('9000000107', true)
+  const { revision } = await list('ta')
+  const approve = (actor, params) =>
+    actor('approveTranslations', { id, locale: 'ta', revision, phrases: [first, second], ...params })
+  assert.equal((await approve(editor)).statusCode, 403)
+  assert.equal((await approve(approver, { locale: 'en' })).statusCode, 400)
+  assert.equal((await approve(approver, { phrases: [] })).statusCode, 400)
+  assert.equal((await approve(approver, { phrases: [first, first] })).statusCode, 400)
+  assert.equal((await approve(approver, { phrases: [first, { ...second, key: 'missing' }] })).statusCode, 400)
+  // A draft phrase refuses the whole request, so nothing is approved.
+  const unreviewed = await approve(approver, { phrases: [first, second, third] })
+  assert.equal(unreviewed.statusCode, 400)
+  assert.match(unreviewed.body.error, /Only reviewed translations/)
+  assert.equal(await status('ta', first), 'reviewed')
+  const stale = await approve(approver, { revision: revision - 1 })
+  assert.equal(stale.statusCode, 409)
+  assert.equal(stale.body.stale, true)
+  const done = await approve(approver)
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.equal(done.body.approved, 2)
+  assert.equal(await status('ta', first), 'approved')
+  assert.equal(await status('ta', second), 'approved')
+  assert.equal(await status('ta', third), 'draft')
+  assert.equal(await status('hi', first), 'draft')
+  const again = await approve(approver, { revision: (await list('ta')).revision })
+  assert.equal(again.statusCode, 400)
+  const audit = (await admin('state')).body.audit.find((e) => e.action === 'approveTranslations')
+  assert.equal(audit.actor, '9000000108')
+  assert.equal(audit.detail, id + ' · ta · 2 approved')
+})
+
 test('shared questions keep one item code, independent mappings and category-specific drafts', async () => {
   const admin = await login('9000000109', true)
   const categories = ['shared-test-a', 'shared-test-b']

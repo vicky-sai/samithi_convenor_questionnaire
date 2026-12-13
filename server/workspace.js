@@ -632,6 +632,50 @@ async function manage(p, b, cycle) {
     await write('framework', id, frame, frame.revision)
     return { ok: true }
   }
+  // Approves many reviewed phrases of one language in a single save.
+  if (action === 'approveTranslations') {
+    requireRight(p, 'publish')
+    if (!questionLanguages.some((l) => l.id === b.locale))
+      reject(400, 'Choose a regional language.')
+    if (!Array.isArray(b.phrases) || !b.phrases.length || b.phrases.length > 10000)
+      reject(400, 'Choose the translations to approve.')
+    const frame = await loadFrame()
+    if (!frame) reject(404, 'Framework was not found.')
+    if (frame.revision !== b.revision) conflict()
+    const catalog = frame.draft || frame.inspection || (await versionCatalog(id, frame.published))
+    const packs = await languagePacks(query, b.locale, catalog.translationReleaseId)
+    const fieldsOf = new Map()
+    const seen = new Set()
+    for (const phrase of b.phrases) {
+      const item =
+        translationGroups.includes(phrase?.group) &&
+        catalog[phrase.group]?.find((i) => i.id === phrase.itemId)
+      if (item && !fieldsOf.has(item))
+        fieldsOf.set(item, new Map(wordingFields(item).map((f) => [f.key, f])))
+      const field = item && fieldsOf.get(item).get(phrase.key)
+      if (!field) reject(400, 'Select a phrase to approve.')
+      const ref = JSON.stringify([phrase.group, item.id, field.key])
+      if (seen.has(ref)) reject(400, 'Choose each phrase once.')
+      seen.add(ref)
+      const current =
+        item.reviewByPhrase?.[field.key]?.[b.locale] ||
+        item.translationStatus?.[b.locale] ||
+        'draft'
+      if (current !== 'reviewed')
+        reject(400, 'Only reviewed translations can be approved.')
+      const text =
+        field.node[field.prop]?.[b.locale] || packs[b.locale]?.[field.english]
+      if (!text?.trim())
+        reject(400, 'Enter a translation before sending it for approval.')
+      setPhraseStatus(item, field.key, b.locale, 'approved')
+    }
+    frame.draft = catalog
+    frame.audit.push(
+      event(p, action, [id, b.locale, seen.size + ' approved'].join(' · ')),
+    )
+    await write('framework', id, frame, frame.revision)
+    return { ok: true, approved: seen.size }
+  }
   if (action === 'deleteMasterDataPoint') {
     requireRight(p, 'dataPoints')
     const frame = await loadFrame()
