@@ -142,6 +142,19 @@
   min-height: 2rem;
   overflow-wrap: anywhere;
 }
+.sdf-record-page {
+  padding: .75rem .9rem 1rem;
+  border: 1px solid #e4dcea;
+}
+.sdf-record-title {
+  margin: 0 0 .65rem;
+  color: #533963;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sdf-record-nav { margin-top: .75rem; }
 .sdf-actions {
   margin: 1.25rem 0 0.65rem;
 }

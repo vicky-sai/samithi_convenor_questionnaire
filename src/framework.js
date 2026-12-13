@@ -308,6 +308,21 @@ export function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 }
+// The first field of one row that still needs an answer or is invalid.
+function rowIssue(q, row, source, complete, given) {
+  for (const f of fields(q)) {
+    if (!matches(f.when, row, source)) continue
+    if (given?.has(f.id)) continue
+    const error = issue(f, row[f.id], source, row, complete)
+    if (error) return label(f.label) + ' — ' + error
+  }
+  return ''
+}
+// One record of a list, checked as the whole list checks it.
+export function recordIssue(q, row, index, source, complete = true) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return 'Enter the record details.'
+  return rowIssue(q, row, source, complete, suppliedFields(q, source, index))
+}
 export function issue(q, value, source, siblings = {}, complete = true) {
   if (sourceLocked(q, source)) return ''
   if ((value?.unknown && !q.unknown) || (value?.notApplicable && !q.applicable))
@@ -369,19 +384,8 @@ export function issue(q, value, source, siblings = {}, complete = true) {
         if (seen.has(key)) return 'Each listed entry must be unique.'
         seen.add(key)
       }
-      const given = supplied ? suppliedIn(q, supplied[i]) : null
-      for (const f of fields(q)) {
-        if (!matches(f.when, row, source)) continue
-        if (given?.has(f.id)) continue
-        const error = issue(f, row[f.id], source, row, complete)
-        if (error)
-          return (
-            (q.type === 'records' ? 'Record ' + (i + 1) + ' · ' : '') +
-            label(f.label) +
-            ' — ' +
-            error
-          )
-      }
+      const error = rowIssue(q, row, source, complete, supplied ? suppliedIn(q, supplied[i]) : null)
+      if (error) return (q.type === 'records' ? 'Record ' + (i + 1) + ' · ' : '') + error
     }
     return ''
   }

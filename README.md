@@ -39,9 +39,9 @@ Some document items share a card. For example, YS-07a contains six youth counts,
 | Whole number, decimal | Minimum (0 by default) and maximum. Another answer can cap the value, for example a subset cannot exceed its total. |
 | Text, date | Text up to 6,000 characters. Dates can have a range and a limit taken from another answer. |
 | Grouped fields | Several subfields on one card, each with its own display condition |
-| Repeatable records | Rows the convenor adds, or fixed rows such as office positions that keep their identity |
+| Repeatable records | Rows the convenor adds, or fixed rows such as office positions that keep their identity. The form shows one open record per screen, titled **Record 2 / 9** with the record's first answer; **Next** and **Previous** move between its records before moving to another question, and **Add record** opens the new record. Previews show records the same way. |
 
-Questions can also offer "I don't know" and "Not applicable", ask for extra detail on a choice, show calculated totals and depend on earlier answers. Format and upper limits are checked during entry and on the server when an answer is saved. **Next** checks the current field or question. **Previous** allows returning to earlier fields with required responses outstanding. Submission checks every applicable question again. Clearing an answer removes the manual response and its edit provenance while preserving read-only source data and configured roster positions. A returning convenor resumes at the next unanswered card. After submitting, the receipt offers **View submitted responses**.
+Questions can also offer "I don't know" and "Not applicable", ask for extra detail on a choice, show calculated totals and depend on earlier answers. Format and upper limits are checked during entry and on the server when an answer is saved. **Next** checks the current field, record or question. **Previous** allows returning to earlier fields with required responses outstanding. Submission checks every applicable question again. Clearing an answer removes the manual response and its edit provenance while preserving read-only source data and configured roster positions. A returning convenor resumes at the next unanswered card. After submitting, the receipt offers **View submitted responses**.
 
 ## Questionnaire languages
 
