@@ -393,7 +393,7 @@ Retried writes are safe. The portal records idempotency keys for submission, pub
 | `src/SaiAccessAdmin.jsx`, `Translations.jsx`, `IntegrationSettings.jsx` | User access, translation and hierarchy endpoint settings |
 | `src/data/` | Permissions, roles, languages, the V1.3 import files and shared helpers |
 | `db/migrations/`, `db/mariadb/` | Numbered migrations 001–028 and repeatable installers |
-| `scripts/` | Migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
+| `scripts/` | Database setup, migration runner, installers, review seeds, Sai Connect mapping import and operator codes |
 | `tests/` | `node:test` suites |
 | `public/media/SOURCES.md` | Sources of the centenary greeting artwork |
 
@@ -442,6 +442,7 @@ Local development and preview use the MariaDB connection configured in the ignor
 | `SYSTEM_ADMIN_PHONES` | For system administrators | Their 10-digit mobile numbers, separated by commas. Each needs an active account. Without it, only accounts with the admin or translator role use the password. |
 | `SAICONNECT_BASE_URL`, `SAICONNECT_API_KEY` | For Sai Connect | HTTPS origin and service credential |
 | `SDF_TESTING_MODE` | | `true` for administrator-issued member codes and the isolated demo. Unset or `false` (the default) sends members a one-time password by SMS. |
+| `SDF_DB_SETUP` | | `false` stops Vercel production builds from setting up the database. `true` lets a preview build set up its own database. See below. |
 | `OTP_API_URL`, `OTP_API_KEY` | For SMS sign-in | The 24x7sms `SendSMS.aspx` HTTPS address and API key |
 | `OTP_SENDER_ID`, `OTP_TEMPLATE_ID` | For SMS sign-in | The DLT-approved sender ID and template ID |
 | `OTP_SERVICE_NAME` | | `TEMPLATE_BASED` (default) |
@@ -458,7 +459,11 @@ Apply schema changes when provisioning or upgrading a database. Each command use
 | 2 | `npm run db:question-assessment` | Repeatable. Required, because catalogue reads and request receipts use its tables. |
 | 3 | `npm run db:translation-scope` | Repeatable. Creates the translation-language tables and copies existing language assignments on the first run. |
 
-Account provisioning, catalogue imports and unit selection are separate from schema changes.
+`npm run db:setup` runs the three steps in order. It first reports the migrations still to apply and the missing assessment and translation tables. Afterwards it checks that every migration is recorded and every table exists. Each step skips what is already in place, so it is safe to rerun. `npm run db:setup -- --check` reports without changing anything.
+
+Vercel runs `npm run db:setup` before every production build. A new database receives its tables on the first deployment, and a merged migration is applied when it is deployed. If the setup fails, the build stops and the previous deployment stays live. Preview builds skip it, so a pull request never changes the database before it is merged. Set `SDF_DB_SETUP=true` for a preview environment with its own database, or `SDF_DB_SETUP=false` to turn it off and run the steps by hand. Because the build uses the deployment's `MYSQL_*` login, that login needs the permissions of step 1.
+
+The setup creates tables only. The database itself must exist, created with `CHARACTER SET utf8mb4` (the tests use `COLLATE utf8mb4_bin`); on an empty database with another character set, the setup stops. Account provisioning, catalogue imports and unit selection are separate from schema changes.
 
 For the database tests, set `MYSQL_TEST_HOST` to a disposable MariaDB server. The tests also accept `MYSQL_TEST_PORT` (3306), `MYSQL_TEST_USER` (root) and `MYSQL_TEST_PASSWORD` (empty). The login must be able to create and drop databases. Each database test creates a randomly named `sdf_test_*` database, migrates it and removes it on completion. Without `MYSQL_TEST_HOST`, those tests fail and the others still run.
 

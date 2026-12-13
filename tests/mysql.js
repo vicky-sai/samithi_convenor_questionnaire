@@ -10,7 +10,8 @@ import { saveForm } from '../server/form-store.js'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
-export async function isolatedDatabase() {
+// `provision: false` leaves the database empty, for tests of the setup itself.
+export async function isolatedDatabase({ provision = true } = {}) {
   const name = 'sdf_test_' + randomUUID().replaceAll('-', '')
   const host = process.env.MYSQL_TEST_HOST
   if (!host) throw new Error('Set MYSQL_TEST_HOST to a disposable MariaDB test server.')
@@ -50,6 +51,7 @@ export async function isolatedDatabase() {
     MYSQL_PASSWORD: password,
   })
   delete process.env.MYSQL_SSL_CA
+  if (!provision) return
   execFileSync(process.execPath, ['scripts/migrate.js'], { stdio: 'pipe' })
   execFileSync(process.execPath, ['scripts/install-question-assessment.js'])
   execFileSync(process.execPath, ['scripts/install-translation-scope.js'])
