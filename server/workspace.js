@@ -22,6 +22,7 @@ import {
 } from './organisation-snapshot.js'
 import { formSummaries, readForms, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
+import { limitQuestions } from '../src/data/answer-limits.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
@@ -808,9 +809,9 @@ async function manage(p, b, cycle) {
         const dependent = c.questions.find(
           (q) =>
             q.id !== prior.id &&
-            [...(q.maxFields || []), q.maxField, ...(q.totalOf || [])].includes(
+            ([...(q.maxFields || []), q.maxField, ...(q.totalOf || [])].includes(
               prior.id,
-            ),
+            ) || limitQuestions(q).has(prior.id)),
         )
         if (dependent)
           reject(
@@ -1660,7 +1661,8 @@ export async function workspace(p, b) {
         if (!q) reject(400, 'This question is unavailable.')
         if (b.action === 'answer') {
           const value = materialize(q, b.value, f.source)
-          const problem = issue(q, value, f.source, f.answers, false)
+          const problem = issue(q, value, f.source, f.answers, false,
+            { answers: f.answers, questions: catalog.questions })
           if (problem) reject(400, problem)
         } else if (sourceLocked(q, f.source)) {
           reject(400, 'This card is read-only.')

@@ -12,6 +12,7 @@ import {
   suggestedNumber,
 } from './data/definition-codes.js'
 import { selectionInstruction } from './data/selection-instruction.js'
+import { earlierLimits, limitQuestions } from './data/answer-limits.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
 import { GradationAdmin } from './GradationAdmin.jsx'
@@ -698,7 +699,10 @@ function ValueEditor({
   preceding = [],
   siblings = [],
   published,
+  earlier = [],
 }) {
+  // `earlier` lists the questions before the one being edited. Its fields keep
+  // the same list, so a field's limit can read an earlier question.
   const dictionary = useQuestionDictionary()
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
@@ -736,7 +740,7 @@ function ValueEditor({
   function ruleFields(label, key, choices, hint, multiple = false) {
     const selected = multiple ? item[key] || [] : [item[key]].filter(Boolean)
     const entries = new Map(choices.filter((field) => field.id).map((field) => [
-      field.id, (title(field.label) || 'Unnamed field') + ' · ' + field.id,
+      field.id, field.name || (title(field.label) || 'Unnamed field') + ' · ' + field.id,
     ]))
     for (const id of selected) if (!entries.has(id)) entries.set(id, id)
     if (!multiple) return (
@@ -762,6 +766,18 @@ function ValueEditor({
     )
   }
   const numeric = (field) => ['number', 'decimal'].includes(field.type)
+  // Limits: answers in the same scope as before, plus fields and totals of earlier
+  // single-record groups and, inside a group, earlier questions' whole answers.
+  const limitChoices = [
+    ...siblings.filter((f) => item.type === 'date' ? f.type === 'date' : numeric(f)),
+    ...earlierLimits(item.type, earlier, nested)
+      .filter((choice) => nested || choice.field || choice.total)
+      .map(({ id, question, field, total }) => ({
+        id,
+        name: displayCode(question) + ' · ' + (field ? title(field.label) || field.id
+          : total ? title(question.totalLabel) || 'Total' : title(question.label) || question.id),
+      })),
+  ]
   const numberInput = (label, key, bounds, hint) => (
     <Field label={label} hint={hint}>
       <input
@@ -913,6 +929,7 @@ function ValueEditor({
                       <ValueEditor item={f} locale={locale} points={points} nested
                         published={published?.fields?.find((p) => p.id === f.id)}
                         preceding={fields.slice(0, i)} siblings={fields.filter((_, index) => index !== i)}
+                        earlier={earlier}
                         change={(n) => update('fields', setItem(fields, i, n))} />
                       <details className="fa-disclosure">
                         <summary>Help text and instructions</summary>
@@ -972,9 +989,9 @@ function ValueEditor({
             />}
             {(['number', 'decimal', 'date'].includes(item.type) || item.maxField || item.maxFields || item.totalOf) && (
               <>
-                {ruleFields('Answer code that sets the maximum', 'maxField', siblings.filter(f => item.type === 'date' ? f.type === 'date' : numeric(f)),
+                {ruleFields('Answer code that sets the maximum', 'maxField', limitChoices,
                   'Choose the answer that sets the upper limit.')}
-                {ruleFields('Other answer codes that limit the maximum', 'maxFields', siblings.filter(f => item.type === 'date' ? f.type === 'date' : numeric(f)),
+                {ruleFields('Other answer codes that limit the maximum', 'maxFields', limitChoices,
                   'Each available answer sets an upper limit. The lowest limit applies.', true)}
                 {nested && numeric(item) && (!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', preceding.filter(numeric),
                   'Choose earlier fields to calculate a read-only total. For example, 7 adults and 3 youth give 10. Clear all choices to allow manual entry.', true)}
@@ -1627,7 +1644,7 @@ function DefinitionEditor({ editor, setEditor }) {
         change={change}
         locale={locale}
         published={editor.live?.questions?.find((q) => q.id === item.id)}
-        preceding={preceding} siblings={preceding}
+        preceding={preceding} siblings={preceding} earlier={preceding}
         points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
       <AnswerPreview question={item} catalog={catalog} preceding={preceding} />
@@ -1709,7 +1726,8 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
   const { source, note } = useListPreview(usesChoiceList([question]), sample)
   const bound = bindSources({ ...catalog, questions: [...preceding, question] }, source)
   const q = bound.questions.find(f => f.id === question.id) || question
-  const references = new Set([q.maxField, ...(q.maxFields || [])])
+  // The earlier questions this one's limits read, including those its fields read.
+  const references = limitQuestions(q)
   function includeCondition(condition) {
     if (!condition) return
     if (condition.id) references.add(condition.id)
@@ -1733,7 +1751,7 @@ function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers,
           <FieldEditor q={q} source={source} value={sampleValue(q)} siblings={values} definitions={preceding}
             validate complete={check} change={v => setAnswers({ ...answers, [q.id]:v })} pageRecords />
           <Action onClick={() => setCheck(true)}>Check response</Action>
-          {check && !issue(q,sampleValue(q),source,values) && <small role="status">Response accepted.</small>}
+          {check && !issue(q,sampleValue(q),source,values,true,{ answers: values, questions: preceding }) && <small role="status">Response accepted.</small>}
         </> : <small role="status">This question is hidden for these sample answers.</small>}
         <Action onClick={() => { setAnswers({}); setSource(sampleSource()); setCheck(false) }}>Reset preview</Action>
       </div>

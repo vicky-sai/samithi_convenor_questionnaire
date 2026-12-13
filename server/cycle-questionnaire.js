@@ -8,7 +8,7 @@ import {
   indicatorTextSettings,
   cycleSettings,
 } from '../src/data/cycle-questionnaire.js'
-import { options } from '../src/framework.js'
+import { fields, limitReference, options } from '../src/framework.js'
 
 function invalid(message) {
   throw Object.assign(Error(message), { status: 400 })
@@ -143,8 +143,16 @@ export function validateCycleQuestions(master, rules, opening) {
       ? w.id
       : null
   }
+  // A limit names a response in its own scope, or part of an earlier question (Q/...).
+  function limitIncluded(id, siblings) {
+    const ref = limitReference(id)
+    if (!ref?.question) return siblings.has(id)
+    const question = included.get(ref.question)
+    if (!question) return false
+    return ['#answer', '#total'].includes(ref.part) || fields(question).some((f) => f.id === ref.part)
+  }
   function check(field, siblings, owner) {
-    if ([field.maxField, ...(field.maxFields || [])].some(id => id && !siblings.has(id)))
+    if ([field.maxField, ...(field.maxFields || [])].some(id => id && !limitIncluded(id, siblings)))
       invalid('Include the limiting response for ' + owner + '.')
     const missing = missingDependency(field.when, siblings)
     if (missing)

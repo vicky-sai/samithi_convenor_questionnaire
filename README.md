@@ -38,7 +38,7 @@ Some document items share a card. For example, YS-07a contains six youth counts,
 | Single select | Choices side by side or in a stack. More than eight choices default to a dropdown. |
 | Dropdown | A compact list of choices |
 | Multi select | Optional minimum and maximum. A maximum of 2 allows up to two choices. A minimum and maximum of 3 requires exactly three. Blank limits allow any number of applicable choices. Exclusive choices cannot be combined with others. |
-| Whole number, decimal | Minimum (0 by default) and maximum. Another answer can cap the value, for example a subset cannot exceed its total. |
+| Whole number, decimal | Minimum (0 by default) and maximum. Another answer can cap the value, for example a subset cannot exceed its total. The cap can be an earlier question, a field or the total line of an earlier grouped-fields question, or, for a field in a group, another field of the same group. Lists of records cannot set a cap. |
 | Text, date | Text up to 6,000 characters. Dates can have a range and a limit taken from another answer. |
 | Grouped fields | Several subfields on one card, each with its own display condition. When every field is a whole number or decimal, **Show a total of the fields** adds a total line under them, with its own label. It is off unless chosen, and clearing the tick removes the total. |
 | Repeatable records | Rows the convenor adds, or fixed rows such as office positions that keep their identity. The form shows one open record per screen, titled **Record 2 / 9** with the record's first answer; **Next** and **Previous** move between its records before moving to another question, and **Add record** opens the new record. Previews show records the same way. |

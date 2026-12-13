@@ -244,6 +244,32 @@ export function total(values, ids) {
     ? ids.reduce((s, id) => s + Number(values[id]), 0)
     : null
 }
+// A limit names a response in its own scope by code: an earlier question, or another
+// field of the same group. A code with a slash names part of an earlier question:
+// Q/#answer (its whole answer), Q/<field> (a field of a single-record group) or
+// Q/#total (that group's total). Codes never contain a slash, so the forms cannot clash.
+export function limitReference(id) {
+  if (typeof id !== 'string' || !id) return null
+  const at = id.indexOf('/')
+  return at < 0 ? { id } : { question: id.slice(0, at), part: id.slice(at + 1) }
+}
+export const singleGroup = (q) => q?.type === 'group' && q.allowAddRecords !== true
+// `context` holds the form's answers and question definitions. Answers to hidden
+// questions are removed from a form, so hidden, unanswered and "I don't know"
+// responses give no value and set no limit.
+export function limitValue(id, siblings, context) {
+  const ref = limitReference(id)
+  if (!ref) return undefined
+  if (!ref.question) return siblings?.[ref.id]
+  const answer = context?.answers?.[ref.question]
+  if (ref.part === '#answer') return answer
+  const group = context?.questions?.find((q) => q.id === ref.question)
+  if (!singleGroup(group) || !answer || typeof answer !== 'object' || Array.isArray(answer))
+    return undefined
+  if (ref.part === '#total')
+    return totalAvailable(group) ? total(answer, fields(group).map((f) => f.id)) ?? undefined : undefined
+  return fields(group).some((f) => f.id === ref.part) ? answer[ref.part] : undefined
+}
 // Fixed lists expose their supplied rows, with enough empty slots to enter the minimum.
 export function startingRecords(q, source) {
   const original = q.sourceMode !== 'manual' && q.sourceMode !== 'parallel' && sourceValue(q, source)
@@ -314,21 +340,22 @@ export function validDate(value) {
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 }
 // The first field of one row that still needs an answer or is invalid.
-function rowIssue(q, row, source, complete, given) {
+function rowIssue(q, row, source, complete, given, context) {
   for (const f of fields(q)) {
     if (!matches(f.when, row, source)) continue
     if (given?.has(f.id)) continue
-    const error = issue(f, row[f.id], source, row, complete)
+    const error = issue(f, row[f.id], source, row, complete, context)
     if (error) return label(f.label) + ' — ' + error
   }
   return ''
 }
 // One record of a list, checked as the whole list checks it.
-export function recordIssue(q, row, index, source, complete = true) {
+export function recordIssue(q, row, index, source, complete = true, context) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return 'Enter the record details.'
-  return rowIssue(q, row, source, complete, suppliedFields(q, source, index))
+  return rowIssue(q, row, source, complete, suppliedFields(q, source, index), context)
 }
-export function issue(q, value, source, siblings = {}, complete = true) {
+// `context` ({answers, questions}) lets limits read earlier questions; see limitValue.
+export function issue(q, value, source, siblings = {}, complete = true, context) {
   if (sourceLocked(q, source)) return ''
   if ((value?.unknown && !q.unknown) || (value?.notApplicable && !q.applicable))
     return 'Choose an available response.'
@@ -340,7 +367,7 @@ export function issue(q, value, source, siblings = {}, complete = true) {
     if (q.type === 'group' && q.allowAddRecords && Array.isArray(value)) {
       if (!value.length || value.length > 500) return 'Choose a valid set of records.'
       for (const [i, row] of value.entries()) {
-        const error = issue({ ...q, allowAddRecords: false }, row, source, siblings, complete)
+        const error = issue({ ...q, allowAddRecords: false }, row, source, siblings, complete, context)
         if (error) return 'Record ' + (i + 1) + ' · ' + error
       }
       return ''
@@ -389,7 +416,7 @@ export function issue(q, value, source, siblings = {}, complete = true) {
         if (seen.has(key)) return 'Each listed entry must be unique.'
         seen.add(key)
       }
-      const error = rowIssue(q, row, source, complete, supplied ? suppliedIn(q, supplied[i]) : null)
+      const error = rowIssue(q, row, source, complete, supplied ? suppliedIn(q, supplied[i]) : null, context)
       if (error) return (q.type === 'records' ? 'Record ' + (i + 1) + ' · ' : '') + error
     }
     return ''
@@ -405,9 +432,11 @@ export function issue(q, value, source, siblings = {}, complete = true) {
     const n = Number(value)
     if (n < (q.min ?? 0) || n > (q.max ?? Infinity))
       return 'Enter a value within the allowed range.'
-    for (const id of [...(q.maxFields || []), q.maxField].filter(Boolean))
-      if (number(siblings[id]) && n > Number(siblings[id]))
+    for (const id of [...(q.maxFields || []), q.maxField].filter(Boolean)) {
+      const limit = limitValue(id, siblings, context)
+      if (number(limit) && n > Number(limit))
         return 'This count exceeds its corresponding total.'
+    }
     return ''
   }
   if (q.type === 'choice' || q.type === 'multi') {
@@ -453,14 +482,18 @@ export function issue(q, value, source, siblings = {}, complete = true) {
   if (q.type === 'date') {
     if ((q.minDate && value < q.minDate) || (q.maxDate && value > q.maxDate))
       return 'Choose a date within the allowed range.'
-    if ([q.maxField, ...(q.maxFields || [])].some(id => validDate(siblings[id]) && value > siblings[id]))
+    if ([q.maxField, ...(q.maxFields || [])].some(id => {
+      const limit = limitValue(id, siblings, context)
+      return validDate(limit) && value > limit
+    }))
       return 'This date exceeds its corresponding limit.'
   }
   return ''
 }
 export function progress(catalog, answers, source) {
   const items = visible(catalog, answers, source)
-  const done = items.filter((q) => !issue(q, answers[q.id], source, answers))
+  const context = { answers, questions: catalog.questions }
+  const done = items.filter((q) => !issue(q, answers[q.id], source, answers, true, context))
   return {
     items,
     done,

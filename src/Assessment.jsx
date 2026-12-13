@@ -92,7 +92,9 @@ export function Assessment({
   const heading = useRef(null)
   const moved = useRef(false)
   const value = invalidEdit ? invalidEdit.value : q && a.answers[q.id]
-  const completeIssue = q && issue(q, value, a.source, a.answers)
+  // Limits can read earlier questions' answers, so every check gets the whole form.
+  const limitContext = { answers: a.answers, questions: catalog.questions }
+  const completeIssue = q && issue(q, value, a.source, a.answers, true, limitContext)
   const grouped = q?.type === 'group' && !q.allowAddRecords
   const specialAnswer = value?.unknown || value?.notApplicable
   const row = grouped ? materialize(q, specialAnswer ? undefined : value, a.source) || {} : {}
@@ -133,7 +135,7 @@ export function Assessment({
 
   function update(next) {
     setClearedRows(null)
-    const message = issue(q, next, a.source, a.answers, false)
+    const message = issue(q, next, a.source, a.answers, false, limitContext)
     if (message) {
       setInvalidEdit({ value: next, message })
     } else {
@@ -294,19 +296,19 @@ export function Assessment({
               disabled={busy || (!!invalidEdit && !currentField && !moreRecords)}
               onClick={() => {
                 if (moreRecords) {
-                  if (completeIssue && recordIssue(q, records[record], record, a.source)) setAttemptedNext(true)
+                  if (completeIssue && recordIssue(q, records[record], record, a.source, true, limitContext)) setAttemptedNext(true)
                   else showRecord(record + 1)
                   return
                 }
                 if (!specialAnswer && currentField && position < cards.length - 1) {
-                  if ((q.required || hasAnswer(row)) && issue(currentField, row[currentField.id], a.source, row)) setAttemptedNext(true)
+                  if ((q.required || hasAnswer(row)) && issue(currentField, row[currentField.id], a.source, row, true, limitContext)) setAttemptedNext(true)
                   else step(position + 1)
                   return
                 }
                 if (completeIssue) {
-                  const bad = cards.findIndex(f => issue(f, row[f.id], a.source, row))
+                  const bad = cards.findIndex(f => issue(f, row[f.id], a.source, row, true, limitContext))
                   if (bad >= 0) setFieldId(cards[bad].id)
-                  const badRecord = records.findIndex((r, i) => recordIssue(q, r, i, a.source))
+                  const badRecord = records.findIndex((r, i) => recordIssue(q, r, i, a.source, true, limitContext))
                   if (badRecord >= 0) setRecordPage(badRecord)
                   setAttemptedNext(true)
                 }
