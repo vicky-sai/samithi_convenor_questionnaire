@@ -2,14 +2,14 @@ import { withRequestTiming } from './request-timing.js'
 import { saiWorkspace, viewerIntroduction } from './sai-workspace.js'
 import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
-import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode } from './sai-login.js'
+import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode, sendAdminCode, verifyAdminCode } from './sai-login.js'
 import { receiptActions, canonicalRequest, versionedIntent } from '../src/data/request-identity.js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
 import { PortalConfigurationError, sessionSecret as key, memberCodesEnabled } from './config.js'
 import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
-import { isSystemAdmin, operatorCode, validAdminPassword } from './access.js'
+import { adminSignIn, operatorCode, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
@@ -53,12 +53,11 @@ async function bodyOf(req) {
   }
   return JSON.parse(raw || '{}')
 }
-function passwordAccount(account) {
-  return (
-    account &&
-    (isSystemAdmin(account.phone) || account.role === 'admin' || account.role === 'translator')
-  )
-}
+// Only the system administrators listed in SYSTEM_ADMIN_PHONES sign in with ADMIN_PASSWORD.
+const passwordAccount = (account) => adminSignIn(account) === 'password'
+// Other local admin and translator accounts sign in with a one-time password sent to their number.
+const codeAdminAccount = (account) => adminSignIn(account) === 'code'
+const codeSession = (account) => account.role === 'translator' ? 'translator-otp-session' : 'admin-otp-session'
 function passwordChallenge(subject, purpose) {
   if (!process.env.ADMIN_PASSWORD)
     reject(503, 'Set ADMIN_PASSWORD on the server and restart it to enable password sign-in.')
@@ -108,12 +107,22 @@ async function handle(req, res, body) {
       return workspace ? { ok: true, workspace } : { ok: true }
     }
   }
-  if (action === 'verifyPassword') {
-    const subject = verify(body.challenge, 'review-admin-password')
+  // Admin profiles and local admin or translator accounts: a one-time password sent by SMS to
+  // the mobile recorded against the profile or account. The shared password is not accepted.
+  if (action === 'verifyOtp') {
+    const subject = verify(body.challenge, 'review-admin-otp')
     if (subject) {
-      if (!validAdminPassword(body.password)) reject(401, 'Incorrect admin password.')
-      await boundReviewAdmin(subject)
-      res.setHeader('Set-Cookie', cookie(token(subject, 'review-admin-session', 28800), 28800))
+      const member = await boundReviewAdmin(subject)
+      await verifyAdminCode(member.saiId, member.phone, body.otp)
+      res.setHeader('Set-Cookie', cookie(token(subject, 'review-admin-otp-session', 28800), 28800))
+      return { ok: true }
+    }
+    const phone = verify(body.challenge, 'admin-sms-otp')
+    if (phone) {
+      const account = await get('account', phone)
+      if (!account?.active || !codeAdminAccount(account)) reject(401, 'Incorrect or expired sign-in code.')
+      await verifyAdminCode(phone, phone, body.otp)
+      res.setHeader('Set-Cookie', cookie(token(phone, codeSession(account), 28800), 28800))
       return { ok: true }
     }
   }
@@ -123,10 +132,17 @@ async function handle(req, res, body) {
     const bySaiId = phone.length !== 10
     const account = !bySaiId && (await get('account', phone))
     if (account?.active && passwordAccount(account)) return passwordChallenge(phone, 'admin-password')
-    const member = await reviewAdminProfile(phone, bySaiId)
+    // The isolated review keeps local admin and translator accounts on operator codes below.
+    const localAdmin = account?.active && codeAdminAccount(account)
+    if (localAdmin && !isolatedReview) {
+      await sendAdminCode(phone, phone)
+      return { method: 'saiOtp', challenge: token(phone, 'admin-sms-otp', 300) }
+    }
+    const member = !localAdmin && (await reviewAdminProfile(phone, bySaiId))
     if (member) {
+      await sendAdminCode(member.saiId, member.phone)
       const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
-      return passwordChallenge(subject, 'review-admin-password')
+      return { method: 'saiOtp', challenge: token(subject, 'review-admin-otp', 300) }
     }
     const localOperator = account?.active && ['config','approver'].includes(account.role)
     if (isolatedReview && !account?.active) reject(403, 'No active review account matches this identifier.')
@@ -180,7 +196,9 @@ async function handle(req, res, body) {
       cookie(
         token(
           phone,
-          account.role === 'translator' ? 'translator-session' : passwordLogin ? 'admin-session' : ['config','approver'].includes(account.role) ? 'operator-session' : 'local-member-session',
+          passwordLogin ? (account.role === 'translator' ? 'translator-session' : 'admin-session')
+            : codeAdminAccount(account) ? codeSession(account)
+            : ['config','approver'].includes(account.role) ? 'operator-session' : 'local-member-session',
           28800,
         ),
         28800,
@@ -194,23 +212,29 @@ async function handle(req, res, body) {
     if (member.memberId !== memberSubject.memberId) reject(401, 'Please sign in again.')
     return saiWorkspace(member, body)
   }
-  const adminSubject = verify(session, 'review-admin-session')
+  // Admin profile sessions opened with the shared password ('review-admin-session') are no longer accepted.
+  const adminSubject = verify(session, 'review-admin-otp-session')
   if (adminSubject) {
     const member = await boundReviewAdmin(adminSubject)
     return saiWorkspace({ ...member, assignments: [] }, body, { reviewAdmin: true })
   }
-  const translator = verify(session, 'translator-session')
+  const translatorPassword = verify(session, 'translator-session')
+  const translatorCode = verify(session, 'translator-otp-session')
+  const translator = translatorPassword || translatorCode
   const adminPhone = verify(session, 'admin-session')
+  const adminCode = verify(session, 'admin-otp-session')
   const operatorPhone = verify(session, 'operator-session')
   const localMember = verify(session, 'local-member-session')
   const legacyPhone = verify(session, 'session-v13')
-  const phone = translator || adminPhone || operatorPhone || localMember || legacyPhone
+  const phone = translator || adminPhone || adminCode || operatorPhone || localMember || legacyPhone
   if (!phone) reject(401, 'Please sign in to continue.')
   const profile = await get('account', phone)
   const memberRole = ['convenor','dp','state','national'].includes(profile?.role)
+  // A password session stays valid only while its number is in SYSTEM_ADMIN_PHONES.
   if (!profile?.active ||
       Boolean(translator) !== (profile.role === 'translator') ||
-      (adminPhone && !passwordAccount(profile)) ||
+      ((adminPhone || translatorPassword) && !passwordAccount(profile)) ||
+      ((adminCode || translatorCode) && !codeAdminAccount(profile)) ||
       (operatorPhone && !['config','approver'].includes(profile.role)) ||
       (localMember && !(isolatedReview && memberRole)) ||
       (legacyPhone && (publicNumbers.has(phone) || memberRole)))
