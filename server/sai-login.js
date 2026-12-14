@@ -141,8 +141,33 @@ export async function redeemMemberCode(identifier, code) {
 // which also limits SMS cost; the row serialises requests made by ID or mobile.
 export async function sendCode(identifier) {
   const member = await codeMember(identifier)
+  await sendSmsChallenge(smsReference, member)
+  return member
+}
+
+export async function verifyCode(identifier, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  return redeem(smsReference, await codeMember(identifier), code)
+}
+
+// Administrators other than those in SYSTEM_ADMIN_PHONES receive the same kind of one-time
+// password, sent to the mobile recorded against their admin profile (keyed by its Sai Connect
+// ID) or their portal account (keyed by that mobile). Member codes cannot be used here.
+const adminReference = 'sdf:admin-otp:v1'
+const adminChallenge = (key, phone) => ({ saiId: key, memberId: '', phone })
+
+export function sendAdminCode(key, phone) {
+  return sendSmsChallenge(adminReference, adminChallenge(key, phone))
+}
+
+export async function verifyAdminCode(key, phone, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  await redeem(adminReference, adminChallenge(key, phone), code)
+}
+
+async function sendSmsChallenge(reference, member) {
   const code = String(randomInt(1000000)).padStart(6,'0')
-  const hash = codeHash(smsReference, member, code)
+  const hash = codeHash(reference, member, code)
   await query(
     `INSERT INTO sai_login_challenge(sai_id,member_id,token_hash,provider_reference,attempts,sent_at,expires_at)
     VALUES (?,?,?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 5 MINUTE)
@@ -152,7 +177,7 @@ export async function sendCode(identifier) {
     attempts=IF(token_hash=VALUES(token_hash),0,attempts),
     expires_at=IF(token_hash=VALUES(token_hash),VALUES(expires_at),expires_at),
     sent_at=IF(token_hash=VALUES(token_hash),VALUES(sent_at),sent_at)`,
-    [member.saiId, member.memberId ?? '', hash, smsReference],
+    [member.saiId, member.memberId ?? '', hash, reference],
   )
   if (!(await query('SELECT 1 FROM sai_login_challenge WHERE token_hash=?', [hash])).length)
     throw problem(429, 'Wait one minute before requesting another code.')
@@ -163,10 +188,4 @@ export async function sendCode(identifier) {
     await query('DELETE FROM sai_login_challenge WHERE token_hash=?', [hash])
     throw error
   }
-  return member
-}
-
-export async function verifyCode(identifier, code) {
-  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
-  return redeem(smsReference, await codeMember(identifier), code)
 }
