@@ -31,6 +31,8 @@ await isolatedDatabase()
 await seedPortal()
 delete process.env.VERCEL
 process.env.ADMIN_PASSWORD = '  MiXeD $ Demo 42  '
+// Only listed system administrators use the password; the demo administrator is one of them.
+process.env.SYSTEM_ADMIN_PHONES = '9000000109'
 process.env.SESSION_SECRET = 'integration-test-only-secret-123456789'
 async function call(action, params = {}, cookie = '') {
   const req = {
@@ -75,6 +77,27 @@ async function login(phone, operator = false) {
   assert.equal(verified.statusCode, 200)
   const cookie = verified.headers['Set-Cookie'].split(';')[0]
   return async (action, params = {}) => call(action, params, cookie)
+}
+// Admin profiles and local admin accounts receive an SMS code. Points the OTP settings at a
+// fixture gateway for one test; handle() answers its requests and ignores other addresses.
+function useAdminSms(t) {
+  const sent = []
+  for (const [k, v] of Object.entries({ OTP_API_URL: 'https://sms.example.test/api_2.0/SendSMS.aspx',
+    OTP_API_KEY: 'fixture-key', OTP_SENDER_ID: 'SSSSOI', OTP_TEMPLATE_ID: '1177000000000000000', OTP_SERVICE_NAME: 'TEMPLATE_BASED' })) {
+    const prior = process.env[k]
+    process.env[k] = v
+    t.after(() => { if (prior === undefined) delete process.env[k]; else process.env[k] = prior })
+  }
+  return {
+    sent,
+    handle(address) {
+      const url = new URL(address)
+      if (url.hostname !== 'sms.example.test') return undefined
+      const to = url.searchParams.get('MobileNo')
+      sent.push({ to, code: url.searchParams.get('Message').match(/^Sairam\. (\d{6}) is your OTP/)[1] })
+      return new Response('MsgID:a' + sent.length + ':' + to + ':' + sent.length + ':success<br>')
+    },
+  }
 }
 test('system administrator requires the configured password and a password sign-in challenge', async () => {
   const { body } = await call('requestOtp', { phone: '9000000109' })
@@ -125,6 +148,20 @@ test('system administrator requires the configured password and a password sign-
   } finally {
     process.env.ADMIN_PASSWORD = password
   }
+  // Removed from SYSTEM_ADMIN_PHONES, the number can no longer use the password or its password session.
+  const signed = await call('verifyPassword', { challenge, password })
+  assert.equal(signed.statusCode, 200, signed.body.error)
+  const session = signed.headers['Set-Cookie'].split(';')[0]
+  const listed = process.env.SYSTEM_ADMIN_PHONES
+  try {
+    process.env.SYSTEM_ADMIN_PHONES = ''
+    assert.notEqual((await call('requestOtp', { phone: '9000000109' })).body.method, 'password')
+    assert.equal((await call('verifyPassword', { challenge, password })).statusCode, 401)
+    assert.equal((await call('state', {}, session)).statusCode, 401)
+  } finally {
+    process.env.SYSTEM_ADMIN_PHONES = listed
+  }
+  assert.equal((await call('state', {}, session)).statusCode, 200)
 })
 
 test('the demo Sai Connect sign-in is no longer offered', async () => {
@@ -1074,7 +1111,15 @@ test('publish reports a missing translation on an active answer choice and keeps
     ).statusCode,
     200,
   )
-  assert.equal((await call('requestOtp', { phone })).body.method, 'password')
+  // A translator outside SYSTEM_ADMIN_PHONES cannot use the shared password; the isolated review
+  // gives local accounts an operator code instead of an SMS.
+  const offered = await call('requestOtp', { phone })
+  assert.equal(offered.body.operator, true)
+  assert.notEqual(offered.body.method, 'password')
+  assert.equal(
+    (await call('verifyPassword', { challenge: offered.body.challenge, password: process.env.ADMIN_PASSWORD })).statusCode,
+    401,
+  )
   const translator = await login(phone, true)
   assert.equal(
     (await translator('saveDefinition', sectionRequest)).statusCode,
@@ -3186,7 +3231,7 @@ test('a blank master draft starts empty and leaves every other edition unchanged
   assert.deepEqual(await editions(), before)
 })
 
-test('admin password sign-in stays local in OTP mode and enforces assigned features', async t=>{
+test('admin profile sign-in stays local in OTP mode and enforces assigned features', async t=>{
   const {useSource}=await import('./organisation-fixture.js')
   const admin=await login('9000000109')
   const role=await admin('saveAccessRole',{item:{name:'Audit only',features:['audit']}})
@@ -3233,13 +3278,21 @@ test('admin password sign-in stays local in OTP mode and enforces assigned featu
   assert.equal(edited.body.admins.find(a => a.saiId === profile.saiId).mobile, '9876543211')
   const member = {SaiConnectID:profile.saiId}
   let calls = 0
-  useSource(t, () => { calls++; throw Error('Unexpected provider lookup') })
+  const sms = useAdminSms(t)
+  useSource(t, address => {
+    const reply = sms.handle(address)
+    if (reply) return reply
+    calls++
+    throw Error('Unexpected provider lookup')
+  })
   const priorMode = process.env.SDF_TESTING_MODE
   t.after(()=>{if(priorMode === undefined) delete process.env.SDF_TESTING_MODE; else process.env.SDF_TESTING_MODE=priorMode})
   process.env.SDF_TESTING_MODE='false'
   const request=await call('requestOtp',{phone:member.SaiConnectID})
-  assert.equal(request.body.method,'password')
-  const result=await call('verifyPassword',{challenge:request.body.challenge,password:process.env.ADMIN_PASSWORD})
+  assert.equal(request.body.method,'saiOtp')
+  assert.equal(sms.sent.at(-1).to,'919876543211','the code goes to the mobile on the admin profile')
+  assert.equal((await call('verifyPassword',{challenge:request.body.challenge,password:process.env.ADMIN_PASSWORD})).statusCode,401)
+  const result=await call('verifyOtp',{challenge:request.body.challenge,otp:sms.sent.at(-1).code})
   assert.equal(result.statusCode,200,result.body.error)
   let cookie=result.headers['Set-Cookie'].split(';')[0]
   const state = (await call('state',{},cookie)).body
@@ -3256,7 +3309,7 @@ test('admin password sign-in stays local in OTP mode and enforces assigned featu
     item:{...assigned, active:true, languagesByRole:{[extraId]:['bn']}}})
   assert.equal((await call('state',{},cookie)).statusCode, 401)
   const fresh = await call('requestOtp', {phone:member.SaiConnectID})
-  const resigned = await call('verifyPassword', {challenge:fresh.body.challenge, password:process.env.ADMIN_PASSWORD})
+  const resigned = await call('verifyOtp', {challenge:fresh.body.challenge, otp:sms.sent.at(-1).code})
   cookie = resigned.headers['Set-Cookie'].split(';')[0]
   assert.deepEqual((await call('state',{},cookie)).body.profile.translationLanguages, ['bn'])
   assert.deepEqual((await memberAdminAccess({saiId:'0098'})).translationLanguages, ['te'])
@@ -3439,7 +3492,8 @@ test('an administrator can issue a private single-use member code before SMS is 
   assert.equal((await call('requestOtp',{phone:person.RegisteredMobile})).body.method,'password')
 })
 
-test('review admin profiles sign in by mobile or ID with the shared review password and current role grants', async () => {
+test('review admin profiles sign in by mobile or ID with an SMS code to the profile mobile, never the shared password', async t => {
+  const { useSource } = await import('./organisation-fixture.js')
   const admin = await login('9000000109')
   // A request that still names the former 'configure' permission is stored as its replacements.
   const role = await admin('saveAccessRole', {item:{name:'Review sign-in editor', features:['configure']}})
@@ -3449,15 +3503,19 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
   const profile = {saiId:'772697', mobile:'9876000001', name:'Profile reviewer', active:true, roleIds:[roleId]}
   const saved = await admin('saveAccessAdmin', {item:profile})
   assert.equal(saved.statusCode, 200)
+  const sms = useAdminSms(t)
+  useSource(t, address => sms.handle(address) ?? Promise.reject(Error('Unexpected request ' + address)))
   const password = process.env.ADMIN_PASSWORD
   let cookie
   for (const phone of [profile.mobile, profile.saiId]) {
     const { body } = await call('requestOtp', {phone})
-    assert.equal(body.method, 'password')
-    assert.equal((await call('verifyOtp', {challenge:body.challenge, otp:'123456'})).statusCode, 401)
-    const attempt = value => call('verifyPassword', {challenge:body.challenge, password:value})
-    assert.equal((await attempt('wrong-password')).statusCode, 401)
-    const signed = await attempt(password)
+    assert.equal(body.method, 'saiOtp')
+    assert.equal(sms.sent.at(-1).to, '91' + profile.mobile, 'sent to the profile mobile whichever identifier was typed')
+    const code = sms.sent.at(-1).code
+    assert.equal((await call('verifyPassword', {challenge:body.challenge, password})).statusCode, 401)
+    const attempt = otp => call('verifyOtp', {challenge:body.challenge, otp})
+    assert.equal((await attempt(code === '111111' ? '222222' : '111111')).statusCode, 401)
+    const signed = await attempt(code)
     assert.equal(signed.statusCode, 200, signed.body.error)
     cookie = signed.headers['Set-Cookie'].split(';')[0]
     const state = await call('state', {masterWorkspace:true}, cookie)
@@ -3469,7 +3527,7 @@ test('review admin profiles sign in by mobile or ID with the shared review passw
   const { body } = await call('requestOtp', {phone:profile.mobile})
   const deactivated = await admin('saveAccessAdmin', {item:{...current, active:false}})
   assert.equal(deactivated.statusCode, 200)
-  assert.equal((await call('verifyPassword', {challenge:body.challenge, password})).statusCode, 401)
+  assert.equal((await call('verifyOtp', {challenge:body.challenge, otp:sms.sent.at(-1).code})).statusCode, 401)
   assert.equal((await call('state', {}, cookie)).statusCode, 401)
   assert.equal((await call('requestOtp', {phone:profile.mobile})).statusCode, 403)
 })
