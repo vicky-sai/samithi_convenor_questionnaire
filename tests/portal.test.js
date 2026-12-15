@@ -2392,7 +2392,13 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
     (await admin('previewSaiConnect', { samithiId: '3912', from: '2026-03-31', to: '2025-04-01' })).statusCode,
     400,
   )
-  // The Samithi is found from a convenor's Sai Connect ID or mobile number.
+  // The Samithi is searched by name in the latest live organisation snapshot...
+  assert.equal((await demo('previewUnits', { search: 'Mapped' })).statusCode, 403)
+  assert.equal((await admin('previewUnits', { search: 'a' })).statusCode, 400)
+  const units = await admin('previewUnits', { search: 'Mapped' })
+  assert.equal(units.statusCode, 200, units.body.error)
+  assert.ok(Array.isArray(units.body.units))
+  // ...or found from a convenor's Sai Connect ID or mobile number.
   assert.equal((await demo('previewConvenor', { identifier: '654321' })).statusCode, 403)
   assert.equal((await admin('previewConvenor', { identifier: '12' })).statusCode, 400)
   assert.equal((await admin('previewConvenor', { identifier: '111111' })).statusCode, 403)
