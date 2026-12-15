@@ -508,6 +508,12 @@
 .fa-note {
   background: #f6f3f8;
 }
+.fa-page-notice {
+  position: sticky;
+  top: 1rem;
+  z-index: 3;
+  box-shadow: 0 6px 18px rgb(36 22 52 / 12%);
+}
 .fa-workspace pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1312,6 +1318,7 @@ html:has(.fa-drawer[open]) {
   padding: .75rem 0;
 }
 .translation-save:has(button:enabled) { position: sticky; bottom: 0; }
+.translation-save-note { flex-basis: 100%; margin: 0; color: var(--fa-muted); font-size: .9rem; }
 .translation-bulk {
   align-items: center;
   display: flex;

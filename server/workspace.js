@@ -43,6 +43,8 @@ import {
   trackEnglishChanges,
   missingQuestionTranslation,
   questionLanguages,
+  sameForEditors,
+  withLatestTranslations,
 } from './question-languages.js'
 import {
   get,
@@ -124,7 +126,87 @@ async function removableChoices(next, prior) {
   return new Set(removed.map((r) => r.path))
 }
 async function write(kind, id, data, revision) {
-  if (!(await put(kind, id, data, revision))) conflict()
+  if (await put(kind, id, data, revision)) return
+  // A framework is written with the revision read in the same request, so
+  // another save landed while this one was being prepared.
+  if (kind === 'framework')
+    throw Object.assign(
+      new Error('Another session saved a change. Refresh the latest version and try again.'),
+      { status: 409, stale: true, draftRace: true },
+    )
+  conflict()
+}
+
+// A phrase as the Translations screen shows it in one language.
+const phraseText = ({ node, prop, english }, locale, dictionary) =>
+  node[prop]?.[locale] ?? dictionary[english] ?? ''
+const phraseStatus = (item, key, locale) =>
+  item.reviewByPhrase?.[key]?.[locale] ||
+  item.translationStatus?.[locale] ||
+  'draft'
+// The phrase still has the English, wording and status the translator saw.
+const phraseUnchanged = (item, field, seen, locale, dictionary) =>
+  Boolean(field && seen) &&
+  field.english === seen.english &&
+  phraseText(field, locale, dictionary) === seen.text &&
+  phraseStatus(item, field.key, locale) === seen.status
+
+// One evidence-only indicator or data point, put into the latest draft. A copy
+// that is out of date conflicts only when someone changed the same item.
+function withDefinition(prior, definition, rebased) {
+  const key = definition?.key
+  if (
+    !['indicators', 'dataPoints'].includes(key) ||
+    !definition.item ||
+    typeof definition.item !== 'object'
+  )
+    reject(400, 'Choose an item to save.')
+  const list = prior[key] || []
+  const item = structuredClone(definition.item)
+  const current = list.find((entry) => entry.id === item.id)
+  if (definition.isNew) {
+    if (current)
+      reject(
+        409,
+        key === 'indicators'
+          ? 'This indicator number is already in use.'
+          : 'This data point code is already in use.',
+      )
+    return { ...prior, [key]: [...list, item] }
+  }
+  if (!current) conflict()
+  let next = item
+  if (rebased) {
+    if (!sameForEditors(current, definition.opened)) conflict()
+    checkEnglishEdits(item, definition.opened)
+    next = withLatestTranslations(item, current)
+  }
+  return {
+    ...prior,
+    [key]: list.map((entry) => (entry.id === next.id ? next : entry)),
+  }
+}
+
+// A new order for one list. It applies only to the order it was made from.
+function withOrder(prior, order) {
+  const key = order?.key
+  if (
+    !['sections', 'questions', 'dataPoints'].includes(key) ||
+    !Array.isArray(order.ids) ||
+    !Array.isArray(order.previous)
+  )
+    reject(400, 'Choose a list to reorder.')
+  const list = prior[key] || []
+  if (!isDeepStrictEqual(list.map((item) => item.id), order.previous))
+    conflict()
+  const byId = new Map(list.map((item) => [item.id, item]))
+  if (
+    order.ids.length !== list.length ||
+    new Set(order.ids).size !== list.length ||
+    order.ids.some((id) => !byId.has(id))
+  )
+    reject(400, 'Choose a list to reorder.')
+  return { ...prior, [key]: order.ids.map((id) => byId.get(id)) }
 }
 function scoped(p, unit) {
   if (publicNumbers.has(p.phone) && !publicNumbers.has(unit.phone)) return false
@@ -532,7 +614,7 @@ async function manage(p, b, cycle) {
                 prop,
                 english,
                 context,
-                text: node[prop]?.[b.locale] ?? dictionary[english] ?? '',
+                text: phraseText({ node, prop, english }, b.locale, dictionary),
                 previousEnglish:
                   item.reviewByPhrase?.[key]?.[b.locale] === 'changed'
                     ? item.reviewByPhrase[key].previousEnglish
@@ -542,10 +624,7 @@ async function manage(p, b, cycle) {
                     ? (node[prop]?.[b.locale] ??
                       dictionary[item.reviewByPhrase[key].previousEnglish])
                     : undefined,
-                status:
-                  item.reviewByPhrase?.[key]?.[b.locale] ||
-                  item.translationStatus?.[b.locale] ||
-                  'draft',
+                status: phraseStatus(item, key, b.locale),
               }),
             ),
           })),
@@ -560,10 +639,43 @@ async function manage(p, b, cycle) {
         items,
       }
     }
-    if (frame.revision !== b.revision) conflict()
     const item =
       translationGroups.includes(b.group) &&
       catalog[b.group]?.find((i) => i.id === b.itemId)
+    if (frame.revision !== b.revision) {
+      // Another session saved this draft after the translator's list was loaded.
+      // The save goes ahead when none of the phrases it touches changed since.
+      const keys = new Set(
+        [
+          ...(Array.isArray(b.changes) ? b.changes : []),
+          ...(Array.isArray(b.reviews) ? b.reviews : []),
+        ].map((entry) => entry?.key),
+      )
+      const phrases = new Map(
+        item ? wordingFields(item).map((f) => [f.key, f]) : [],
+      )
+      const dictionary = item
+        ? (await languagePacks(query, b.locale, catalog.translationReleaseId))[
+            b.locale
+          ] || {}
+        : {}
+      if (
+        !item ||
+        b.status !== undefined ||
+        !keys.size ||
+        [...keys].some(
+          (key) =>
+            !phraseUnchanged(
+              item,
+              phrases.get(key),
+              b.base?.[key],
+              b.locale,
+              dictionary,
+            ),
+        )
+      )
+        conflict()
+    }
     if (
       !item ||
       !Array.isArray(b.changes) ||
@@ -656,7 +768,9 @@ async function manage(p, b, cycle) {
       reject(400, 'Choose the translations to approve.')
     const frame = await loadFrame()
     if (!frame) reject(404, 'Framework was not found.')
-    if (frame.revision !== b.revision) conflict()
+    // After another session saved this draft, each phrase is approved only when
+    // it still has the wording and status the approver saw.
+    const moved = frame.revision !== b.revision
     const catalog = frame.draft || frame.inspection || (await versionCatalog(id, frame.published))
     const packs = await languagePacks(query, b.locale, catalog.translationReleaseId)
     const fieldsOf = new Map()
@@ -668,7 +782,13 @@ async function manage(p, b, cycle) {
       if (item && !fieldsOf.has(item))
         fieldsOf.set(item, new Map(wordingFields(item).map((f) => [f.key, f])))
       const field = item && fieldsOf.get(item).get(phrase.key)
+      if (!field && moved) conflict()
       if (!field) reject(400, 'Select a phrase to approve.')
+      if (
+        moved &&
+        !phraseUnchanged(item, field, phrase.base, b.locale, packs[b.locale] || {})
+      )
+        conflict()
       const ref = JSON.stringify([phrase.group, item.id, field.key])
       if (seen.has(ref)) reject(400, 'Choose each phrase once.')
       seen.add(ref)
@@ -695,9 +815,17 @@ async function manage(p, b, cycle) {
     requireRight(p, 'dataPoints')
     const frame = await loadFrame()
     if (!frame) reject(404, 'Master framework was not found.')
-    if (frame.revision !== b.revision) conflict()
     const prior =
       frame.draft || (await versionCatalog(frame.id, frame.published))
+    // A newer draft conflicts only when someone changed this data point.
+    if (
+      frame.revision !== b.revision &&
+      !sameForEditors(
+        prior.dataPoints?.find((point) => point.id === b.pointId),
+        b.opened,
+      )
+    )
+      conflict()
     frame.draft = deleteProfilePoint(prior, b.pointId)
     validateCatalog(frame.draft, {
       ...prior,
@@ -745,8 +873,19 @@ async function manage(p, b, cycle) {
     const sourceCatalog =
       origin.draft || (await versionCatalog(id, origin.published))
     const sourceItem = sourceCatalog[key].find((item) => item.id === b.item.id)
+    // The master editor's change applies to a newer draft when no one else
+    // changed the same item. Translations saved since are kept.
+    const rebased = masterEdit && origin.revision !== b.revisions?.[origin.id]
+    if (rebased && !(action === 'saveDefinition' && b.isNew)) {
+      if (!sameForEditors(sourceItem, b.opened)) conflict()
+      if (action === 'saveDefinition') checkEnglishEdits(b.item, b.opened)
+    }
+    const edited =
+      rebased && sourceItem && action === 'saveDefinition'
+        ? withLatestTranslations(b.item, sourceItem)
+        : b.item
     if (action === 'saveDefinition' && key === 'questions') {
-      const needs = definitionNeeds(b.isNew ? null : sourceItem, b.item, 'question')
+      const needs = definitionNeeds(b.isNew ? null : sourceItem, edited, 'question')
       requireAll(p, needs.size ? needs : ['frameworks'])
     }
     const assignments = []
@@ -791,7 +930,8 @@ async function manage(p, b, cycle) {
         share = false
       }
       if (f.id !== id && wanted === belongs && !share) continue
-      if (f.revision !== b.revisions?.[f.id]) conflict()
+      if (f.revision !== b.revisions?.[f.id] && !(rebased && f.id === id))
+        conflict()
       let draft
       if (action === 'deleteQuestion') {
         if (!prior) reject(404, 'Question was not found.')
@@ -830,8 +970,8 @@ async function manage(p, b, cycle) {
       } else {
         if (f.id === id && !b.isNew && !prior)
           reject(404, 'Definition was not found.')
-        if (f.id === id) checkEnglishEdits(b.item, prior)
-        let entry = f.id === id ? structuredClone(b.item) : prior
+        if (f.id === id) checkEnglishEdits(edited, prior)
+        let entry = f.id === id ? structuredClone(edited) : prior
         if (f.id !== id && (share || !prior))
           entry = sharedQuestion(b.item, prior)
         entry = { ...entry, categoryEnabled: wanted }
@@ -921,6 +1061,8 @@ async function manage(p, b, cycle) {
           entry:
             origin.draft[key].find((item) => item.id === b.item.id) || null,
           revision: origin.revision + 1,
+          // Saved onto a newer draft, so the editor reloads it in full.
+          rebased,
           audit: origin.audit.at(-1),
           // A moved question changes the order of questions, so the editor reloads.
           moved: Boolean(sourceItem && key === 'questions' && sourceItem.section !== b.item.section),
@@ -967,21 +1109,32 @@ async function manage(p, b, cycle) {
       )
       return { ok: true }
     }
-    if (f.revision !== b.revision) conflict()
+    // One item or one list order is put into the latest draft, so a save made
+    // elsewhere in the meantime, such as a translation, does not stop it.
+    const itemSave =
+      action === 'saveConfig' &&
+      (b.definition !== undefined || b.order !== undefined)
+    if (f.revision !== b.revision && !itemSave) conflict()
     const newDefinitions = []
     if (action === 'saveConfig') {
       const prior = f.draft || (await versionCatalog(f.id, f.published))
-      const needs = catalogNeeds(prior, b.catalog)
+      const catalog =
+        b.definition !== undefined
+          ? withDefinition(prior, b.definition, f.revision !== b.revision)
+          : b.order !== undefined
+            ? withOrder(prior, b.order)
+            : b.catalog
+      const needs = catalogNeeds(prior, catalog)
       requireAll(p, needs.size ? needs : ['frameworks'])
-      validateCatalog(b.catalog, prior, false, await removableChoices(b.catalog, prior))
-      checkEnglishEdits(b.catalog, prior)
-      if (b.catalog.translationReleaseId !== prior.translationReleaseId)
+      validateCatalog(catalog, prior, false, await removableChoices(catalog, prior))
+      checkEnglishEdits(catalog, prior)
+      if (catalog.translationReleaseId !== prior.translationReleaseId)
         reject(403, 'Keep the translation version assigned to this framework.')
       for (const group of translationGroups) {
         const previous = new Map(
           (prior[group] || []).map((item) => [item.id, item]),
         )
-        for (const item of b.catalog[group] || []) {
+        for (const item of catalog[group] || []) {
           trackEnglishChanges(item, previous.get(item.id))
           if (!['questions', 'indicators', 'sections'].includes(group)) continue
           const kind = {
@@ -1005,7 +1158,7 @@ async function manage(p, b, cycle) {
             newDefinitions.push({ kind, item, renumber: true })
         }
       }
-      f.draft = b.catalog
+      f.draft = catalog
     } else if (action === 'restoreConfig') {
       const restored =
         Number.isSafeInteger(b.version) &&
@@ -1250,6 +1403,25 @@ async function manage(p, b, cycle) {
     }
   }
   reject(403, 'This action is unavailable for your role.')
+}
+// Draft edits are checked against the draft read in the same request. One that
+// loses a race with another save is checked and applied again on the newer draft.
+const draftEdits = new Set([
+  'saveConfig',
+  'saveMasterDefinition',
+  'deleteMasterQuestion',
+  'deleteMasterDataPoint',
+  'saveTranslation',
+  'approveTranslations',
+])
+async function manageDraftEdit(p, b) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await manage(p, b)
+    } catch (error) {
+      if (!error.draftRace || attempt === 3) throw error
+    }
+  }
 }
 export async function workspace(p, b) {
   // Grants stored before the 'configure' split are read as its replacements.
@@ -1535,7 +1707,7 @@ export async function workspace(p, b) {
     'exportReport',
   ]
   if (p.role !== 'convenor' && !cycleActions.includes(b.action))
-    return manage(p, b)
+    return draftEdits.has(b.action) ? manageDraftEdit(p, b) : manage(p, b)
   const cycles = await listCycles(
     p.role !== 'convenor' && permitsAny(p, editRights),
   )
