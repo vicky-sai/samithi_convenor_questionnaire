@@ -3,7 +3,7 @@ import { masterFrameworkId } from './data/cycle-questionnaire.js'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { adminPermissions } from './data/permissions.js'
 import { memberIdentifier } from './data/sai-access.js'
-import { api, selectAccessMode } from './api.js'
+import { api, onMaintenance, selectAccessMode } from './api.js'
 import { useAnswerQueue } from './useAnswerQueue.js'
 import { QuestionLanguage } from './QuestionLanguage.jsx'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -82,7 +82,9 @@ export default function App() {
     [workspace, setWorkspace] = useState(null),
     [method, setMethod] = useState('otp'),
     [invalidEdit, setInvalidEdit] = useState(false),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    // Set when another system administrator holds maintenance mode: offers to take it over.
+    [takeOver, setTakeOver] = useState(null)
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
@@ -116,7 +118,12 @@ export default function App() {
       ? { ...current, jurisdictions: scope.jurisdictions, scopeLabel: scope.scopeLabel }
       : current)
   }, [])
+  useEffect(() => {
+    onMaintenance((maintenance) => setTakeOver(maintenance.takeOver ? maintenance : null))
+    return () => onMaintenance(null)
+  }, [])
   function enter(state) {
+    setTakeOver(null)
     setProfile(state.profile)
     selectAccessMode(state.accessMode)
     setWorkspace(state)
@@ -257,6 +264,7 @@ export default function App() {
         sessionStorage.removeItem('sdf-cycle-selection')
       } catch {}
       selectAccessMode(null)
+      setTakeOver(null)
       setProfile(null)
       setSavedAssessment(null)
       setWorkspace(null)
@@ -264,6 +272,14 @@ export default function App() {
       setCredential('')
       setChallenge('')
       setPage('welcome')
+    })
+  // Another system administrator holds maintenance mode: take it over, or switch it off.
+  const changeMaintenance = (mode) =>
+    run(async () => {
+      await api('maintenance', { mode })
+      setTakeOver(null)
+      // Answers not yet saved stay on the page, and Retry save sends them.
+      if (!dirty) enter(await api('state'))
     })
   const cycleApi = (action, data = {}) =>
     api(action, { cycleId: workspace.cycle?.id, editionId: workspace.selectedEditionId, level: workspace.frameworkLevel, ...data })
@@ -460,6 +476,27 @@ export default function App() {
             <button aria-label="Dismiss message" onClick={() => setError('')}>
               ×
             </button>
+          </div>
+        )}
+        {takeOver && (
+          <div className="notice sdf-maintenance" role="status">
+            <p>
+              {takeOver.by} switched on maintenance mode, so only they can use the portal. As a system administrator,
+              you can take it over, or switch it off for everyone.
+            </p>
+            <div className="sdf-maintenance-actions">
+              <button type="button" className="secondary" disabled={busy} onClick={() => changeMaintenance('takeOver')}>
+                Take over maintenance mode
+              </button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => changeMaintenance('off')}>
+                Switch off maintenance mode
+              </button>
+            </div>
+          </div>
+        )}
+        {!takeOver && workspace?.maintenance?.mine && (
+          <div className="notice sdf-maintenance" role="status">
+            <p>Maintenance mode is on. Only you can use the portal until you switch it off under Settings.</p>
           </div>
         )}
         {cardPage && (
@@ -665,6 +702,7 @@ export default function App() {
             legacyCycleSelector={renderCycleSelector(true)}
             onCycleSaved={cycleSaved}
             onQuestionSaved={questionSaved}
+            onMaintenance={(maintenance) => setWorkspace((current) => current && { ...current, maintenance })}
             refresh={async (editionId = workspace.selectedEditionId, level = workspace.frameworkLevel) =>
               setWorkspace(await cycleApi('state', { editionId, level }))}
           />

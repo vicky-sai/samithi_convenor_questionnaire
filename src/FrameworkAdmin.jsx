@@ -2347,6 +2347,7 @@ export function FrameworkAdmin({
   legacyCycleSelector,
   onCycleSaved,
   onQuestionSaved,
+  onMaintenance,
 }) {
   const rights = state.rights || []
   const can = (right) => rights.includes(right)
@@ -2390,7 +2391,8 @@ export function FrameworkAdmin({
       show: (state.profile?.role === 'admin' && can('cycles')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
-    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') },
+    // System administrators also find maintenance mode here.
+    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') || !!state.maintenance },
   ].filter((t) => t.show)
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
@@ -3119,7 +3121,9 @@ export function FrameworkAdmin({
       )}
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
-      {tab === 'settings' && <PortalSettings api={api} />}
+      {tab === 'settings' && (
+        <PortalSettings api={api} settings={can('settings')} maintenance={state.maintenance} onMaintenance={onMaintenance} />
+      )}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} configure={can('cycles')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}

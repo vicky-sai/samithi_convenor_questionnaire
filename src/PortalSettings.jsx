@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { responseLevels, responseLevelNames } from './data/settings.js'
+import { maintenanceNoteLimit } from './data/maintenance.js'
+import { useConfirmation } from './Confirmation.jsx'
 
 const levelOptions = (text) => responseLevels.map((level) => [level, responseLevelNames[level] + ' viewers ' + text])
 
@@ -44,7 +46,77 @@ const sections = [
   },
 ]
 
-export function PortalSettings({ api }) {
+// Maintenance mode, for system administrators only. While it is on, only the one who
+// switched it on uses the portal.
+function MaintenanceMode({ api, maintenance, onChange }) {
+  const ask = useConfirmation()
+  const [note, setNote] = useState(maintenance.note)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const typed = note.replace(/\s+/g, ' ').trim()
+
+  async function change(mode) {
+    if (mode === 'on' && !(await ask(
+      'Switch on maintenance mode?',
+      'Only you will be able to use the portal. Everyone else will be told it is closed for maintenance ' +
+        'when they sign in or on their next action.',
+      'Switch on',
+    ))) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api('maintenance', { mode, ...(mode !== 'off' && { note }) })
+      onChange(result)
+      setNote(result.note)
+      setNotice(mode === 'on' ? 'Maintenance mode is on.' : mode === 'off' ? 'Maintenance mode is off.' : 'Note saved.')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="fa-stack">
+      <fieldset className="fa-checks" disabled={busy || !maintenance.ready}>
+        <legend>Maintenance mode</legend>
+        <small>
+          For deployments and other work that needs the portal to itself. While it is on, only you can use the portal.
+          Everyone else, including other administrators, translators, convenors and office bearers, is told “The portal is
+          closed for maintenance” with your note when they sign in or on their next action. Answers they have not saved
+          stay on their page. Another system administrator can sign in to take it over or switch it off.
+        </small>
+        {!maintenance.ready && <p className="fa-note">Apply database migration 024 before using maintenance mode.</p>}
+        <p><strong>{maintenance.on ? 'On. Only you can use the portal.' : 'Off.'}</strong></p>
+        <label className="fa-field">
+          Note for everyone else (optional)
+          <input value={note} maxLength={maintenanceNoteLimit} placeholder="Back by 6 pm"
+            onChange={(e) => {
+              setNote(e.target.value)
+              setNotice('')
+            }} />
+        </label>
+        <div className="fa-actions">
+          {maintenance.on ? (
+            <>
+              <button type="button" className="primary" onClick={() => change('off')}>Switch off maintenance mode</button>
+              {typed !== maintenance.note && (
+                <button type="button" className="fa-action" onClick={() => change('note')}>Save note</button>
+              )}
+            </>
+          ) : (
+            <button type="button" className="primary" onClick={() => change('on')}>Switch on maintenance mode</button>
+          )}
+        </div>
+      </fieldset>
+      {error && <p className="fa-error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </div>
+  )
+}
+
+export function PortalSettings({ api, settings: allowed = true, maintenance, onMaintenance }) {
   const [view, setView] = useState(null)
   const [values, setValues] = useState(null)
   const [busy, setBusy] = useState(true)
@@ -53,6 +125,7 @@ export function PortalSettings({ api }) {
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
+    if (!allowed) return
     let active = true
     setBusy(true)
     setError('')
@@ -93,6 +166,7 @@ export function PortalSettings({ api }) {
   return (
     <section className="org-card">
       <h2>Settings</h2>
+      {maintenance && <MaintenanceMode api={api} maintenance={maintenance} onChange={onMaintenance} />}
       {view && !view.ready && (
         <p className="fa-note">Apply database migration 024 before changing settings. Until then, every setting keeps its default.</p>
       )}

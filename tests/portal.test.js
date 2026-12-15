@@ -164,6 +164,76 @@ test('system administrator requires the configured password and a password sign-
   assert.equal((await call('state', {}, session)).statusCode, 200)
 })
 
+test('maintenance mode leaves the portal to the system administrator who switched it on', async () => {
+  const admin = await login('9000000109')
+  const convenor = await login('9000000101')
+  const editor = await login('9000000107', true)
+  const usual = (await convenor('state')).statusCode
+  // Only system administrators can switch it.
+  assert.equal((await convenor('maintenance', { mode: 'on' })).statusCode, 403)
+  assert.equal((await editor('maintenance', { mode: 'on' })).statusCode, 403)
+  assert.deepEqual((await admin('state')).body.maintenance, { on: false, mine: false, note: '', ready: true })
+  assert.equal((await admin('maintenance', { mode: 'on', note: 'x'.repeat(201) })).statusCode, 400)
+  const on = await admin('maintenance', { mode: 'on', note: ' Back by\n6 pm ' })
+  assert.equal(on.statusCode, 200, on.body.error)
+  assert.deepEqual(on.body, { on: true, mine: true, note: 'Back by 6 pm', ready: true })
+  const listed = process.env.SYSTEM_ADMIN_PHONES
+  try {
+    const own = await admin('state')
+    assert.equal(own.statusCode, 200, own.body.error)
+    assert.equal(own.body.maintenance.mine, true)
+    // Everyone else is refused at sign-in and on their next request, with the note.
+    for (const refused of [
+      await convenor('state'),
+      await editor('state'),
+      await call('requestOtp', { phone: '9000000101' }),
+      await call('requestOtp', { phone: '123456' }),
+      await call('verifyOtp', { challenge: 'none', otp: '123456' }),
+    ]) {
+      assert.equal(refused.statusCode, 503)
+      assert.equal(refused.body.error, 'The portal is closed for maintenance. Back by 6 pm')
+      assert.deepEqual(refused.body.maintenance, { note: 'Back by 6 pm' })
+    }
+    // Another system administrator can sign in, and is offered to take over or switch it off.
+    process.env.SYSTEM_ADMIN_PHONES = listed + ',9000000107'
+    const second = await login('9000000107')
+    const offered = await second('state')
+    assert.equal(offered.statusCode, 503)
+    assert.equal(offered.body.maintenance.takeOver, true)
+    assert.equal(typeof offered.body.maintenance.by, 'string')
+    const request = await call('requestOtp', { phone: '9000000107' })
+    const signed = await call('verifyPassword', {
+      challenge: request.body.challenge, password: process.env.ADMIN_PASSWORD, includeWorkspace: true,
+    })
+    assert.equal(signed.statusCode, 200, signed.body.error)
+    assert.equal(signed.body.workspace, undefined)
+    assert.equal((await second('maintenance', { mode: 'note', note: 'Mine' })).statusCode, 409)
+    assert.equal((await second('maintenance', { mode: 'on' })).statusCode, 409)
+    const taken = await second('maintenance', { mode: 'takeOver' })
+    assert.equal(taken.statusCode, 200, taken.body.error)
+    assert.deepEqual(taken.body, { on: true, mine: true, note: 'Back by 6 pm', ready: true })
+    assert.equal((await second('state')).statusCode, 200)
+    const first = await admin('state')
+    assert.equal(first.statusCode, 503)
+    assert.equal(first.body.maintenance.takeOver, true)
+    // Any system administrator can switch it off.
+    const off = await admin('maintenance', { mode: 'off' })
+    assert.equal(off.statusCode, 200, off.body.error)
+    assert.deepEqual(off.body, { on: false, mine: false, note: '', ready: true })
+  } finally {
+    process.env.SYSTEM_ADMIN_PHONES = listed
+    await admin('maintenance', { mode: 'off' })
+  }
+  assert.equal((await convenor('state')).statusCode, usual)
+  assert.equal((await editor('state')).statusCode, 200)
+  const { body } = await admin('portalSettings')
+  assert.deepEqual(body.history.slice(0, 3).map((h) => h.detail), [
+    'Maintenance mode switched off',
+    'Maintenance mode taken over',
+    'Maintenance mode switched on · Note: Back by 6 pm',
+  ])
+})
+
 test('the demo Sai Connect sign-in is no longer offered', async () => {
   // Three-digit review IDs are not member identifiers.
   assert.equal((await call('requestOtp', { phone: '102' })).statusCode, 400)
