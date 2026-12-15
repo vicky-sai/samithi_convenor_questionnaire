@@ -1747,10 +1747,8 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
   padding: 0;
   font-weight: 600;
 }
-.cp-choice label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+.cp-choice .fa-tick {
+  font-size: 1rem;
 }
 .cp-period {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1788,23 +1786,29 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
 .cp-results small {
   color: var(--fa-muted);
 }
-.cp-phone {
+/* The phone keeps a real screen size (390 × 844) and is scaled as a whole to fit. */
+.cp-phone-slot {
+  position: relative;
   flex: 0 0 auto;
+}
+.cp-phone {
+  position: absolute;
+  top: 0;
+  left: 0;
   box-sizing: border-box;
-  width: 395px;
-  max-width: 100%;
-  height: min(780px, calc(100dvh - 10rem));
-  min-height: 28rem;
-  border: 10px solid #241d2b;
-  border-radius: 36px;
+  width: 414px;
+  height: 868px;
+  border: 12px solid #241d2b;
+  border-radius: 48px;
   overflow: hidden;
   background: #fff;
   box-shadow: 0 18px 40px rgb(36 22 52 / 22%);
+  transform-origin: top left;
 }
 .cp-phone iframe {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 390px;
+  height: 844px;
   border: 0;
 }
 /* The question editor with its phone preview beside it. */
@@ -1828,8 +1832,9 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
   border-inline-start: 1px solid var(--fa-stroke);
   background: #faf8fc;
 }
-.fa-phone-column .cp-phone {
-  height: min(720px, calc(100dvh - 14rem));
+/* Beside the editor the phone comes first, so it can use the column's height. */
+.fa-phone-column .cp-controls {
+  order: 1;
 }
 @media (max-width: 62rem) {
   .fa-dialog.fa-drawer.fa-with-phone[open] {
