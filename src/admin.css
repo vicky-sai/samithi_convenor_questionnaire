@@ -1846,3 +1846,18 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
     border-top: 1px solid var(--fa-stroke);
   }
 }
+/* Where a question, field or choice is used, each place a link that opens it. */
+.fa-used-by { display: grid; gap: 4px; }
+.fa-used-by ul { margin: 0; padding-left: 1.1rem; }
+.fa-used-by button {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--fa-accent);
+  font: inherit;
+  font-size: .875rem;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}

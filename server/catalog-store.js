@@ -20,17 +20,22 @@ export function entityCode(questionId, steps) {
   )
 }
 
-// The removed choices (from removedChoices) that some non-draft version of any
-// framework contains. Submitted answers and cycles may refer to those.
-export async function publishedChoices(q, removed) {
+// The removed choices and fields (from removedChoices and removedFields) that a non-draft
+// version of the framework contains. Submitted answers and cycles may refer to those.
+// Item codes are shared between frameworks: a draft copied from another level's framework
+// has that framework's codes, which its own versions do not publish.
+export async function publishedChoices(q, removed, framework) {
   if (!removed.length) return new Set()
   const codes = removed.map((r) => entityCode(r.owner.id, r.steps))
+  const types = [...new Set(removed.map((r) => (r.steps.at(-1)[0] === 'field' ? 'FIELD' : 'OPTION')))]
   const rows = await q(
     `SELECT DISTINCT m.code FROM master_entity m
     JOIN version_definition d ON d.entity_id=m.id
     JOIN framework_version v ON v.id=d.version_id
-    WHERE m.entity_type='OPTION' AND v.status<>'DRAFT' AND m.code IN (${codes.map(() => '?').join(',')})`,
-    codes,
+    JOIN framework f ON f.id=v.framework_id
+    WHERE m.entity_type IN (${types.map(() => '?').join(',')}) AND v.status<>'DRAFT' AND f.code=?
+      AND m.code IN (${codes.map(() => '?').join(',')})`,
+    [...types, framework, ...codes],
   )
   const found = new Set(rows.map((row) => row.code))
   return new Set(removed.filter((r, i) => found.has(codes[i])).map((r) => r.path))

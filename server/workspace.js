@@ -23,7 +23,6 @@ import {
 } from './organisation-snapshot.js'
 import { formSummaries, readForms, saveForm } from './form-store.js'
 import { displayCode } from '../src/data/definition-codes.js'
-import { limitQuestions } from '../src/data/answer-limits.js'
 import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
@@ -60,7 +59,8 @@ import {
 import { listCycles, saveCycle, extendCycleClose, setCycleActive, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
-import { choiceName, removedChoiceUse, removedChoices, validId, validateCatalog } from './definitions.js'
+import { removedChoices, removedFields, removedItemUse, removedName, validId, validateCatalog } from './definitions.js'
+import { targetUses, usesSentence } from '../src/data/dependencies.js'
 import {
   bindSources,
   label,
@@ -112,17 +112,18 @@ function requireAny(p, rights) {
 function requireAll(p, needs) {
   for (const right of needs) requireRight(p, right)
 }
-// A saved answer choice can be removed only while no published version has it and
-// nothing in the draft refers to it. Returns the paths validateCatalog may let go.
-async function removableChoices(next, prior) {
-  const removed = removedChoices(next, prior)
+// A saved answer choice or field can be removed only while no published version of the
+// framework has it and nothing in the draft uses it. Returns the paths validateCatalog may
+// let go.
+async function removableItems(next, prior, framework) {
+  const removed = [...removedChoices(next, prior), ...removedFields(next, prior)]
   if (!removed.length) return new Set()
-  const published = await publishedChoices(query, removed)
+  const published = await publishedChoices(query, removed, framework)
   const kept = removed.find((r) => published.has(r.path))
   if (kept)
-    reject(400, `${choiceName(kept)} is in a published version, so it cannot be removed. ` +
-      'Untick Active in its choice settings to hide it instead.')
-  const use = removedChoiceUse(next, prior, removed)
+    reject(400, `${removedName(kept)} is in a published version, so it cannot be removed. ` +
+      (kept.option ? 'Untick Active in its choice settings to hide it instead.' : 'Answers may use it.'))
+  const use = removedItemUse(next, prior, removed)
   if (use) reject(400, use)
   return new Set(removed.map((r) => r.path))
 }
@@ -1003,37 +1004,14 @@ async function manage(p, b, cycle) {
       let draft
       if (action === 'deleteQuestion') {
         if (!prior) reject(404, 'Question was not found.')
-        if (
-          c.indicators.some((i) => i.questions.includes(prior.id)) ||
-          c.questions.some(
-            (q) =>
-              q.id !== prior.id && q.indicator?.questions.includes(prior.id),
-          )
-        )
-          reject(
-            400,
-            'Remove the indicator link before deleting ' + prior.id + '.',
-          )
-        const dependent = c.questions.find(
-          (q) =>
-            q.id !== prior.id &&
-            ([...(q.maxFields || []), q.maxField, ...(q.totalOf || [])].includes(
-              prior.id,
-            ) || limitQuestions(q).has(prior.id)),
-        )
-        if (dependent)
-          reject(
-            400,
-            'Remove the reference from ' +
-              dependent.id +
-              ' before deleting ' +
-              prior.id +
-              '.',
-          )
         draft = {
           ...c,
           questions: c.questions.filter((q) => q.id !== prior.id),
         }
+        // Every use of the question: indicator evidence, limits, display conditions,
+        // assessment rules and data point calculations.
+        const uses = targetUses({ question: prior.id }, draft, c, draft)
+        if (uses.length) reject(400, usesSentence(displayCode(prior), uses))
         validateCatalog(draft, { ...c, questions: draft.questions })
       } else {
         if (f.id === id && !b.isNew && !prior)
@@ -1070,7 +1048,7 @@ async function manage(p, b, cycle) {
               ? c[key].map((v) => (v.id === entry.id ? entry : v))
               : [...c[key], entry],
         }
-        const removable = await removableChoices(draft, c)
+        const removable = await removableItems(draft, c, f.id)
         try {
           validateCatalog(draft, c, false, removable)
         } catch (e) {
@@ -1194,7 +1172,7 @@ async function manage(p, b, cycle) {
             : b.catalog
       const needs = catalogNeeds(prior, catalog)
       requireAll(p, needs.size ? needs : ['frameworks'])
-      validateCatalog(catalog, prior, false, await removableChoices(catalog, prior))
+      validateCatalog(catalog, prior, false, await removableItems(catalog, prior, f.id))
       checkEnglishEdits(catalog, prior)
       if (catalog.translationReleaseId !== prior.translationReleaseId)
         reject(403, 'Keep the translation version assigned to this framework.')
