@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
-export function SidePanel({ title, onClose, action, children, dismissOnBackdrop = false }) {
+export function SidePanel({ title, onClose, action, children, dismissOnBackdrop = false, className = '' }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const dialog = ref.current
@@ -11,7 +11,7 @@ export function SidePanel({ title, onClose, action, children, dismissOnBackdrop 
   return (
     <dialog
       ref={ref}
-      className="fa-dialog fa-drawer"
+      className={className ? 'fa-dialog fa-drawer ' + className : 'fa-dialog fa-drawer'}
       aria-label={title}
       onClick={(event) => {
         if (!dismissOnBackdrop || event.target !== event.currentTarget) return

@@ -2369,9 +2369,22 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
     })
   })
   assert.equal((await demo('previewSaiConnect')).statusCode, 403)
-  const preview = await admin('previewSaiConnect', { cycleId: 'initial' })
+  // The preview needs a chosen Samithi and a confirmed period, not a cycle.
+  assert.equal((await admin('previewSaiConnect', { cycleId: 'initial' })).statusCode, 400)
+  assert.equal(
+    (await admin('previewSaiConnect', { samithiId: '3912', from: '2026-03-31', to: '2025-04-01' })).statusCode,
+    400,
+  )
+  assert.equal((await admin('previewUnits', { search: 'a' })).statusCode, 400)
+  const units = await admin('previewUnits', { search: 'Mapped' })
+  assert.equal(units.statusCode, 200, units.body.error)
+  assert.ok(Array.isArray(units.body.units))
+  const preview = await admin('previewSaiConnect', { samithiId: '3912', from: '2025-04-01', to: '2026-03-31' })
   assert.equal(preview.statusCode, 200, preview.body.error)
   assert.ok(requested.includes('/api/v1/samithis/3912/profile'))
+  assert.equal(preview.body.unit.samithi, 'Mapped unit')
+  assert.equal(preview.body.unit.category, 'samithi')
+  assert.equal(preview.body.source.period.from, '2025-04-01')
   assert.equal(preview.body.source.data.membership.gentsSenior, 0)
   assert.equal(preview.body.source.data.activityMasters.spiritual[0].id, '10')
   assert.ok(!JSON.stringify(preview.body).includes('88222'))

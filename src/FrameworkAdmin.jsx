@@ -12,14 +12,13 @@ import {
   suggestedNumber,
 } from './data/definition-codes.js'
 import { selectionInstruction } from './data/selection-instruction.js'
-import { earlierLimits, limitQuestions } from './data/answer-limits.js'
+import { earlierLimits } from './data/answer-limits.js'
 import { englishCopy } from './data/translation-text.js'
 import { Translations } from './Translations.jsx'
 import { GradationAdmin } from './GradationAdmin.jsx'
 import { PermissionList } from './PermissionList.jsx'
 import { grants as roleDefaults, allowedRights, canEditTranslations } from './data/roles.js'
-import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
-import { createPortal } from 'react-dom'
+import { useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ArchiveRestore,
@@ -42,35 +41,30 @@ import {
   Users,
   Languages,
   Settings,
+  Smartphone,
 } from 'lucide-react'
+import { ConvenorPreview } from './ConvenorPreview.jsx'
 import { TranslationLanguages } from './TranslationLanguages.jsx'
-import { languages } from './data/catalog.js'
 import {
   label as title,
-  issue, matches,
+  matches,
   choiceLayout,
   pathValue,
   sourcePathKeys,
   sectionTitle,
   visible,
-  bindSources,
-  sampleSource,
-  materialize,
-  sourceLocked,
-  startingRecords,
   totalAvailable,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { defaultIndicatorSettings } from './data/cycle-questionnaire.js'
 import { IntegrationSettings } from './IntegrationSettings.jsx'
-import { ChoiceListPicker, ChoiceListProvider, useListPreview } from './ChoiceListPicker.jsx'
-import { usesChoiceList } from './data/choice-lists.js'
+import { ChoiceListPicker, ChoiceListProvider } from './ChoiceListPicker.jsx'
 import { PortalSettings } from './PortalSettings.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SubmissionHistory } from './SubmissionHistory.jsx'
 import { CycleAdmin } from './CycleAdmin.jsx'
-import { FieldEditor, QuestionGuidance } from './Fields.jsx'
+import { FieldEditor } from './Fields.jsx'
 import './admin.css'
 
 const actionNames = {
@@ -233,19 +227,6 @@ function Select({ value, options, onChange, ...props }) {
         </option>
       ))}
     </select>
-  )
-}
-function LocaleSelector({ locale, setLocale }) {
-  return (
-    <Field label="Preview language">
-      <select value={locale} onChange={(e) => setLocale(e.target.value)}>
-        {languages.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name} · {l.english}
-          </option>
-        ))}
-      </select>
-    </Field>
   )
 }
 function LocalText({
@@ -1647,7 +1628,11 @@ function DefinitionEditor({ editor, setEditor }) {
         preceding={preceding} siblings={preceding} earlier={preceding}
         points={(catalog.dataPoints || []).filter(p=>!p.calculation)}
       />
-      <AnswerPreview question={item} catalog={catalog} preceding={preceding} />
+      {editor.mode === 'definition' && editor.kind === 'question' && !editor.phone && (
+        <Action icon={Smartphone} onClick={() => setEditor((e) => ({ ...e, phone: true }))}>
+          Preview on a phone
+        </Action>
+      )}
       {item.unknown && (
         <LocalText record={item} prop="unknownLabel" label="Unknown answer label" locale={locale} change={change} />
       )}
@@ -1708,71 +1693,7 @@ function DefinitionEditor({ editor, setEditor }) {
     />
   )
 }
-// Sample answers persist while the editor stays open; the preview is computed
-// only while its panel is shown, so many closed previews in a list cost nothing.
-function AnswerPreview({ question, catalog, preceding, label = 'Preview answer', ariaLabel, icon }) {
-  const [answers, setAnswers] = useState({})
-  const [source, setSource] = useState(sampleSource)
-  const [open, setOpen] = useState(false)
-  const [check, setCheck] = useState(false)
-  return <>
-    <Action icon={icon} aria-label={ariaLabel} onClick={() => setOpen(true)}>{label}</Action>
-    {open && createPortal(<AnswerPreviewPanel question={question} catalog={catalog} preceding={preceding}
-      answers={answers} setAnswers={setAnswers} source={source} setSource={setSource}
-      check={check} setCheck={setCheck} onClose={() => setOpen(false)} />, document.body)}
-  </>
-}
-function AnswerPreviewPanel({ question, catalog, preceding, answers, setAnswers, source: sample, setSource, check, setCheck, onClose }) {
-  const { source, note } = useListPreview(usesChoiceList([question]), sample)
-  const bound = bindSources({ ...catalog, questions: [...preceding, question] }, source)
-  const q = bound.questions.find(f => f.id === question.id) || question
-  // The earlier questions this one's limits read, including those its fields read.
-  const references = limitQuestions(q)
-  function includeCondition(condition) {
-    if (!condition) return
-    if (condition.id) references.add(condition.id)
-    for (const child of condition.any || condition.all || []) includeCondition(child)
-  }
-  includeCondition(q.when)
-  const dependencies = bound.questions.filter(f => references.has(f.id))
-  const sampleValue = f => materialize(f, answers[f.id], source, answers)
-  const values = Object.fromEntries(dependencies.map(f => [f.id,sampleValue(f)]))
-  const shown = matches(q.when, values, source)
-  return <SidePanel title="Preview answer" onClose={onClose}>
-      <div className="fa-dialog-body fa-stack">
-        {catalog.dataPoints?.length > 0 && <details><summary>Sample Sai Connect data</summary>
-          <SampleData catalog={catalog} source={sample} change={setSource} question={question} /></details>}
-        {note && <small role="status">{note}</small>}
-        {dependencies.map(f => <div key={f.id} className="fa-field"><strong>{title(f.label)}</strong>
-          <FieldEditor q={f} source={source} value={sampleValue(f)} siblings={answers} definitions={preceding}
-            change={v => setAnswers({ ...answers, [f.id]:v })} /></div>)}
-        <strong>{title(q.label)}</strong>
-        {shown ? <><QuestionGuidance q={q}/>
-          <FieldEditor q={q} source={source} value={sampleValue(q)} siblings={values} definitions={preceding}
-            validate complete={check} change={v => setAnswers({ ...answers, [q.id]:v })} pageRecords />
-          <Action onClick={() => setCheck(true)}>Check response</Action>
-          {check && !issue(q,sampleValue(q),source,values,true,{ answers: values, questions: preceding }) && <small role="status">Response accepted.</small>}
-        </> : <small role="status">This question is hidden for these sample answers.</small>}
-        <Action onClick={() => { setAnswers({}); setSource(sampleSource()); setCheck(false) }}>Reset preview</Action>
-      </div>
-    </SidePanel>
-}
-function Preview({ catalog, loadLive }) {
-  const [locale, setLocale] = useState('en')
-  return (
-    <div className="fa-stack">
-      <LocaleSelector locale={locale} setLocale={setLocale} />
-      <QuestionLanguage locale={locale} release={catalog.translationReleaseId}>
-        <PreviewQuestions
-          catalog={catalog}
-          locale={locale}
-          loadLive={loadLive}
-        />
-      </QuestionLanguage>
-    </div>
-  )
-}
-// Preview answer passes the question being previewed, so its sample rows are
+// A question's phone preview passes the question, so its sample rows are
 // entered with that question's own fields.
 function SampleData({ catalog, source, change, question }) {
   const points = catalog.dataPoints || []
@@ -1860,120 +1781,6 @@ function SampleData({ catalog, source, change, question }) {
     </div>
   )
 }
-function PreviewQuestions({ catalog, locale, loadLive }) {
-  const dictionary = useQuestionDictionary()
-  const [index, setIndex] = useState(0)
-  const [recordPage, setRecordPage] = useState(0)
-  const [answers, setAnswers] = useState({})
-  const [source, setSource] = useState(sampleSource)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  async function previewLive() {
-    setError('')
-    setLoading(true)
-    try {
-      const { source } = await loadLive()
-      setSource(source)
-      setAnswers({})
-      setIndex(0)
-      setRecordPage(0)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-  const listed = useListPreview(usesChoiceList(catalog.questions), source)
-  const list = visible(bindSources(catalog, listed.source), answers, listed.source)
-  const position = Math.max(0, Math.min(index, list.length - 1))
-  const q = list[position]
-  // As in the convenor form, a list shows one record per screen and Previous
-  // and Next move between its records before moving between questions.
-  const value = q && materialize(q, answers[q.id], listed.source)
-  const paging = q?.type === 'records' && !value?.unknown && !value?.notApplicable &&
-    !sourceLocked(q, listed.source)
-  const records = paging ? (Array.isArray(value) ? value : startingRecords(q, listed.source)) : []
-  const record = Math.max(0, Math.min(recordPage, records.length - 1))
-  const show = (next) => { setIndex(next); setRecordPage(0) }
-  return (
-    <div className="fa-stack">
-      <p className="fa-note">Preview responses stay in this window.</p>
-      {loadLive && (
-        <div className="fa-line">
-          {!source.sample ? (
-            <>
-              <strong>Sai Connect · Samithi 3912</strong>
-              <Action
-                onClick={() => {
-                  setSource(sampleSource())
-                  setAnswers({})
-                }}
-              >
-                Use sample data
-              </Action>
-            </>
-          ) : (
-            <Action disabled={loading} onClick={previewLive}>
-              {loading
-                ? 'Loading unit profile…'
-                : 'Load Sai Connect data for Samithi 3912'}
-            </Action>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="fa-error">
-          {error}
-        </p>
-      )}
-      {source.sample && (
-        <details className="fa-disclosure">
-          <summary>Try sample Sai Connect information</summary>
-          <SampleData catalog={catalog} source={source} change={setSource} />
-        </details>
-      )}
-      {listed.note && <small role="status">{listed.note}</small>}
-      {q ? (
-        <>
-          <span className="fa-kicker">
-            {sectionTitle(
-              catalog.sections.find((s) => s.id === q.section),
-              locale,
-              dictionary,
-            )}{' '}
-            · {position + 1} of {list.length}
-          </span>
-          <h3>{title(q.label, locale, dictionary)}</h3>
-          <QuestionGuidance q={q} lang={locale} />
-          <FieldEditor
-            key={q.id}
-            q={q}
-            lang={locale}
-            value={value}
-            change={(v) => setAnswers({ ...answers, [q.id]: v })}
-            source={listed.source}
-            recordPage={paging ? record : undefined}
-            onRecordPage={paging ? setRecordPage : undefined}
-          />
-          <div className="fa-line">
-            <Action disabled={!position && !(paging && record > 0)}
-              onClick={() => paging && record > 0 ? setRecordPage(record - 1) : show(position - 1)}>
-              Previous
-            </Action>
-            <Action
-              disabled={position === list.length - 1 && !(paging && record < records.length - 1)}
-              onClick={() => paging && record < records.length - 1 ? setRecordPage(record + 1) : show(position + 1)}
-            >
-              Next
-            </Action>
-          </div>
-        </>
-      ) : (
-        <p>No active questions are visible.</p>
-      )}
-    </div>
-  )
-}
 const collection = {
   section: 'sections',
   question: 'questions',
@@ -2010,14 +1817,11 @@ function Definitions({
   create,
   copyFrom,
   remove,
+  previewQuestion,
 }) {
   const [expanded, setExpanded] = useState({})
   const filtering = Boolean(section || search.trim() || filter !== 'all')
   const all = definitionList(catalog, kind)
-  // Questions in form order, so a question's preview can show the answers it depends on.
-  const ordered = (catalog.sections || []).flatMap((s) =>
-    (catalog.questions || []).filter((q) => q.section === s.id),
-  )
   function preview(item, rowKind) {
     const name = 'Preview ' + displayCode(item)
     if (rowKind === 'indicator')
@@ -2028,11 +1832,10 @@ function Definitions({
         </React.Suspense>
       )
     if (rowKind !== 'question') return null
-    const position = ordered.findIndex((q) => q.id === item.id)
     return (
-      <AnswerPreview question={item} catalog={catalog}
-        preceding={position < 0 ? ordered : ordered.slice(0, position)}
-        label="Preview" ariaLabel={name} icon={Eye} />
+      <Action icon={Eye} aria-label={name} onClick={() => previewQuestion(item)}>
+        Preview
+      </Action>
     )
   }
   let group = all
@@ -2370,6 +2173,21 @@ function AccountEditor({ item, change, isNew, frameworks }) {
       />
     </div>
   )
+}
+// The editor's catalogue with the question as it is being edited, for its phone preview.
+function questionPreview(editor) {
+  const question = withoutEditorKeys(editor.item)
+  const questions = editor.catalog.questions
+  const at = questions.findIndex((q) => q.id === question.id)
+  let next
+  if (at >= 0) next = questions.map((q, i) => (i === at ? question : q))
+  else {
+    // A new question goes after the last question of its section.
+    const last = questions.findLastIndex((q) => q.section === question.section)
+    next = [...questions]
+    next.splice(last < 0 ? questions.length : last + 1, 0, question)
+  }
+  return { catalog: { ...editor.catalog, questions: next }, startAt: question.id, question }
 }
 function withoutEditorKeys(value) {
   if (Array.isArray(value)) return value.map(withoutEditorKeys)
@@ -2894,6 +2712,13 @@ export function FrameworkAdmin({
           v.toLowerCase().includes(term.trim().toLowerCase()),
       ),
     )
+  const phoneShown = editor?.mode === 'definition' && editor.kind === 'question' && Boolean(editor.phone)
+  const phoneSettings = {
+    api,
+    edition: level + '/' + (state.selectedEditionId ?? 'active'),
+    canLoad: can('frameworks') || can('dataPoints'),
+    SampleData,
+  }
   const modalTitles = {
     chooseSection: 'Choose a section or pillar',
     deleteQuestion: 'Delete indicator',
@@ -3167,6 +2992,7 @@ export function FrameworkAdmin({
                     search={term}
                     section={section}
                     create={create}
+                    previewQuestion={(item) => open({ mode: 'preview', catalog, startAt: item.id })}
                     remove={(item, rowKind) =>
                       open({
                         mode:
@@ -3375,6 +3201,13 @@ export function FrameworkAdmin({
         <SidePanel
           title={modalTitles[editor.mode]}
           onClose={close}
+          className={phoneShown ? 'fa-with-phone' : ''}
+          action={editor.mode === 'definition' && editor.kind === 'question' && (
+            <Action icon={Smartphone} aria-pressed={phoneShown}
+              onClick={() => setEditor((e) => ({ ...e, phone: !e.phone }))}>
+              {phoneShown ? 'Hide phone' : 'Phone preview'}
+            </Action>
+          )}
         >
           {editor.mode === 'versions' ? (
             <VersionSummary
@@ -3384,14 +3217,10 @@ export function FrameworkAdmin({
             />
           ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
-              <Preview
+              <ConvenorPreview
                 catalog={editor.catalog}
-                loadLive={
-                  state.profile.role === 'admin' && (can('frameworks') || can('dataPoints'))
-                    ? () =>
-                        api('previewSaiConnect', { cycleId: state.cycle?.id })
-                    : undefined
-                }
+                startAt={editor.startAt}
+                {...phoneSettings}
               />
             </div>
           ) : editor.mode === 'inspect' ? (
@@ -3582,6 +3411,12 @@ export function FrameworkAdmin({
                 </button>
               </div>
             </form>
+          )}
+          {phoneShown && (
+            // Edits reach the phone as they are typed, before they are saved.
+            <aside className="fa-phone-column" aria-label="Phone preview">
+              <ConvenorPreview {...questionPreview(editor)} {...phoneSettings} />
+            </aside>
           )}
         </SidePanel>
       )}

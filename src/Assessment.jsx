@@ -70,6 +70,8 @@ export function Assessment({
   onProfile,
   onInvalidEdit,
   earlier = null,
+  // The framework preview opens a question's own card.
+  initialQuestion,
 }) {
   const dictionary = useQuestionDictionary()
   const summary = assessmentSummary(catalog, a)
@@ -80,8 +82,8 @@ export function Assessment({
   const first = ordered.find((q) => !completed.has(q.id) && !skipped.has(q.id) && !sourceLocked(q, a.source))?.id ||
     remaining[0]?.id || 'review'
   const [current, setCurrent] = useState(() =>
-    Object.keys(a.edits).length || a.skipped?.length || a.unit.phone === '9000000102'
-      ? first : 'overview',
+    initialQuestion ?? (Object.keys(a.edits).length || a.skipped?.length || a.unit.phone === '9000000102'
+      ? first : 'overview'),
   )
   const q = items.find((item) => item.id === current)
   const idx = items.indexOf(q)
@@ -183,7 +185,8 @@ export function Assessment({
         />
         <span>{completed.size} / {items.length} cards complete</span>
       </div>
-      {current === 'overview' && (
+      {/* A card that is no longer shown, as in a preview whose question was hidden, opens the overview. */}
+      {(current === 'overview' || (!q && current !== 'review')) && (
         <div className="card section-nav sdf-nav">
           <h2 ref={heading} tabIndex={-1}>Your framework</h2>
           <button className="primary" onClick={() => go(first)}>
