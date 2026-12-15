@@ -103,8 +103,9 @@ export function Greeting({ lang }) {
     </article>
   )
 }
-export function LanguageChooser({ lang, setLang, onContinue, onAll }) {
-  const popular = ['en', 'hi', 'ta', 'te', 'kn', 'ml']
+// `choices` are the languages available to respondents.
+export function LanguageChooser({ lang, setLang, onContinue, onAll, choices = languages }) {
+  const popular = ['en', 'hi', 'ta', 'te', 'kn', 'ml'].filter((id) => choices.some((l) => l.id === id))
   const shown = popular.includes(lang)
     ? popular
     : [...popular.slice(0, 5), lang]
@@ -145,7 +146,7 @@ export function LanguageChooser({ lang, setLang, onContinue, onAll }) {
       </div>
       <button className="more-langs" onClick={onAll}>
         <Globe2 size={15} />
-        {copy(lang, 'more')} ({languages.length})<ChevronDown size={14} />
+        {copy(lang, 'more')} ({choices.length})<ChevronDown size={14} />
       </button>
       <button className="primary wide" onClick={onContinue}>
         {copy(lang, 'start')}

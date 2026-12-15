@@ -27,7 +27,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { englishCopy } from '../src/data/translation-text.js'
 import { allowedRights, canEditTranslations } from '../src/data/roles.js'
 import { currentRights } from '../src/data/permissions.js'
-import { settingsView, saveSetting, readSettings } from './portal-settings.js'
+import { settingsView, saveSetting, readSettings, respondentLanguages } from './portal-settings.js'
 import { cycleActiveSql } from './cycle-window.js'
 import { adminLevels, isLevelMaster, levelMaster, levelOf } from '../src/data/admin-levels.js'
 import { draftAdditions, addFromDraft } from './version-additions.js'
@@ -42,6 +42,7 @@ import {
   sharedQuestion,
   trackEnglishChanges,
   missingQuestionTranslation,
+  languageGaps,
   questionLanguages,
   sameForEditors,
   withLatestTranslations,
@@ -1218,9 +1219,12 @@ async function manage(p, b, cycle) {
       if (listIssue) reject(400, listIssue)
       const gradeIssues = await publishIssues(id, b.editionId, f.draft)
       if (gradeIssues.length) reject(400, gradeIssues[0])
+      // Only the languages available to respondents need complete, approved translations.
+      const available = await respondentLanguages()
       const missing = missingQuestionTranslation(
         f.draft,
         await languagePacks(query, null, f.draft.translationReleaseId),
+        questionLanguages.filter(({ id }) => available.includes(id)),
       )
       if (missing) reject(400, missing)
       const approved = f.draft
@@ -1482,6 +1486,33 @@ export async function workspace(p, b) {
   if (b.action === 'savePortalSettings') {
     requireRight(p, 'settings')
     return saveSetting(b, p.phone)
+  }
+  // Before a language is made available to respondents: the phrases it lacks, and the
+  // translations waiting for approval, in each framework's published version and draft.
+  if (b.action === 'languageGaps') {
+    requireRight(p, 'settings')
+    if (!Array.isArray(b.locales) || !b.locales.length ||
+        b.locales.some((id) => !questionLanguages.some((l) => l.id === id)))
+      reject(400, 'Choose regional languages.')
+    const packs = new Map()
+    const dictionaries = async (locale, release) => {
+      const key = locale + '/' + (release ?? 'latest')
+      if (!packs.has(key)) packs.set(key, await languagePacks(query, locale, release))
+      return packs.get(key)
+    }
+    const gaps = Object.fromEntries(b.locales.map((id) => [id, []]))
+    for (const f of await list('framework')) {
+      const catalogs = [
+        ...(f.published ? [{ version: f.published, catalog: await versionCatalog(f.id, f.published) }] : []),
+        ...(f.draft ? [{ draft: true, catalog: f.draft }] : []),
+      ]
+      for (const { catalog, ...which } of catalogs)
+        for (const locale of b.locales) {
+          const counts = languageGaps(catalog, await dictionaries(locale, catalog.translationReleaseId), locale)
+          if (counts.missing || counts.unapproved) gaps[locale].push({ framework: f.label || f.id, ...which, ...counts })
+        }
+    }
+    return { gaps }
   }
   if (b.action === 'issueMemberCode') {
     requireRight(p,'users')

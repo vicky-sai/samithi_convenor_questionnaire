@@ -27,8 +27,11 @@ export function validateCatalogLanguages(catalog) {
   visit(catalog)
 }
 
-export function missingQuestionTranslation(catalog, dictionaries) {
-  function check(node, path) {
+// Every wording that lacks a translation, and every translation waiting for approval, in the
+// given languages, in the order the publish check reports them. English text that is not a
+// string is reported too.
+function* translationIssues(catalog, dictionaries, languages) {
+  function* check(node, path) {
     if (
       node.active === false ||
       node.categoryEnabled === false ||
@@ -39,9 +42,11 @@ export function missingQuestionTranslation(catalog, dictionaries) {
       const value = node[key]
       const english = typeof value === 'string' ? value : value?.en
       if (!english) continue
-      if (typeof english !== 'string')
-        return path + ' needs English text for ' + key + '.'
-      const missing = questionLanguages.filter(
+      if (typeof english !== 'string') {
+        yield { kind: 'english', message: path + ' needs English text for ' + key + '.' }
+        continue
+      }
+      const missing = languages.filter(
         ({ id }) =>
           !(typeof value?.[id] === 'string' && value[id].trim()) &&
           !(
@@ -50,32 +55,30 @@ export function missingQuestionTranslation(catalog, dictionaries) {
           ),
       )
       if (missing.length)
-        return (
-          path +
-          ' (' +
-          key +
-          ') needs translations in ' +
-          missing.map((l) => l.english).join(', ') +
-          '.'
-        )
+        yield {
+          kind: 'missing',
+          phrase: english,
+          message:
+            path +
+            ' (' +
+            key +
+            ') needs translations in ' +
+            missing.map((l) => l.english).join(', ') +
+            '.',
+        }
     }
     for (const child of [
       ...(node.fields || []),
       ...(node.options || []),
       ...(node.summaries || []),
-    ]) {
-      const issue = check(child, path + ' / ' + child.id)
-      if (issue) return issue
-    }
+    ])
+      yield* check(child, path + ' / ' + child.id)
   }
   for (const section of catalog.sections) {
     if (section.active === false || section.categoryEnabled === false) continue
-    const issue = check(section, section.id)
-    if (issue) return issue
-    for (const q of catalog.questions.filter((q) => q.section === section.id)) {
-      const issue = check(q, q.id)
-      if (issue) return issue
-    }
+    yield* check(section, section.id)
+    for (const q of catalog.questions.filter((q) => q.section === section.id))
+      yield* check(q, q.id)
   }
   const sections = new Set(
     catalog.sections
@@ -90,21 +93,43 @@ export function missingQuestionTranslation(catalog, dictionaries) {
   ]) {
     if (!item.reviewByPhrase) continue
     for (const field of wordingFields(item).filter((f) => f.active)) {
-      const pending = questionLanguages.filter(({ id }) => {
+      const pending = languages.filter(({ id }) => {
         const status = item.reviewByPhrase[field.key]?.[id]
         return status && status !== 'approved'
       })
       if (pending.length)
-        return (
-          item.id +
-          ' needs translation approval for “' +
-          field.english +
-          '” in ' +
-          pending.map((l) => l.english).join(', ') +
-          '.'
-        )
+        yield {
+          kind: 'unapproved',
+          phrase: item.id + ' ' + field.key,
+          message:
+            item.id +
+            ' needs translation approval for “' +
+            field.english +
+            '” in ' +
+            pending.map((l) => l.english).join(', ') +
+            '.',
+        }
     }
   }
+}
+
+// The first problem that stops publication, for the languages respondents can use (all
+// regional languages unless given).
+export function missingQuestionTranslation(catalog, dictionaries, languages = questionLanguages) {
+  for (const issue of translationIssues(catalog, dictionaries, languages)) return issue.message
+}
+
+// How many phrases of a catalogue have no translation in one language, and how many
+// translations wait for approval.
+export function languageGaps(catalog, dictionaries, locale) {
+  const language = questionLanguages.filter(({ id }) => id === locale)
+  const missing = new Set(),
+    unapproved = new Set()
+  for (const issue of translationIssues(catalog, dictionaries, language)) {
+    if (issue.kind === 'missing') missing.add(issue.phrase)
+    if (issue.kind === 'unapproved') unapproved.add(issue.phrase)
+  }
+  return { missing: missing.size, unapproved: unapproved.size }
 }
 
 // Compare by stable item code so reordering choices does not move translations.

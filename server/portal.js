@@ -12,6 +12,7 @@ import { publicNumbers } from './fixtures.js'
 import { adminSignIn, operatorCode, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
 import { readMaintenance, maintenanceView, closedError, changeMaintenance } from './maintenance.js'
+import { respondentLanguages } from './portal-settings.js'
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
 }
@@ -87,6 +88,8 @@ async function handle(req, res, body) {
     res.setHeader('Set-Cookie', cookie('', 0))
     return { ok: true }
   }
+  // The languages offered on the first page and in the language choice, before sign-in too.
+  if (action === 'languages') return { languages: await respondentLanguages() }
   const session = (req.headers.cookie || '')
     .split(';')
     .map((v) => v.trim())
