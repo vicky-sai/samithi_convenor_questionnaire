@@ -45,7 +45,7 @@ function initialLang() {
   }
 }
 // The reporting period stands out: it is the period every answer describes.
-function CyclePeriod({ cycle, lang, showName = false }) {
+export function CyclePeriod({ cycle, lang, showName = false }) {
   if (!cycle) return null
   const format = new Intl.DateTimeFormat(lang, {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',

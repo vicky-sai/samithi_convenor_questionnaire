@@ -188,6 +188,50 @@ function withDefinition(prior, definition, rebased) {
 }
 
 // A new order for one list. It applies only to the order it was made from.
+// Samithis and Bhajan Mandalis of the latest live organisation capture whose name, district
+// or Sai Connect ID matches, for choosing the unit a convenor preview shows.
+async function previewUnits(search) {
+  const text = typeof search === 'string' ? search.trim() : ''
+  if (text.length < 2 || text.length > 80)
+    reject(400, 'Enter at least two letters of a Samithi or district name, or a Sai Connect ID.')
+  const like = '%' + text.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
+  return query(
+    `SELECT CAST(n.locale_id AS CHAR) AS id,n.name,cat.code AS category,d.name AS district,s.name AS state
+     FROM organisation_capture_unit n
+     JOIN (SELECT id FROM organisation_capture WHERE source_mode='live' ORDER BY captured_at DESC,id DESC LIMIT 1) h
+       ON h.id=n.capture_id
+     LEFT JOIN organisation_capture_unit d ON d.capture_id=n.capture_id AND d.unit_id=n.parent_id
+     LEFT JOIN organisation_capture_unit s ON s.capture_id=n.capture_id AND s.unit_id=d.parent_id
+     LEFT JOIN category cat ON cat.id=n.category_id
+     WHERE n.kind='unit' AND (n.name LIKE ? OR d.name LIKE ? OR CAST(n.locale_id AS CHAR)=?)
+     ORDER BY n.name,n.locale_id LIMIT 25`,
+    [like, like, text],
+  )
+}
+function previewPeriod(from, to) {
+  const day = (value) =>
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value + 'T00:00:00Z')) &&
+    new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
+  if (!day(from) || !day(to) || from > to)
+    reject(400, 'Enter a reporting period whose start date is on or before its end date.')
+  return { from, to }
+}
+function withPreviewQuestion(catalog, question) {
+  if (
+    !question ||
+    typeof question !== 'object' ||
+    Array.isArray(question) ||
+    typeof question.id !== 'string' ||
+    !question.id
+  )
+    reject(400, 'Choose a question to preview.')
+  const questions = catalog.questions.some((q) => q.id === question.id)
+    ? catalog.questions.map((q) => (q.id === question.id ? question : q))
+    : [...catalog.questions, question]
+  return { ...catalog, questions }
+}
 function withOrder(prior, order) {
   const key = order?.key
   if (
@@ -1538,32 +1582,58 @@ export async function workspace(p, b) {
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
   }
+  // The convenor preview: the Samithis to choose from, then one Samithi's Sai Connect data
+  // for the edition shown, draft or published, with no cycle. Nothing is stored.
+  if (b.action === 'previewUnits') {
+    requireAny(p, ['frameworks', 'dataPoints'])
+    return { units: await previewUnits(b.search) }
+  }
   if (b.action === 'previewSaiConnect') {
     requireAny(p, ['frameworks', 'dataPoints'])
-    if (p.role !== 'admin')
-      reject(403, 'Administrator access required for the live unit preview.')
-    const [cycle] = await query(
-      'SELECT reference_start AS dateFrom,reference_end AS dateTo FROM assessment_cycle WHERE source_code=?',
-      [b.cycleId || 'initial'],
-    )
-    if (!cycle) reject(400, 'Choose an assessment cycle for this preview.')
+    const samithiId = typeof b.samithiId === 'string' ? b.samithiId.trim() : ''
+    if (!/^[1-9]\d{0,14}$/.test(samithiId))
+      reject(400, 'Choose a Samithi or enter its Sai Connect Samithi ID.')
+    const period = previewPeriod(b.from, b.to)
     const code = await selectedMaster(b)
     const master = await get('framework', code, b.editionId)
     if (!master) reject(404, 'Framework was not found.')
-    const catalog =
+    let catalog =
       master.draft || master.inspection ||
       (await versionCatalog(code, master.published))
+    // A question being edited is previewed with its unsaved Sai Connect links.
+    if (b.question !== undefined) catalog = withPreviewQuestion(catalog, b.question)
+    // The unit's own names are read for the details a convenor confirms.
+    const identity = ['samithi', 'district', 'state', 'category'].map((path) => ({
+      id: 'preview:' + path,
+      source: path,
+    }))
     const source = await saiConnectSnapshot(
-      { saiConnectSamithiId: '3912' },
-      { ...catalog, period: { from: cycle.dateFrom, to: cycle.dateTo } },
+      { saiConnectSamithiId: samithiId },
+      { ...catalog, period, questions: [...catalog.questions, ...identity] },
     )
-    const projected = formView(
-      { source, answers: {} },
-      bindSources(catalog, source),
-    ).source
+    let projected
+    try {
+      projected = formView(
+        { source, answers: {} },
+        bindSources(catalog, source),
+      ).source
+    } catch {
+      reject(400, 'This question cannot be previewed yet. Check its answer settings.')
+    }
     if (source.data.activityMasters)
       projected.data.activityMasters = source.data.activityMasters
-    return { source: projected }
+    const name = (value) => (typeof value === 'string' ? value : undefined)
+    return {
+      source: projected,
+      unit: {
+        samithi: name(source.data.samithi),
+        district: name(source.data.district),
+        state: name(source.data.state),
+        category: /bhajan/i.test(name(source.data.category) || '')
+          ? 'bhajan-mandali'
+          : 'samithi',
+      },
+    }
   }
   if (b.action === 'manageMasterDraft') {
     requireRight(p, 'frameworks')
