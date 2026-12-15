@@ -2,7 +2,8 @@ import { unitProfileConfirmed, unitProfileFields } from '../src/framework.js'
 import { once } from './idempotency.js'
 import {failedAssessments, runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
-import { issueMemberCode } from './sai-login.js'
+import { issueMemberCode, validateMember } from './sai-login.js'
+import { memberIdentifier, saiAdminLevelIds } from '../src/data/sai-access.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { runGradation, unconfiguredCategories } from './gradation-job.js'
@@ -207,6 +208,29 @@ async function previewUnits(search) {
      ORDER BY n.name,n.locale_id LIMIT 25`,
     [like, like, text],
   )
+}
+// The Samithis and Bhajan Mandalis where a member holds a role in Sai Connect, found from the
+// member's Sai Connect ID or mobile number, for choosing the unit a convenor preview shows.
+// Only the units and role names are returned, not the member's details.
+async function previewConvenorUnits(identifier) {
+  if (!memberIdentifier(identifier))
+    reject(400, 'Enter the convenor’s 6-digit Sai Connect ID or 10-digit mobile number.')
+  const member = await validateMember(identifier)
+  const units = new Map()
+  for (const assignment of member.assignments) {
+    if (assignment.level !== saiAdminLevelIds.unit) continue
+    const unit = units.get(assignment.locale) || {
+      id: assignment.locale,
+      name: typeof assignment.localeName === 'string' ? assignment.localeName : undefined,
+      designations: [],
+    }
+    if (typeof assignment.name === 'string' && assignment.name && !unit.designations.includes(assignment.name))
+      unit.designations.push(assignment.name)
+    units.set(assignment.locale, unit)
+  }
+  if (!units.size)
+    reject(404, 'This member holds no Samithi or Bhajan Mandali role in Sai Connect. Enter a convenor’s Sai Connect ID or mobile number.')
+  return [...units.values()]
 }
 function previewPeriod(from, to) {
   const day = (value) =>
@@ -1582,11 +1606,16 @@ export async function workspace(p, b) {
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
   }
-  // The convenor preview: the Samithis to choose from, then one Samithi's Sai Connect data
-  // for the edition shown, draft or published, with no cycle. Nothing is stored.
+  // The convenor preview: the Samithi of a convenor or the Samithis matching a search, then one
+  // Samithi's Sai Connect data for the edition shown, draft or published, with no cycle.
+  // Nothing is stored.
   if (b.action === 'previewUnits') {
     requireAny(p, ['frameworks', 'dataPoints'])
     return { units: await previewUnits(b.search) }
+  }
+  if (b.action === 'previewConvenor') {
+    requireAny(p, ['frameworks', 'dataPoints'])
+    return { units: await previewConvenorUnits(b.identifier) }
   }
   if (b.action === 'previewSaiConnect') {
     requireAny(p, ['frameworks', 'dataPoints'])

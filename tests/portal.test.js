@@ -2352,6 +2352,23 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
           },
         ],
       })
+    if (url.pathname.endsWith('/validate-user'))
+      return url.searchParams.get('userId') === '654321'
+        ? Response.json({
+            Success: true,
+            Data: {
+              MemberID: 5,
+              SaiConnectID: '654321',
+              RegisteredMobile: '9000000177',
+              MemberName: 'Unit convenor',
+              Designations: [
+                { DesignationID: 7, DesignationName: 'Convenor', Scope: { AdminLevelID: 1, LocaleID: 3912, LocaleName: 'Mapped unit' } },
+                { DesignationID: 9, DesignationName: 'District President', Scope: { AdminLevelID: 2, LocaleID: 77, LocaleName: 'Test district' } },
+              ],
+              CustomRoles: [],
+            },
+          })
+        : new Response('{}', { status: 404 })
     const id = url.pathname.split('/')[4]
     const fromDate = url.searchParams.get('fromDate'),
       toDate = url.searchParams.get('toDate')
@@ -2375,10 +2392,20 @@ test('Sai Connect preview and managed forms use scoped, frozen read-only values'
     (await admin('previewSaiConnect', { samithiId: '3912', from: '2026-03-31', to: '2025-04-01' })).statusCode,
     400,
   )
+  // The Samithi is searched by name in the latest live organisation snapshot...
+  assert.equal((await demo('previewUnits', { search: 'Mapped' })).statusCode, 403)
   assert.equal((await admin('previewUnits', { search: 'a' })).statusCode, 400)
   const units = await admin('previewUnits', { search: 'Mapped' })
   assert.equal(units.statusCode, 200, units.body.error)
   assert.ok(Array.isArray(units.body.units))
+  // ...or found from a convenor's Sai Connect ID or mobile number.
+  assert.equal((await demo('previewConvenor', { identifier: '654321' })).statusCode, 403)
+  assert.equal((await admin('previewConvenor', { identifier: '12' })).statusCode, 400)
+  assert.equal((await admin('previewConvenor', { identifier: '111111' })).statusCode, 403)
+  const found = await admin('previewConvenor', { identifier: '654321' })
+  assert.equal(found.statusCode, 200, found.body.error)
+  assert.deepEqual(found.body.units, [{ id: '3912', name: 'Mapped unit', designations: ['Convenor'] }])
+  assert.ok(!JSON.stringify(found.body).includes('9000000177'), 'the member\'s mobile stays on the server')
   const preview = await admin('previewSaiConnect', { samithiId: '3912', from: '2025-04-01', to: '2026-03-31' })
   assert.equal(preview.statusCode, 200, preview.body.error)
   assert.ok(requested.includes('/api/v1/samithis/3912/profile'))

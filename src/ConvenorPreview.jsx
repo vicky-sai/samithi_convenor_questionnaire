@@ -5,6 +5,7 @@ import { useListPreview } from './ChoiceListPicker.jsx'
 import { usesChoiceList } from './data/choice-lists.js'
 import { displayCode } from './data/definition-codes.js'
 import { lastTwelveMonths, previewUnit, sourceLinks } from './convenor-preview.js'
+import { memberIdentifier } from './data/sai-access.js'
 
 function Field({ label, children, hint }) {
   return (
@@ -189,51 +190,83 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
 
 function SamithiData({ api, loaded, question, stale, onLoaded }) {
   const [picking, setPicking] = useState(!loaded)
-  const [term, setTerm] = useState('')
-  const [found, setFound] = useState({ term: '', units: [], error: '' })
+  const [identifier, setIdentifier] = useState('')
+  const [found, setFound] = useState(null)
+  const [finding, setFinding] = useState(false)
   const [chosen, setChosen] = useState(loaded?.samithi || null)
   const [period, setPeriod] = useState(loaded?.period || lastTwelveMonths())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The Samithi is found from its convenor's roles in Sai Connect, or by name in the snapshot.
+  const [by, setBy] = useState('convenor')
+  const [term, setTerm] = useState('')
+  const [searched, setSearched] = useState({ term: '', units: [], error: '' })
+  const valid = Boolean(memberIdentifier(identifier))
   // The editor re-renders as it is typed in; the search runs only when its text changes.
   const request = useRef(api)
   request.current = api
   const search = term.trim()
   useEffect(() => {
-    if (!picking || search.length < 2) return
+    if (!picking || by !== 'name' || search.length < 2) return
     let current = true
     const timer = setTimeout(() => {
       request.current('previewUnits', { search }).then(
-        ({ units }) => current && setFound({ term: search, units, error: '' }),
-        (e) => current && setFound({ term: search, units: [], error: e.message }),
+        ({ units }) => current && setSearched({ term: search, units, error: '' }),
+        (e) => current && setSearched({ term: search, units: [], error: e.message }),
       )
     }, 300)
     return () => {
       current = false
       clearTimeout(timer)
     }
-  }, [picking, search])
-  async function load() {
+  }, [picking, by, search])
+  function findBy(next) {
+    setBy(next)
+    setFound(null)
+    setChosen(null)
+    setError('')
+  }
+  // Sai Connect finds the Samithi or Bhajan Mandali from the convenor's roles.
+  async function find() {
+    setFinding(true)
+    setError('')
+    setFound(null)
+    setChosen(null)
+    try {
+      const { units } = await api('previewConvenor', { identifier: identifier.trim() })
+      setFound(units)
+      if (units.length === 1) setChosen(units[0])
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setFinding(false)
+    }
+  }
+  // Loading again reuses the loaded Samithi and period, whatever was typed since.
+  async function load(unit, range) {
     setBusy(true)
     setError('')
     try {
       const result = await api('previewSaiConnect', {
-        samithiId: chosen.id,
-        from: period.from,
-        to: period.to,
+        samithiId: unit.id,
+        from: range.from,
+        to: range.to,
         ...(question && { question }),
       })
+      const samithi = {
+        id: unit.id,
+        name: result.unit.samithi || unit.name,
+        district: result.unit.district || unit.district,
+        state: result.unit.state || unit.state,
+      }
       onLoaded({
-        samithi: chosen,
-        period,
+        samithi,
+        period: range,
         source: result.source,
-        unit: {
-          ...result.unit,
-          samithi: result.unit.samithi || chosen.name || 'Samithi ' + chosen.id,
-          district: result.unit.district || chosen.district,
-          state: result.unit.state || chosen.state,
-        },
+        unit: { ...result.unit, samithi: samithi.name || 'Samithi ' + unit.id },
       })
+      setChosen(samithi)
+      setPeriod(range)
       setPicking(false)
     } catch (e) {
       setError(e.message)
@@ -242,6 +275,24 @@ function SamithiData({ api, loaded, question, stale, onLoaded }) {
     }
   }
   const label = (unit) => unit.name || 'Sai Connect ID ' + unit.id
+  // A convenor's unit shows the convenor's roles there; a snapshot unit, its district and state.
+  const details = (unit) =>
+    (unit.designations?.length ? [unit.designations.join(', ')] : [unit.district, unit.state]).filter(Boolean)
+  const choices = (units) =>
+    units.map((u) => (
+      <li key={u.id}>
+        <button
+          type="button"
+          aria-pressed={chosen?.id === u.id}
+          className={chosen?.id === u.id ? 'selected' : ''}
+          onClick={() => setChosen(u)}
+        >
+          <strong>{label(u)}</strong>
+          <small>{[...details(u), 'Sai Connect ID ' + u.id].join(' · ')}</small>
+        </button>
+      </li>
+    ))
+  const units = searched.term === search ? searched.units : []
   if (!picking && loaded)
     return (
       <div className="fa-stack">
@@ -263,7 +314,7 @@ function SamithiData({ api, loaded, question, stale, onLoaded }) {
         )}
         <div className="fa-line">
           {stale && (
-            <button type="button" className="fa-action" disabled={busy} onClick={load}>
+            <button type="button" className="fa-action" disabled={busy} onClick={() => load(loaded.samithi, loaded.period)}>
               {busy ? 'Loading…' : 'Load the data again'}
             </button>
           )}
@@ -274,56 +325,82 @@ function SamithiData({ api, loaded, question, stale, onLoaded }) {
         {error && <p role="alert" className="fa-error">{error}</p>}
       </div>
     )
-  const digits = /^[1-9]\d{0,14}$/.test(search)
-  const units = found.term === search ? found.units : []
   return (
     <div className="fa-stack">
-      <Field label="Samithi or Bhajan Mandali" hint="Search by name, district or Sai Connect ID.">
-        <input
-          type="search"
-          value={term}
-          placeholder="For example, Jayanagar"
-          onChange={(e) => setTerm(e.target.value)}
-        />
-      </Field>
-      {search.length >= 2 && (
+      <fieldset className="cp-choice">
+        <legend>Find the Samithi by</legend>
+        <label className="fa-tick">
+          <input type="radio" checked={by === 'convenor'} onChange={() => findBy('convenor')} />
+          Convenor’s Sai Connect ID or mobile
+        </label>
+        <label className="fa-tick">
+          <input type="radio" checked={by === 'name'} onChange={() => findBy('name')} />
+          Name in the organisation snapshot
+        </label>
+      </fieldset>
+      {by === 'convenor' && (
+        <Field
+          label="Sai Connect ID or mobile number"
+          hint="The Samithi or Bhajan Mandali is found from the convenor’s roles in Sai Connect."
+        >
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            value={identifier}
+            placeholder="6-digit Sai Connect ID or 10-digit mobile"
+            onChange={(e) => {
+              setIdentifier(e.target.value)
+              setFound(null)
+              setChosen(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              if (valid && !finding) find()
+            }}
+          />
+        </Field>
+      )}
+      {by === 'convenor' && (
+        <div className="fa-line">
+          <button type="button" className="fa-action" disabled={!valid || finding} onClick={find}>
+            {finding ? 'Finding the Samithi…' : 'Find the Samithi'}
+          </button>
+        </div>
+      )}
+      {by === 'convenor' && found?.length > 1 && (
+        <ul className="cp-results" aria-label="Samithis and Bhajan Mandalis of this member">
+          {choices(found)}
+        </ul>
+      )}
+      {by === 'name' && (
+        <Field label="Samithi or Bhajan Mandali" hint="Search by name, district or Sai Connect ID.">
+          <input
+            type="search"
+            value={term}
+            placeholder="For example, Jayanagar"
+            onChange={(e) => setTerm(e.target.value)}
+          />
+        </Field>
+      )}
+      {by === 'name' && search.length >= 2 && (
         <ul className="cp-results" aria-label="Matching Samithis">
-          {units.map((u) => (
-            <li key={u.id}>
-              <button
-                type="button"
-                aria-pressed={chosen?.id === u.id}
-                className={chosen?.id === u.id ? 'selected' : ''}
-                onClick={() => setChosen(u)}
-              >
-                <strong>{label(u)}</strong>
-                <small>{[u.district, u.state, 'Sai Connect ID ' + u.id].filter(Boolean).join(' · ')}</small>
-              </button>
-            </li>
-          ))}
-          {digits && !units.some((u) => u.id === search) && (
+          {choices(units)}
+          {searched.term === search && !units.length && !searched.error && (
             <li>
-              <button
-                type="button"
-                aria-pressed={chosen?.id === search}
-                className={chosen?.id === search ? 'selected' : ''}
-                onClick={() => setChosen({ id: search })}
-              >
-                <strong>Use Sai Connect ID {search}</strong>
-                <small>For a Samithi not in the latest organisation snapshot</small>
-              </button>
+              <small>
+                No Samithi in the latest organisation snapshot matches. A Samithi missing there can be
+                found from its convenor’s Sai Connect ID or mobile.
+              </small>
             </li>
           )}
-          {found.term === search && !units.length && !digits && !found.error && (
-            <li><small>No Samithi in the latest organisation snapshot matches.</small></li>
-          )}
-          {found.error && found.term === search && <li><small role="alert">{found.error}</small></li>}
+          {searched.error && searched.term === search && <li><small role="alert">{searched.error}</small></li>}
         </ul>
       )}
       {chosen && (
         <p>
-          Chosen: <strong>{label(chosen)}</strong>
-          {chosen.name && <small> · Sai Connect ID {chosen.id}</small>}
+          Samithi: <strong>{label(chosen)}</strong>
+          {details(chosen).length > 0 && <small> · {details(chosen).join(' · ')}</small>}
         </p>
       )}
       <fieldset className="cp-period">
@@ -353,12 +430,24 @@ function SamithiData({ api, loaded, question, stale, onLoaded }) {
           type="button"
           className="fa-action accent"
           disabled={!chosen || !period.from || !period.to || period.from > period.to || busy}
-          onClick={load}
+          onClick={() => load(chosen, period)}
         >
           {busy ? 'Loading the Samithi data…' : 'Confirm period and load data'}
         </button>
         {loaded && (
-          <button type="button" className="fa-action" onClick={() => setPicking(false)}>
+          <button
+            type="button"
+            className="fa-action"
+            onClick={() => {
+              setIdentifier('')
+              setTerm('')
+              setFound(null)
+              setChosen(loaded.samithi)
+              setPeriod(loaded.period)
+              setError('')
+              setPicking(false)
+            }}
+          >
             Keep {label(loaded.samithi)}
           </button>
         )}
