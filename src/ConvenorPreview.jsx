@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { sampleSource } from './framework.js'
 import { useListPreview } from './ChoiceListPicker.jsx'
@@ -14,6 +14,33 @@ function Field({ label, children, hint }) {
       {hint && <small>{hint}</small>}
     </label>
   )
+}
+
+// A common phone screen, in CSS pixels, inside its frame. The whole phone is scaled to
+// fit the panel, so its shape and the layout inside it are the same on every screen.
+const screen = { width: 390, height: 844 }
+const bezel = 12
+const phone = { width: screen.width + 2 * bezel, height: screen.height + 2 * bezel }
+
+function usePhoneScale(slot) {
+  const [scale, setScale] = useState(1)
+  useLayoutEffect(() => {
+    const element = slot.current
+    const scroller = element.closest('.fa-phone-column, .fa-dialog-body') || document.documentElement
+    const layout = element.parentElement
+    function fit() {
+      const style = getComputedStyle(scroller)
+      const height = scroller.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
+      const next = Math.max(0.5, Math.min(1, height / phone.height, layout.clientWidth / phone.width))
+      setScale((current) => (Math.abs(current - next) < 0.005 ? current : next))
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(scroller)
+    observer.observe(layout)
+    return () => observer.disconnect()
+  }, [slot])
+  return scale
 }
 
 // The Samithi data loaded last, so the next preview of the same edition opens with it.
@@ -53,6 +80,8 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
   const latest = useRef(message)
   latest.current = message
   const ready = useRef(false)
+  const slot = useRef(null)
+  const scale = usePhoneScale(slot)
   useEffect(() => {
     function receive(event) {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin) return
@@ -83,7 +112,7 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
         </p>
         <fieldset className="cp-choice">
           <legend>Start the form with</legend>
-          <label>
+          <label className="fa-tick">
             <input
               type="radio"
               checked={mode === 'sample'}
@@ -95,7 +124,7 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
             Sample data
           </label>
           {canLoad && (
-            <label>
+            <label className="fa-tick">
               <input
                 type="radio"
                 checked={mode === 'samithi'}
@@ -147,8 +176,12 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
           Start the form again
         </button>
       </div>
-      <div className="cp-phone">
-        <iframe ref={frame} title="Convenor form on a phone" src="/?convenor-preview" />
+      <div className="cp-phone-slot" ref={slot}
+        style={{ width: phone.width * scale, height: phone.height * scale }}>
+        <div className="cp-phone" style={{ transform: `scale(${scale})` }}>
+          <iframe ref={frame} title="Convenor form on a phone" src="/?convenor-preview"
+            width={screen.width} height={screen.height} />
+        </div>
       </div>
     </div>
   )
