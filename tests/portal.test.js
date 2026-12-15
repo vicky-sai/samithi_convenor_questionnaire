@@ -234,6 +234,41 @@ test('maintenance mode leaves the portal to the system administrator who switche
   ])
 })
 
+test('a language switched off is hidden from respondents and listed with its gaps before it returns', async () => {
+  const admin = await login('9000000109')
+  const convenor = await login('9000000101')
+  const all = ['en', ...questionLanguages.map(({ id }) => id)]
+  // The list is public: the first page shows it before sign-in.
+  assert.deepEqual((await call('languages')).body.languages, all)
+  assert.equal((await convenor('languageGaps', { locales: ['ne'] })).statusCode, 403)
+  for (const locales of [undefined, [], ['en'], ['zz']])
+    assert.equal((await admin('languageGaps', { locales })).statusCode, 400)
+  const gaps = await admin('languageGaps', { locales: ['ne', 'ta'] })
+  assert.equal(gaps.statusCode, 200, gaps.body.error)
+  assert.deepEqual(Object.keys(gaps.body.gaps), ['ne', 'ta'])
+  for (const g of [...gaps.body.gaps.ne, ...gaps.body.gaps.ta]) {
+    assert.equal(typeof g.framework, 'string')
+    assert.ok(g.draft === true || Number.isSafeInteger(g.version))
+    assert.ok(g.missing + g.unapproved > 0)
+  }
+  const { body } = await admin('portalSettings')
+  const value = { ...body.settings.respondentLanguages, ne: false }
+  const saved = await admin('savePortalSettings', {
+    key: 'respondentLanguages', value, revision: body.revisions.respondentLanguages,
+  })
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  try {
+    assert.deepEqual((await call('languages')).body.languages, all.filter((id) => id !== 'ne'))
+    assert.match(saved.body.history[0].detail, /· Not available: Nepali$/)
+  } finally {
+    const reset = await admin('savePortalSettings', {
+      key: 'respondentLanguages', value: { ...value, ne: true }, revision: saved.body.revisions.respondentLanguages,
+    })
+    assert.equal(reset.statusCode, 200, reset.body.error)
+  }
+  assert.deepEqual((await call('languages')).body.languages, all)
+})
+
 test('the demo Sai Connect sign-in is no longer offered', async () => {
   // Three-digit review IDs are not member identifiers.
   assert.equal((await call('requestOtp', { phone: '102' })).statusCode, 400)

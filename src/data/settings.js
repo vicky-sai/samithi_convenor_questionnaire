@@ -1,5 +1,8 @@
+import { languages } from './catalog.js'
+
 // Portal-wide settings edited in the Settings tab. A setting that has not been
 // saved uses its default, so a new setting changes nothing until an admin does.
+export const regionalLanguages = languages.filter(({ id }) => id !== 'en')
 export const responseLevels = ['district', 'state', 'national']
 export const responseLevelNames = { district: 'District', state: 'State', national: 'National' }
 
@@ -17,6 +20,9 @@ export const settingDefaults = {
   reopenOnNewQuestions: { automatic: true },
   // Whether convenors see their unit's answers from its previous cycle, read-only.
   previousCycleAnswers: { convenors: false },
+  // The regional languages convenors and office bearers can choose; English always is.
+  // A language switched off stays open to translators and is not required to publish.
+  respondentLanguages: Object.fromEntries(regionalLanguages.map(({ id }) => [id, true])),
 }
 
 const settingMessages = {
@@ -25,6 +31,7 @@ const settingMessages = {
   gradeVisibility: 'Choose whether each level can see grades.',
   reopenOnNewQuestions: 'Choose whether questionnaires reopen automatically.',
   previousCycleAnswers: 'Choose whether convenors see previous answers.',
+  respondentLanguages: 'Choose the languages available to respondents.',
 }
 
 export function settingError(key, value) {
@@ -35,3 +42,7 @@ export function settingError(key, value) {
     return settingMessages[key]
   return ''
 }
+
+// English, then the regional languages switched on.
+export const availableLanguages = (settings) =>
+  ['en', ...regionalLanguages.filter(({ id }) => settings.respondentLanguages[id]).map(({ id }) => id)]

@@ -84,7 +84,10 @@ export default function App() {
     [invalidEdit, setInvalidEdit] = useState(false),
     [busy, setBusy] = useState(false),
     // Set when another system administrator holds maintenance mode: offers to take it over.
-    [takeOver, setTakeOver] = useState(null)
+    [takeOver, setTakeOver] = useState(null),
+    // The languages available to respondents; all of them until the portal says otherwise.
+    [available, setAvailable] = useState(null)
+  const choices = available ? languages.filter((l) => available.includes(l.id)) : languages
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
@@ -103,6 +106,20 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
+  useEffect(() => {
+    let live = true
+    api('languages')
+      .then((r) => live && Array.isArray(r.languages) && setAvailable(r.languages))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  // A language that is no longer available falls back to English, keeping the saved choice
+  // for when it returns.
+  useEffect(() => {
+    if (available && !available.includes(lang)) setLocale('en')
+  }, [available, lang])
   useEffect(() => {
     if (!workspace) return
     try {
@@ -507,6 +524,7 @@ export default function App() {
                 {...{ lang, setLang }}
                 onContinue={() => go('phone')}
                 onAll={() => setModal('languages')}
+                choices={choices}
               />
             )}
             {(page === 'phone' || page === 'otp') && (
@@ -760,7 +778,7 @@ export default function App() {
       {modal === 'languages' && (
         <SidePanel dismissOnBackdrop title={t('choose')} onClose={() => setModal('')}>
           <div className="fa-dialog-body all-languages">
-            {languages.map((l) => (
+            {choices.map((l) => (
               <button
                 key={l.id}
                 className={'language ' + (l.id === lang ? 'selected' : '')}

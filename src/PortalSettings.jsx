@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { responseLevels, responseLevelNames } from './data/settings.js'
+import { responseLevels, responseLevelNames, regionalLanguages } from './data/settings.js'
 import { maintenanceNoteLimit } from './data/maintenance.js'
 import { useConfirmation } from './Confirmation.jsx'
 
@@ -44,7 +44,29 @@ const sections = [
       'Nothing is copied into the new cycle.',
     options: [['convenors', 'Convenors can see their unit’s previous cycle answers']],
   },
+  {
+    key: 'respondentLanguages',
+    title: 'Languages available to respondents',
+    text: 'The languages convenors and office bearers can choose on the first page and under Form options. English is always available. ' +
+      'A language switched off is hidden from them, but translators can still work on it under Translations, and publishing a framework ' +
+      'does not need its translations. Switching a language on lists the phrases it still lacks or that wait for approval, and asks first.',
+    options: regionalLanguages.map(({ id, english }) => [id, english]),
+  },
 ]
+
+// What a language switched on still lacks, as sentences for the confirmation.
+function gapSentences(gaps) {
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
+  return regionalLanguages
+    .filter(({ id }) => gaps[id]?.length)
+    .map(({ id, english }) => english + ': ' + gaps[id].map((g) => {
+      const parts = [
+        g.missing && count(g.missing, 'phrase has no translation', 'phrases have no translation'),
+        g.unapproved && count(g.unapproved, 'translation waits for approval', 'translations wait for approval'),
+      ].filter(Boolean).join(' and ')
+      return (g.draft ? 'in the ' + g.framework + ' draft, ' : 'in ' + g.framework + ' version ' + g.version + ', ') + parts
+    }).join('; ') + '.')
+}
 
 // Maintenance mode, for system administrators only. While it is on, only the one who
 // switched it on uses the portal.
@@ -117,6 +139,7 @@ function MaintenanceMode({ api, maintenance, onChange }) {
 }
 
 export function PortalSettings({ api, settings: allowed = true, maintenance, onMaintenance }) {
+  const ask = useConfirmation()
   const [view, setView] = useState(null)
   const [values, setValues] = useState(null)
   const [busy, setBusy] = useState(true)
@@ -152,6 +175,21 @@ export function PortalSettings({ api, settings: allowed = true, maintenance, onM
     setError('')
     setNotice('')
     try {
+      // A language switched on: list what it still lacks in each framework, and ask first.
+      const switchedOn = changedKeys.includes('respondentLanguages')
+        ? regionalLanguages.filter(({ id }) => values.respondentLanguages[id] && !saved.respondentLanguages[id])
+        : []
+      if (switchedOn.length) {
+        const { gaps } = await api('languageGaps', { locales: switchedOn.map(({ id }) => id) })
+        const sentences = gapSentences(gaps)
+        if (sentences.length && !(await ask(
+          'Make languages with incomplete translations available?',
+          sentences.join(' ') + ' Respondents see English wherever a translation is missing, ' +
+            'and a draft cannot be published until these languages are complete and approved.',
+          'Make available',
+        )))
+          return
+      }
       for (const key of changedKeys) {
         const result = await api('savePortalSettings', { key, value: values[key], revision: view.revisions[key] })
         setView(result)

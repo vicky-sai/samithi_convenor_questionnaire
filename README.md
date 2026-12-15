@@ -63,7 +63,7 @@ The questionnaire is available in English, Hindi, Tamil, Telugu, Kannada, Malaya
 | Approved | Accepted for publication | An account with publishing permission, under **Frameworks → Translation** |
 | English changed | The English original was edited, so the phrase returns for review in every regional language | Automatic |
 
-Publishing a framework is blocked while active questionnaire wording lacks a translation, or while a phrase with a review status is not yet approved.
+Publishing a framework is blocked while active questionnaire wording lacks a translation, or while a phrase with a review status is not yet approved, in any language available to respondents (**Settings → Languages available to respondents**). A language switched off there is not checked, and translators can still work on it.
 
 **Approving many phrases at once.** An approver can tick **Approve translation** phrase by phrase, or approve one language in one step. Choose the language, then **Reviewed** or **All phrases** under **Show phrases**, and narrow the list with the search if needed. **Approve all reviewed** approves every reviewed phrase that has wording and is shown, in that language only, after a confirmation that gives the count. Phrases in Draft, Missing or English changed are left as they are. Save or discard unsaved changes first. If another session changes the English, wording or status of one of those phrases in the meantime, nothing is approved and the latest wording is shown, so the approver can check it and approve again. Changes to other phrases or items do not stop the approval. The change history records one entry with the language and the number approved.
 
@@ -126,6 +126,7 @@ The four editing permissions replace the former **Edit framework and assessment 
 - **Pillar and overall grades** has the same three switches. It decides whether those viewers also see the unit's pillar and overall grades, with their findings, in the answers they open. They see final grades only; drafts stay with portal accounts. A level that cannot open answers does not see grades either. All three start off, so grades stay with portal accounts until a level is switched on.
 - **Questions added to an in-progress cycle** decides what happens when questions switched on in an in-progress cycle apply to a unit that has already submitted. On, which is the default, the questionnaire reopens automatically. Off, it stays submitted: saving the cycle lists those units, the cycle's audit history names them, and they are reopened by hand from **View Submissions**.
 - **Previous cycle answers** lets convenors see the answers their unit submitted in its most recent earlier cycle, by reporting period, leaving out deactivated cycles. They are read-only: a collapsed **Answer given in …** note under each question, and **View answers from …** under **Form options**. Nothing is copied into the new cycle. It starts off.
+- **Languages available to respondents** has a switch for each regional language; English is always available. A language switched off is left out of the language choice on the first page and under **Form options**, for convenors, office bearers and everyone else signed in to the portal; anyone who had chosen it sees English until it returns. Translators still work on it under **Translations**, the convenor preview still offers it, and publishing a framework does not check its translations. Switching a language on first lists, for each framework's published version and working draft, how many phrases have no translation in it and how many translations wait for approval, and asks before saving. Every language starts on.
 
 Each setting saves separately. Each change is recorded and listed under **Recent changes**. Apply migration 024 (`npm run db:migrate`) before changing settings; until then, every setting keeps its default.
 
@@ -365,6 +366,7 @@ The React application sends every request as JSON to `POST /api/portal`, with an
 | Area | Actions |
 | --- | --- |
 | Sign-in and workspace | `requestOtp`, `verifyOtp`, `verifyPassword`, `state`, `logout`, `questionLanguage` |
+| Settings | `portalSettings`, `savePortalSettings`, `languageGaps`, `maintenance` (system administrators), and `languages`, which needs no sign-in |
 | Questionnaire | `confirm`, `answer`, `skip`, `clear`, `submit` |
 | Submissions | `trackerCycles`, `cycleTracker`, `submissionDetail`, `workbookRevisions`, `reopenSubmissions`, `reopenForm`, `viewResponse`, `exportReport` |
 | Framework | `saveMasterDefinition`, `deleteMasterQuestion`, `deleteMasterDataPoint`, `saveConfig`, `restoreConfig`, `cloneFramework`, `publishConfig`, `manageMasterDraft`, `masterVersions`, `cycleMaster`, `translationList`, `saveTranslation`, `approveTranslations`, `previewUnits`, `previewConvenor`, `previewSaiConnect`, `gradation`, `saveGradation` |
