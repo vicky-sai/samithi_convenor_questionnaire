@@ -82,25 +82,30 @@ export function cycleDateIssue(
         ? '“Date to” must be before “Opens on” (' + cycle.opensOn + '), because the reporting period must end before submissions open.'
         : '“Date to” must be ' + latest + ' or earlier, because the reporting period must end before the cycle opens. For a period that has not ended yet, set “Opens on” to a day after it ends.'
   }
-  if (!cycle.dateFrom || !cycle.dateTo) return ''
-  const conflict = others.find(
+  return ''
+}
+
+// The in-progress, completed or archived cycles whose reporting period overlaps this one's.
+// Overlaps are allowed, with a warning, so others is no longer used by cycleDateIssue.
+export function overlappingCycles(cycle, others) {
+  if (!cycle.dateFrom || !cycle.dateTo) return []
+  return others.filter(
     (other) =>
       (!cycle.id || other.id !== cycle.id) &&
       ['open', 'closed', 'archived'].includes(other.status) &&
       other.dateFrom <= cycle.dateTo &&
       other.dateTo >= cycle.dateFrom,
   )
-  if (conflict)
-    return (
-      'The reporting period overlaps “' +
-      conflict.name +
-      '” (' +
-      conflict.dateFrom +
-      ' – ' +
-      conflict.dateTo +
-      '). Choose a different reporting period.'
-    )
-  return ''
+}
+
+export function overlapWarning(cycle, others) {
+  const found = overlappingCycles(cycle, others)
+  if (!found.length) return ''
+  return (
+    'The reporting period overlaps ' +
+    found.map((c) => '“' + c.name + '” (' + c.dateFrom + ' – ' + c.dateTo + ')').join(', ') +
+    '. Overlapping periods are allowed, but the same days will be reported in more than one cycle.'
+  )
 }
 
 // What changing an in-progress cycle's submission window means for convenors. A later

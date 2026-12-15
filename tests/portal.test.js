@@ -2199,7 +2199,7 @@ test('both categories can use different versions of the master and keep their ow
   }
 })
 
-test('calendar validations use India dates and protect concurrent cycle bookings', async (t) => {
+test('calendar validations use India dates and allow overlapping reporting periods with a warning', async (t) => {
   await mockParticipatingUnits(t)
   assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
   const admin = await login('9000000109')
@@ -2256,25 +2256,29 @@ test('calendar validations use India dates and protect concurrent cycle bookings
   const prepared = await Promise.all(
     drafts.map((c) => confirmedCoverage(admin, c.id, [3912])),
   )
-  const results = await Promise.all(
-    prepared.map((s) =>
-      admin('openCycle', { cycleId: s.cycle.code, revision: s.cycle.revision }),
-    ),
-  )
-  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409])
-  assert.match(results.find((r) => r.statusCode === 409).body.error, /overlaps/)
-  const ongoing = results.find((r) => r.statusCode === 200).body
+  // Overlapping periods of the same level are allowed: Open cycle warns and opens both.
+  assert.deepEqual(prepared.map((s) => s.readiness.overlaps), [[], []])
+  const first = await admin('openCycle', { cycleId: prepared[0].cycle.code, revision: prepared[0].cycle.revision })
+  assert.equal(first.statusCode, 200, first.body.error)
+  const second = (await admin('organisationSnapshot', { cycleId: prepared[1].cycle.code })).body
+  assert.deepEqual(second.readiness.overlaps, ['March A'])
+  assert.deepEqual(second.readiness.errors, [])
+  const opened = await admin('openCycle', { cycleId: prepared[1].cycle.code, revision: second.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const ongoing = first.body
   const cycle = (await admin('state', { cycleId: ongoing.cycle.code })).body
     .cycle
   assert.equal((await save({ ...cycle, status: 'closed' })).statusCode, 200)
+  // The second is completed too, so no other test finds an extra open cycle for this unit.
+  const twin = (await admin('state', { cycleId: opened.body.cycle.code })).body.cycle
+  assert.equal((await save({ ...twin, status: 'closed' })).statusCode, 200)
   const touching = await save({
     ...draft,
     dateFrom: draft.dateTo,
     dateTo: year + '-04-01',
     bindings: { 'bhajan-mandali': 1 },
   })
-  assert.equal(touching.statusCode, 400)
-  assert.match(touching.body.error, /overlaps/)
+  assert.equal(touching.statusCode, 200, touching.body.error)
   assert.equal(
     (
       await save({
@@ -3695,8 +3699,7 @@ test('a state cycle covers states with the State framework, beside a Samithi cyc
   assert.deepEqual(tracker.tree[0].children.map((n) => [n.name, n.category, n.status]), [['West Bengal', 'state', 'Not Started']])
   const unitTracker = (await admin('cycleTracker', { cycleId: unitCycle.body.id })).body
   assert.deepEqual(unitTracker.levels, ['national', 'state', 'district'])
-  // A second State cycle may not overlap the opened one.
+  // A second State cycle may overlap the opened one; the editor and Open cycle warn about it.
   const overlapping = await admin('saveCycle', { cycle: { name: 'State overlap', ...period, bindings: { state: 1 } } })
-  assert.equal(overlapping.statusCode, 400)
-  assert.match(overlapping.body.error, /overlaps/)
+  assert.equal(overlapping.statusCode, 200, overlapping.body.error)
 })

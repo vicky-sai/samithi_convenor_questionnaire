@@ -756,6 +756,12 @@ export function OrganisationSnapshots({
   )
   const dirty =
     selected.size !== saved.size || [...selected].some((id) => !saved.has(id))
+  // Cycles of the same level whose reporting period overlaps this one's: allowed, with a warning.
+  const overlaps = review?.readiness?.overlaps || []
+  const overlapText = overlaps.length
+    ? 'The reporting period overlaps ' + overlaps.map((name) => '“' + name + '”').join(', ') +
+      '. Overlapping periods are allowed, but the same days will be reported in more than one cycle.'
+    : ''
   // An in-progress cycle can gain units from its linked snapshot, or lose covered ones.
   const extending = publish && linked && review?.cycle.status === 'OPEN'
   const added = extending ? [...selected].filter((id) => !saved.has(id)) : []
@@ -1443,7 +1449,8 @@ export function OrganisationSnapshots({
                                   'Open assessment cycle?',
                                   'Open this cycle and freeze coverage for ' +
                                     levelCount(level, selected.size) +
-                                    '?',
+                                    '?' +
+                                    (overlaps.length ? ' ' + overlapText : ''),
                                   'Open cycle',
                                 )
                               )
@@ -1464,6 +1471,11 @@ export function OrganisationSnapshots({
                             {m}
                           </p>
                         ))}
+                      {linked && !dirty && overlaps.length > 0 && (
+                        <p className="fa-note" role="status">
+                          {overlapText}
+                        </p>
+                      )}
                     </>
                   )
                 )}
