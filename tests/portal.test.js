@@ -164,6 +164,111 @@ test('system administrator requires the configured password and a password sign-
   assert.equal((await call('state', {}, session)).statusCode, 200)
 })
 
+test('maintenance mode leaves the portal to the system administrator who switched it on', async () => {
+  const admin = await login('9000000109')
+  const convenor = await login('9000000101')
+  const editor = await login('9000000107', true)
+  const usual = (await convenor('state')).statusCode
+  // Only system administrators can switch it.
+  assert.equal((await convenor('maintenance', { mode: 'on' })).statusCode, 403)
+  assert.equal((await editor('maintenance', { mode: 'on' })).statusCode, 403)
+  assert.deepEqual((await admin('state')).body.maintenance, { on: false, mine: false, note: '', ready: true })
+  assert.equal((await admin('maintenance', { mode: 'on', note: 'x'.repeat(201) })).statusCode, 400)
+  const on = await admin('maintenance', { mode: 'on', note: ' Back by\n6 pm ' })
+  assert.equal(on.statusCode, 200, on.body.error)
+  assert.deepEqual(on.body, { on: true, mine: true, note: 'Back by 6 pm', ready: true })
+  const listed = process.env.SYSTEM_ADMIN_PHONES
+  try {
+    const own = await admin('state')
+    assert.equal(own.statusCode, 200, own.body.error)
+    assert.equal(own.body.maintenance.mine, true)
+    // Everyone else is refused at sign-in and on their next request, with the note.
+    for (const refused of [
+      await convenor('state'),
+      await editor('state'),
+      await call('requestOtp', { phone: '9000000101' }),
+      await call('requestOtp', { phone: '123456' }),
+      await call('verifyOtp', { challenge: 'none', otp: '123456' }),
+    ]) {
+      assert.equal(refused.statusCode, 503)
+      assert.equal(refused.body.error, 'The portal is closed for maintenance. Back by 6 pm')
+      assert.deepEqual(refused.body.maintenance, { note: 'Back by 6 pm' })
+    }
+    // Another system administrator can sign in, and is offered to take over or switch it off.
+    process.env.SYSTEM_ADMIN_PHONES = listed + ',9000000107'
+    const second = await login('9000000107')
+    const offered = await second('state')
+    assert.equal(offered.statusCode, 503)
+    assert.equal(offered.body.maintenance.takeOver, true)
+    assert.equal(typeof offered.body.maintenance.by, 'string')
+    const request = await call('requestOtp', { phone: '9000000107' })
+    const signed = await call('verifyPassword', {
+      challenge: request.body.challenge, password: process.env.ADMIN_PASSWORD, includeWorkspace: true,
+    })
+    assert.equal(signed.statusCode, 200, signed.body.error)
+    assert.equal(signed.body.workspace, undefined)
+    assert.equal((await second('maintenance', { mode: 'note', note: 'Mine' })).statusCode, 409)
+    assert.equal((await second('maintenance', { mode: 'on' })).statusCode, 409)
+    const taken = await second('maintenance', { mode: 'takeOver' })
+    assert.equal(taken.statusCode, 200, taken.body.error)
+    assert.deepEqual(taken.body, { on: true, mine: true, note: 'Back by 6 pm', ready: true })
+    assert.equal((await second('state')).statusCode, 200)
+    const first = await admin('state')
+    assert.equal(first.statusCode, 503)
+    assert.equal(first.body.maintenance.takeOver, true)
+    // Any system administrator can switch it off.
+    const off = await admin('maintenance', { mode: 'off' })
+    assert.equal(off.statusCode, 200, off.body.error)
+    assert.deepEqual(off.body, { on: false, mine: false, note: '', ready: true })
+  } finally {
+    process.env.SYSTEM_ADMIN_PHONES = listed
+    await admin('maintenance', { mode: 'off' })
+  }
+  assert.equal((await convenor('state')).statusCode, usual)
+  assert.equal((await editor('state')).statusCode, 200)
+  const { body } = await admin('portalSettings')
+  assert.deepEqual(body.history.slice(0, 3).map((h) => h.detail), [
+    'Maintenance mode switched off',
+    'Maintenance mode taken over',
+    'Maintenance mode switched on · Note: Back by 6 pm',
+  ])
+})
+
+test('a language switched off is hidden from respondents and listed with its gaps before it returns', async () => {
+  const admin = await login('9000000109')
+  const convenor = await login('9000000101')
+  const all = ['en', ...questionLanguages.map(({ id }) => id)]
+  // The list is public: the first page shows it before sign-in.
+  assert.deepEqual((await call('languages')).body.languages, all)
+  assert.equal((await convenor('languageGaps', { locales: ['ne'] })).statusCode, 403)
+  for (const locales of [undefined, [], ['en'], ['zz']])
+    assert.equal((await admin('languageGaps', { locales })).statusCode, 400)
+  const gaps = await admin('languageGaps', { locales: ['ne', 'ta'] })
+  assert.equal(gaps.statusCode, 200, gaps.body.error)
+  assert.deepEqual(Object.keys(gaps.body.gaps), ['ne', 'ta'])
+  for (const g of [...gaps.body.gaps.ne, ...gaps.body.gaps.ta]) {
+    assert.equal(typeof g.framework, 'string')
+    assert.ok(g.draft === true || Number.isSafeInteger(g.version))
+    assert.ok(g.missing + g.unapproved > 0)
+  }
+  const { body } = await admin('portalSettings')
+  const value = { ...body.settings.respondentLanguages, ne: false }
+  const saved = await admin('savePortalSettings', {
+    key: 'respondentLanguages', value, revision: body.revisions.respondentLanguages,
+  })
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  try {
+    assert.deepEqual((await call('languages')).body.languages, all.filter((id) => id !== 'ne'))
+    assert.match(saved.body.history[0].detail, /· Not available: Nepali$/)
+  } finally {
+    const reset = await admin('savePortalSettings', {
+      key: 'respondentLanguages', value: { ...value, ne: true }, revision: saved.body.revisions.respondentLanguages,
+    })
+    assert.equal(reset.statusCode, 200, reset.body.error)
+  }
+  assert.deepEqual((await call('languages')).body.languages, all)
+})
+
 test('the demo Sai Connect sign-in is no longer offered', async () => {
   // Three-digit review IDs are not member identifiers.
   assert.equal((await call('requestOtp', { phone: '102' })).statusCode, 400)
@@ -2199,7 +2304,7 @@ test('both categories can use different versions of the master and keep their ow
   }
 })
 
-test('calendar validations use India dates and protect concurrent cycle bookings', async (t) => {
+test('calendar validations use India dates and allow overlapping reporting periods with a warning', async (t) => {
   await mockParticipatingUnits(t)
   assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
   const admin = await login('9000000109')
@@ -2256,25 +2361,29 @@ test('calendar validations use India dates and protect concurrent cycle bookings
   const prepared = await Promise.all(
     drafts.map((c) => confirmedCoverage(admin, c.id, [3912])),
   )
-  const results = await Promise.all(
-    prepared.map((s) =>
-      admin('openCycle', { cycleId: s.cycle.code, revision: s.cycle.revision }),
-    ),
-  )
-  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409])
-  assert.match(results.find((r) => r.statusCode === 409).body.error, /overlaps/)
-  const ongoing = results.find((r) => r.statusCode === 200).body
+  // Overlapping periods of the same level are allowed: Open cycle warns and opens both.
+  assert.deepEqual(prepared.map((s) => s.readiness.overlaps), [[], []])
+  const first = await admin('openCycle', { cycleId: prepared[0].cycle.code, revision: prepared[0].cycle.revision })
+  assert.equal(first.statusCode, 200, first.body.error)
+  const second = (await admin('organisationSnapshot', { cycleId: prepared[1].cycle.code })).body
+  assert.deepEqual(second.readiness.overlaps, ['March A'])
+  assert.deepEqual(second.readiness.errors, [])
+  const opened = await admin('openCycle', { cycleId: prepared[1].cycle.code, revision: second.cycle.revision })
+  assert.equal(opened.statusCode, 200, opened.body.error)
+  const ongoing = first.body
   const cycle = (await admin('state', { cycleId: ongoing.cycle.code })).body
     .cycle
   assert.equal((await save({ ...cycle, status: 'closed' })).statusCode, 200)
+  // The second is completed too, so no other test finds an extra open cycle for this unit.
+  const twin = (await admin('state', { cycleId: opened.body.cycle.code })).body.cycle
+  assert.equal((await save({ ...twin, status: 'closed' })).statusCode, 200)
   const touching = await save({
     ...draft,
     dateFrom: draft.dateTo,
     dateTo: year + '-04-01',
     bindings: { 'bhajan-mandali': 1 },
   })
-  assert.equal(touching.statusCode, 400)
-  assert.match(touching.body.error, /overlaps/)
+  assert.equal(touching.statusCode, 200, touching.body.error)
   assert.equal(
     (
       await save({
@@ -3695,8 +3804,7 @@ test('a state cycle covers states with the State framework, beside a Samithi cyc
   assert.deepEqual(tracker.tree[0].children.map((n) => [n.name, n.category, n.status]), [['West Bengal', 'state', 'Not Started']])
   const unitTracker = (await admin('cycleTracker', { cycleId: unitCycle.body.id })).body
   assert.deepEqual(unitTracker.levels, ['national', 'state', 'district'])
-  // A second State cycle may not overlap the opened one.
+  // A second State cycle may overlap the opened one; the editor and Open cycle warn about it.
   const overlapping = await admin('saveCycle', { cycle: { name: 'State overlap', ...period, bindings: { state: 1 } } })
-  assert.equal(overlapping.statusCode, 400)
-  assert.match(overlapping.body.error, /overlaps/)
+  assert.equal(overlapping.statusCode, 200, overlapping.body.error)
 })

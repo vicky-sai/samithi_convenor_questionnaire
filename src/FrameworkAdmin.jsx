@@ -3,6 +3,7 @@ import {AssessmentDataPoint} from './AssessmentDataPoint.jsx'
 import { SaiAccessAdmin } from './SaiAccessAdmin.jsx'
 import { useConfirmation } from './Confirmation.jsx'
 import { masterFrameworkId } from './data/cycle-questionnaire.js'
+import { itemUses } from './data/dependencies.js'
 import { isLevelMaster, levelLabel } from './data/admin-levels.js'
 import {
   sectionAbbreviation,
@@ -509,19 +510,48 @@ function Condition({ value, choices, change }) {
     </div>
   )
 }
+// What the editor knows about the item it edits: whether it is unsaved, where the
+// question, its fields and its choices are used, and how to open those places.
+const EditingContext = React.createContext({ fresh: false, usesOf: () => [], openUse: null })
+const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+function UsedBy({ uses, what, then }) {
+  const { openUse } = React.useContext(EditingContext)
+  if (!uses.length) return null
+  return (
+    <div className="fa-note fa-used-by">
+      <small>{what} is used in:</small>
+      <ul>
+        {uses.map((u) => (
+          <li key={u.where}>
+            {openUse ? (
+              <button type="button" onClick={() => openUse(u.open)}>{capitalised(u.where)}</button>
+            ) : capitalised(u.where)}
+          </li>
+        ))}
+      </ul>
+      {then && <small>{then}</small>}
+    </div>
+  )
+}
 // `published` is the item as the published version has it. Its choices can only be
-// deactivated; the server also checks older versions and other frameworks.
-function OptionsEditor({ item, change, locale, sourceOptions = false, published }) {
+// deactivated; the server also checks the framework's older versions. Choices of an
+// unsaved question, or added since the last save, can change code. `path` lists the
+// field codes from the question to the item, to find where its choices are used.
+function OptionsEditor({ item, change, locale, sourceOptions = false, published, path = [] }) {
   const dictionary = useQuestionDictionary()
+  const { fresh, usesOf } = React.useContext(EditingContext)
   const options = item.options || []
   const publishedIds = new Set((published?.options || []).map((o) => o.id))
   const patch = (i, option) =>
     change({ ...item, options: setItem(options, i, option) })
   return (
     <div className="fa-stack fa-answer-choices">
-      {options.map((o, i) => (
+      {options.map((o, i) => {
+        const unsaved = Boolean(o._new) || fresh
+        const uses = sourceOptions ? [] : usesOf(path, o.id)
+        return (
         <div
-          key={o._new ? 'new:' + o._new : o.id}
+          key={o._new ? 'new:' + o._new : o._key ? 'key:' + o._key : o.id}
           className="fa-child fa-stack"
         >
           <div className="fa-choice-row">
@@ -570,17 +600,19 @@ function OptionsEditor({ item, change, locale, sourceOptions = false, published 
                 <input
                   required
                   value={o.id}
-                  readOnly={!o._new}
+                  readOnly={!unsaved}
                   onChange={(e) => patch(i, { ...o, id: e.target.value })}
                 />
               </Field>
-              {!o._new && !sourceOptions && publishedIds.has(o.id) && (
+              {!unsaved && !sourceOptions && publishedIds.has(o.id) && (
                 <small>This choice is in a published version, so answers may use it. Untick Active to hide it; it cannot be removed.</small>
               )}
             </div>
           </details>
-          {(o._new || (!sourceOptions && !publishedIds.has(o.id))) && (
+          <UsedBy uses={uses} what="This choice" then="Change these first to remove it." />
+          {(unsaved || (!sourceOptions && !publishedIds.has(o.id))) && (
             <Action
+              disabled={uses.length > 0}
               onClick={() =>
                 change({ ...item, options: options.filter((_, j) => j !== i) })
               }
@@ -589,7 +621,8 @@ function OptionsEditor({ item, change, locale, sourceOptions = false, published 
             </Action>
           )}
         </div>
-      ))}
+        )
+      })}
       <Action
         icon={Plus}
         onClick={() =>
@@ -681,10 +714,13 @@ function ValueEditor({
   siblings = [],
   published,
   earlier = [],
+  path = [],
 }) {
   // `earlier` lists the questions before the one being edited. Its fields keep
-  // the same list, so a field's limit can read an earlier question.
+  // the same list, so a field's limit can read an earlier question. `path` lists the
+  // field codes from the question to this item.
   const dictionary = useQuestionDictionary()
+  const { fresh, usesOf } = React.useContext(EditingContext)
   const update = (k, v) => change({ ...item, [k]: v })
   const fields = item.fields || []
   const legacySource = item.sourceMode !== 'manual' && item.dataPoint == null && item.source
@@ -852,7 +888,7 @@ function ValueEditor({
       {['choice', 'multi'].includes(item.type) && (
         <details className="fa-disclosure" open>
           <summary>Answer choices ({item.options?.length || 0})</summary>
-          <OptionsEditor item={item} change={change} locale={locale} published={published} />
+          <OptionsEditor item={item} change={change} locale={locale} published={published} path={path} />
           {nested && (
             <ChoiceListPicker value={item.optionsSource}
               onChange={(v) => update('optionsSource', v)} />
@@ -886,9 +922,13 @@ function ValueEditor({
           <h3>{item.type === 'group' ? 'Fields in this group' : 'Fields in each record'} ({fields.length})</h3>
           <div className="fa-stack">
             {fields.map((f, i) => {
-              const inUse = f._new && fieldCodeInUse(item, f.id)
+              // Fields of an unsaved question, or added since the last save, can change code.
+              const unsaved = Boolean(f._new) || fresh
+              const inUse = unsaved && fieldCodeInUse(item, f.id)
+              const uses = usesOf([...path, f.id])
+              const publishedField = published?.fields?.find((p) => p.id === f.id)
               return (
-                <div className="fa-field-card" key={f._new ? 'new:' + f._new : f.id}>
+                <div className="fa-field-card" key={f._new ? 'new:' + f._new : f._key ? 'key:' + f._key : f.id}>
                   <details open={f._new ? true : undefined}>
                     <summary>
                       <span>{title(f.label, locale, dictionary) || 'New field'}</span>
@@ -904,11 +944,11 @@ function ValueEditor({
                         }} />
                       <Field label="Field code" hint={inUse ? 'This code is used in a rule or starting entry. Clear that reference to change the code or remove the field.'
                         : f._new ? 'Suggested from the field name. You can edit it before saving.' : undefined}>
-                        <input aria-label="Field code" required readOnly={!f._new || inUse} value={f.id}
+                        <input aria-label="Field code" required readOnly={!unsaved || inUse} value={f.id}
                           onChange={(e) => update('fields', setItem(fields, i, { ...f, id: e.target.value, _customCode: true }))} />
                       </Field>
                       <ValueEditor item={f} locale={locale} points={points} nested
-                        published={published?.fields?.find((p) => p.id === f.id)}
+                        published={publishedField} path={[...path, f.id]}
                         preceding={fields.slice(0, i)} siblings={fields.filter((_, index) => index !== i)}
                         earlier={earlier}
                         change={(n) => update('fields', setItem(fields, i, n))} />
@@ -922,7 +962,11 @@ function ValueEditor({
                         </div>
                       </details>
 
-                      {f._new && <Action icon={Trash2} disabled={inUse}
+                      <UsedBy uses={uses} what="This field" then="Change these first to remove it." />
+                      {!unsaved && publishedField && (
+                        <small>This field is in a published version, so answers may use it. It cannot be removed.</small>
+                      )}
+                      {(unsaved || !publishedField) && <Action icon={Trash2} disabled={inUse || uses.length > 0}
                         onClick={() => update('fields', fields.filter((_, index) => index !== i))}>
                         Remove field
                       </Action>}
@@ -1387,8 +1431,35 @@ function IndicatorEvidence({ item, change, catalog, owner }) {
     </div>
   )
 }
-function DefinitionEditor({ editor, setEditor }) {
+// The editor knows where the question being edited is used, with its unsaved changes, so
+// its own settings count too. `onOpenUse` opens one of those places.
+function DefinitionEditor({ editor, setEditor, onOpenUse }) {
+  const { kind, item, catalog, isNew } = editor
+  const edited = React.useMemo(() => {
+    if (kind !== 'question') return null
+    const questions = catalog.questions || []
+    return {
+      ...catalog,
+      questions: questions.some((q) => q.id === item.id)
+        ? questions.map((q) => (q.id === item.id ? item : q))
+        : [...questions, item],
+    }
+  }, [kind, catalog, item])
+  const context = React.useMemo(() => ({
+    fresh: Boolean(isNew),
+    usesOf: (fields, option) =>
+      edited && !isNew ? itemUses(edited, { question: item.id, fields, ...(option != null && { option }) }) : [],
+    openUse: onOpenUse || null,
+  }), [edited, isNew, item.id, onOpenUse])
+  return (
+    <EditingContext.Provider value={context}>
+      <DefinitionFields editor={editor} setEditor={setEditor} />
+    </EditingContext.Provider>
+  )
+}
+function DefinitionFields({ editor, setEditor }) {
   const locale = 'en'
+  const { usesOf } = React.useContext(EditingContext)
   const { kind, item, catalog } = editor
   const numbered = kind === 'question' || kind === 'indicator'
   const parent = numbered && catalog.sections.find((s) => s.id === item.section)
@@ -1576,6 +1647,9 @@ function DefinitionEditor({ editor, setEditor }) {
           ))}
         </div>
       ) : null}
+      {kind === 'question' && (
+        <UsedBy uses={usesOf([])} what="This question" then="Change these first to delete it." />
+      )}
     </div>
   )
   const readOnly = editor.mode === 'inspect'
@@ -2189,12 +2263,23 @@ function questionPreview(editor) {
   }
   return { catalog: { ...editor.catalog, questions: next }, startAt: question.id, question }
 }
+// The fields and choices of an unsaved item keep their React key while their codes change.
+function withKeys(item) {
+  if (!item || typeof item !== 'object') return item
+  const keyed = (list, nested) => list.map((x) =>
+    x && typeof x === 'object' ? (nested ? withKeys : (v) => v)({ ...x, _key: x._key || x.id }) : x)
+  return {
+    ...item,
+    ...(Array.isArray(item.options) && { options: keyed(item.options, false) }),
+    ...(Array.isArray(item.fields) && { fields: keyed(item.fields, true) }),
+  }
+}
 function withoutEditorKeys(value) {
   if (Array.isArray(value)) return value.map(withoutEditorKeys)
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key]) => key !== '_new' && key !== '_customCode')
+        .filter(([key]) => key !== '_new' && key !== '_customCode' && key !== '_key')
         .map(([key, v]) => [key, withoutEditorKeys(v)]),
     )
   return value
@@ -2262,6 +2347,7 @@ export function FrameworkAdmin({
   legacyCycleSelector,
   onCycleSaved,
   onQuestionSaved,
+  onMaintenance,
 }) {
   const rights = state.rights || []
   const can = (right) => rights.includes(right)
@@ -2305,7 +2391,8 @@ export function FrameworkAdmin({
       show: (state.profile?.role === 'admin' && can('cycles')) || can('integrations'),
     },
     { id: 'audit', label: 'Change history', icon: History, show: can('audit') },
-    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') },
+    // System administrators also find maintenance mode here.
+    { id: 'settings', label: 'Settings', icon: Settings, show: can('settings') || !!state.maintenance },
   ].filter((t) => t.show)
   const [snapshotGuard, setSnapshotGuard] = useState(false)
   const ask = useConfirmation()
@@ -2353,6 +2440,7 @@ export function FrameworkAdmin({
     setError('')
     setMessage('')
     if (next.mode === 'definition' && next.isNew) {
+      next.item = withKeys(next.item)
       if (next.kind === 'question' || next.kind === 'indicator') {
         next.number = suggestedNumber(next.item.section, usedCodes)
         next.item.id = questionId(next.item.section, next.number)
@@ -2483,6 +2571,17 @@ export function FrameworkAdmin({
       opened: structuredClone(item),
       ...base(),
     })
+  // Opens a place where the edited item is used, after asking to discard unsaved changes.
+  async function openUse(use) {
+    const target = catalog?.[collection[use.kind]]?.find((x) => x.id === use.id)
+    if (!target || lock.current) return
+    const unsaved = editor?.mode === 'definition' &&
+      JSON.stringify(withoutEditorKeys(editor.item)) !== JSON.stringify(withoutEditorKeys(editor.opened ?? null))
+    if (unsaved && !(await ask('Open ' + (title(target.label) || target.id) + '?',
+      'Unsaved changes on this screen will be discarded.', 'Discard and open')))
+      return
+    edit(target, use.kind)
+  }
   function create(targetSection = section) {
     if (kind === 'question' && !targetSection) {
       open({ mode: 'chooseSection', section: '' })
@@ -3022,7 +3121,9 @@ export function FrameworkAdmin({
       )}
       {tab === 'access' && <SaiAccessAdmin api={api} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
-      {tab === 'settings' && <PortalSettings api={api} />}
+      {tab === 'settings' && (
+        <PortalSettings api={api} settings={can('settings')} maintenance={state.maintenance} onMaintenance={onMaintenance} />
+      )}
       {tab === 'snapshots' && (
         <OrganisationSnapshots cycles={state.cycles} configure={can('cycles')} publish={can('publish')} api={api} refresh={refresh} guard={setSnapshotGuard} />
       )}
@@ -3225,7 +3326,7 @@ export function FrameworkAdmin({
             </div>
           ) : editor.mode === 'inspect' ? (
             <div className="fa-dialog-body">
-              <DefinitionEditor editor={editor} setEditor={setEditor} />
+              <DefinitionEditor editor={editor} setEditor={setEditor} onOpenUse={openUse} />
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -3250,7 +3351,7 @@ export function FrameworkAdmin({
                   </Field>
                 )}
                 {editor.mode === 'definition' && (
-                  <DefinitionEditor editor={editor} setEditor={setEditor} />
+                  <DefinitionEditor editor={editor} setEditor={setEditor} onOpenUse={openUse} />
                 )}
                 {editor.mode === 'deletePoint' && (
                   <p>

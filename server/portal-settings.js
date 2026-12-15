@@ -1,5 +1,7 @@
 import { query, transaction, json } from './database.js'
-import { settingDefaults, settingError, responseLevels, responseLevelNames } from '../src/data/settings.js'
+import {
+  settingDefaults, settingError, responseLevels, responseLevelNames, regionalLanguages, availableLanguages,
+} from '../src/data/settings.js'
 
 const problem = (status, message) => Object.assign(Error(message), { status })
 const missingTable = (error) => error?.code === 'ER_NO_SUCH_TABLE'
@@ -33,6 +35,11 @@ const settingAudit = `SELECT u.external_subject AS actor,e.action_code AS action
   e.operation_detail AS detail,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at
   FROM audit_event e JOIN app_user u ON u.id=e.actor_id WHERE e.object_type='PORTAL_SETTING' ORDER BY e.id DESC LIMIT 50`
 
+// The languages convenors and office bearers can choose, English first.
+export async function respondentLanguages(q = query) {
+  return availableLanguages((await readSettings(q)).settings)
+}
+
 export async function settingsView() {
   return { ...(await readSettings()), history: await query(settingAudit) }
 }
@@ -51,6 +58,11 @@ function describe(key, value) {
       : 'Submitted questionnaires with new questions wait to be reopened by hand'
   if (key === 'previousCycleAnswers')
     return value.convenors ? 'Convenors see their previous cycle answers' : 'Convenors do not see previous cycle answers'
+  if (key === 'respondentLanguages') {
+    const names = (on) => regionalLanguages.filter(({ id }) => value[id] === on).map((l) => l.english).join(', ')
+    return ['Languages available to respondents: English' + (names(true) ? ', ' + names(true) : ''),
+      'Not available: ' + (names(false) || 'none')].join(' · ')
+  }
   return JSON.stringify(value)
 }
 

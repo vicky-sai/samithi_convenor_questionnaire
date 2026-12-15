@@ -63,7 +63,8 @@ const plan = [
   ['admin_role_translation_language', 'add'],
   ['sai_access_rule', 'replace'],
   ['sai_permission_rule', 'replace'],
-  ['portal_setting', 'replace'],
+  // Maintenance mode belongs to each portal, so it is neither copied nor replaced.
+  ['portal_setting', 'replace', "setting_key<>'maintenance'"],
   ['organisation_service', 'replace'],
 ]
 // Any of these rows means the target is already in use.
@@ -198,7 +199,7 @@ try {
       const names = list.map((c) => `\`${c}\``).join(',')
       // Settings name their last editor, who does not exist in the target.
       const values = list.map((c) => (table === 'portal_setting' && c === 'updated_by' ? 'NULL' : `\`${c}\``)).join(',')
-      if (mode === 'replace') await db.query(`DELETE FROM ${to(table)}`)
+      if (mode === 'replace') await db.query(`DELETE FROM ${to(table)} WHERE ${where}`)
       const primary = new Set(keys.filter((k) => k.tableName === table).map((k) => k.name))
       // Target columns are qualified, because the source table has the same names.
       const update =

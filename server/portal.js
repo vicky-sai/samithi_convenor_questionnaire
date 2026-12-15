@@ -11,6 +11,8 @@ import { memberIdentifier } from '../src/data/sai-access.js'
 import { publicNumbers } from './fixtures.js'
 import { adminSignIn, operatorCode, validAdminPassword } from './access.js'
 import { workspace, reject } from './workspace.js'
+import { readMaintenance, maintenanceView, closedError, changeMaintenance } from './maintenance.js'
+import { respondentLanguages } from './portal-settings.js'
 function sign(message) {
   return createHmac('sha256', key()).update(message).digest('base64url')
 }
@@ -86,12 +88,18 @@ async function handle(req, res, body) {
     res.setHeader('Set-Cookie', cookie('', 0))
     return { ok: true }
   }
+  // The languages offered on the first page and in the language choice, before sign-in too.
+  if (action === 'languages') return { languages: await respondentLanguages() }
   const session = (req.headers.cookie || '')
     .split(';')
     .map((v) => v.trim())
     .find((v) => v.startsWith('samithi_session='))
     ?.slice(16)
   const isolatedReview = !liveRoleCatalogue() && !liveSignIn()
+  // Maintenance mode: while it is on, only the system administrator who switched it on uses
+  // the portal. Everyone else is refused at sign-in and on their next request.
+  const maintenance = await readMaintenance()
+  if (maintenance.on && action === 'verifyOtp') throw await closedError(maintenance)
   // Sai Connect members: an SMS one-time password, or in testing mode a code an administrator issued.
   if (action === 'verifyOtp') {
     const testing = memberCodesEnabled()
@@ -131,6 +139,8 @@ async function handle(req, res, body) {
     if (!phone) reject(400, 'Enter your 6-digit Sai Connect ID or 10-digit registered mobile number.')
     const bySaiId = phone.length !== 10
     const account = !bySaiId && (await get('account', phone))
+    // Only system administrators, who sign in with the password, can sign in during maintenance.
+    if (maintenance.on && !(account?.active && passwordAccount(account))) throw await closedError(maintenance)
     if (account?.active && passwordAccount(account)) return passwordChallenge(phone, 'admin-password')
     // The isolated review keeps local admin and translator accounts on operator codes below.
     const localAdmin = account?.active && codeAdminAccount(account)
@@ -183,13 +193,17 @@ async function handle(req, res, body) {
           ? 'Incorrect password or expired sign-in request. Go back to start again if needed.'
           : 'Incorrect or expired sign-in code.',
       )
+    // Another system administrator signs in during maintenance and is then offered to take over.
     const initialState =
-      passwordLogin && body.includeWorkspace === true
-        ? await workspace(account, {
-            action: 'state',
-            masterWorkspace: true,
-            includeUnitReport: body.includeUnitReport,
-          })
+      passwordLogin && body.includeWorkspace === true && (!maintenance.on || maintenance.by === phone)
+        ? {
+            ...(await workspace(account, {
+              action: 'state',
+              masterWorkspace: true,
+              includeUnitReport: body.includeUnitReport,
+            })),
+            maintenance: await maintenanceView(maintenance, phone),
+          }
         : null
     res.setHeader(
       'Set-Cookie',
@@ -208,6 +222,7 @@ async function handle(req, res, body) {
   }
   const memberSubject = verify(session, 'sai-member-session')
   if (memberSubject) {
+    if (maintenance.on) throw await closedError(maintenance)
     const member = await validateMember(memberSubject.saiId)
     if (member.memberId !== memberSubject.memberId) reject(401, 'Please sign in again.')
     return saiWorkspace(member, body)
@@ -215,6 +230,7 @@ async function handle(req, res, body) {
   // Admin profile sessions opened with the shared password ('review-admin-session') are no longer accepted.
   const adminSubject = verify(session, 'review-admin-otp-session')
   if (adminSubject) {
+    if (maintenance.on) throw await closedError(maintenance)
     const member = await boundReviewAdmin(adminSubject)
     return saiWorkspace({ ...member, assignments: [] }, body, { reviewAdmin: true })
   }
@@ -239,7 +255,15 @@ async function handle(req, res, body) {
       (localMember && !(isolatedReview && memberRole)) ||
       (legacyPhone && (publicNumbers.has(phone) || memberRole)))
     reject(401, 'Please sign in to continue.')
-  return workspace(profile, body)
+  // Password sessions belong to system administrators only (checked above).
+  const systemAdmin = Boolean(adminPhone || translatorPassword)
+  if (action === 'maintenance') {
+    if (!systemAdmin) reject(403, 'Only system administrators can change maintenance mode.')
+    return changeMaintenance(body, phone)
+  }
+  if (maintenance.on && !(systemAdmin && maintenance.by === phone)) throw await closedError(maintenance, systemAdmin)
+  const result = await workspace(profile, body)
+  return systemAdmin && action === 'state' ? { ...result, maintenance: await maintenanceView(maintenance, phone) } : result
 }
 export async function portal(req, res) {
   res.setHeader('Content-Type', 'application/json')
@@ -273,6 +297,7 @@ export async function portal(req, res) {
           : 'Storage is unavailable. Check the database connection and session configuration, then try again.',
         ...(error.status === 409 && error.stale === true && { stale: true }),
         ...(error.status === 409 && error.rerunRequired === true && { rerunRequired: true }),
+        ...(error.status === 503 && error.maintenance && { maintenance: error.maintenance }),
       }),
     )
   }

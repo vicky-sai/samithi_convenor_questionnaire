@@ -6,6 +6,7 @@ import { displayCode, indicatorNumber, questionId } from '../src/data/definition
 import { validateCatalogLanguages } from './question-languages.js'
 import { limitReference, options, validDate } from '../src/framework.js'
 import { earlierLimitError } from '../src/data/answer-limits.js'
+import { catalogWithout, targetUses, usesSentence } from '../src/data/dependencies.js'
 export const validId = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,249}$/.test(id) &&
@@ -20,8 +21,8 @@ export const validId = (id) =>
 const validSourcePath = (path) =>
   typeof path === 'string' &&
   path.split('.').every((key) => validId(key.replace(/\[\]$/, '')))
-// `removable` lists the choices, by path, that may leave the catalogue: those in no
-// published version and used nowhere (see removedChoices).
+// `removable` lists the choices and fields, by path, that may leave the catalogue: those in
+// no published version of the framework and used nowhere (see removedChoices and removedFields).
 export function validateCatalog(c, old, publish = false, removable = new Set()) {
   const fail = (msg) => {
     throw Object.assign(new Error(msg), { status: 400 })
@@ -41,14 +42,15 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
   )
     fail('Check the reference period dates.')
   validateCatalogLanguages(c)
-  function definitions(list, prior = [], choicesOf) {
+  // `parentPath` and `kind` name where removable choices or fields of this list are listed.
+  function definitions(list, prior = [], parentPath, kind = 'option') {
     if (!Array.isArray(list) || list.length > 2000)
       fail('Invalid definition list.')
     const ids = list.map((o) => o?.id)
     if (ids.some((id) => !validId(id)) || new Set(ids).size !== ids.length)
       fail('Definitions need unique stable IDs.')
     if (prior.some((o) => !ids.includes(o.id) &&
-      !(choicesOf && removable.has(choicesOf + '/option/' + o.id))))
+      !(parentPath && removable.has(parentPath + '/' + kind + '/' + o.id))))
       fail('Deactivate previously saved definitions to preserve their IDs.')
     for (const o of list)
       for (const k of ['active', 'categoryEnabled'])
@@ -196,7 +198,7 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
     )
       fail('An active selection field needs an available option.')
     if (q.fields || ['group', 'records'].includes(q.type)) {
-      definitions(q.fields, prior?.fields)
+      definitions(q.fields, prior?.fields, path, 'field')
       q.fields.forEach((f, i) =>
         field(
           f,
@@ -409,28 +411,45 @@ export function removedChoices(next, old) {
   return removed
 }
 
+// Fields that a catalogue drops from questions and fields it keeps, with the same shape as
+// removedChoices. A removed field takes its own fields and choices with it.
+export function removedFields(next, old) {
+  const removed = []
+  function walk(item, prior, owner, steps) {
+    if (!prior) return
+    const kept = new Set(list(item.fields).map((f) => f.id))
+    for (const field of list(prior.fields))
+      if (!kept.has(field.id))
+        removed.push({
+          owner, item, field,
+          steps: [...steps, ['field', field.id]],
+          path: [owner.id, ...steps.flat(), 'field', field.id].join('/'),
+        })
+    for (const f of list(item.fields))
+      walk(f, list(prior.fields).find((p) => p.id === f.id), owner, [...steps, ['field', f.id]])
+  }
+  for (const q of list(next?.questions))
+    walk(q, list(old?.questions).find((p) => p.id === q.id), q, [])
+  return removed
+}
+
 export const choiceName = (r) =>
   `“${r.option.label?.en || r.option.id}” in ${displayCode(r.owner)}` +
   (r.item === r.owner ? '' : ` (${r.item.label?.en || r.item.id})`)
 
-// Why the removed choices cannot go: a display condition, an assessment rule or a
-// data point calculation in the catalogue still refers to one of them.
-export function removedChoiceUse(next, old, removed) {
+export const fieldName = (r) =>
+  `The field “${r.field.label?.en || r.field.id}” in ${displayCode(r.owner)}` +
+  (r.item === r.owner ? '' : ` (${r.item.label?.en || r.item.id})`)
+
+export const removedName = (r) => (r.option ? choiceName(r) : fieldName(r))
+
+// Why the removed choices and fields (from removedChoices and removedFields) cannot go:
+// every use of each in the catalogue, such as a display condition, an assessment rule or
+// a data point calculation. Each is looked for in the catalogue as saved, with only the
+// other removed items gone, so removing a field together with the field using it is fine.
+export function removedItemUse(next, old, removed) {
   if (!removed.length) return undefined
-  function* leaves(w) {
-    if (!w || typeof w !== 'object') return
-    if (w.all || w.any) for (const row of list(w.all || w.any)) yield* leaves(row)
-    else yield w
-  }
-  for (const r of removed)
-    for (const other of r.scope)
-      for (const leaf of leaves(other.when))
-        if (leaf.id === r.item.id && Array.isArray(leaf.values) && leaf.values.includes(r.option.id))
-          return `${choiceName(r)} is used in the display condition of ` +
-            (r.item === r.owner ? displayCode(other) : `${other.label?.en || other.id} in ${displayCode(r.owner)}`) +
-            '. Change that condition first.'
-  // Rules and calculations are checked against the catalogue with the choices put back,
-  // so only a problem the removal causes is reported.
+  // The catalogue with every removed choice and field put back.
   function restore(item, prior) {
     if (!prior) return item
     const copy = { ...item }
@@ -438,22 +457,31 @@ export function removedChoiceUse(next, old, removed) {
       const kept = new Set(list(item.options).map((o) => o.id))
       copy.options = [...list(item.options), ...list(prior.options).filter((o) => !kept.has(o.id))]
     }
-    if (item.fields) copy.fields = list(item.fields).map((f) => restore(f, list(prior.fields).find((p) => p.id === f.id)))
+    if (item.fields || prior.fields) {
+      const kept = new Set(list(item.fields).map((f) => f.id))
+      copy.fields = [
+        ...list(item.fields).map((f) => restore(f, list(prior.fields).find((p) => p.id === f.id))),
+        ...list(prior.fields).filter((f) => !kept.has(f.id)),
+      ]
+    }
     return copy
   }
-  const questions = list(next.questions)
-  const restored = { ...next, questions: questions.map((q) => restore(q, list(old?.questions).find((p) => p.id === q.id))) }
-  const what = removed.length === 1 ? choiceName(removed[0]) : 'A removed choice'
-  for (const q of questions) {
-    const rule = q.indicator?.assessmentRule
-    if (rule == null) continue
-    const before = restored.questions.find((p) => p.id === q.id)
-    if (ruleError(rule, configuredEvidenceInputs(q, q.indicator, next)) &&
-      !ruleError(rule, configuredEvidenceInputs(before, before.indicator, restored)))
-      return `${what} is used in the assessment rule of ${displayCode(q)}. Change that rule first.`
+  const restored = {
+    ...next,
+    questions: list(next.questions).map((q) => restore(q, list(old?.questions).find((p) => p.id === q.id))),
   }
-  for (const p of list(next.dataPoints))
-    if (p.calculation && calculationError(p.calculation, next) && !calculationError(p.calculation, restored))
-      return `${what} is used in the calculation of the data point ${p.label?.en || p.id}. Change that calculation first.`
-  return undefined
+  const problems = []
+  for (const r of removed) {
+    const target = {
+      question: r.owner.id,
+      fields: r.steps.filter(([kind]) => kind === 'field').map(([, id]) => id),
+      ...(r.option && { option: r.option.id }),
+    }
+    const uses = targetUses(target, next, restored, catalogWithout(restored, target))
+    if (uses.length) problems.push(usesSentence(removedName(r), uses))
+  }
+  return problems.length ? problems.join(' ') : undefined
 }
+
+// Kept for the removal of choices, which removedItemUse now also covers.
+export const removedChoiceUse = removedItemUse
