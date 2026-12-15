@@ -7,6 +7,7 @@ import {
   firstFutureDate,
   indiaToday,
   latestPeriodEnd,
+  overlapWarning,
   windowChangeWarnings,
 } from './data/cycle-dates.js'
 import React, { useEffect, useRef, useState } from 'react'
@@ -136,9 +137,12 @@ export function CycleAdmin({
     setError('')
   }
   const previous = draft?.id ? cycles.find((c) => c.id === draft.id) : undefined
-  // Reporting periods may not overlap within a level.
+  // Reporting periods may overlap within a level, with a warning.
   const sameLevel = cycles.filter((c) => (c.level || 'unit') === level)
   const frozen = previous && previous.status !== 'draft'
+  const overlap = draft && !frozen ? overlapWarning(draft, sameLevel) : ''
+  // Saving a new or changed period that overlaps asks first.
+  const periodChanged = !previous || previous.dateFrom !== draft?.dateFrom || previous.dateTo !== draft?.dateTo
   const earliest = firstFutureDate()
   // The submission window may open or close today. The reporting period ends before it opens.
   const windowEarliest = indiaToday()
@@ -285,6 +289,9 @@ export function CycleAdmin({
     let confirmRerun = live && previous.assessmentStarted
     if (windowWarnings.length &&
       !(await ask('Change the submission window?', windowWarnings.join(' '), 'Change the window')))
+      return
+    if (overlap && periodChanged &&
+      !(await ask('Save an overlapping reporting period?', overlap, 'Save anyway')))
       return
     if (live && !(await confirmLiveChange(confirmRerun))) return
     saving.current = true
@@ -541,6 +548,11 @@ export function CycleAdmin({
                       that is before Opens on or, without it, before the day
                       the cycle is opened.
                     </small>
+                  )}
+                  {overlap && (
+                    <p className="fa-note" role="status">
+                      {overlap}
+                    </p>
                   )}
                 </fieldset>
                 <fieldset className="fa-cycle-dates">

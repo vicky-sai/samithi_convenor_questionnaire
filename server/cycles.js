@@ -219,14 +219,9 @@ export async function saveCycle(value, actor, creationId = randomUUID(), hooks =
       if (current.level !== level)
         fail(400, 'The admin level is fixed once an organisational snapshot is linked to the cycle.')
     }
-    // Reporting periods may not overlap within a level. Cycles of different levels may run together.
-    const occupied = (
-      await q(
-        `SELECT source_code AS id,name,reference_start AS dateFrom,reference_end AS dateTo,LOWER(status) AS status,
-        ${cycleLevelSql('assessment_cycle.AssessmentCycleID')} AS level FROM assessment_cycle WHERE status IN ('OPEN','CLOSED','ARCHIVED')`,
-      )
-    ).filter((other) => other.level === level)
-    const issue = cycleDateIssue(value, old, occupied)
+    // Reporting periods may overlap, within a level or across levels; the cycle editor and
+    // Open cycle warn about an overlap within the level.
+    const issue = cycleDateIssue(value, old, [])
     if (issue) fail(400, issue)
     if (
       old &&

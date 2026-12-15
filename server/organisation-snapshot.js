@@ -646,6 +646,7 @@ export async function generateOrganisationSnapshot(
 async function ready(q, c, rows) {
   const errors = [],
     warnings = [],
+    overlaps = [],
     selected = rows.filter((r) => r.selected)
   if (!c.generation) errors.push('Generate an organisational snapshot.')
   if (!selected.length) errors.push('Select at least one participating unit.')
@@ -666,12 +667,13 @@ async function ready(q, c, rows) {
       unknown + ' organisations have no reported operational status.',
     )
   if (c.status === 'DRAFT' && c.generation) {
-    const [clash] = await q(
+    // An overlapping reporting period of the same level is allowed; Open cycle warns about it.
+    const clashes = await q(
       `SELECT name FROM assessment_cycle WHERE AssessmentCycleID<>? AND status IN ('OPEN','CLOSED','ARCHIVED') AND reference_start<=? AND reference_end>=?
-      AND ${cycleLevelSql('assessment_cycle.AssessmentCycleID')}=? LIMIT 1`,
+      AND ${cycleLevelSql('assessment_cycle.AssessmentCycleID')}=? ORDER BY reference_start,name`,
       [c.id, c.reference_end, c.reference_start, c.level],
     )
-    if (clash) errors.push('The reporting period overlaps ' + clash.name + '.')
+    overlaps.push(...clashes.map((r) => r.name))
     const [expired] = await q(
       'SELECT 1 FROM assessment_cycle WHERE AssessmentCycleID=? AND closes_at<=UTC_TIMESTAMP(6)',
       [c.id],
@@ -709,7 +711,7 @@ async function ready(q, c, rows) {
       }
     }
   }
-  return { errors, warnings, confirmed: Boolean(c.confirmed) }
+  return { errors, warnings, overlaps, confirmed: Boolean(c.confirmed) }
 }
 
 async function review(q, c, compareCode) {

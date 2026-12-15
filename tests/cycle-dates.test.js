@@ -1,7 +1,7 @@
 // Submission window rules and warnings, without a database.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cycleDateIssue, firstFutureDate, indiaToday, latestPeriodEnd, windowChangeWarnings } from '../src/data/cycle-dates.js'
+import { cycleDateIssue, firstFutureDate, indiaToday, latestPeriodEnd, overlapWarning, overlappingCycles, windowChangeWarnings } from '../src/data/cycle-dates.js'
 
 const today = '2027-02-03'
 const warn = (before, after) => windowChangeWarnings(before, after, today)
@@ -81,4 +81,29 @@ test('the reporting period is a prior period: it ends before submissions open', 
   const opened = { dateFrom: '2027-03-01', dateTo: '2027-03-31', opensOn: null, closesOn: null, status: 'open' }
   assert.equal(issue({ ...opened, closesOn: '2027-05-01' }, opened), '')
   assert.match(issue({ ...opened, opensOn: '2027-02-01' }, opened), /must be before “Opens on”/)
+})
+
+test('an overlapping reporting period is allowed, with a warning naming the cycles', () => {
+  const first = '2027-01-02'
+  const others = [
+    { id: 'a', name: 'FY 2025', dateFrom: '2025-04-01', dateTo: '2026-03-31', status: 'closed' },
+    { id: 'b', name: 'Half 2026', dateFrom: '2026-01-01', dateTo: '2026-06-30', status: 'open' },
+    { id: 'c', name: 'Draft 2026', dateFrom: '2026-01-01', dateTo: '2026-12-31', status: 'draft' },
+    { id: 'd', name: 'FY 2024', dateFrom: '2024-04-01', dateTo: '2025-03-31', status: 'archived' },
+  ]
+  const cycle = { name: 'Calendar 2026', dateFrom: '2026-01-01', dateTo: '2026-12-31' }
+  // The overlap no longer stops the dates.
+  assert.equal(cycleDateIssue(cycle, null, others, first), '')
+  // Drafts, and periods that only end the day before, do not overlap.
+  assert.deepEqual(overlappingCycles(cycle, others).map((c) => c.id), ['a', 'b'])
+  assert.equal(
+    overlapWarning(cycle, others),
+    'The reporting period overlaps “FY 2025” (2025-04-01 – 2026-03-31), “Half 2026” (2026-01-01 – 2026-06-30). ' +
+      'Overlapping periods are allowed, but the same days will be reported in more than one cycle.',
+  )
+  // A saved cycle does not overlap itself, and touching periods count as overlapping.
+  assert.deepEqual(overlappingCycles({ ...cycle, id: 'b' }, others).map((c) => c.id), ['a'])
+  assert.deepEqual(overlappingCycles({ dateFrom: '2025-03-31', dateTo: '2025-03-31' }, others).map((c) => c.id), ['d'])
+  assert.equal(overlapWarning({ dateFrom: '2027-01-01', dateTo: '' }, others), '')
+  assert.equal(overlapWarning({ dateFrom: '2023-01-01', dateTo: '2023-12-31' }, others), '')
 })
