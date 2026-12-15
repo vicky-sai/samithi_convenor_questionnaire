@@ -372,7 +372,8 @@ export async function saveDrafts(frames, definitions = []) {
       if (!(await saveFrame(q, f.id, f, f.revision)))
         throw Object.assign(
           Error('Another editor changed a category. Refresh and retry.'),
-          { status: 409, stale: true },
+          // The revision was read in the same request, so another save landed meanwhile.
+          { status: 409, stale: true, draftRace: true },
         )
   })
 }
