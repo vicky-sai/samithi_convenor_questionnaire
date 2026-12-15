@@ -2,7 +2,8 @@ import { unitProfileConfirmed, unitProfileFields } from '../src/framework.js'
 import { once } from './idempotency.js'
 import {failedAssessments, runQuestionAssessments} from './question-assessment-job.js'
 import { coverageRows, cycleCards, cycleTracker, submittedDetail } from './submission-tracker.js'
-import { issueMemberCode } from './sai-login.js'
+import { issueMemberCode, validateMember } from './sai-login.js'
+import { memberIdentifier, saiAdminLevelIds } from '../src/data/sai-access.js'
 import { manageSaiAccess } from './sai-access.js'
 import { manageMasterDraft } from './framework-editions.js'
 import { runGradation, unconfiguredCategories } from './gradation-job.js'
@@ -188,25 +189,28 @@ function withDefinition(prior, definition, rebased) {
 }
 
 // A new order for one list. It applies only to the order it was made from.
-// Samithis and Bhajan Mandalis of the latest live organisation capture whose name, district
-// or Sai Connect ID matches, for choosing the unit a convenor preview shows.
-async function previewUnits(search) {
-  const text = typeof search === 'string' ? search.trim() : ''
-  if (text.length < 2 || text.length > 80)
-    reject(400, 'Enter at least two letters of a Samithi or district name, or a Sai Connect ID.')
-  const like = '%' + text.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
-  return query(
-    `SELECT CAST(n.locale_id AS CHAR) AS id,n.name,cat.code AS category,d.name AS district,s.name AS state
-     FROM organisation_capture_unit n
-     JOIN (SELECT id FROM organisation_capture WHERE source_mode='live' ORDER BY captured_at DESC,id DESC LIMIT 1) h
-       ON h.id=n.capture_id
-     LEFT JOIN organisation_capture_unit d ON d.capture_id=n.capture_id AND d.unit_id=n.parent_id
-     LEFT JOIN organisation_capture_unit s ON s.capture_id=n.capture_id AND s.unit_id=d.parent_id
-     LEFT JOIN category cat ON cat.id=n.category_id
-     WHERE n.kind='unit' AND (n.name LIKE ? OR d.name LIKE ? OR CAST(n.locale_id AS CHAR)=?)
-     ORDER BY n.name,n.locale_id LIMIT 25`,
-    [like, like, text],
-  )
+// The Samithis and Bhajan Mandalis where a member holds a role in Sai Connect, found from the
+// member's Sai Connect ID or mobile number, for choosing the unit a convenor preview shows.
+// Only the units and role names are returned, not the member's details.
+async function previewConvenorUnits(identifier) {
+  if (!memberIdentifier(identifier))
+    reject(400, 'Enter the convenor’s 6-digit Sai Connect ID or 10-digit mobile number.')
+  const member = await validateMember(identifier)
+  const units = new Map()
+  for (const assignment of member.assignments) {
+    if (assignment.level !== saiAdminLevelIds.unit) continue
+    const unit = units.get(assignment.locale) || {
+      id: assignment.locale,
+      name: typeof assignment.localeName === 'string' ? assignment.localeName : undefined,
+      designations: [],
+    }
+    if (typeof assignment.name === 'string' && assignment.name && !unit.designations.includes(assignment.name))
+      unit.designations.push(assignment.name)
+    units.set(assignment.locale, unit)
+  }
+  if (!units.size)
+    reject(404, 'This member holds no Samithi or Bhajan Mandali role in Sai Connect. Enter a convenor’s Sai Connect ID or mobile number.')
+  return [...units.values()]
 }
 function previewPeriod(from, to) {
   const day = (value) =>
@@ -1582,11 +1586,11 @@ export async function workspace(p, b) {
       reject(503, 'This question language is temporarily unavailable.')
     return { entries: packs[b.locale] }
   }
-  // The convenor preview: the Samithis to choose from, then one Samithi's Sai Connect data
+  // The convenor preview: the Samithi of a convenor, then that Samithi's Sai Connect data
   // for the edition shown, draft or published, with no cycle. Nothing is stored.
-  if (b.action === 'previewUnits') {
+  if (b.action === 'previewConvenor') {
     requireAny(p, ['frameworks', 'dataPoints'])
-    return { units: await previewUnits(b.search) }
+    return { units: await previewConvenorUnits(b.identifier) }
   }
   if (b.action === 'previewSaiConnect') {
     requireAny(p, ['frameworks', 'dataPoints'])
