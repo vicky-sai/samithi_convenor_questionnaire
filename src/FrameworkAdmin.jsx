@@ -2609,7 +2609,9 @@ export function FrameworkAdmin({
         action === 'saveMasterDefinition' &&
         data.kind === 'question' &&
         !data.isNew &&
-        !result.edit?.moved
+        !result.edit?.moved &&
+        // Saved onto a newer draft, so the whole draft is reloaded.
+        !result.edit?.rebased
       )
         onQuestionSaved(result.edit)
       else await refresh(result.editionId)
@@ -2659,6 +2661,8 @@ export function FrameworkAdmin({
       locks: { frameworks: !can('frameworks'), criteria: !can('assessment') },
       kind: rowKind,
       item: structuredClone(item),
+      // The item as opened. The server compares it with the latest draft.
+      opened: structuredClone(item),
       ...base(),
     })
   function create(targetSection = section) {
@@ -2693,7 +2697,11 @@ export function FrameworkAdmin({
       {
         id: frame.id,
         revision: frame.draftRevision,
-        catalog: { ...catalog, [key]: next },
+        order: {
+          key,
+          ids: next.map((x) => x.id),
+          previous: items.map((x) => x.id),
+        },
       },
       'Draft order saved.',
     )
@@ -2706,7 +2714,6 @@ export function FrameworkAdmin({
         break
       case 'definition': {
         const key = collection[editor.kind]
-        const items = editor.catalog[key] || []
         const next = withoutEditorKeys(editor.item)
         if (
           ['question', 'indicator'].includes(editor.kind) &&
@@ -2739,6 +2746,7 @@ export function FrameworkAdmin({
               kind: editor.kind,
               item: next,
               isNew: Boolean(editor.isNew),
+              opened: editor.isNew ? undefined : editor.opened,
               revisions: editor.revisions,
             },
             saved && saved.section !== next.section
@@ -2747,15 +2755,18 @@ export function FrameworkAdmin({
           )
           break
         }
-        const newList = editor.isNew
-          ? [...items, next]
-          : items.map((x) => (x.id === next.id ? next : x))
+        // Only this item is sent. The server puts it into the latest draft.
         run(
           'saveConfig',
           {
             id: editor.id,
             revision: editor.revision,
-            catalog: { ...editor.catalog, [key]: newList },
+            definition: {
+              key,
+              item: next,
+              isNew: Boolean(editor.isNew),
+              opened: editor.isNew ? undefined : editor.opened,
+            },
             newIndicator:
               editor.kind === 'indicator' && editor.isNew ? next.id : undefined,
           },
@@ -2766,7 +2777,11 @@ export function FrameworkAdmin({
       case 'deletePoint':
         run(
           'deleteMasterDataPoint',
-          { pointId: editor.item.id, revision: editor.revisions[frame.id] },
+          {
+            pointId: editor.item.id,
+            opened: editor.item,
+            revision: editor.revisions[frame.id],
+          },
           'Data point removed from the master draft.',
         )
         break
@@ -2777,6 +2792,7 @@ export function FrameworkAdmin({
             id: frame.id,
             kind: 'question',
             item: { id: editor.item.id },
+            opened: editor.item,
             revisions: editor.revisions,
           },
           'Question removed from the master draft.',
@@ -2946,14 +2962,15 @@ export function FrameworkAdmin({
           </button>
         ))}
       </nav>
+      {/* Kept in view while a long list is scrolled, so a save result is seen. */}
       {message && (
-        <div role="status" className="fa-success">
+        <div role="status" className="fa-success fa-page-notice">
           <CheckCircle2 size={18} />
           {message}
         </div>
       )}
       {error && !editor && (
-        <div role="alert" className="fa-error">
+        <div role="alert" className="fa-error fa-page-notice">
           {error}
         </div>
       )}

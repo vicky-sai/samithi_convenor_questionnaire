@@ -155,6 +155,68 @@ export function checkEnglishEdits(next, prior) {
   }
 }
 
+// What framework editors change in a definition: everything except regional
+// wording and review statuses, which translators change.
+function editorView(value) {
+  if (Array.isArray(value)) return value.map(editorView)
+  if (!value || typeof value !== 'object') return value
+  const view = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (key === 'reviewByPhrase' || key === 'translationStatus') continue
+    const shown = localizedProperties.has(key)
+      ? typeof item === 'string'
+        ? item
+        : item?.en
+      : editorView(item)
+    if (shown !== undefined) view[key] = shown
+  }
+  return view
+}
+
+// True when an editor's copy of a definition still matches the saved one.
+// Translations saved in the meantime are not a conflicting edit.
+export const sameForEditors = (a, b) =>
+  a !== undefined &&
+  b !== undefined &&
+  isDeepStrictEqual(editorView(a), editorView(b))
+
+// An edit made on an older copy keeps the regional wording and review statuses
+// saved since then, because only translators change them.
+export function withLatestTranslations(edited, latest) {
+  if (!edited || typeof edited !== 'object') return edited
+  if (Array.isArray(edited)) {
+    const list = Array.isArray(latest) ? latest : []
+    const byId = new Map(list.map((item) => [item?.id, item]))
+    return edited.map((item, i) =>
+      withLatestTranslations(item, item?.id ? byId.get(item.id) : list[i]),
+    )
+  }
+  const next = {}
+  for (const [key, value] of Object.entries(edited)) {
+    if (key === 'reviewByPhrase' || key === 'translationStatus') continue
+    next[key] = localizedProperties.has(key)
+      ? latestWording(value, latest?.[key])
+      : withLatestTranslations(value, latest?.[key])
+  }
+  for (const key of ['reviewByPhrase', 'translationStatus'])
+    if (latest?.[key] !== undefined) next[key] = structuredClone(latest[key])
+  return next
+}
+function latestWording(value, latest) {
+  const regional =
+    latest && typeof latest === 'object'
+      ? Object.entries(latest).filter(([locale]) => locale !== 'en')
+      : []
+  if (!value || typeof value !== 'object') {
+    if (!regional.length || typeof value !== 'string') return value
+  }
+  const english = typeof value === 'string' ? value : value.en
+  return {
+    ...(english !== undefined && { en: english }),
+    ...Object.fromEntries(regional),
+  }
+}
+
 export const translationGroups = [
   'sections',
   'questions',

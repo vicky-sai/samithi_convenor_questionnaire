@@ -233,7 +233,13 @@ export function Translations({
   const approvable = items.flatMap((entry) =>
     visibleFields(entry)
       .filter(approvableField)
-      .map((f) => ({ group: entry.group, itemId: entry.id, key: f.key })),
+      .map((f) => ({
+        group: entry.group,
+        itemId: entry.id,
+        key: f.key,
+        // The phrase as shown, so approval still applies after other saves.
+        base: { english: f.english, text: f.text, status: f.status },
+      })),
   )
   const allReviewed = (data?.items || []).reduce(
     (total, entry) => total + entry.fields.filter(approvableField).length,
@@ -330,6 +336,18 @@ export function Translations({
           status,
         })),
         changes: Object.entries(changes).map(([key, text]) => ({ key, text })),
+        // The phrases as shown. They are saved after other sessions' saves
+        // unless one of these phrases was changed meanwhile.
+        base: Object.fromEntries(
+          item.fields
+            .filter(
+              (f) => Object.hasOwn(changes, f.key) || Object.hasOwn(reviews, f.key),
+            )
+            .map((f) => [
+              f.key,
+              { english: f.english, text: f.text, status: f.status },
+            ]),
+        ),
       })
       reset()
       setSelected(itemKey(item))
@@ -678,6 +696,12 @@ export function Translations({
             })}
             {(editable || canApprove) && (
               <div className="fa-actions translation-save">
+                {/* The result is also shown here, out of view of the notice above. */}
+                {(error || notice) && (
+                  <p className="translation-save-note" aria-hidden="true">
+                    {error || notice}
+                  </p>
+                )}
                 <button className="fa-action accent" disabled={!dirty || busy}>
                   {savingApprovals ? 'Save approval' : 'Save translation'}
                 </button>
