@@ -129,6 +129,8 @@ The four editing permissions replace the former **Edit framework and assessment 
 
 Each setting saves separately. Each change is recorded and listed under **Recent changes**. Apply migration 024 (`npm run db:migrate`) before changing settings; until then, every setting keeps its default.
 
+**Maintenance mode.** System administrators (`SYSTEM_ADMIN_PHONES`) also find **Maintenance mode** at the top of the **Settings** tab, for deployments and other work that needs the portal to itself. Switching it on, after a confirmation, leaves the portal to that administrator alone. Everyone else, including other administrators, translators, convenors and office bearers, is told "The portal is closed for maintenance" with the optional note, such as "Back by 6 pm", when they sign in and on their next request; answers not yet saved stay on their page with **Retry save**. Another system administrator can still sign in with the password and is offered to **Take over maintenance mode** or **Switch off maintenance mode**. While it is on, the holder sees a reminder at the top of every page. Switching it on and off, taking it over and changing the note are recorded under **Recent changes**. It is stored as the `maintenance` row of `portal_setting`, so it needs migration 024 and no other database change; `npm run db:copy-configuration` neither copies nor replaces it.
+
 When adding or changing a permission, update its group, label, actions and scope in `src/data/permissions.js` alongside its server checks. Set `adminRole: true` for permissions that delegated administrators can receive. The role editor, profile preview and server allowlist read that catalogue.
 
 Local accounts under **Administration → Accounts** use the role restrictions in `src/data/roles.js`:
