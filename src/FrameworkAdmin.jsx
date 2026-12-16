@@ -3119,7 +3119,7 @@ export function FrameworkAdmin({
       {tab === 'framework' && !catalog && !(level === 'unit' && notStarted) && (
         <p className="fa-note">No frameworks are available to this account.</p>
       )}
-      {tab === 'access' && <SaiAccessAdmin api={api} />}
+      {tab === 'access' && <SaiAccessAdmin api={api} systemAdmin={state.systemAdmin === true} />}
       {tab === 'integrations' && <IntegrationSettings api={api} />}
       {tab === 'settings' && (
         <PortalSettings api={api} settings={can('settings')} maintenance={state.maintenance} onMaintenance={onMaintenance} />
