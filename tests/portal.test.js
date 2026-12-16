@@ -3464,6 +3464,34 @@ test('admin profile sign-in stays local in OTP mode and enforces assigned featur
   assert.deepEqual((await memberAdminAccess({saiId:'0098'})).translationLanguages, ['te'])
   assert.equal((await call('translationList', {id, locale:'hi'}, cookie)).statusCode, 403)
   assert.equal((await call('accessConfiguration',{},cookie)).statusCode,403)
+  // When SMS is down, a system administrator can issue the admin profile a code instead.
+  assert.equal((await admin('state')).body.systemAdmin, true)
+  assert.equal((await call('state',{},cookie)).body.systemAdmin, undefined)
+  assert.equal((await call('issueAdminCode', {saiId:member.SaiConnectID}, cookie)).statusCode, 403)
+  const editor = await login('9000000107', true)
+  assert.equal((await editor('issueAdminCode', {saiId:member.SaiConnectID})).statusCode, 403)
+  assert.equal((await admin('issueAdminCode', {saiId:'x'})).statusCode, 400)
+  assert.equal((await admin('issueAdminCode', {saiId:'999999'})).statusCode, 404)
+  const sentBefore = sms.sent.length
+  const issued = await admin('issueAdminCode', {saiId:member.SaiConnectID})
+  assert.equal(issued.statusCode, 200, issued.body.error)
+  assert.match(issued.body.code, /^\d{6}$/)
+  assert.equal(issued.body.name, 'Officer')
+  // While it waits, signing in asks for it and sends no SMS.
+  const asked = await call('requestOtp', {phone:member.SaiConnectID})
+  assert.equal(asked.statusCode, 200, asked.body.error)
+  assert.equal(asked.body.method, 'adminCode')
+  assert.equal(sms.sent.length, sentBefore)
+  const wrong = issued.body.code === '000000' ? '111111' : '000000'
+  assert.equal((await call('verifyOtp', {challenge:asked.body.challenge, otp:wrong})).statusCode, 401)
+  const signed = await call('verifyOtp', {challenge:asked.body.challenge, otp:issued.body.code})
+  assert.equal(signed.statusCode, 200, signed.body.error)
+  const issuedCookie = signed.headers['Set-Cookie'].split(';')[0]
+  assert.deepEqual((await call('state',{},issuedCookie)).body.profile.translationLanguages, ['bn'])
+  // It works once; the next sign-in sends an SMS again.
+  assert.equal((await call('verifyOtp', {challenge:asked.body.challenge, otp:issued.body.code})).statusCode, 401)
+  assert.equal((await call('requestOtp', {phone:member.SaiConnectID})).body.method, 'saiOtp')
+  assert.equal(sms.sent.length, sentBefore + 1)
   await query('UPDATE sai_admin_profile SET active=0 WHERE sai_id=?',[member.SaiConnectID])
   assert.equal((await call('state',{},cookie)).statusCode,401)
 })
