@@ -165,6 +165,48 @@ export async function verifyAdminCode(key, phone, code) {
   await redeem(adminReference, adminChallenge(key, phone), code)
 }
 
+// When the SMS service is down, a system administrator can issue an admin profile a code
+// instead. It lasts 10 minutes and works once. While it waits, signing in asks for it rather
+// than sending an SMS. It is kept like the other codes, under its own reference, so it cannot
+// sign in a member, and a member's code cannot sign in an administrator.
+const issuedAdminReference = 'sdf:admin-code:v1'
+const issuedChallenge = (profile) => ({ saiId: profile.saiId, memberId: '', phone: profile.phone })
+
+export async function issueAdminCode(saiId, actor) {
+  if (typeof saiId !== 'string' || !/^\d{6}$/.test(saiId)) throw problem(400, 'Choose an admin profile.')
+  const profile = await reviewAdminProfile(saiId, true)
+  if (!profile)
+    throw problem(404, 'Only an active admin profile with a mobile number and a role can receive a sign-in code.')
+  const code = String(randomInt(1000000)).padStart(6,'0')
+  await transaction(async q => {
+    await q(`INSERT INTO sai_login_challenge(sai_id,member_id,token_hash,provider_reference,attempts,sent_at,expires_at)
+      VALUES (?,?,?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)+INTERVAL 10 MINUTE)
+      ON DUPLICATE KEY UPDATE member_id=VALUES(member_id),token_hash=VALUES(token_hash),
+      provider_reference=VALUES(provider_reference),attempts=0,sent_at=VALUES(sent_at),expires_at=VALUES(expires_at)`,
+      [profile.saiId, '', codeHash(issuedAdminReference, issuedChallenge(profile), code), issuedAdminReference])
+    const audit = await q(`INSERT INTO audit_event(actor_id,object_type,object_id,action_code,operation_detail)
+      SELECT id,'ADMIN_SIGN_IN',?,'Issue admin sign-in code','Issued a single-use code for 10 minutes.'
+      FROM app_user WHERE external_subject=?`, [profile.saiId, actor])
+    if (!audit.affectedRows) throw problem(403, 'A system administrator is required.')
+  })
+  return { code, name: profile.name }
+}
+
+// Whether an admin profile has an issued code waiting.
+export async function issuedAdminCode(saiId) {
+  const rows = await query(
+    `SELECT 1 FROM sai_login_challenge WHERE sai_id=? AND provider_reference=?
+    AND expires_at>UTC_TIMESTAMP(6) AND attempts<5`,
+    [saiId, issuedAdminReference],
+  )
+  return rows.length > 0
+}
+
+export async function redeemAdminCode(profile, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw denied()
+  await redeem(issuedAdminReference, issuedChallenge(profile), code)
+}
+
 async function sendSmsChallenge(reference, member) {
   const code = String(randomInt(1000000)).padStart(6,'0')
   const hash = codeHash(reference, member, code)

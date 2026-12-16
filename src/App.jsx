@@ -243,6 +243,8 @@ export default function App() {
   const passwordLogin = method === 'password'
   const operator = method === 'operator'
   const memberCode = method === 'memberCode'
+  // An admin profile with a code a system administrator issued, for when SMS is down.
+  const adminCode = method === 'adminCode'
   const verifyCredential = () =>
     run(async () => {
       const verified = passwordLogin
@@ -549,7 +551,7 @@ export default function App() {
                       ? t('login')
                       : passwordLogin
                         ? 'Admin sign-in'
-                        : memberCode ? 'Member sign-in code' : t('otp')
+                        : memberCode ? 'Member sign-in code' : adminCode ? 'Admin sign-in code' : t('otp')
                   }
                   description={
                     page === 'phone'
@@ -559,6 +561,7 @@ export default function App() {
                         : operator
                           ? 'Enter the access code supplied by your portal operator.'
                           : memberCode ? 'Enter the six-digit sign-in code shared privately by your portal administrator.'
+                          : adminCode ? 'Enter the six-digit sign-in code a system administrator shared with you privately. It is valid for 10 minutes.'
                           : method === 'saiOtp' ? 'Enter the six-digit code sent by SMS to your registered mobile. It is valid for 5 minutes.' : 'Enter the demo code below.'
                   }
                 />
@@ -605,7 +608,7 @@ export default function App() {
                   <>
                     <p className="phone-hint">{phone}</p>
                     <label className="input-label" htmlFor="otp">
-                      {memberCode ? 'Sign-in code' : t('otp')}
+                      {memberCode || adminCode ? 'Sign-in code' : t('otp')}
                     </label>
                     <input
                       id="otp"
@@ -625,7 +628,7 @@ export default function App() {
                         )
                       }
                     />
-                    {!operator && !memberCode && method !== 'saiOtp' && (
+                    {!operator && !memberCode && !adminCode && method !== 'saiOtp' && (
                       <p className="fine">Demo OTP <b>123456</b> · Valid for 5 minutes</p>
                     )}
                   </>

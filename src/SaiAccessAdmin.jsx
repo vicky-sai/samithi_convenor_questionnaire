@@ -270,8 +270,48 @@ function MemberCodePanel({ api, onClose }) {
   </SidePanel>
 }
 
-export function SaiAccessAdmin({ api }) {
+// A sign-in code for an admin profile, for when SMS is down. Only system administrators issue one.
+function AdminCodePanel({ api, admin, onClose }) {
+  const [issued, setIssued] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function issue() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      setIssued(await api('issueAdminCode', { saiId: admin.saiId }))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <SidePanel title="Issue admin sign-in code" onClose={() => !busy && onClose()}>
+    {issued ? <>
+      <div className="fa-dialog-body fa-stack" role="status">
+        <p>Share this code privately with <strong>{issued.name}</strong>.</p>
+        <output className="member-signin-code">{issued.code}</output>
+        <small>Valid for one sign-in within 10 minutes. When they sign in with their Sai Connect ID or mobile number, the portal asks for this code instead of sending an SMS.</small>
+      </div>
+      <div className="fa-dialog-foot"><button className="primary" onClick={onClose}>Done</button></div>
+    </> : <>
+      <div className="fa-dialog-body fa-stack">
+        <p>Issue a single-use sign-in code for <strong>{admin.name}</strong> (Sai Connect ID {admin.saiId})?</p>
+        <small>For when the SMS service is down. The code signs in with all of this admin’s permissions, so share it only with them. It replaces any code they are waiting for, and while it is valid, signing in asks for it instead of sending an SMS.</small>
+        {error && <p role="alert" className="fa-error">{error}</p>}
+      </div>
+      <div className="fa-dialog-foot">
+        <button type="button" className="fa-action" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="button" className="primary" disabled={busy} onClick={issue}>{busy ? 'Issuing…' : 'Issue code'}</button>
+      </div>
+    </>}
+  </SidePanel>
+}
+
+export function SaiAccessAdmin({ api, systemAdmin = false }) {
   const [codePanel, setCodePanel] = useState(false)
+  const [adminCode, setAdminCode] = useState(null)
   const [tab, setTab] = useState('rules'),
     [data, setData] = useState(null),
     [item, edit] = useState(null)
@@ -451,6 +491,11 @@ export function SaiAccessAdmin({ api }) {
                   Deactivate
                 </button>
               )}
+              {tab === 'admins' && systemAdmin && Boolean(row.active) && row.mobile && (
+                <button className="fa-action" disabled={busy} onClick={() => setAdminCode(row)}>
+                  Issue sign-in code
+                </button>
+              )}
               <button
                 className="fa-action"
                 onClick={() => {
@@ -490,6 +535,7 @@ export function SaiAccessAdmin({ api }) {
         </>
       )}
       {codePanel && <MemberCodePanel api={api} onClose={() => setCodePanel(false)} />}
+      {adminCode && <AdminCodePanel api={api} admin={adminCode} onClose={() => setAdminCode(null)} />}
       {item && (
         <SidePanel
           title={item.revision != null ? 'Edit ' + item.name : lists[tab][1]}

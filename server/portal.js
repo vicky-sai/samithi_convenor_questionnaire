@@ -2,7 +2,10 @@ import { withRequestTiming } from './request-timing.js'
 import { saiWorkspace, viewerIntroduction } from './sai-workspace.js'
 import { liveRoleCatalogue } from './sai-assignment-catalogue.js'
 import { reviewAdminProfile } from './review-admin-login.js'
-import { liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode, sendAdminCode, verifyAdminCode } from './sai-login.js'
+import {
+  liveSignIn, validateMember, sendCode, verifyCode, manualCodeMember, redeemMemberCode, sendAdminCode, verifyAdminCode,
+  issueAdminCode, issuedAdminCode, redeemAdminCode,
+} from './sai-login.js'
 import { receiptActions, canonicalRequest, versionedIntent } from '../src/data/request-identity.js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { get } from './store.js'
@@ -125,6 +128,14 @@ async function handle(req, res, body) {
       res.setHeader('Set-Cookie', cookie(token(subject, 'review-admin-otp-session', 28800), 28800))
       return { ok: true }
     }
+    // A code a system administrator issued to the admin profile opens the same session.
+    const issued = verify(body.challenge, 'review-admin-issued-code')
+    if (issued) {
+      const member = await boundReviewAdmin(issued)
+      await redeemAdminCode(member, body.otp)
+      res.setHeader('Set-Cookie', cookie(token(issued, 'review-admin-otp-session', 28800), 28800))
+      return { ok: true }
+    }
     const phone = verify(body.challenge, 'admin-sms-otp')
     if (phone) {
       const account = await get('account', phone)
@@ -150,8 +161,11 @@ async function handle(req, res, body) {
     }
     const member = !localAdmin && (await reviewAdminProfile(phone, bySaiId))
     if (member) {
-      await sendAdminCode(member.saiId, member.phone)
       const subject = { identifier: phone, bySaiId, binding: profileBinding(member) }
+      // A code a system administrator issued, for when SMS is down, is asked for instead.
+      if (await issuedAdminCode(member.saiId))
+        return { method: 'adminCode', challenge: token(subject, 'review-admin-issued-code', 600) }
+      await sendAdminCode(member.saiId, member.phone)
       return { method: 'saiOtp', challenge: token(subject, 'review-admin-otp', 300) }
     }
     const localOperator = account?.active && ['config','approver'].includes(account.role)
@@ -203,6 +217,7 @@ async function handle(req, res, body) {
               includeUnitReport: body.includeUnitReport,
             })),
             maintenance: await maintenanceView(maintenance, phone),
+            systemAdmin: true,
           }
         : null
     res.setHeader(
@@ -262,8 +277,16 @@ async function handle(req, res, body) {
     return changeMaintenance(body, phone)
   }
   if (maintenance.on && !(systemAdmin && maintenance.by === phone)) throw await closedError(maintenance, systemAdmin)
+  // A sign-in code for an admin profile signs in with all its permissions, so only system
+  // administrators issue one.
+  if (action === 'issueAdminCode') {
+    if (!systemAdmin) reject(403, 'Only system administrators can issue an admin sign-in code.')
+    return issueAdminCode(body.saiId, phone)
+  }
   const result = await workspace(profile, body)
-  return systemAdmin && action === 'state' ? { ...result, maintenance: await maintenanceView(maintenance, phone) } : result
+  return systemAdmin && action === 'state'
+    ? { ...result, maintenance: await maintenanceView(maintenance, phone), systemAdmin: true }
+    : result
 }
 export async function portal(req, res) {
   res.setHeader('Content-Type', 'application/json')
