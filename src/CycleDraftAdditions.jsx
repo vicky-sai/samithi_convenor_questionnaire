@@ -16,10 +16,13 @@ export function CycleDraftAdditions({ cycle, frameworks, api, refresh, onClose, 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const sending = useRef(false)
+  // Why the list was reloaded after a refused add, kept on show with the new list.
+  const reloaded = useRef('')
   useEffect(() => {
     let live = true
     setBusy(true)
-    setError('')
+    setError(reloaded.current)
+    reloaded.current = ''
     api('draftAdditions', { cycleId: cycle.id, ...request })
       .then((d) => {
         if (!live) return
@@ -105,6 +108,7 @@ export function CycleDraftAdditions({ cycle, frameworks, api, refresh, onClose, 
       setError(err.message)
       if (err.status === 409) {
         await refresh().catch(() => {})
+        reloaded.current = err.message
         setRequest((r) => ({ ...r }))
       }
     } finally {
