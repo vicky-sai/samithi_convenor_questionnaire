@@ -137,6 +137,7 @@ export async function writeQuestionRule(
     ],
   )
   await writeRuleParts(q, id, rule)
+  return id
 }
 
 // Replace a stored rule's criteria but keep its id, so results that refer to it stay valid.
