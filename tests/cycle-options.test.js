@@ -26,11 +26,14 @@ function mapped() {
   return catalog
 }
 
-test('choice questions and parts with options of their own can take a new option', () => {
+test('choice questions and parts with options of their own can take a new option, each with its pillar', () => {
   const targets = optionTargets(baseline)
   const plain = targets.find((t) => t.question === 'FV-01a' && !t.path.length)
   assert.ok(plain)
   assert.ok(plain.options.some((o) => o.id === 'daily'))
+  // Each names its pillar or section, for finding it by pillar.
+  assert.equal(plain.section, baseline.questions.find((x) => x.id === 'FV-01a').section)
+  assert.ok(plain.sectionName)
   assert.ok(targets.some((t) => t.path.length && t.field), 'parts of a record or group')
   for (const t of targets) {
     const q = baseline.questions.find((x) => x.id === t.question)

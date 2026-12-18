@@ -4,6 +4,11 @@ import { SidePanel } from './SidePanel.jsx'
 
 const targetKey = (t) => t.question + '|' + JSON.stringify(t.path)
 const targetName = (t) => t.code + ' · ' + t.label + (t.field ? ' › ' + t.field : '')
+// Every word of the search appears in the question's code, wording, part or pillar.
+const matches = (t, words) => {
+  const text = [t.code, t.label, t.field, t.sectionName].join(' ').toLowerCase()
+  return words.every((w) => text.includes(w))
+}
 // A code suggested from the English wording, such as "twice-a-month".
 const suggestCode = (text) =>
   text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
@@ -17,6 +22,8 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
   const [reload, setReload] = useState(0)
   const [data, setData] = useState(null)
   const [target, setTarget] = useState('')
+  const [pillar, setPillar] = useState('')
+  const [search, setSearch] = useState('')
   const [wording, setWording] = useState('')
   const [code, setCode] = useState('')
   const [codeEdited, setCodeEdited] = useState(false)
@@ -34,6 +41,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
         if (!live) return
         setData(d)
         setTarget((key) => (d.targets.some((t) => targetKey(t) === key) ? key : ''))
+        setPillar((id) => (d.sections.some((s) => s.id === id) ? id : ''))
       })
       .catch((e) => live && setError(e.message))
       .finally(() => live && setBusy(false))
@@ -43,6 +51,8 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
   }, [cycle.id, category, reload])
   const chosen = data?.targets.find((t) => targetKey(t) === target)
   const taken = chosen?.options.some((o) => o.id === code)
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = (data?.targets || []).filter((t) => (!pillar || t.section === pillar) && matches(t, words))
   async function submit(e) {
     e.preventDefault()
     if (sending.current || busy || !chosen) return
@@ -104,16 +114,44 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
         {busy && !data && <p role="status">Loading…</p>}
         {data && (
           <fieldset className="fa-unset fa-stack" disabled={busy}>
-            <label className="fa-field">
-              Question
-              <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">Choose a question</option>
-                {data.targets.map((t) => <option key={targetKey(t)} value={targetKey(t)}>{targetName(t)}</option>)}
-              </select>
-            </label>
+            <div className="fa-cols">
+              <label className="fa-field">
+                Pillar or section
+                <select value={pillar} onChange={(e) => setPillar(e.target.value)}>
+                  <option value="">All pillars and sections</option>
+                  {data.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </label>
+              <label className="fa-field">
+                Find a question
+                <input type="search" value={search} placeholder="Code or words" onChange={(e) => setSearch(e.target.value)} />
+              </label>
+            </div>
+            <fieldset className="fa-checks">
+              <legend>Question</legend>
+              <small role="status">
+                {shown.length
+                  ? shown.length + (shown.length === 1 ? ' question' : ' questions') + ' shown'
+                  : 'No question matches. Choose another pillar or change the search.'}
+              </small>
+              <div className="fa-scroll fa-stack">
+                {shown.map((t) => (
+                  <label key={targetKey(t)} className="fa-tick">
+                    <input type="radio" name="answer-option-question" checked={target === targetKey(t)}
+                      onChange={() => setTarget(targetKey(t))} />
+                    <span>
+                      <small>{t.code}</small> {t.label}
+                      {t.field && ' › ' + t.field}
+                      {!pillar && <small> · {t.sectionName}</small>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             {chosen && (
               <small>
-                Current answers: {chosen.options.map((o) => o.label + (o.active ? '' : ' (switched off)')).join(' · ')}
+                Chosen: {targetName(chosen)} · Current answers:{' '}
+                {chosen.options.map((o) => o.label + (o.active ? '' : ' (switched off)')).join(' · ')}
               </small>
             )}
             <label className="fa-field">
