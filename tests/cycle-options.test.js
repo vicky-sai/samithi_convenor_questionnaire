@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { baseline } from '../server/fixtures.js'
-import { brokenRules, draftPlan, optionRequest, optionTargets } from '../server/cycle-options.js'
+import { brokenRules, commonTargets, draftPlan, optionRequest, optionTargets, requestedCategories } from '../server/cycle-options.js'
 import { validateCycleQuestions } from '../server/cycle-questionnaire.js'
 import { defaultIndicatorSettings } from '../src/data/cycle-questionnaire.js'
 
@@ -84,4 +84,22 @@ test('a cycle whose rule gives every answer an outcome is valid with the option 
   assert.equal(valid(mapped()), '')
   assert.match(valid(added(mapped())), /FV-01a · Map every available answer option/)
   assert.equal(valid(added(mapped()), { 'FV-01a': { choices: [{ path: [], disabled: ['twice-a-month'] }] } }), '')
+})
+
+test('an option can be added for several unit categories, with the questions they all have', () => {
+  assert.deepEqual(requestedCategories({}), [])
+  assert.deepEqual(requestedCategories({ category: 'samithi' }), ['samithi'])
+  assert.deepEqual(requestedCategories({ categories: ['samithi', 'bhajan-mandali'] }), ['samithi', 'bhajan-mandali'])
+  for (const bad of [{ categories: ['samithi', 'samithi'] }, { categories: [1] }, { categories: [''] }, { category: '' }])
+    assert.throws(() => requestedCategories(bad), (e) => e.status === 400)
+  // One version for both categories: the same questions.
+  assert.deepEqual(commonTargets([baseline, baseline]), optionTargets(baseline))
+  // Two versions: only questions both have, and a code used in either counts as taken.
+  const other = structuredClone(baseline)
+  other.questions = other.questions.filter((x) => x.id !== 'FV-01a')
+  other.questions.find((x) => x.id === 'FV-02a').options.push({ id: 'extra', label: { en: 'Extra' }, active: true })
+  const common = commonTargets([baseline, other])
+  assert.ok(!common.some((t) => t.question === 'FV-01a'))
+  assert.ok(common.find((t) => t.question === 'FV-02a' && !t.path.length).options.some((o) => o.id === 'extra'))
+  assert.equal(common.length, optionTargets(baseline).length - 1)
 })

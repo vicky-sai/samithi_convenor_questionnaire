@@ -3266,17 +3266,17 @@ test('an in-progress cycle takes approved translation fixes from a draft, and ca
   assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
 })
 
-test('an in-progress cycle takes a new answer option into its version and the framework’s drafts', async (t) => {
+test('an in-progress cycle takes a new answer option into its version and the framework’s drafts, for one or both unit categories', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true)
   const convenor = await login('9000000103')
   const year = pastYear + 18
   const created = await admin('saveCycle', {
-    cycle: { name: 'Answer options', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+    cycle: { name: 'Answer options', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1, 'bhajan-mandali': 1 } },
   })
   assert.equal(created.statusCode, 200, created.body.error)
   const id = created.body.id
-  const ready = await confirmedCoverage(admin, id, [3912])
+  const ready = await confirmedCoverage(admin, id, [3913, 3914])
   assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
   const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
   const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
@@ -3291,6 +3291,10 @@ test('an in-progress cycle takes a new answer option into its version and the fr
   const offer = await admin('cycleOptions', { cycleId: id })
   assert.equal(offer.statusCode, 200, offer.body.error)
   assert.ok(offer.body.drafts.includes('Option copies'))
+  // Both unit categories are chosen unless the request names some.
+  assert.deepEqual(offer.body.chosen, [{ category: 'bhajan-mandali', version: 1 }, { category: 'samithi', version: 1 }])
+  assert.deepEqual((await admin('cycleOptions', { cycleId: id, categories: ['samithi'] })).body.chosen, [{ category: 'samithi', version: 1 }])
+  assert.equal((await admin('cycleOptions', { cycleId: id, categories: ['district'] })).statusCode, 400)
   // A question no fulfilment rule reads, which the draft has too.
   const evidence = (q) => before.questions.some((o) => o.indicator?.questions?.includes(q.id) || o.indicator?.inputLinks?.[q.id])
   let target
@@ -3312,13 +3316,14 @@ test('an in-progress cycle takes a new answer option into its version and the fr
   const asked = await add({})
   assert.equal(asked.statusCode, 409)
   assert.equal(asked.body.confirmRequired, true)
-  assert.match(asked.body.error, /switched on in Answer options/)
+  assert.match(asked.body.error, /switched on in Answer options for [^.]+ and [^.]+\./)
   assert.match(asked.body.error, /copied into these working drafts: [^.]*Option copies/)
   // Nothing is saved until it is confirmed.
   assert.deepEqual((await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog, before)
   const done = await add({ confirm: true })
   assert.equal(done.statusCode, 200, done.body.error)
-  assert.equal(done.body.on, true)
+  assert.deepEqual(done.body.categories.map((x) => [x.category, x.on]), [['bhajan-mandali', true], ['samithi', true]])
+  assert.deepEqual(done.body.versions, [1])
   assert.deepEqual(done.body.drafts.find((d) => d.name === 'Option copies'), { name: 'Option copies', action: 'add', reason: '' })
   // The version has it at the end of the question's answers; nothing else changed.
   const after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
@@ -3327,23 +3332,30 @@ test('an in-progress cycle takes a new answer option into its version and the fr
   assert.equal(options.at(-1).label.en, 'Added later')
   for (const q of before.questions)
     if (q.id !== target.question) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
-  // Switched on in this cycle, off in every other cycle using the version.
-  const policies = await query(
-    `SELECT a.source_code AS code,a.policy FROM cycle_framework b JOIN assessment_cycle a ON a.AssessmentCycleID=b.cycle_id
-    JOIN framework_version v ON v.id=b.version_id JOIN framework f ON f.id=v.framework_id JOIN category c ON c.id=b.category_id
-    WHERE f.code='samithi' AND v.version_no=1 AND c.code='samithi'`,
-  )
-  assert.ok(policies.some((p) => p.code === id))
-  for (const p of policies) {
-    const choices = json(p.policy)?.questionnaire?.samithi?.[target.question]?.choices || []
-    const off = choices.some((c) => !c.path.length && c.disabled.includes('added-later'))
-    assert.equal(off, p.code !== id, p.code)
+  // Switched on in this cycle for both categories, off in every other cycle using the version.
+  const switchedOff = async (code) => {
+    const rows = await query(
+      `SELECT a.source_code AS code,c.code AS category,a.policy FROM cycle_framework b JOIN assessment_cycle a ON a.AssessmentCycleID=b.cycle_id
+      JOIN framework_version v ON v.id=b.version_id JOIN framework f ON f.id=v.framework_id JOIN category c ON c.id=b.category_id
+      WHERE f.code='samithi' AND v.version_no=1`,
+    )
+    return rows.map((r) => [r.code, r.category, (json(r.policy)?.questionnaire?.[r.category]?.[target.question]?.choices || [])
+      .some((c) => !c.path.length && c.disabled.includes(code))])
   }
+  const states = await switchedOff('added-later')
+  assert.equal(states.filter(([code]) => code === id).length, 2)
+  for (const [code, category, off] of states) assert.equal(off, code !== id, code + ' ' + category)
   // The draft has it too, and a second add with the same code is refused.
   assert.equal((await draftQuestion(target.question)).options.at(-1).id, 'added-later')
   const next = (await admin('cycleOptions', { cycleId: id })).body
   assert.ok(next.targets.find((x) => x.question === target.question && !x.path.length).options.some((o) => o.id === 'added-later'))
   assert.equal((await add({ revision: next.revision, confirm: true })).statusCode, 409)
+  // Another option for Samithi only is switched off for Bhajan Mandali in this cycle.
+  const single = await add({ revision: next.revision, categories: ['samithi'], option: 'samithi-only', label: 'Samithi only', confirm: true })
+  assert.equal(single.statusCode, 200, single.body.error)
+  assert.deepEqual(single.body.categories.map((x) => [x.category, x.on]), [['samithi', true]])
+  for (const [code, category, off] of await switchedOff('samithi-only'))
+    assert.equal(off, code !== id || category !== 'samithi', code + ' ' + category)
   const history = (await admin('state', { cycleId: id })).body.audit || []
   assert.ok(history.some((e) => e.action === 'addCycleOption'))
   const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
