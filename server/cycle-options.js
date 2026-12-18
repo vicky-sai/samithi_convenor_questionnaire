@@ -152,9 +152,16 @@ async function load(q, b, lock) {
     if (!binding) throw problem(400, 'Choose unit categories of this cycle.')
     return binding
   })
+  // A category's name as the Frameworks and Cycles screens show it: its framework's label,
+  // else the category's English label.
   const names = new Map(
     (await q(
-      `SELECT c.code,COALESCE((SELECT x.portal_label FROM framework x WHERE x.category_id=c.id ORDER BY x.id LIMIT 1),c.code) AS name
+      `SELECT c.code,COALESCE(
+        (SELECT f.portal_label FROM framework f WHERE f.code=c.code),
+        (SELECT x.portal_label FROM framework x WHERE x.category_id=c.id AND x.portal_label IS NOT NULL ORDER BY x.id LIMIT 1),
+        (SELECT e.content FROM translation_key k JOIN translation_entry e ON e.key_id=k.id
+          WHERE k.code=c.label_key AND e.locale_code='en' ORDER BY e.release_id DESC LIMIT 1),
+        c.code) AS name
       FROM category c`,
     )).map((r) => [r.code, r.name]),
   )
