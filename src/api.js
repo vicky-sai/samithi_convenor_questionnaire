@@ -22,7 +22,7 @@ export async function api(action, data = {}) {
     throw Object.assign(
       Error(body.error || 'The request failed. Please retry.'),
       { status: result.status, stale: body.stale === true, rerunRequired: body.rerunRequired === true,
-        maintenance: body.maintenance || null },
+        confirmRequired: body.confirmRequired === true, maintenance: body.maintenance || null },
     )
   intent?.finish()
   return body

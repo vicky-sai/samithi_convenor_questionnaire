@@ -1,5 +1,7 @@
 // Master default gradation rules in the Frameworks tab: one configuration per
-// category for each framework version, edited only while the version is a draft.
+// category for each framework version. A working draft is edited freely; a published or
+// archived version's defaults can also change, with publishing permission and after a
+// confirmation, because the cycles using them change with them.
 import { json, query, transaction } from './database.js'
 import { readCatalog } from './catalog-store.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
@@ -38,32 +40,81 @@ async function edition(q, master, editionId, lock = false) {
 }
 
 // Each category's master defaults for an edition.
-export function gradationView(master, editionId, canEdit) {
+export function gradationView(master, editionId, canEdit, canPublish = false) {
   return transaction(async (q) => {
     const version = await edition(q, master, editionId)
     const categories = await levelCategories(q, master)
     const configs = {}
     for (const c of categories) configs[c.code] = await readGradeConfig(q, { version: version.id, category: c.id })
+    const published = version.status !== 'DRAFT'
     return {
       editionId: version.id,
-      editable: canEdit && version.status === 'DRAFT',
+      editable: canEdit && (!published || canPublish),
+      published,
       categories: categories.map((c) => ({ id: c.code, name: c.name })),
       configs,
     }
   }, true)
 }
 
-// Save one category's master defaults on a working draft.
-export function saveGradation(master, b, actor) {
+// The cycles, other than archived ones, that grade a category with a version's master
+// defaults because they have no rules of their own for it.
+async function defaultUsers(q, version, category) {
+  return q(
+    `SELECT c.AssessmentCycleID AS id,c.source_code AS code,c.name FROM cycle_framework b
+    JOIN assessment_cycle c ON c.AssessmentCycleID=b.cycle_id
+    WHERE b.version_id=? AND b.category_id=? AND c.status<>'ARCHIVED'
+      AND NOT EXISTS (SELECT 1 FROM grade_config g WHERE g.cycle_id=c.AssessmentCycleID AND g.category_id=b.category_id)
+    ORDER BY c.AssessmentCycleID`,
+    [version, category],
+  )
+}
+const list = (names) => (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0])
+
+// Save one category's master defaults on a working draft, or on a published or archived
+// version. A published version's defaults change the cycles that use them, so saving one
+// needs publishing permission and a confirmation naming those cycles; their grades made
+// with the earlier rules are superseded, to be run again. Archived cycles and cycles with
+// rules of their own are not affected.
+export function saveGradation(master, b, actor, canPublish = false) {
   return transaction(async (q) => {
     const version = await edition(q, master, b.editionId, true)
-    if (version.status !== 'DRAFT')
-      fail(409, 'This edition is published. Choose a working draft to change its gradation rules.', { stale: true })
+    const published = version.status !== 'DRAFT'
+    if (published && !canPublish)
+      fail(403, 'Changing the gradation rules of a published version needs publishing permission.')
     const category = (await levelCategories(q, master)).find((c) => c.code === b.category)
     if (!category) fail(400, 'Choose a category of this framework.')
     if (b.revision != null && !Number.isSafeInteger(b.revision)) fail(400, 'Reload the gradation rules and try again.')
     const catalog = await readCatalog(q, version)
     const where = { version: version.id, category: category.id }
+    const users = published ? await defaultUsers(q, version.id, category.id) : []
+    const graded = []
+    if (published) {
+      // Refuse unusable or stale rules before asking to confirm them.
+      const [error] = configIssues(cleanConfig(b.config), catalog, false).errors
+      if (error) fail(400, error)
+      if (((await configRow(q, where))?.revision ?? null) !== (b.revision ?? null))
+        fail(409, 'The gradation rules were changed in another session. Reload and try again.', { stale: true })
+      const levels = changedLevels(await readGradeConfig(q, where), b.config)
+      for (const c of users) {
+        const done = await gradedLevels(q, c.id, category.id)
+        const affected = levels.filter((l) => done.includes(l))
+        if (affected.length) graded.push({ ...c, levels: affected })
+      }
+    }
+    if (published && b.confirmPublished !== true)
+      fail(
+        409,
+        `Version ${version.version_no} is published. ` +
+          (users.length
+            ? `Its default rules for ${category.name} are used by ${list(users.map((c) => c.name))}, which ${users.length === 1 ? 'has' : 'have'} no rules of ${users.length === 1 ? 'its' : 'their'} own. Saving changes how ${users.length === 1 ? 'it grades' : 'they grade'}.` +
+              (graded.length
+                ? ` The grades already given in ${list(graded.map((c) => c.name))} are marked superseded, and the gradation must be run again.`
+                : '')
+            : `No cycle uses its default rules for ${category.name} now; cycles that use this version later grade with the new rules.`) +
+          ' Cycles with their own rules and archived cycles are not affected.',
+        { confirmRequired: true, cycles: users.map((c) => c.name), superseding: graded.map((c) => c.name) },
+      )
     const { revision, config } = await saveGradeConfig(q, where, b.config, b.revision ?? null, catalog)
     await q(
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
@@ -75,11 +126,26 @@ export function saveGradation(master, b, actor) {
           actor,
           action: 'saveGradation',
           created_at: new Date().toISOString(),
-          detail: { edition: version.edition_name || 'Working draft', category: category.name, revision, rules: config },
+          detail: {
+            edition: published ? 'Version ' + version.version_no : version.edition_name || 'Working draft',
+            category: category.name,
+            revision,
+            rules: config,
+            ...(published && { cycles: users.map((c) => c.name) }),
+          },
         }),
       ],
     )
-    return { revision, config: await readGradeConfig(q, where) }
+    let superseded = 0
+    for (const c of graded) {
+      superseded += await supersedeGradation(q, c.id, { category: category.id, levels: c.levels })
+      await q(
+        `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+        SELECT id,'Master gradation rules changed','CYCLE',?,? FROM app_user WHERE external_subject=?`,
+        [c.code, (category.name + ' · version ' + version.version_no + ' · ' + c.levels.map((l) => l.toLowerCase()).join(' and ') + ' grades superseded').slice(0, 512), actor],
+      )
+    }
+    return { revision, config: await readGradeConfig(q, where), ...(published && { cycles: users.map((c) => c.name), superseded }) }
   })
 }
 

@@ -244,6 +244,43 @@ test('gradation runs grade submitted revisions level by level and keep what they
   assert.equal((await run('OVERALL')).processed, 1)
   assert.deepEqual(await overallGrade((await overallRun()).id), ['C', 'GRADED', true])
 
+  // A published version's master defaults can change too, with publishing permission and a
+  // confirmation naming the cycles that grade with them, whose grades are then superseded.
+  const [{ name: cycleName }] = await query("SELECT name FROM assessment_cycle WHERE source_code='initial'")
+  const master = (body, user) =>
+    act('saveGradation', { editionId: sub.version, level: 'unit', category: sub.code, revision: null, config, ...body }, user)
+  const view = await act('gradation', { editionId: sub.version, level: 'unit' })
+  assert.deepEqual([view.published, view.editable], [true, true])
+  assert.equal((await act('gradation', { editionId: sub.version, level: 'unit' }, { ...admin, rights: ['assessment'] })).editable, false)
+  await rejects(master({}, { ...admin, rights: ['assessment'] }), 403, /publishing permission/)
+  // The cycle first returns to the master defaults, which this version does not have yet.
+  assert.equal((await save({ revision: 3, config: null, confirmRerun: true })).superseded, 2)
+  await rejects(master({}), 409, /^Version \d+ is published\./, (e) => e.confirmRequired === true && e.cycles.includes(cycleName) && !e.superseding.length)
+  const broken = structuredClone(config)
+  broken.sets[0].rules[0].priority = 4
+  await rejects(master({ config: broken, confirmPublished: true }), 400)
+  const adopted = await master({ confirmPublished: true })
+  assert.deepEqual([adopted.revision, adopted.superseded, adopted.cycles.includes(cycleName)], [1, 0, true])
+  assert.equal((await run('PILLAR')).processed, 1)
+  assert.equal((await run('OVERALL')).processed, 1)
+  assert.deepEqual(await overallGrade((await overallRun()).id), ['B', 'GRADED', true])
+  // Changing the overall defaults supersedes the overall grade only.
+  await rejects(master({ revision: 1, config: overallChange }), 409, /marked superseded/, (e) => e.superseding.includes(cycleName))
+  await rejects(master({ revision: 0, config: overallChange, confirmPublished: true }), 409, /another session/)
+  const applied = await master({ revision: 1, config: overallChange, confirmPublished: true })
+  assert.deepEqual([applied.revision, applied.superseded], [2, 1])
+  assert.equal((await pillarRun()).authoritative, 1)
+  assert.equal(
+    await count("SELECT COUNT(*) AS n FROM audit_event WHERE object_type='CYCLE' AND object_id='initial' AND action_code='Master gradation rules changed'"),
+    1,
+  )
+  // A cycle with rules of its own is not affected by the defaults.
+  assert.equal((await save({ revision: null, config: pillarChange, confirmRerun: true })).superseded, 1)
+  await rejects(master({ revision: 2, config }), 409, /is published/, (e) => !e.cycles.includes(cycleName))
+  assert.equal((await run('PILLAR')).processed, 1)
+  assert.equal((await run('OVERALL')).processed, 1)
+  assert.deepEqual(await overallGrade((await overallRun()).id), ['C', 'GRADED', true])
+
   // Superseding the question outcomes supersedes the grades made from them.
   await transaction((q) => supersedeUnitAssessment(q, cycle.id, [sub.unit]))
   assert.equal(await count('SELECT COUNT(*) AS n FROM evaluation_run WHERE authoritative=1'), 0)

@@ -38,7 +38,8 @@ test('master gradation rules are kept per category on working drafts and checked
   )
   const first = await act('gradation', { editionId: live.id })
   assert.deepEqual(first.categories.map((c) => c.id), ['bhajan-mandali', 'samithi'])
-  assert.equal(first.editable, false)
+  assert.equal(first.editable, true)
+  assert.equal(first.published, true)
   assert.deepEqual(first.configs, { 'bhajan-mandali': null, samithi: null })
   await rejects(act('gradation', { editionId: live.id }, { role: 'admin', rights: ['responses'], phone: '9000000109' }), 403)
 
@@ -100,7 +101,8 @@ test('master gradation rules are kept per category on working drafts and checked
     ],
   }
   const save = (body, user) => act('saveGradation', { editionId: draft, category: 'samithi', revision: null, config, ...body }, user)
-  await rejects(save({ editionId: live.id }), 409, /published/)
+  // A published version's defaults also need publishing permission (see gradation-run.test.js).
+  await rejects(save({ editionId: live.id }, { role: 'admin', rights: ['frameworks', 'assessment'], phone: '9000000109' }), 403, /publishing permission/)
   await rejects(save({}, { role: 'admin', rights: ['frameworks'], phone: '9000000109' }), 403)
   await rejects(save({ category: 'district' }), 400)
   const broken = structuredClone(config)
