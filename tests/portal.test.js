@@ -3302,6 +3302,7 @@ test('an in-progress cycle takes a new answer option into its version and the fr
     }
   }
   assert.ok(target)
+  assert.ok(offer.body.sections.some((s) => s.id === target.section && s.name === target.sectionName))
   const add = (fields) => admin('addCycleOption', {
     cycleId: id, revision: offer.body.revision, question: target.question, path: [], option: 'added-later', label: 'Added later', ...fields,
   })

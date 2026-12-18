@@ -12,7 +12,7 @@ import { validId } from './definitions.js'
 import { cycleVersion } from './version-additions.js'
 import { choiceFields, cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { configuredEvidenceInputs, ruleError } from '../src/data/question-assessment.js'
-import { label } from '../src/framework.js'
+import { label, sectionTitle } from '../src/framework.js'
 import { displayCode } from '../src/data/definition-codes.js'
 
 const problem = (status, message, extra) => Object.assign(Error(message), { status }, extra)
@@ -26,8 +26,9 @@ export function fieldAt(question, path) {
 }
 
 // The choice questions and parts of questions that can take a new option: active ones with
-// options of their own, not a Sai Connect list.
+// options of their own, not a Sai Connect list. Each names its pillar or section.
 export function optionTargets(catalog) {
+  const sections = new Map(catalog.sections.map((s) => [s.id, s]))
   return cycleQuestions(catalog)
     .filter((q) => q.sourceMode !== 'backend')
     .flatMap((q) =>
@@ -37,6 +38,8 @@ export function optionTargets(catalog) {
           question: q.id,
           code: displayCode(q),
           label: label(q.label),
+          section: q.section,
+          sectionName: sectionTitle(sections.get(q.section)) || q.section,
           path,
           field: path.length ? label(field.label) : '',
           options: field.options.map((o) => ({ id: o.id, label: label(o.label), active: o.active !== false })),
@@ -115,13 +118,19 @@ async function insertOption(q, versionId, catalog, o, active) {
 export function cycleOptions(b) {
   return transaction(async (q) => {
     const c = await cycleVersion(q, b, false, purpose)
+    const catalog = await readCatalog(q, c.version)
+    const targets = optionTargets(catalog)
     return {
       cycleId: c.cycle.code,
       revision: c.cycle.revision,
       category: c.version.category,
       categories: c.bindings.map((x) => x.category),
       version: c.version.version_no,
-      targets: optionTargets(await readCatalog(q, c.version)),
+      targets,
+      // The pillars and sections with questions that can take an option, in framework order.
+      sections: catalog.sections
+        .filter((s) => targets.some((t) => t.section === s.id))
+        .map((s) => ({ id: s.id, name: sectionTitle(s) || s.id })),
       drafts: c.drafts.map((d) => d.name),
     }
   })
