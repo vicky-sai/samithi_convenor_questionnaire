@@ -431,3 +431,42 @@ test('the chosen execution priority stays while it agrees with the rules', () =>
   assert.deepEqual(gradeOrder(set(['A', 3], ['B', 1], ['C', 2]), 'ABC'), ['B', 'C', 'A'])
   assert.deepEqual(gradeOrder(set(), 'XYZ'), ['A', 'B', 'C'])
 })
+
+test('a unit profile section is graded as a pillar, starting not graded and not counted in the overall grade', () => {
+  const withProfile = {
+    ...catalog,
+    sections: [{ id: 'PR', kind: 'profile', label: { en: 'Unit profile' } }, ...catalog.sections, { id: 'R', kind: 'reflections', label: { en: 'Reflections' } }],
+    questions: [
+      { id: 'U1', section: 'PR', label: { en: 'Profile one' }, indicator: indicator('E') },
+      { id: 'U2', section: 'PR', label: { en: 'Profile two' }, indicator: indicator('C', { pillarIncluded: false, overallIncluded: true }) },
+      { id: 'R1', section: 'R', label: { en: 'Reflection' } },
+      ...catalog.questions,
+    ],
+  }
+  const off = gradationScope(withProfile, { P3: { graded: false } })
+  // Existing pillars are unchanged; reflections are never graded.
+  assert.deepEqual(off.pillars.map((p) => [p.id, p.kind, p.graded, p.includeInOverall, p.indicators]), [
+    ['PR', 'profile', false, false, ['U1']],
+    ['P1', 'pillar', true, true, ['Q1', 'Q2', 'Q3']],
+    ['P2', 'pillar', true, true, ['Q4']],
+    ['P3', 'pillar', false, true, ['Q7']],
+  ])
+  const base = set('PILLAR', [rule('A', 1, [indicatorCondition('countMeet')])], { fallback: 'C' })
+  const overall = set('OVERALL', [rule('A', 1, [pillarCondition('pillarsCount', { members: ['A'], value: 3 })])], { fallback: 'C' })
+  const config = { pillars: { P3: { graded: false } }, sets: [base, overall] }
+  // Not graded: the profile has no grade and the overall grade counts the same pillars as before.
+  assert.equal(gradePillar(config, off, 'PR', outcomes({ U1: 'F' })).status, 'NOT_GRADED')
+  assert.deepEqual(overallContext(off, new Map(), new Map()).pillars.map((p) => p.id), ['P1', 'P2'])
+  // Switched on, it is graded like any pillar and counts in the overall grade's pillar conditions.
+  const on = gradationScope(withProfile, { P3: { graded: false }, PR: { graded: true, includeInOverall: true } })
+  const profile = gradePillar({ ...config, pillars: { ...config.pillars, PR: { graded: true, includeInOverall: true } } }, on, 'PR', outcomes({ U1: 'F' }))
+  assert.equal(profile.status, 'GRADED')
+  assert.equal(profile.grade, 'A')
+  const ctx = overallContext(on, new Map([['PR', 'A'], ['P1', 'A'], ['P2', 'A']]), new Map())
+  assert.deepEqual(ctx.pillars.map((p) => p.id), ['PR', 'P1', 'P2'])
+  assert.equal(gradeOverall(config, on, new Map([['PR', 'A'], ['P1', 'A'], ['P2', 'A']]), new Map()).grade, 'A')
+  assert.equal(gradeOverall(config, off, new Map([['P1', 'A'], ['P2', 'A']]), new Map()).grade, 'C')
+  // Graded but not counted in the overall grade.
+  const alone = gradationScope(withProfile, { PR: { graded: true } })
+  assert.deepEqual([alone.pillars[0].graded, alone.pillars[0].includeInOverall], [true, false])
+})

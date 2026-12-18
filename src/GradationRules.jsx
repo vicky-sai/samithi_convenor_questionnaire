@@ -683,7 +683,11 @@ export function GradationRules({ catalog, config, onChange, editable }) {
     <div className="fa-stack gr-rules">
       <fieldset className="qa-group fa-stack">
         <legend>Pillars</legend>
-        <small>Choose which pillars are graded, and which pillar grades count in the overall grade.</small>
+        <small>
+          Choose which pillars are graded, and which pillar grades count in the overall grade. A unit profile section is
+          graded as a pillar once switched on here; its questions need <strong>Assess this indicator</strong> and
+          <strong> Use in the pillar grade</strong>.
+        </small>
         {scope.pillars.length ? (
           <table className="gr-pillars">
             <thead>

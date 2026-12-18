@@ -192,3 +192,46 @@ test('a cycle category uses its own rules once given them, and can return to the
     ['Saved gradation rules', 'Returned to the master gradation rules'],
   )
 })
+
+test('a unit profile section is graded as a pillar once switched on, and the overall rules can name it', async () => {
+  const [live] = await query(
+    "SELECT v.id,v.lock_version FROM framework_version v JOIN framework f ON f.id=v.framework_id WHERE f.code='samithi' AND v.status='PUBLISHED'",
+  )
+  const { editionId: draft } = await act('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.lock_version, name: 'Profile gradation',
+  })
+  // Assess two unit profile questions and use them in the profile's grade.
+  await transaction(async (q) => {
+    const [version] = await q('SELECT * FROM framework_version WHERE id=?', [draft])
+    const catalog = await readCatalog(q, version)
+    for (const id of ['PR-ESTABLISHED', 'PR-GEOGRAPHY'])
+      catalog.questions.find((x) => x.id === id).indicator = {
+        ...defaultIndicatorSettings, classification: 'E', pillarIncluded: true, questions: [], dataPoints: [], inputLinks: {},
+      }
+    await clearDraft(q, draft)
+    await writeCatalog(q, draft, catalog)
+  })
+  const config = {
+    pillars: { profile: { graded: true, includeInOverall: true } },
+    sets: [
+      { level: 'PILLAR', pillar: 'profile', fallback: 'C', rules: [rule('A', 1, [condition('p1', 'percentMeet')])], guidance: [] },
+      {
+        level: 'OVERALL', pillar: null, fallback: 'NONE',
+        rules: [rule('A', 1, [condition('o1', 'pillarGrade', { scope: null, subject: 'profile', members: [], operator: 'eq', value: 'A' })])],
+        guidance: [],
+      },
+    ],
+  }
+  const save = (body) => act('saveGradation', { editionId: draft, category: 'samithi', revision: null, config, ...body })
+  // Until it is switched on, the profile is neither graded nor counted, so the overall rules cannot name it.
+  await rejects(save({ config: { ...config, pillars: {} } }), 400, /profile/)
+  const saved = await save()
+  assert.deepEqual(cleanConfig(saved.config), cleanConfig(config))
+  const [{ type }] = await query(
+    'SELECT m.entity_type AS type FROM grade_pillar_setting p JOIN grade_config g ON g.id=p.config_id JOIN master_entity m ON m.id=p.pillar_id WHERE g.version_id=?',
+    [draft],
+  )
+  assert.equal(type, 'SECTION')
+  assert.deepEqual(cleanConfig((await act('gradation', { editionId: draft })).configs.samithi), cleanConfig(config))
+  await act('manageMasterDraft', { mode: 'discard', sourceId: draft, sourceRevision: await lockOf(draft) })
+})

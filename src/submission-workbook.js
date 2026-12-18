@@ -141,8 +141,9 @@ export function appendSubmission(
       ])
   }
   const pillars = forStage('PILLAR')
+  // Every pillar, and a unit profile section where it was graded, in the form's order.
   const pillarIds = new Set([
-    ...catalog.sections.filter((s) => s.kind === 'pillar').map((s) => s.id),
+    ...catalog.sections.filter((s) => s.kind === 'pillar' || pillars.some((r) => r.target === s.id)).map((s) => s.id),
     ...pillars.map((r) => r.target),
   ])
   for (const id of pillarIds) {
