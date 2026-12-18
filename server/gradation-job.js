@@ -6,7 +6,7 @@ import { query, transaction } from './database.js'
 import { cycleActiveSql } from './cycle-window.js'
 import { isolated, setAside } from './job-isolation.js'
 import { cycleBindings, cycleCatalog, effectiveGradeConfig } from './gradation-admin.js'
-import { entityIds, gradeEngines } from './gradation-store.js'
+import { entityIds, gradeEngines, pillarTypes } from './gradation-store.js'
 import { cycleProgress, prerequisiteIssue } from './cycle-progress.js'
 import {
   configIssues,
@@ -150,7 +150,7 @@ async function jobContext(q, job) {
   const { config } = await effectiveGradeConfig(q, cycle, binding)
   if (!config) throw new Error('No gradation rules are configured for this category.')
   const scope = gradationScope(await cycleCatalog(q, cycle, binding), config.pillars)
-  const pillars = await entityIds(q, job.version_id, 'PILLAR', scope.pillars.map((p) => p.id))
+  const pillars = await entityIds(q, job.version_id, pillarTypes, scope.pillars.map((p) => p.id))
   const questions = await entityIds(q, job.version_id, 'QUESTION', scope.indicators.map((i) => i.id))
   return { config, scope, pillars, questions }
 }
@@ -161,6 +161,8 @@ async function gradePillars(q, job) {
   const outcomes = await questionOutcomes(q, job.source_run_id, job.version_id)
   let position = 0
   for (const p of scope.pillars) {
+    // A unit profile section that is not graded leaves no result, as before it could be graded.
+    if (p.kind === 'profile' && !p.graded) continue
     const r = gradePillar(config, scope, p.id, outcomes)
     const used = r.status !== 'NOT_GRADED'
     const pillarId = pillars.get(p.id)

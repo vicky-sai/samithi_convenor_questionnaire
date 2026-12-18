@@ -8,6 +8,8 @@ const fail = (status, message, extra = {}) => {
 const codeSql = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code)"
 const slots = (list) => list.map(() => '?').join(',')
 const subjectTypes = { indicator: 'QUESTION', pillar: 'PILLAR' }
+// Pillars, and unit profile sections, which are graded as pillars and stored as sections.
+export const pillarTypes = ['PILLAR', 'SECTION']
 
 // A configuration is a version's master default for a category, or a cycle's own copy.
 const owner = (where) => (where.cycle != null ? [0, where.cycle] : [where.version, 0])
@@ -174,19 +176,26 @@ async function entityCodes(q, version, ids) {
   )
   return new Map(rows.map((r) => [r.id, r.code]))
 }
-// Ids of the given codes of one entity type, as the version names them, else by master code.
+// Ids of the given codes of one entity type, or of several, as the version names them, else
+// by master code. Where types share a code, the first listed type wins.
 export async function entityIds(q, version, type, codes) {
   const wanted = [...new Set(codes)]
   if (!wanted.length) return new Map()
+  const types = [type].flat()
+  // Later rows replace earlier ones, so the preferred type comes last.
+  const order = `ORDER BY FIELD(m.entity_type,${slots(types)}) DESC`
   const rows = await q(
     `SELECT m.id,${codeSql} AS code FROM master_entity m JOIN version_definition d ON d.entity_id=m.id AND d.version_id=?
-    WHERE m.entity_type=?`,
-    [version, type],
+    WHERE m.entity_type IN (${slots(types)}) ${order}`,
+    [version, ...types, ...types],
   )
   const found = new Map(rows.filter((r) => wanted.includes(r.code)).map((r) => [r.code, r.id]))
   const missing = wanted.filter((code) => !found.has(code))
   if (missing.length)
-    for (const r of await q(`SELECT id,code FROM master_entity WHERE entity_type=? AND code IN (${slots(missing)})`, [type, ...missing]))
+    for (const r of await q(
+      `SELECT m.id,m.code FROM master_entity m WHERE m.entity_type IN (${slots(types)}) AND m.code IN (${slots(missing)}) ${order}`,
+      [...types, ...missing, ...types],
+    ))
       found.set(r.code, r.id)
   return found
 }
@@ -221,7 +230,7 @@ export async function saveGradeConfig(q, where, raw, revision, catalog) {
   const config = cleanConfig(raw)
   const { errors } = configIssues(config, catalog, false)
   if (errors.length) fail(400, errors[0], { issues: errors.slice(0, 20) })
-  const pillarIds = await entityIds(q, where.version, 'PILLAR', [
+  const pillarIds = await entityIds(q, where.version, pillarTypes, [
     ...Object.keys(config.pillars),
     ...config.sets.map((s) => s.pillar).filter((p) => p != null),
   ])
@@ -233,7 +242,7 @@ export async function saveGradeConfig(q, where, raw, revision, catalog) {
         if (type) subjects[type].push(c.subject)
       }
   const questionIds = await entityIds(q, where.version, 'QUESTION', subjects.QUESTION)
-  const pillarSubjects = await entityIds(q, where.version, 'PILLAR', subjects.PILLAR)
+  const pillarSubjects = await entityIds(q, where.version, pillarTypes, subjects.PILLAR)
   const id = (map, code, what) => map.get(code) ?? fail(400, `${what} ${code} is not in this framework.`)
   const rows = {
     pillars: Object.entries(config.pillars).map(([code, s]) => ({ id: id(pillarIds, code, 'Pillar'), ...s })),
