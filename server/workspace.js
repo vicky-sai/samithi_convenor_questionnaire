@@ -9,6 +9,7 @@ import { manageMasterDraft } from './framework-editions.js'
 import { runGradation, unconfiguredCategories } from './gradation-job.js'
 import { finaliseGrades, reopenGrades } from './grade-finalisation.js'
 import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
+import { savePublishedAssessment } from './published-assessment.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1713,6 +1714,13 @@ export async function workspace(p, b) {
   if (b.action === 'saveGradation') {
     requireRight(p, 'assessment')
     return saveGradation(await selectedMaster(b), b, p.phone, permits(p, 'publish'))
+  }
+  // A published version's assessment settings for a question change the cycles using it,
+  // so changing them is a publishing act, with the rights a draft edit of the same parts needs.
+  if (b.action === 'savePublishedAssessment') {
+    requireRight(p, 'publish')
+    requireAny(p, ['frameworks', 'assessment'])
+    return savePublishedAssessment(await selectedMaster(b), b, p.phone, (needs) => requireAll(p, needs))
   }
   // A cycle's own gradation rules, per category.
   if (b.action === 'cycleGradation') {

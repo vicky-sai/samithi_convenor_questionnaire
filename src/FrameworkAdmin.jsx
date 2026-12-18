@@ -88,6 +88,7 @@ const actionNames = {
   reopenForm: 'Reopened a submission',
   saveCycle: 'Updated an assessment cycle',
   saveGradation: 'Saved gradation rules',
+  savePublishedAssessment: 'Changed assessment settings in a published version',
 }
 const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))
 const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
@@ -1145,6 +1146,38 @@ function IndicatorSettings({
           ))}
         </fieldset>
       </details>
+    </div>
+  )
+}
+// A published or archived version's assessment settings for one question. The question
+// and its answers are shown as they are; only the settings below them change.
+function PublishedAssessment({ editor, setEditor, version }) {
+  const { item, catalog } = editor
+  const locks = editor.locks || {}
+  const change = (indicator) => setEditor({ ...editor, item: { ...item, indicator } })
+  return (
+    <div className="fa-stack">
+      <p className="fa-note">
+        Version {version} is published. Saving changes these settings in every cycle that uses
+        this version without settings of its own for this question. You see those cycles
+        before the change is made. The question and its answers stay as they are, and working
+        drafts are not changed.
+      </p>
+      <div className="fa-answer-question" lang="en">
+        <small>{displayCode(item)}</small>
+        <p>{title(item.label)}</p>
+      </div>
+      <fieldset className="fa-unset" disabled={locks.frameworks}>
+        <ClassificationSettings item={item.indicator} change={change} catalog={catalog} />
+      </fieldset>
+      <IndicatorSettings
+        item={item.indicator}
+        change={change}
+        catalog={catalog}
+        owner={item}
+        locked={locks.frameworks}
+        criteriaLocked={locks.criteria}
+      />
     </div>
   )
 }
@@ -2418,6 +2451,11 @@ export function FrameworkAdmin({
   const editableKind = (rowKind) =>
     rowKind === 'point' ? editablePoints
       : configurable || (isDraft && can('assessment') && rowKind !== 'section')
+  // A published version's question settings change with publishing permission and the
+  // permission a draft edit of the same settings needs.
+  const publishedSettings = (current) =>
+    Boolean(edition) && !isDraft && current?.kind === 'question' && Boolean(current.item?.indicator) &&
+    can('publish') && (can('frameworks') || can('assessment'))
   const storedFrame = frameworks.find((f) => f.id === (state.masterId || masterFrameworkId))
   const frame = storedFrame && { ...storedFrame, draftRevision: edition?.revision ?? storedFrame.draftRevision }
   const catalog = frame?.draft || frame?.inspection || frame?.live
@@ -2507,9 +2545,17 @@ export function FrameworkAdmin({
     setError('')
     setMessage('')
     try {
-      const result = await api(action, data)
+      let result
+      try {
+        result = await api(action, data)
+      } catch (e) {
+        // A change to a published version names what it affects before it is made.
+        if (!e?.confirmRequired) throw e
+        if (!(await ask('Change a published version?', e.message, 'Save and apply'))) return
+        result = await api(action, { ...data, confirmPublished: true })
+      }
       setEditor(null)
-      setMessage(success)
+      setMessage(typeof success === 'function' ? success(result) : success)
       after?.()
       if (
         action === 'saveMasterDefinition' &&
@@ -2691,6 +2737,20 @@ export function FrameworkAdmin({
         )
         break
       }
+      case 'publishedAssessment':
+        run(
+          'savePublishedAssessment',
+          {
+            editionId: edition.id,
+            revision: edition.revision,
+            question: editor.item.id,
+            indicator: editor.item.indicator,
+          },
+          (result) =>
+            'Assessment settings saved in version ' + edition.version + '.' +
+            (result.superseded ? ' Earlier question assessment and grades were superseded; run them again.' : ''),
+        )
+        break
       case 'deletePoint':
         run(
           'deleteMasterDataPoint',
@@ -2827,6 +2887,7 @@ export function FrameworkAdmin({
       (editor?.kind === 'question' ? 'indicator' : editor?.kind || ''),
     preview: 'Questionnaire preview',
     inspect: 'View details',
+    publishedAssessment: 'Edit assessment settings',
     publish: 'Publish framework version',
     versions: 'Version summary',
     restore: 'Use for a draft',
@@ -3326,6 +3387,14 @@ export function FrameworkAdmin({
             </div>
           ) : editor.mode === 'inspect' ? (
             <div className="fa-dialog-body">
+              {publishedSettings(editor) && (
+                <div className="fa-actions">
+                  <Action icon={Pencil} onClick={() =>
+                    setEditor((e) => ({ ...e, mode: 'publishedAssessment', item: structuredClone(e.opened ?? e.item) }))}>
+                    Edit assessment settings
+                  </Action>
+                </div>
+              )}
               <DefinitionEditor editor={editor} setEditor={setEditor} onOpenUse={openUse} />
             </div>
           ) : (
@@ -3352,6 +3421,9 @@ export function FrameworkAdmin({
                 )}
                 {editor.mode === 'definition' && (
                   <DefinitionEditor editor={editor} setEditor={setEditor} onOpenUse={openUse} />
+                )}
+                {editor.mode === 'publishedAssessment' && (
+                  <PublishedAssessment editor={editor} setEditor={setEditor} version={edition?.version} />
                 )}
                 {editor.mode === 'deletePoint' && (
                   <p>
@@ -3499,6 +3571,7 @@ export function FrameworkAdmin({
                         deleteQuestion: 'Delete from draft',
                         deletePoint: 'Delete from draft',
                         definition: 'Save draft',
+                        publishedAssessment: 'Save settings',
                         restore: editor.destination === 'replace' ? 'Replace selected draft' : 'Create draft',
                         blank: 'Create draft',
                         copyLevel: 'Create draft',
