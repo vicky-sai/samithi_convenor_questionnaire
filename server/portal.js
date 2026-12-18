@@ -320,6 +320,7 @@ export async function portal(req, res) {
           : 'Storage is unavailable. Check the database connection and session configuration, then try again.',
         ...(error.status === 409 && error.stale === true && { stale: true }),
         ...(error.status === 409 && error.rerunRequired === true && { rerunRequired: true }),
+        ...(error.status === 409 && error.confirmRequired === true && { confirmRequired: true }),
         ...(error.status === 503 && error.maintenance && { maintenance: error.maintenance }),
       }),
     )

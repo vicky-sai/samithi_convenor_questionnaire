@@ -1708,11 +1708,11 @@ export async function workspace(p, b) {
   // Master default gradation rules of a framework edition, per category.
   if (b.action === 'gradation') {
     if (!permitsAny(p, editRights)) reject(403, 'Framework access required.')
-    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'))
+    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'), permits(p, 'publish'))
   }
   if (b.action === 'saveGradation') {
     requireRight(p, 'assessment')
-    return saveGradation(await selectedMaster(b), b, p.phone)
+    return saveGradation(await selectedMaster(b), b, p.phone, permits(p, 'publish'))
   }
   // A cycle's own gradation rules, per category.
   if (b.action === 'cycleGradation') {

@@ -1,5 +1,6 @@
-// Master default gradation rules of a framework edition, kept per category.
-// A working draft can be changed; published editions are shown read-only.
+// Master default gradation rules of a framework edition, kept per category. A working draft
+// can be changed; a published edition too, with publishing permission and a confirmation,
+// because the cycles grading with its defaults change with it.
 import React, { useEffect, useMemo, useState } from 'react'
 import { useConfirmation } from './Confirmation.jsx'
 import { GradationRules } from './GradationRules.jsx'
@@ -63,18 +64,32 @@ export function GradationAdmin({ api, editionId, level, catalog }) {
     setBusy(true)
     setError('')
     setNotice('')
+    const body = {
+      editionId,
+      level,
+      category: current,
+      revision: view.configs[current]?.revision ?? null,
+      config: cleanConfig(config),
+    }
     try {
-      const result = await api('saveGradation', {
-        editionId,
-        level,
-        category: current,
-        revision: view.configs[current]?.revision ?? null,
-        config: cleanConfig(config),
-      })
+      let result
+      try {
+        result = await api('saveGradation', body)
+      } catch (e) {
+        // A published version's defaults change the cycles using them: the server names them.
+        if (!e.confirmRequired) throw e
+        if (!(await ask('Change the rules of a published version?', e.message, 'Save and apply'))) return
+        result = await api('saveGradation', { ...body, confirmPublished: true })
+      }
       setView({ ...view, configs: { ...view.configs, [current]: result.config } })
       const { [current]: _, ...rest } = edits
       setEdits(rest)
-      setNotice('Gradation rules saved.')
+      setNotice(
+        'Gradation rules saved.' +
+          (result.superseded
+            ? ` ${result.superseded} ${result.superseded === 1 ? 'grade was' : 'grades were'} superseded; run the gradation again in the cycles that use these rules.`
+            : ''),
+      )
     } catch (e) {
       setError(e.message)
     } finally {
@@ -106,7 +121,10 @@ export function GradationAdmin({ api, editionId, level, catalog }) {
       <p className="fa-note">
         Pillar and overall grades are given by rules, one per grade, checked in execution priority order. There are no scores
         or weights. These are the master defaults for each category: a cycle uses them unless it is given rules of its own.
-        {!editable && ' Published editions are read-only; change the rules in a working draft.'}
+        {view.published && editable &&
+          ' This version is published: saving changes how the cycles using its defaults grade, after a confirmation that names them.'}
+        {view.published && !editable &&
+          ' Published editions can be changed with the assessment criteria and publishing permissions; otherwise change the rules in a working draft.'}
       </p>
       <div className="qa-pair">
         <label className="fa-field">
