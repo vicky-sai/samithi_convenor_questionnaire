@@ -18,7 +18,8 @@ const suggestCode = (text) =>
 // where it is switched on and which drafts are skipped.
 export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDone }) {
   const ask = useConfirmation()
-  const [category, setCategory] = useState(null)
+  // The unit categories to add the option for; null until chosen, which means all of the cycle's.
+  const [categories, setCategories] = useState(null)
   const [reload, setReload] = useState(0)
   const [data, setData] = useState(null)
   const [target, setTarget] = useState('')
@@ -36,7 +37,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
     setBusy(true)
     setError(reloaded.current)
     reloaded.current = ''
-    api('cycleOptions', { cycleId: cycle.id, category })
+    api('cycleOptions', { cycleId: cycle.id, categories })
       .then((d) => {
         if (!live) return
         setData(d)
@@ -48,7 +49,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
     return () => {
       live = false
     }
-  }, [cycle.id, category, reload])
+  }, [cycle.id, categories, reload])
   const chosen = data?.targets.find((t) => targetKey(t) === target)
   const taken = chosen?.options.some((o) => o.id === code)
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -61,7 +62,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
     setError('')
     const request = {
       cycleId: cycle.id,
-      category: data.category,
+      categories: data.chosen.map((x) => x.category),
       revision: data.revision,
       question: chosen.question,
       path: chosen.path,
@@ -90,27 +91,33 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
       setBusy(false)
     }
   }
-  const categoryName = (id) => frameworks.find((f) => f.id === id)?.label || id
+  const categoryName = (id) => data?.names?.[id] || frameworks.find((f) => f.id === id)?.label || id
+  const picked = new Set((data?.chosen || []).map((x) => x.category))
+  function toggleCategory(id, on) {
+    const next = data.categories.filter((c) => (c === id ? on : picked.has(c)))
+    if (next.length) setCategories(next)
+  }
   return (
     <SidePanel title="Add an answer option" onClose={() => !sending.current && onClose()}>
       <form className="fa-dialog-body fa-stack" onSubmit={submit}>
         <p>
-          A new answer option is added at the end of a question’s answers in the version <strong>{cycle.name}</strong> uses,
-          and copied into the framework’s working drafts. Nothing already in the version changes, and answers already given stay as they are.
+          A new answer option is added at the end of a question’s answers in the version <strong>{cycle.name}</strong> uses
+          for each chosen unit category, and copied into the framework’s working drafts. Nothing already in the version changes,
+          and answers already given stay as they are.
         </p>
-        {data && (
-          <div className="fa-cols">
-            {data.categories.length > 1 && (
-              <label className="fa-field">
-                Unit category
-                <select value={data.category} disabled={busy} onChange={(e) => setCategory(e.target.value)}>
-                  {data.categories.map((c) => <option key={c} value={c}>{categoryName(c)}</option>)}
-                </select>
+        {data?.categories.length > 1 && (
+          <fieldset className="fa-checks" disabled={busy}>
+            <legend>Add for these unit categories</legend>
+            {data.categories.map((c) => (
+              <label key={c} className="fa-tick">
+                <input type="checkbox" checked={picked.has(c)} disabled={picked.has(c) && picked.size === 1}
+                  onChange={(e) => toggleCategory(c, e.target.checked)} />
+                {categoryName(c)}
               </label>
-            )}
-          </div>
+            ))}
+          </fieldset>
         )}
-        {data && <small>{categoryName(data.category)} · Version {data.version}</small>}
+        {data && <small>{data.chosen.map((x) => categoryName(x.category) + ' · Version ' + x.version).join(' · ')}</small>}
         {busy && !data && <p role="status">Loading…</p>}
         {data && (
           <fieldset className="fa-unset fa-stack" disabled={busy}>
@@ -133,6 +140,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
                 {shown.length
                   ? shown.length + (shown.length === 1 ? ' question' : ' questions') + ' shown'
                   : 'No question matches. Choose another pillar or change the search.'}
+                {picked.size > 1 && ' Only questions in every chosen unit category are listed.'}
               </small>
               <div className="fa-scroll fa-stack">
                 {shown.map((t) => (

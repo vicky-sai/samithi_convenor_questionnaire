@@ -47,12 +47,16 @@ export async function cycleVersion(q, b, lock, purpose) {
   )
   const version = b.category == null ? bindings[0] : bindings.find((x) => x.category === b.category)
   if (!version) throw problem(400, 'Choose a unit category of this cycle.')
-  const drafts = await q(
-    `SELECT id,COALESCE(edition_name,'Working draft') AS name,translation_release_id,portal_metadata
+  return { cycle, bindings, version, drafts: await frameworkDrafts(q, version.framework_id) }
+}
+
+// The working drafts of a framework, the main one first.
+export function frameworkDrafts(q, frameworkId) {
+  return q(
+    `SELECT id,framework_id,COALESCE(edition_name,'Working draft') AS name,translation_release_id,portal_metadata
     FROM framework_version WHERE framework_id=? AND status='DRAFT' ORDER BY version_no=0 DESC,id`,
-    [version.framework_id],
+    [frameworkId],
   )
-  return { cycle, bindings, version, drafts }
 }
 
 // The same, with the chosen draft and both catalogues.

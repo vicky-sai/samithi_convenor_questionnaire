@@ -9,7 +9,7 @@ import { catalogRows, readCatalog } from './catalog-store.js'
 import { cycleQuestionRules } from './question-assessment-store.js'
 import { validateCycleQuestions } from './cycle-questionnaire.js'
 import { validId } from './definitions.js'
-import { cycleVersion } from './version-additions.js'
+import { cycleVersion, frameworkDrafts } from './version-additions.js'
 import { choiceFields, cycleQuestions } from '../src/data/cycle-questionnaire.js'
 import { configuredEvidenceInputs, ruleError } from '../src/data/question-assessment.js'
 import { label, sectionTitle } from '../src/framework.js'
@@ -18,6 +18,9 @@ import { displayCode } from '../src/data/definition-codes.js'
 const problem = (status, message, extra) => Object.assign(Error(message), { status }, extra)
 const purpose = 'Answer options can be added only to an in-progress cycle.'
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const targetKey = (t) => t.question + '|' + JSON.stringify(t.path)
+const list = (names) => names.join(', ')
+const and = (names) => (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0] || '')
 
 export function fieldAt(question, path) {
   let field = question
@@ -115,96 +118,169 @@ async function insertOption(q, versionId, catalog, o, active) {
   )
 }
 
+// The unit categories a request names: `categories`, or the single `category` of earlier
+// requests. None means every category of the cycle.
+export function requestedCategories(b) {
+  const named = Array.isArray(b.categories) ? b.categories : b.category != null ? [b.category] : []
+  if (named.length > 20 || named.some((c) => typeof c !== 'string' || !c) || new Set(named).size !== named.length)
+    throw problem(400, 'Choose the unit categories to add the option for.')
+  return named
+}
+
+// The questions every chosen version has as targets, with the options of all of them, so a
+// code used in any of them counts as taken.
+export function commonTargets(catalogs) {
+  const lists = catalogs.map(optionTargets)
+  return lists[0]
+    .filter((t) => lists.every((l) => l.some((x) => targetKey(x) === targetKey(t))))
+    .map((t) => {
+      const options = new Map()
+      for (const l of lists)
+        for (const o of l.find((x) => targetKey(x) === targetKey(t)).options) if (!options.has(o.id)) options.set(o.id, o)
+      return { ...t, options: [...options.values()] }
+    })
+}
+
+// The cycle, the chosen categories with their names and versions, each distinct version once
+// with its catalogue, and the working drafts of the versions' frameworks.
+async function load(q, b, lock) {
+  const c = await cycleVersion(q, { ...b, category: null }, lock, purpose)
+  const named = requestedCategories(b)
+  const codes = named.length ? named : c.bindings.map((x) => x.category)
+  const chosen = codes.map((code) => {
+    const binding = c.bindings.find((x) => x.category === code)
+    if (!binding) throw problem(400, 'Choose unit categories of this cycle.')
+    return binding
+  })
+  const names = new Map(
+    (await q(
+      `SELECT c.code,COALESCE((SELECT x.portal_label FROM framework x WHERE x.category_id=c.id ORDER BY x.id LIMIT 1),c.code) AS name
+      FROM category c`,
+    )).map((r) => [r.code, r.name]),
+  )
+  const nameOf = (code) => names.get(code) || code
+  const versions = new Map()
+  for (const x of [...chosen].sort((a, b) => a.id - b.id)) {
+    if (versions.has(x.id)) continue
+    const [row] = lock ? await q('SELECT lock_version FROM framework_version WHERE id=? FOR UPDATE', [x.id]) : [{}]
+    versions.set(x.id, { ...x, revision: Number(row.lock_version), catalog: await readCatalog(q, x) })
+  }
+  const drafts = []
+  for (const id of new Set(chosen.map((x) => x.framework_id))) drafts.push(...(await frameworkDrafts(q, id)))
+  return { c, chosen, versions, drafts, nameOf }
+}
+
 export function cycleOptions(b) {
   return transaction(async (q) => {
-    const c = await cycleVersion(q, b, false, purpose)
-    const catalog = await readCatalog(q, c.version)
-    const targets = optionTargets(catalog)
+    const { c, chosen, versions, drafts, nameOf } = await load(q, b, false)
+    const catalogs = [...new Set(chosen.map((x) => x.id))].map((id) => versions.get(id).catalog)
+    const targets = commonTargets(catalogs)
     return {
       cycleId: c.cycle.code,
       revision: c.cycle.revision,
-      category: c.version.category,
+      // Every unit category of the cycle, and those chosen, each with its version.
       categories: c.bindings.map((x) => x.category),
-      version: c.version.version_no,
+      names: Object.fromEntries(c.bindings.map((x) => [x.category, nameOf(x.category)])),
+      chosen: chosen.map((x) => ({ category: x.category, version: x.version_no })),
+      category: chosen[0].category,
+      version: chosen[0].version_no,
       targets,
       // The pillars and sections with questions that can take an option, in framework order.
-      sections: catalog.sections
+      sections: catalogs[0].sections
         .filter((s) => targets.some((t) => t.section === s.id))
         .map((s) => ({ id: s.id, name: sectionTitle(s) || s.id })),
-      drafts: c.drafts.map((d) => d.name),
+      drafts: drafts.map((d) => d.name),
     }
   })
 }
 
-const list = (names) => names.join(', ')
-
 export function addCycleOption(b, actor) {
   const o = optionRequest(b)
   return transaction(async (q) => {
-    const c = await cycleVersion(q, b, true, purpose)
+    const { c, chosen, versions, drafts, nameOf } = await load(q, b, true)
     if (b.revision !== c.cycle.revision)
       throw problem(409, 'The cycle was edited in another session. Refresh and try again.')
-    const [locked] = await q('SELECT lock_version FROM framework_version WHERE id=? FOR UPDATE', [c.version.id])
-    const published = await readCatalog(q, c.version)
-    const target = optionTargets(published).find((t) => t.question === o.question && samePath(t.path, o.path))
-    if (!target) throw problem(400, 'Choose a question whose answers are options of its own.')
-    if (target.options.some((x) => x.id === o.option))
-      throw problem(409, o.question + ' already has an answer option with the code ' + o.option + '. Choose another code.')
+    const several = versions.size > 1
+    let target
+    for (const v of versions.values()) {
+      const found = optionTargets(v.catalog).find((t) => t.question === o.question && samePath(t.path, o.path))
+      if (!found)
+        throw problem(400, 'Choose a question whose answers are options of its own' + (several ? ' in every chosen unit category.' : '.'))
+      if (found.options.some((x) => x.id === o.option))
+        throw problem(409, o.question + ' already has an answer option with the code ' + o.option +
+          (several ? ' in version ' + v.version_no : '') + '. Choose another code.')
+      target ??= found
+    }
 
-    // The cycles using the version, with their questionnaires; this one keeps the option on
-    // in the chosen category when it stays valid with it.
+    // The cycles using the versions, with their questionnaires. This cycle keeps the option on
+    // in each chosen category where it stays valid with it.
+    const ids = [...versions.keys()]
     const users = await q(
       `SELECT a.AssessmentCycleID AS id,a.source_code AS code,a.name,c.code AS category,a.policy FROM cycle_framework b
       JOIN category c ON c.id=b.category_id JOIN assessment_cycle a ON a.AssessmentCycleID=b.cycle_id
-      WHERE b.version_id=? ORDER BY a.AssessmentCycleID FOR UPDATE`,
-      [c.version.id],
+      WHERE b.version_id IN (${ids.map(() => '?').join(',')}) ORDER BY a.AssessmentCycleID FOR UPDATE`,
+      ids,
     )
-    const amended = withOption(published, o, true)
-    const own = users.find((u) => u.id === c.cycle.id && u.category === c.version.category)
-    const questionnaire = json(own.policy)?.questionnaire || {}
-    const rules = await cycleQuestionRules(q, c.cycle.id, structuredClone(questionnaire))
-    const issue = (catalog) => {
+    const own = (u) => u.id === c.cycle.id && chosen.some((x) => x.category === u.category)
+    const mine = users.find((u) => u.id === c.cycle.id)
+    const rules = await cycleQuestionRules(q, c.cycle.id, structuredClone(json(mine.policy)?.questionnaire || {}))
+    const issue = (catalog, category) => {
       try {
-        validateCycleQuestions(catalog, structuredClone(rules[c.version.category] || {}), true)
+        validateCycleQuestions(catalog, structuredClone(rules[category] || {}), true)
         return ''
       } catch (e) {
         if (!e.status || e.status >= 500) throw e
         return e.message
       }
     }
-    const already = issue(published)
-    if (already) throw problem(409, 'Correct the cycle’s Questions and settings first: ' + already)
-    const off = issue(amended)
-    const drafts = []
-    for (const d of c.drafts) drafts.push({ ...d, catalog: await readCatalog(q, d), plan: null })
-    for (const d of drafts) d.plan = draftPlan(d.catalog, o)
+    const off = {}
+    for (const x of chosen) {
+      const { catalog } = versions.get(x.id)
+      const already = issue(catalog, x.category)
+      if (already)
+        throw problem(409, 'Correct the cycle’s Questions and settings for ' + nameOf(x.category) + ' first: ' + already)
+      off[x.category] = issue(withOption(catalog, o, true), x.category)
+    }
+    for (const d of drafts) {
+      d.catalog = await readCatalog(q, d)
+      d.plan = draftPlan(d.catalog, o)
+    }
 
-    const others = [...new Set(users.filter((u) => u !== own).map((u) => (u.id === c.cycle.id ? u.name + ' (' + u.category + ')' : u.name)))]
+    const others = [...new Set(users.filter((u) => !own(u)).map((u) =>
+      (u.id === c.cycle.id ? u.name + ' (' + nameOf(u.category) + ')' : u.name)))]
     const name = '“' + o.label + '” (' + o.option + ') in ' + target.code + (o.path.length ? ' › ' + target.field : '')
+    const numbers = [...versions.values()].map((v) => v.version_no)
+    const versionText = (several ? 'versions ' : 'version ') + and(numbers.map(String))
+    const switchedOn = chosen.filter((x) => !off[x.category]).map((x) => nameOf(x.category))
     const draftText = (action) => list(drafts.filter((d) => d.plan.action === action).map((d) =>
       action === 'add' ? d.name : d.name + ', as ' + d.plan.reason))
     if (b.confirm !== true)
       throw problem(409, [
-        'Version ' + c.version.version_no + ' is published. The answer option ' + name + ' is added at the end of its answers; nothing already in the version changes.',
-        off
-          ? 'It is switched off in ' + own.name + ', because the cycle is not valid with it: ' + off + ' Give it an outcome in Questions and settings, then switch it on.'
-          : 'It is switched on in ' + own.name + ' for this unit category.',
-        others.length ? 'It is switched off in the other cycles using version ' + c.version.version_no + ': ' + list(others) + '.' : '',
-        drafts.length ? '' : 'This framework has no working draft to copy it into.',
+        (several ? 'Versions ' + and(numbers.map(String)) + ' are published.' : 'Version ' + numbers[0] + ' is published.') +
+          ' The answer option ' + name + ' is added at the end of its answers' + (several ? ' in each' : '') + '; nothing already in ' +
+          (several ? 'them' : 'the version') + ' changes.',
+        switchedOn.length ? 'It is switched on in ' + c.cycle.name + ' for ' + and(switchedOn) + '.' : '',
+        ...chosen.filter((x) => off[x.category]).map((x) =>
+          'It is switched off in ' + c.cycle.name + ' for ' + nameOf(x.category) + ', because the cycle is not valid with it: ' +
+          off[x.category] + ' Give it an outcome in Questions and settings, then switch it on.'),
+        others.length ? 'It is switched off in the other cycles using ' + versionText + ': ' + list(others) + '.' : '',
+        drafts.length ? '' : 'There is no working draft to copy it into.',
         draftText('add') && 'It is copied into these working drafts: ' + draftText('add') + '.',
         draftText('off') && 'It is copied switched off into ' + draftText('off') + '.',
         draftText('skip') && 'These drafts are skipped: ' + draftText('skip') + '.',
       ].filter(Boolean).join(' '), { confirmRequired: true })
 
-    await insertOption(q, c.version.id, published, o, true)
-    await q('UPDATE framework_version SET lock_version=? WHERE id=?', [Number(locked.lock_version) + 1, c.version.id])
+    for (const v of versions.values()) {
+      await insertOption(q, v.id, v.catalog, o, true)
+      await q('UPDATE framework_version SET lock_version=? WHERE id=?', [v.revision + 1, v.id])
+    }
     const policies = new Map()
     for (const u of users) {
-      if (u === own && !off) continue
+      if (own(u) && !off[u.category]) continue
       const policy = policies.get(u.id) || json(u.policy) || {}
       policies.set(u.id, policy)
-      const rules = ((policy.questionnaire ??= {})[u.category] ??= {})
-      const choices = ((rules[o.question] ??= {}).choices ??= [])
+      const categoryRules = ((policy.questionnaire ??= {})[u.category] ??= {})
+      const choices = ((categoryRules[o.question] ??= {}).choices ??= [])
       const entry = choices.find((x) => samePath(x.path, o.path))
       if (!entry) choices.push({ path: o.path, disabled: [o.option] })
       else if (!entry.disabled.includes(o.option)) entry.disabled.push(o.option)
@@ -216,41 +292,44 @@ export function addCycleOption(b, actor) {
       )
     if (!policies.has(c.cycle.id))
       await q('UPDATE assessment_cycle SET lock_version=lock_version+1 WHERE AssessmentCycleID=?', [c.cycle.id])
-    // The cycle is valid as saved, checked as a cycle save would be.
+    // The cycle is valid as saved in every chosen category, checked as a cycle save would be.
     const [saved] = await q('SELECT policy FROM assessment_cycle WHERE AssessmentCycleID=?', [c.cycle.id])
     const effective = await cycleQuestionRules(q, c.cycle.id, json(saved.policy)?.questionnaire || {})
-    validateCycleQuestions(await readCatalog(q, c.version), effective[c.version.category] || {}, true)
+    for (const x of chosen) validateCycleQuestions(await readCatalog(q, x), effective[x.category] || {}, true)
 
     for (const d of drafts) {
       if (d.plan.action === 'skip') continue
       await insertOption(q, d.id, d.catalog, o, d.plan.action === 'add')
       await q('UPDATE framework_version SET lock_version=lock_version+1 WHERE id=?', [d.id])
-      await q('UPDATE framework SET portal_revision=portal_revision+1 WHERE id=?', [c.version.framework_id])
+      await q('UPDATE framework SET portal_revision=portal_revision+1 WHERE id=?', [d.framework_id])
     }
 
     const report = {
       option: o.option,
       question: o.question,
-      version: c.version.version_no,
-      on: !off,
-      off,
+      categories: chosen.map((x) => ({
+        category: x.category, name: nameOf(x.category), version: x.version_no, on: !off[x.category], off: off[x.category],
+      })),
+      versions: numbers,
       cycles: others,
       drafts: drafts.map((d) => ({ name: d.name, action: d.plan.action, reason: d.plan.reason || '' })),
     }
-    await q(
-      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
-      VALUES ((SELECT id FROM app_user WHERE external_subject=?),'addCycleOption','FRAMEWORK',?,?)`,
-      [actor, String(c.version.framework_id), JSON.stringify({
-        actor, action: 'addCycleOption', created_at: new Date().toISOString(),
-        detail: { ...report, cycle: c.cycle.code, label: o.label, path: o.path },
-      })],
-    )
+    for (const frameworkId of new Set([...versions.values()].map((v) => v.framework_id)))
+      await q(
+        `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,details)
+        VALUES ((SELECT id FROM app_user WHERE external_subject=?),'addCycleOption','FRAMEWORK',?,?)`,
+        [actor, String(frameworkId), JSON.stringify({
+          actor, action: 'addCycleOption', created_at: new Date().toISOString(),
+          detail: { ...report, cycle: c.cycle.code, label: o.label, path: o.path },
+        })],
+      )
     await q(
       `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
       SELECT id,'Added an answer option','CYCLE',?,? FROM app_user WHERE external_subject=?`,
       [
         c.cycle.code,
-        ('Version ' + c.version.version_no + ' · ' + name + ' · ' + (off ? 'switched off' : 'switched on') +
+        ((several ? 'Versions ' : 'Version ') + and(numbers.map(String)) + ' · ' + name + ' · ' +
+          report.categories.map((x) => x.name + (x.on ? ' on' : ' off')).join(', ') +
           ' · drafts: ' + (report.drafts.map((d) => d.name + ' ' + d.action).join(', ') || 'none')).slice(0, 512),
         actor,
       ],

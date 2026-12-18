@@ -908,11 +908,14 @@ export function CycleAdmin({
             document.getElementById('cycle-more-' + optioning.id)?.focus()
             setOptioning(null)
           }}
-          onDone={async ({ label, question, version, on, drafts }) => {
+          onDone={async ({ label, question, versions, categories, drafts }) => {
             const copied = drafts.filter((d) => d.action !== 'skip').length
             const skipped = drafts.filter((d) => d.action === 'skip').map((d) => d.name)
-            setMessage(optioning.name + ' · “' + label + '” added to ' + question + ' in version ' + version + ', ' +
-              (on ? 'switched on in this cycle.' : 'switched off until you give it an outcome in Questions and settings.') +
+            const on = categories.filter((x) => x.on).map((x) => x.name)
+            const off = categories.filter((x) => !x.on).map((x) => x.name)
+            setMessage(optioning.name + ' · “' + label + '” added to ' + question + ' in version ' + [...new Set(versions)].join(' and ') + '.' +
+              (on.length ? ' Switched on for ' + on.join(' and ') + '.' : '') +
+              (off.length ? ' Switched off for ' + off.join(' and ') + ' until you give it an outcome in Questions and settings.' : '') +
               (drafts.length ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
               (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
             setOptioning(null)
