@@ -1,0 +1,155 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { useConfirmation } from './Confirmation.jsx'
+import { SidePanel } from './SidePanel.jsx'
+
+const targetKey = (t) => t.question + '|' + JSON.stringify(t.path)
+const targetName = (t) => t.code + ' · ' + t.label + (t.field ? ' › ' + t.field : '')
+// A code suggested from the English wording, such as "twice-a-month".
+const suggestCode = (text) =>
+  text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+
+// Adds a new answer option to a question of the published version an in-progress cycle
+// uses. The server copies it into the framework's working drafts and says, before saving,
+// where it is switched on and which drafts are skipped.
+export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDone }) {
+  const ask = useConfirmation()
+  const [category, setCategory] = useState(null)
+  const [reload, setReload] = useState(0)
+  const [data, setData] = useState(null)
+  const [target, setTarget] = useState('')
+  const [wording, setWording] = useState('')
+  const [code, setCode] = useState('')
+  const [codeEdited, setCodeEdited] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(true)
+  const sending = useRef(false)
+  const reloaded = useRef('')
+  useEffect(() => {
+    let live = true
+    setBusy(true)
+    setError(reloaded.current)
+    reloaded.current = ''
+    api('cycleOptions', { cycleId: cycle.id, category })
+      .then((d) => {
+        if (!live) return
+        setData(d)
+        setTarget((key) => (d.targets.some((t) => targetKey(t) === key) ? key : ''))
+      })
+      .catch((e) => live && setError(e.message))
+      .finally(() => live && setBusy(false))
+    return () => {
+      live = false
+    }
+  }, [cycle.id, category, reload])
+  const chosen = data?.targets.find((t) => targetKey(t) === target)
+  const taken = chosen?.options.some((o) => o.id === code)
+  async function submit(e) {
+    e.preventDefault()
+    if (sending.current || busy || !chosen) return
+    sending.current = true
+    setBusy(true)
+    setError('')
+    const request = {
+      cycleId: cycle.id,
+      category: data.category,
+      revision: data.revision,
+      question: chosen.question,
+      path: chosen.path,
+      option: code,
+      label: wording.trim(),
+    }
+    try {
+      let result
+      try {
+        result = await api('addCycleOption', request)
+      } catch (err) {
+        if (!err.confirmRequired) throw err
+        if (!(await ask('Add this answer option?', err.message, 'Add option'))) return
+        result = await api('addCycleOption', { ...request, confirm: true })
+      }
+      onDone({ ...result, label: request.label })
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 409) {
+        await refresh().catch(() => {})
+        reloaded.current = err.message
+        setReload((n) => n + 1)
+      }
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+  const categoryName = (id) => frameworks.find((f) => f.id === id)?.label || id
+  return (
+    <SidePanel title="Add an answer option" onClose={() => !sending.current && onClose()}>
+      <form className="fa-dialog-body fa-stack" onSubmit={submit}>
+        <p>
+          A new answer option is added at the end of a question’s answers in the version <strong>{cycle.name}</strong> uses,
+          and copied into the framework’s working drafts. Nothing already in the version changes, and answers already given stay as they are.
+        </p>
+        {data && (
+          <div className="fa-cols">
+            {data.categories.length > 1 && (
+              <label className="fa-field">
+                Unit category
+                <select value={data.category} disabled={busy} onChange={(e) => setCategory(e.target.value)}>
+                  {data.categories.map((c) => <option key={c} value={c}>{categoryName(c)}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+        {data && <small>{categoryName(data.category)} · Version {data.version}</small>}
+        {busy && !data && <p role="status">Loading…</p>}
+        {data && (
+          <fieldset className="fa-unset fa-stack" disabled={busy}>
+            <label className="fa-field">
+              Question
+              <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Choose a question</option>
+                {data.targets.map((t) => <option key={targetKey(t)} value={targetKey(t)}>{targetName(t)}</option>)}
+              </select>
+            </label>
+            {chosen && (
+              <small>
+                Current answers: {chosen.options.map((o) => o.label + (o.active ? '' : ' (switched off)')).join(' · ')}
+              </small>
+            )}
+            <label className="fa-field">
+              English wording
+              <input value={wording} maxLength={500}
+                onChange={(e) => {
+                  setWording(e.target.value)
+                  if (!codeEdited) setCode(suggestCode(e.target.value))
+                }} />
+            </label>
+            <label className="fa-field">
+              Option code
+              <input value={code} maxLength={250}
+                onChange={(e) => {
+                  setCode(e.target.value)
+                  setCodeEdited(true)
+                }} />
+            </label>
+            <small>
+              The code identifies the answer in reports and cannot change later. Respondents using another language see the English
+              wording until it is translated: translate it in a working draft, then choose <strong>Apply translation fixes from draft</strong>.
+            </small>
+            {taken && <p className="fa-error">{chosen.code} already has an answer option with this code.</p>}
+            {data.drafts.length > 0 && <small>Working drafts: {data.drafts.join(', ')}</small>}
+          </fieldset>
+        )}
+        {error && <p className="fa-error" role="alert">{error}</p>}
+        <div className="fa-line">
+          <button type="button" className="fa-action" disabled={sending.current} onClick={onClose}>Cancel</button>
+          {data && (
+            <button type="submit" className="fa-action accent" disabled={busy || !chosen || !wording.trim() || !code || taken}>
+              {busy && sending.current ? 'Adding…' : 'Add option'}
+            </button>
+          )}
+        </div>
+      </form>
+    </SidePanel>
+  )
+}

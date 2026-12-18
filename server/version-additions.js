@@ -27,9 +27,9 @@ function fieldAt(question, path) {
   return field
 }
 
-// The in-progress cycle, its bindings, the chosen category's version and the chosen draft
-// of that version's framework, with both catalogues.
-export async function context(q, b, lock, purpose = 'Questions can be added from a draft only to an in-progress cycle.') {
+// The in-progress cycle, its bindings, the chosen category's version and the working drafts
+// of that version's framework.
+export async function cycleVersion(q, b, lock, purpose) {
   if (lock) await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
   const [cycle] = await q(
     `SELECT AssessmentCycleID AS id,source_code AS code,LOWER(status) AS status,lock_version AS revision
@@ -52,6 +52,12 @@ export async function context(q, b, lock, purpose = 'Questions can be added from
     FROM framework_version WHERE framework_id=? AND status='DRAFT' ORDER BY version_no=0 DESC,id`,
     [version.framework_id],
   )
+  return { cycle, bindings, version, drafts }
+}
+
+// The same, with the chosen draft and both catalogues.
+export async function context(q, b, lock, purpose = 'Questions can be added from a draft only to an in-progress cycle.') {
+  const { cycle, bindings, version, drafts } = await cycleVersion(q, b, lock, purpose)
   const draft = b.draftId == null ? drafts[0] : drafts.find((d) => String(d.id) === String(b.draftId))
   if (!draft)
     throw drafts.length
