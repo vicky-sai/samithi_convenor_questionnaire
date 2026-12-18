@@ -3174,6 +3174,194 @@ test('an in-progress cycle takes new questions and options from a draft into its
   assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
 })
 
+test('an in-progress cycle takes approved translation fixes from a draft, and can clear the answers', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = pastYear + 17
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Translation fixes', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  // The convenor answers and submits.
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  assert.equal(await put('form', form.id, { ...form, answers: completed.answers, confirmations: completed.confirmations }, form.revision), true)
+  assert.equal((await convenor('submit', { cycleId: id, revision: form.revision + 1 })).statusCode, 200)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Translation fixes' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const { body: draftState } = await admin('state', { masterWorkspace: true, editionId })
+  const draft = draftState.frameworks.find((f) => f.id === 'samithi').draft
+  // Two answered questions whose English is the same in the version and the draft.
+  const [first, second] = before.questions.filter((q) => {
+    const other = draft.questions.find((x) => x.id === q.id)
+    return q.type === 'choice' && !q.when && q.active !== false && !q.sourceMode && other?.label?.en === q.label?.en &&
+      typeof completed.answers[q.id] === 'string' && completed.answers[q.id] !== ''
+  })
+  assert.ok(first && second)
+  const key = '["label"]'
+  // A translator's fix, reviewed and approved in the draft.
+  async function fix(question, locale, text) {
+    const list = async () => (await admin('translationList', { id: 'samithi', editionId, locale })).body
+    const change = (fields) => admin('saveTranslation', { id: 'samithi', editionId, locale, group: 'questions', itemId: question.id, ...fields })
+    assert.equal((await change({ revision: (await list()).revision, changes: [{ key, text }], status: 'draft' })).statusCode, 200)
+    for (const status of ['reviewed', 'approved'])
+      assert.equal((await change({ revision: (await list()).revision, changes: [], reviews: [{ key, status }] })).statusCode, 200, status)
+  }
+  await fix(first, 'hi', 'सुधारा गया प्रश्न')
+  await fix(second, 'ta', 'திருத்திய கேள்வி')
+  assert.equal((await convenor('translationFixes', { cycleId: id })).statusCode, 403)
+  const offer = await admin('translationFixes', { cycleId: id, draftId: editionId })
+  assert.equal(offer.statusCode, 200, offer.body.error)
+  const offered = (question, locale) => offer.body.fixes.find((p) => p.itemId === question.id && p.key === key && p.locale === locale)
+  assert.equal(offered(first, 'hi')?.to, 'सुधारा गया प्रश्न')
+  assert.equal(offered(second, 'ta')?.to, 'திருத்திய கேள்வி')
+  assert.deepEqual(offer.body.answers[first.id], { unsubmitted: 0, submitted: 1 })
+  assert.equal(offer.body.writable, true)
+  const pick = (question, locale) => ({ group: 'questions', itemId: question.id, key, locale })
+  const apply = (fields) => admin('applyTranslationFixes', { cycleId: id, draftId: editionId, revision: offer.body.revision, ...fields })
+  assert.equal((await apply({ fixes: [] })).statusCode, 400)
+  assert.equal((await apply({ revision: offer.body.revision - 1, fixes: [pick(first, 'hi')] })).statusCode, 409)
+  assert.equal((await apply({ fixes: [pick(first, 'te')] })).statusCode, 409)
+  assert.equal((await apply({ fixes: [pick(first, 'hi')], effects: { [second.id]: 'clear' } })).statusCode, 400)
+  assert.equal((await apply({ fixes: [pick(first, 'hi')], effects: { [first.id]: 'remove' } })).statusCode, 400)
+  // Clearing leaves a submitted questionnaire alone.
+  const kept = await apply({ fixes: [pick(first, 'hi')], effects: { [first.id]: 'clear' } })
+  assert.equal(kept.statusCode, 200, kept.body.error)
+  assert.deepEqual([kept.body.fixed, kept.body.cleared, kept.body.reopened], [1, 0, 0])
+  let after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.equal(label(after.questions.find((q) => q.id === first.id).label, 'hi'), 'सुधारा गया प्रश्न')
+  assert.equal(after.questions.find((q) => q.id === first.id).label.en, first.label.en)
+  for (const q of before.questions)
+    if (q.id !== first.id) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  let record = await get('form', '9000000103:' + id)
+  assert.equal(record.has_submitted, true)
+  assert.equal(record.answers[first.id], completed.answers[first.id])
+  // Reopening clears the answer in the submitted questionnaire and keeps the submitted revision.
+  const next = (await admin('translationFixes', { cycleId: id, draftId: editionId })).body
+  assert.ok(!next.fixes.some((p) => p.itemId === first.id && p.locale === 'hi'))
+  const reopened = await admin('applyTranslationFixes', {
+    cycleId: id, draftId: editionId, revision: next.revision, fixes: [pick(second, 'ta')], effects: { [second.id]: 'reopen' },
+  })
+  assert.equal(reopened.statusCode, 200, reopened.body.error)
+  assert.deepEqual([reopened.body.fixed, reopened.body.cleared, reopened.body.reopened], [1, 1, 1])
+  after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.equal(label(after.questions.find((q) => q.id === second.id).label, 'ta'), 'திருத்திய கேள்வி')
+  record = await get('form', '9000000103:' + id)
+  assert.equal(record.has_submitted, false)
+  assert.ok([undefined, null, ''].includes(record.answers[second.id]))
+  assert.equal(record.answers[first.id], completed.answers[first.id])
+  assert.equal(record.history.at(-1).answers[second.id], completed.answers[second.id])
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'applyTranslationFixes'))
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
+test('an in-progress cycle takes a new answer option into its version and the framework’s drafts, for one or both unit categories', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const year = pastYear + 18
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Answer options', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1, 'bhajan-mandali': 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3913, 3914])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Option copies' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const draftQuestion = async (qid) => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    return body.frameworks.find((f) => f.id === 'samithi').draft.questions.find((x) => x.id === qid)
+  }
+  assert.equal((await convenor('cycleOptions', { cycleId: id })).statusCode, 403)
+  const offer = await admin('cycleOptions', { cycleId: id })
+  assert.equal(offer.statusCode, 200, offer.body.error)
+  assert.ok(offer.body.drafts.includes('Option copies'))
+  // Both unit categories are chosen unless the request names some.
+  assert.deepEqual(offer.body.chosen, [{ category: 'bhajan-mandali', version: 1 }, { category: 'samithi', version: 1 }])
+  assert.deepEqual((await admin('cycleOptions', { cycleId: id, categories: ['samithi'] })).body.chosen, [{ category: 'samithi', version: 1 }])
+  assert.equal((await admin('cycleOptions', { cycleId: id, categories: ['district'] })).statusCode, 400)
+  // A question no fulfilment rule reads, which the draft has too.
+  const evidence = (q) => before.questions.some((o) => o.indicator?.questions?.includes(q.id) || o.indicator?.inputLinks?.[q.id])
+  let target
+  for (const x of offer.body.targets.filter((x) => !x.path.length)) {
+    const q = before.questions.find((y) => y.id === x.question)
+    if (!q.indicator && !evidence(q) && (await draftQuestion(x.question))?.options) {
+      target = x
+      break
+    }
+  }
+  assert.ok(target)
+  assert.ok(offer.body.sections.some((s) => s.id === target.section && s.name === target.sectionName))
+  const add = (fields) => admin('addCycleOption', {
+    cycleId: id, revision: offer.body.revision, question: target.question, path: [], option: 'added-later', label: 'Added later', ...fields,
+  })
+  assert.equal((await add({ option: '-bad' })).statusCode, 400)
+  assert.equal((await add({ revision: offer.body.revision - 1 })).statusCode, 409)
+  assert.equal((await add({ option: target.options[0].id })).statusCode, 409)
+  const asked = await add({})
+  assert.equal(asked.statusCode, 409)
+  assert.equal(asked.body.confirmRequired, true)
+  assert.match(asked.body.error, /switched on in Answer options for [^.]+ and [^.]+\./)
+  assert.match(asked.body.error, /copied into these working drafts: [^.]*Option copies/)
+  // Nothing is saved until it is confirmed.
+  assert.deepEqual((await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog, before)
+  const done = await add({ confirm: true })
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.deepEqual(done.body.categories.map((x) => [x.category, x.on]), [['bhajan-mandali', true], ['samithi', true]])
+  assert.deepEqual(done.body.versions, [1])
+  assert.deepEqual(done.body.drafts.find((d) => d.name === 'Option copies'), { name: 'Option copies', action: 'add', reason: '' })
+  // The version has it at the end of the question's answers; nothing else changed.
+  const after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const options = after.questions.find((q) => q.id === target.question).options
+  assert.deepEqual(options.map((o) => o.id), [...before.questions.find((q) => q.id === target.question).options.map((o) => o.id), 'added-later'])
+  assert.equal(options.at(-1).label.en, 'Added later')
+  for (const q of before.questions)
+    if (q.id !== target.question) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  // Switched on in this cycle for both categories, off in every other cycle using the version.
+  const switchedOff = async (code) => {
+    const rows = await query(
+      `SELECT a.source_code AS code,c.code AS category,a.policy FROM cycle_framework b JOIN assessment_cycle a ON a.AssessmentCycleID=b.cycle_id
+      JOIN framework_version v ON v.id=b.version_id JOIN framework f ON f.id=v.framework_id JOIN category c ON c.id=b.category_id
+      WHERE f.code='samithi' AND v.version_no=1`,
+    )
+    return rows.map((r) => [r.code, r.category, (json(r.policy)?.questionnaire?.[r.category]?.[target.question]?.choices || [])
+      .some((c) => !c.path.length && c.disabled.includes(code))])
+  }
+  const states = await switchedOff('added-later')
+  assert.equal(states.filter(([code]) => code === id).length, 2)
+  for (const [code, category, off] of states) assert.equal(off, code !== id, code + ' ' + category)
+  // The draft has it too, and a second add with the same code is refused.
+  assert.equal((await draftQuestion(target.question)).options.at(-1).id, 'added-later')
+  const next = (await admin('cycleOptions', { cycleId: id })).body
+  assert.ok(next.targets.find((x) => x.question === target.question && !x.path.length).options.some((o) => o.id === 'added-later'))
+  assert.equal((await add({ revision: next.revision, confirm: true })).statusCode, 409)
+  // Another option for Samithi only is switched off for Bhajan Mandali in this cycle.
+  const single = await add({ revision: next.revision, categories: ['samithi'], option: 'samithi-only', label: 'Samithi only', confirm: true })
+  assert.equal(single.statusCode, 200, single.body.error)
+  assert.deepEqual(single.body.categories.map((x) => [x.category, x.on]), [['samithi', true]])
+  for (const [code, category, off] of await switchedOff('samithi-only'))
+    assert.equal(off, code !== id || category !== 'samithi', code + ' ' + category)
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'addCycleOption'))
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
 test('a deactivated cycle refuses submissions and assessment, keeps its submissions read-only and can be reactivated', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')
@@ -3237,6 +3425,67 @@ test('a deactivated cycle refuses submissions and assessment, keeps its submissi
   assert.equal(reactivated.writable, true)
   assert.deepEqual(await policy(), storedBefore)
   assert.equal((await admin('trackerCycles')).body.cards.find((c) => c.id === id).deactivated, false)
+})
+
+test('a cycle can offer its own languages to its respondents, replacing the portal-wide list', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const year = pastYear + 16
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Cycle languages check', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  const policy = async () => {
+    const [{ policy: stored }] = await query('SELECT policy FROM assessment_cycle WHERE source_code=?', [id])
+    return typeof stored === 'string' ? JSON.parse(stored) : stored
+  }
+  const set = (user, languages, revision) => user('setCycleLanguages', { id, revision, languages })
+  const before = await cycleOf()
+  const storedBefore = await policy()
+  assert.equal(before.languages, null)
+  assert.equal((await convenor('state', { cycleId: id })).body.cycle.languages, null)
+  const all = Object.fromEntries(questionLanguages.map(({ id }) => [id, true]))
+  const own = { ...all, ne: false, hi: false }
+  assert.equal((await set(convenor, own, before.revision)).statusCode, 403)
+  assert.equal((await convenor('cycleLanguageGaps', { id, locales: ['ne'] })).statusCode, 403)
+  for (const languages of [{ ta: true }, { ...own, en: true }, { ...own, ne: 'no' }, 'ta', undefined])
+    assert.equal((await set(admin, languages, before.revision)).statusCode, 400)
+  for (const locales of [undefined, [], ['en'], ['zz'], ['ta', 'ta']])
+    assert.equal((await admin('cycleLanguageGaps', { id, locales })).statusCode, 400)
+  const gaps = await admin('cycleLanguageGaps', { id, locales: ['ne', 'ta'] })
+  assert.equal(gaps.statusCode, 200, gaps.body.error)
+  assert.deepEqual(Object.keys(gaps.body.gaps), ['ne', 'ta'])
+  for (const g of [...gaps.body.gaps.ne, ...gaps.body.gaps.ta]) {
+    assert.equal(typeof g.framework, 'string')
+    assert.ok(Number.isSafeInteger(g.version))
+    assert.ok(g.missing + g.unapproved > 0)
+  }
+  assert.equal((await set(admin, own, before.revision - 1)).statusCode, 409)
+  assert.equal((await set(admin, null, before.revision)).statusCode, 400)
+  const saved = await set(admin, own, before.revision)
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  assert.equal(saved.body.auditEvent.action, 'Changed cycle languages')
+  assert.match(saved.body.auditEvent.detail, /^Cycle languages check · Languages in this cycle: English, .* · Not available: Hindi, Nepali$/)
+  const changed = saved.body.cycles.find((c) => c.id === id)
+  assert.deepEqual(changed.languages, own)
+  assert.equal(changed.revision, before.revision + 1)
+  for (const key of ['name', 'status', 'dateFrom', 'dateTo', 'bindings', 'captureId', 'questionnaire', 'deactivated'])
+    assert.deepEqual(changed[key], before[key], key)
+  // Respondents receive the cycle's own list; other cycles keep the portal-wide one.
+  const view = (await convenor('state', { cycleId: id })).body
+  assert.deepEqual(view.cycle.languages, own)
+  assert.ok(view.cycles.filter((c) => c.id !== id).every((c) => c.languages === null))
+  assert.equal((await set(admin, own, changed.revision)).statusCode, 400)
+  const back = await set(admin, null, changed.revision)
+  assert.equal(back.statusCode, 200, back.body.error)
+  assert.equal(back.body.auditEvent.detail, 'Cycle languages check · Languages follow the portal settings')
+  assert.equal(back.body.cycles.find((c) => c.id === id).languages, null)
+  assert.deepEqual(await policy(), storedBefore)
 })
 
 test('the split editing permissions each allow only their own part of a change', async (t) => {

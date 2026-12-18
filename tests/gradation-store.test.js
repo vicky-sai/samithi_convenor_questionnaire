@@ -38,7 +38,8 @@ test('master gradation rules are kept per category on working drafts and checked
   )
   const first = await act('gradation', { editionId: live.id })
   assert.deepEqual(first.categories.map((c) => c.id), ['bhajan-mandali', 'samithi'])
-  assert.equal(first.editable, false)
+  assert.equal(first.editable, true)
+  assert.equal(first.published, true)
   assert.deepEqual(first.configs, { 'bhajan-mandali': null, samithi: null })
   await rejects(act('gradation', { editionId: live.id }, { role: 'admin', rights: ['responses'], phone: '9000000109' }), 403)
 
@@ -100,7 +101,8 @@ test('master gradation rules are kept per category on working drafts and checked
     ],
   }
   const save = (body, user) => act('saveGradation', { editionId: draft, category: 'samithi', revision: null, config, ...body }, user)
-  await rejects(save({ editionId: live.id }), 409, /published/)
+  // A published version's defaults also need publishing permission (see gradation-run.test.js).
+  await rejects(save({ editionId: live.id }, { role: 'admin', rights: ['frameworks', 'assessment'], phone: '9000000109' }), 403, /publishing permission/)
   await rejects(save({}, { role: 'admin', rights: ['frameworks'], phone: '9000000109' }), 403)
   await rejects(save({ category: 'district' }), 400)
   const broken = structuredClone(config)
@@ -191,4 +193,47 @@ test('a cycle category uses its own rules once given them, and can return to the
     (await query("SELECT action_code AS a FROM audit_event WHERE object_type='CYCLE' AND object_id='initial' AND action_code LIKE '%gradation%' ORDER BY id")).map((r) => r.a),
     ['Saved gradation rules', 'Returned to the master gradation rules'],
   )
+})
+
+test('a unit profile section is graded as a pillar once switched on, and the overall rules can name it', async () => {
+  const [live] = await query(
+    "SELECT v.id,v.lock_version FROM framework_version v JOIN framework f ON f.id=v.framework_id WHERE f.code='samithi' AND v.status='PUBLISHED'",
+  )
+  const { editionId: draft } = await act('manageMasterDraft', {
+    mode: 'create', sourceId: live.id, sourceRevision: live.lock_version, name: 'Profile gradation',
+  })
+  // Assess two unit profile questions and use them in the profile's grade.
+  await transaction(async (q) => {
+    const [version] = await q('SELECT * FROM framework_version WHERE id=?', [draft])
+    const catalog = await readCatalog(q, version)
+    for (const id of ['PR-ESTABLISHED', 'PR-GEOGRAPHY'])
+      catalog.questions.find((x) => x.id === id).indicator = {
+        ...defaultIndicatorSettings, classification: 'E', pillarIncluded: true, questions: [], dataPoints: [], inputLinks: {},
+      }
+    await clearDraft(q, draft)
+    await writeCatalog(q, draft, catalog)
+  })
+  const config = {
+    pillars: { profile: { graded: true, includeInOverall: true } },
+    sets: [
+      { level: 'PILLAR', pillar: 'profile', fallback: 'C', rules: [rule('A', 1, [condition('p1', 'percentMeet')])], guidance: [] },
+      {
+        level: 'OVERALL', pillar: null, fallback: 'NONE',
+        rules: [rule('A', 1, [condition('o1', 'pillarGrade', { scope: null, subject: 'profile', members: [], operator: 'eq', value: 'A' })])],
+        guidance: [],
+      },
+    ],
+  }
+  const save = (body) => act('saveGradation', { editionId: draft, category: 'samithi', revision: null, config, ...body })
+  // Until it is switched on, the profile is neither graded nor counted, so the overall rules cannot name it.
+  await rejects(save({ config: { ...config, pillars: {} } }), 400, /profile/)
+  const saved = await save()
+  assert.deepEqual(cleanConfig(saved.config), cleanConfig(config))
+  const [{ type }] = await query(
+    'SELECT m.entity_type AS type FROM grade_pillar_setting p JOIN grade_config g ON g.id=p.config_id JOIN master_entity m ON m.id=p.pillar_id WHERE g.version_id=?',
+    [draft],
+  )
+  assert.equal(type, 'SECTION')
+  assert.deepEqual(cleanConfig((await act('gradation', { editionId: draft })).configs.samithi), cleanConfig(config))
+  await act('manageMasterDraft', { mode: 'discard', sourceId: draft, sourceRevision: await lockOf(draft) })
 })

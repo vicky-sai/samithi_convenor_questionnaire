@@ -27,7 +27,9 @@ function fieldAt(question, path) {
   return field
 }
 
-async function context(q, b, lock) {
+// The in-progress cycle, its bindings, the chosen category's version and the working drafts
+// of that version's framework.
+export async function cycleVersion(q, b, lock, purpose) {
   if (lock) await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
   const [cycle] = await q(
     `SELECT AssessmentCycleID AS id,source_code AS code,LOWER(status) AS status,lock_version AS revision
@@ -36,7 +38,7 @@ async function context(q, b, lock) {
   )
   if (!cycle) throw problem(404, 'Cycle was not found.')
   if (cycle.status !== 'open' || cycle.code === 'initial')
-    throw problem(409, 'Questions can be added from a draft only to an in-progress cycle.')
+    throw problem(409, purpose)
   const bindings = await q(
     `SELECT c.code AS category,v.id,v.framework_id,v.version_no,v.status,v.translation_release_id,v.portal_metadata
     FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework_version v ON v.id=b.version_id
@@ -45,11 +47,21 @@ async function context(q, b, lock) {
   )
   const version = b.category == null ? bindings[0] : bindings.find((x) => x.category === b.category)
   if (!version) throw problem(400, 'Choose a unit category of this cycle.')
-  const drafts = await q(
-    `SELECT id,COALESCE(edition_name,'Working draft') AS name,translation_release_id,portal_metadata
+  return { cycle, bindings, version, drafts: await frameworkDrafts(q, version.framework_id) }
+}
+
+// The working drafts of a framework, the main one first.
+export function frameworkDrafts(q, frameworkId) {
+  return q(
+    `SELECT id,framework_id,COALESCE(edition_name,'Working draft') AS name,translation_release_id,portal_metadata
     FROM framework_version WHERE framework_id=? AND status='DRAFT' ORDER BY version_no=0 DESC,id`,
-    [version.framework_id],
+    [frameworkId],
   )
+}
+
+// The same, with the chosen draft and both catalogues.
+export async function context(q, b, lock, purpose = 'Questions can be added from a draft only to an in-progress cycle.') {
+  const { cycle, bindings, version, drafts } = await cycleVersion(q, b, lock, purpose)
   const draft = b.draftId == null ? drafts[0] : drafts.find((d) => String(d.id) === String(b.draftId))
   if (!draft)
     throw drafts.length

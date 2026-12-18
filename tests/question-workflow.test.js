@@ -229,6 +229,27 @@ test('Excel includes recorded responses and grade explanations for each revision
   assert.equal(drafts[2].rows[1].at(-2), 'B (draft)')
 })
 
+test('the pillar sheet lists a unit profile section only where it was graded, in the form order', () => {
+  const sectioned = {
+    sections: [
+      { id: 'pr', kind: 'profile', label: { en: 'Unit profile' } },
+      { id: 'p1', kind: 'pillar', label: { en: 'Pillar one' } },
+      { id: 'p2', kind: 'pillar', label: { en: 'Pillar two' } },
+    ],
+    questions: [],
+  }
+  const base = { catalog: sectioned, header: { cycleName: 'Annual', unitName: 'Unit' }, record: { answers: {}, source: { data: {} } } }
+  const rows = (outcomes) => {
+    const sheets = submissionSheets()
+    appendSubmission(sheets, { ...base, outcomes, canEvaluate: true })
+    return sheets[1].rows.slice(1).map((r) => [r.at(-3), r.at(-2)])
+  }
+  assert.deepEqual(rows([{ target: 'p1', stage: 'PILLAR', outcome: 'A' }]), [['Pillar one', 'A'], ['Pillar two', 'No recorded outcome']])
+  assert.deepEqual(rows([{ target: 'p2', stage: 'PILLAR', outcome: 'B' }, { target: 'pr', stage: 'PILLAR', outcome: 'A' }]), [
+    ['Unit profile', 'A'], ['Pillar one', 'No recorded outcome'], ['Pillar two', 'B'],
+  ])
+})
+
 test('browser retries retain one key while a new intentional manual run gets its own key', async () => {
   const request = { action: 'runQuestionAssessment', cycleId: 'demo' }
   const [a, b] = await Promise.all([

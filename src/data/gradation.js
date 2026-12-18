@@ -92,6 +92,11 @@ export const operatorsFor = (parameter) =>
     ? ['eq', 'ne', 'gt', 'ge', 'lt', 'le']
     : ['eq', 'ne']
 
+// The kinds of section graded as pillars, with whether one starts graded and counted in the
+// overall grade. A unit profile section is graded exactly as a pillar, but starts off, so
+// existing grades are unchanged until an editor switches it on.
+const gradedKinds = { pillar: true, profile: false }
+
 // The pillars, indicators and classifications that rules can use, from the effective
 // framework of a version or a cycle's category. Nothing here is hardcoded.
 export function gradationScope(catalog, pillarSettings = {}) {
@@ -109,12 +114,13 @@ export function gradationScope(catalog, pillarSettings = {}) {
     }))
   const present = new Set(questions.map((q) => q.section))
   const pillars = catalog.sections
-    .filter((s) => s.kind === 'pillar' && s.active !== false && s.categoryEnabled !== false && present.has(s.id))
+    .filter((s) => Object.hasOwn(gradedKinds, s.kind) && s.active !== false && s.categoryEnabled !== false && present.has(s.id))
     .map((s) => ({
       id: s.id,
       name: label(s.label) || s.id,
-      graded: pillarSettings[s.id]?.graded ?? true,
-      includeInOverall: pillarSettings[s.id]?.includeInOverall ?? true,
+      kind: s.kind,
+      graded: pillarSettings[s.id]?.graded ?? gradedKinds[s.kind],
+      includeInOverall: pillarSettings[s.id]?.includeInOverall ?? gradedKinds[s.kind],
       indicators: indicators.filter((i) => i.pillar === s.id && i.inPillar).map((i) => i.id),
     }))
   return {

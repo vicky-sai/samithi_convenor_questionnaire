@@ -6,7 +6,9 @@ import { bindingLevel, levelMaster, levelOf } from '../src/data/admin-levels.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { validateCycleQuestions, object, applyCycleQuestions } from './cycle-questionnaire.js'
-import { readCatalog } from './catalog-store.js'
+import { languagePacks, readCatalog } from './catalog-store.js'
+import { languageGaps } from './question-languages.js'
+import { cycleLanguagesError, regionalLanguages } from '../src/data/settings.js'
 import { query, transaction, json } from './database.js'
 import {
   generateOrganisationSnapshot,
@@ -29,7 +31,8 @@ const cycleSelect = (
   DATE(opens_at + INTERVAL 330 MINUTE) AS opensOn,
   DATE(closes_at + INTERVAL 330 MINUTE - INTERVAL 1 MICROSECOND) AS closesOn,
   snapshot_generation AS snapshotGeneration,(SELECT capture_id FROM snapshot_import WHERE id=snapshot_generation) AS captureId,LOWER(status) AS status,lock_version AS revision,(${cycleOpenSql}) AS writable,
-  JSON_UNQUOTE(JSON_EXTRACT(policy,'$.deactivatedAt')) AS deactivatedAt${extra} FROM assessment_cycle`
+  JSON_UNQUOTE(JSON_EXTRACT(policy,'$.deactivatedAt')) AS deactivatedAt,
+  JSON_EXTRACT(policy,'$.languages') AS languages${extra} FROM assessment_cycle`
 async function readCycles(q, withQuestions = false) {
   const cycles = await q(
     (withQuestions ? cycleSelect(questionnaireColumn) : cycleSelect()) +
@@ -115,6 +118,8 @@ async function readCycles(q, withQuestions = false) {
         level: bindingLevel(categories.map((b) => b.code)),
         writable: Boolean(cycle.writable),
         deactivated: Boolean(cycle.deactivatedAt),
+        // The cycle's own language list, or null to use the portal-wide one.
+        languages: json(cycle.languages) || null,
         bindings: Object.fromEntries(
           categories.map((b) => [b.code, b.version_no]),
         ),
@@ -585,6 +590,83 @@ export async function setCycleActive(value, actor) {
     const [auditEvent] = await q(cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1', [id])
     return { id, cycles, auditEvent }
   })
+}
+
+// The languages a cycle's convenors and office bearers can choose. The cycle's own list
+// replaces the portal-wide one; null returns to it. It can change at any time before the
+// cycle is archived, and affects only what respondents are offered.
+export async function setCycleLanguages(value, actor) {
+  const { id, revision, languages } = value || {}
+  if (typeof id !== 'string' || !id) fail(400, 'Choose an assessment cycle.')
+  const issue = cycleLanguagesError(languages)
+  if (issue) fail(400, issue)
+  return transaction(async (q) => {
+    // Match the cycle editor's lock order.
+    await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
+    const [old] = await q(cycleSelect() + ' WHERE source_code=? FOR UPDATE', [id])
+    if (!old) fail(404, 'Cycle was not found.')
+    if (old.revision !== revision)
+      fail(409, 'The cycle was edited in another session. Refresh and try again.')
+    if (old.status === 'archived') fail(409, 'An archived cycle keeps its languages.')
+    if (isDeepStrictEqual(json(old.languages) || null, languages))
+      fail(400, 'The languages are unchanged.')
+    await q(
+      languages
+        ? "UPDATE assessment_cycle SET policy=JSON_SET(policy,'$.languages',JSON_EXTRACT(?,'$')),lock_version=lock_version+1 WHERE AssessmentCycleID=?"
+        : "UPDATE assessment_cycle SET policy=JSON_REMOVE(policy,'$.languages'),lock_version=lock_version+1 WHERE AssessmentCycleID=?",
+      languages ? [JSON.stringify(languages), old.AssessmentCycleID] : [old.AssessmentCycleID],
+    )
+    const names = (on) => regionalLanguages.filter((l) => Boolean(languages[l.id]) === on).map((l) => l.english).join(', ')
+    await q(
+      `INSERT INTO audit_event(actor_id,action_code,object_type,object_id,operation_detail)
+      SELECT id,'Changed cycle languages','CYCLE',?,? FROM app_user WHERE external_subject=?`,
+      [
+        id,
+        (old.name + ' · ' + (languages
+          ? 'Languages in this cycle: English' + (names(true) ? ', ' + names(true) : '') + ' · Not available: ' + (names(false) || 'none')
+          : 'Languages follow the portal settings')).slice(0, 512),
+        actor,
+      ],
+    )
+    const cycles = await readCycles(q, true)
+    const [auditEvent] = await q(cycleAuditSelect + ' ORDER BY e.id DESC LIMIT 1', [id])
+    return { id, cycles, auditEvent }
+  })
+}
+
+// Before languages are offered in a cycle: the phrases each lacks, and the translations
+// waiting for approval, in the questions each category of the cycle uses.
+export function cycleLanguageGaps(value) {
+  const { id, locales } = value || {}
+  if (typeof id !== 'string' || !id) fail(400, 'Choose an assessment cycle.')
+  if (!Array.isArray(locales) || !locales.length || new Set(locales).size !== locales.length ||
+      locales.some((l) => !regionalLanguages.some((r) => r.id === l)))
+    fail(400, 'Choose regional languages.')
+  return transaction(async (q) => {
+    const [cycle] = await q(
+      "SELECT AssessmentCycleID AS id,JSON_EXTRACT(policy,'$.questionnaire') AS questionnaire FROM assessment_cycle WHERE source_code=?",
+      [id],
+    )
+    if (!cycle) fail(404, 'Cycle was not found.')
+    const rules = json(cycle.questionnaire) || {}
+    const bound = await q(
+      `SELECT c.code,COALESCE((SELECT x.portal_label FROM framework x WHERE x.category_id=c.id ORDER BY x.id LIMIT 1),c.code) AS name,
+      v.* FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework_version v ON v.id=b.version_id
+      WHERE b.cycle_id=? ORDER BY c.code`,
+      [cycle.id],
+    )
+    const gaps = Object.fromEntries(locales.map((l) => [l, []]))
+    for (const version of bound) {
+      const catalog = applyCycleQuestions(await readCatalog(q, version), rules[version.code])
+      for (const locale of locales) {
+        const packs = await languagePacks(q, locale, version.translation_release_id)
+        const counts = languageGaps(catalog, packs, locale)
+        if (counts.missing || counts.unapproved)
+          gaps[locale].push({ framework: version.name, version: version.version_no, ...counts })
+      }
+    }
+    return { gaps }
+  }, true)
 }
 
 const cycleAuditSelect = `SELECT u.external_subject AS actor,e.action_code AS action,

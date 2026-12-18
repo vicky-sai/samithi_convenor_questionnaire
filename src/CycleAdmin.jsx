@@ -21,6 +21,9 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
+import { CycleTranslationFixes } from './CycleTranslationFixes.jsx'
+import { CycleOptionAdd } from './CycleOptionAdd.jsx'
+import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
 // Structural equality for saved questionnaire settings, whatever the key order.
@@ -58,7 +61,10 @@ export function CycleAdmin({
     mounted.current = false
   }, [])
   const [extending, setExtending] = useState(null)
+  const [languaging, setLanguaging] = useState(null)
   const [adding, setAdding] = useState(null)
+  const [fixing, setFixing] = useState(null)
+  const [optioning, setOptioning] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
@@ -792,9 +798,21 @@ export function CycleAdmin({
               reopen: (level) => setReopening({ cycle: c, level, reason: '', error: '' }),
               stop,
               extend: () => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' }),
+              languages: () => {
+                setMessage('')
+                setLanguaging(c)
+              },
               add: () => {
                 setMessage('')
                 setAdding(c)
+              },
+              fixes: () => {
+                setMessage('')
+                setFixing(c)
+              },
+              option: () => {
+                setMessage('')
+                setOptioning(c)
               },
               toggleActive: () => setActive(c),
             }}
@@ -842,6 +860,19 @@ export function CycleAdmin({
           </form>
         </SidePanel>
       )}
+      {languaging && (
+        <CycleLanguages cycle={languaging} api={api}
+          onClose={() => {
+            document.getElementById('cycle-more-' + languaging.id)?.focus()
+            setLanguaging(null)
+          }}
+          onSaved={(result) => {
+            onSaved(result)
+            setMessage(languaging.name + ' · Languages saved.')
+            setLanguaging(null)
+          }}
+          onStale={refresh} />
+      )}
       {adding && (
         <CycleDraftAdditions cycle={adding} frameworks={frameworks} api={api} refresh={refresh}
           onClose={() => {
@@ -853,6 +884,41 @@ export function CycleAdmin({
               '. They are switched off in ' + switchedOff + (switchedOff === 1 ? ' cycle' : ' cycles') +
               ' until you switch them on in Questions and settings.')
             setAdding(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {fixing && (
+        <CycleTranslationFixes cycle={fixing} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + fixing.id)?.focus()
+            setFixing(null)
+          }}
+          onDone={async ({ fixed, version, cleared, reopened, cycles: others }) => {
+            setMessage(fixing.name + ' · ' + fixed + (fixed === 1 ? ' translation fix' : ' translation fixes') + ' applied to version ' + version + '.' +
+              (cleared ? ' ' + cleared + (cleared === 1 ? ' answer' : ' answers') + ' cleared' +
+                (reopened ? ' and ' + reopened + (reopened === 1 ? ' submission' : ' submissions') + ' reopened' : '') + '.' : '') +
+              (others.length ? ' Also shown in ' + others.join(', ') + '.' : ''))
+            setFixing(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {optioning && (
+        <CycleOptionAdd cycle={optioning} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + optioning.id)?.focus()
+            setOptioning(null)
+          }}
+          onDone={async ({ label, question, versions, categories, drafts }) => {
+            const copied = drafts.filter((d) => d.action !== 'skip').length
+            const skipped = drafts.filter((d) => d.action === 'skip').map((d) => d.name)
+            const on = categories.filter((x) => x.on).map((x) => x.name)
+            const off = categories.filter((x) => !x.on).map((x) => x.name)
+            setMessage(optioning.name + ' · “' + label + '” added to ' + question + ' in version ' + [...new Set(versions)].join(' and ') + '.' +
+              (on.length ? ' Switched on for ' + on.join(' and ') + '.' : '') +
+              (off.length ? ' Switched off for ' + off.join(' and ') + ' until you give it an outcome in Questions and settings.' : '') +
+              (drafts.length ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
+              (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
+            setOptioning(null)
             await refresh().catch(() => {})
           }} />
       )}

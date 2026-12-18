@@ -9,6 +9,9 @@ import { manageMasterDraft } from './framework-editions.js'
 import { runGradation, unconfiguredCategories } from './gradation-job.js'
 import { finaliseGrades, reopenGrades } from './grade-finalisation.js'
 import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
+import { savePublishedAssessment } from './published-assessment.js'
+import { applyTranslationFixes, translationFixes } from './translation-fixes.js'
+import { addCycleOption, cycleOptions } from './cycle-options.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -57,7 +60,7 @@ import {
   indicatorCodeOwners,
   hasUnitForm,
 } from './store.js'
-import { listCycles, saveCycle, extendCycleClose, setCycleActive, covers, formKey, cycleAudit } from './cycles.js'
+import { listCycles, saveCycle, extendCycleClose, setCycleActive, setCycleLanguages, cycleLanguageGaps, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
 import { removedChoices, removedFields, removedItemUse, removedName, validId, validateCatalog } from './definitions.js'
@@ -1708,11 +1711,18 @@ export async function workspace(p, b) {
   // Master default gradation rules of a framework edition, per category.
   if (b.action === 'gradation') {
     if (!permitsAny(p, editRights)) reject(403, 'Framework access required.')
-    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'))
+    return gradationView(await selectedMaster(b), b.editionId, permits(p, 'assessment'), permits(p, 'publish'))
   }
   if (b.action === 'saveGradation') {
     requireRight(p, 'assessment')
-    return saveGradation(await selectedMaster(b), b, p.phone)
+    return saveGradation(await selectedMaster(b), b, p.phone, permits(p, 'publish'))
+  }
+  // A published version's assessment settings for a question change the cycles using it,
+  // so changing them is a publishing act, with the rights a draft edit of the same parts needs.
+  if (b.action === 'savePublishedAssessment') {
+    requireRight(p, 'publish')
+    requireAny(p, ['frameworks', 'assessment'])
+    return savePublishedAssessment(await selectedMaster(b), b, p.phone, (needs) => requireAll(p, needs))
   }
   // A cycle's own gradation rules, per category.
   if (b.action === 'cycleGradation') {
@@ -1795,6 +1805,14 @@ export async function workspace(p, b) {
     requireRight(p, 'publish')
     return setCycleActive(b, p.phone)
   }
+  if (b.action === 'setCycleLanguages') {
+    requireRight(p, 'cycles')
+    return setCycleLanguages(b, p.phone)
+  }
+  if (b.action === 'cycleLanguageGaps') {
+    requireRight(p, 'cycles')
+    return cycleLanguageGaps(b)
+  }
   // Adding to a published version is a publishing act.
   if (b.action === 'draftAdditions') {
     requireRight(p, 'publish')
@@ -1803,6 +1821,28 @@ export async function workspace(p, b) {
   if (b.action === 'addFromDraft') {
     requireRight(p, 'publish')
     return addFromDraft(b, p.phone)
+  }
+  // Correcting a published version's wording is a publishing act too. Clearing answers or
+  // reopening submissions with it also needs the reopening permission.
+  if (b.action === 'translationFixes') {
+    requireRight(p, 'publish')
+    return translationFixes(b)
+  }
+  if (b.action === 'applyTranslationFixes') {
+    requireRight(p, 'publish')
+    return applyTranslationFixes(b, p.phone, {
+      authorise: (needs) => requireAll(p, needs),
+      reopen: (f, reason) => reopenSubmission(f, p, reason),
+    })
+  }
+  // A new answer option goes into the cycle's published version and its framework's drafts.
+  if (b.action === 'cycleOptions') {
+    requireRight(p, 'publish')
+    return cycleOptions(b)
+  }
+  if (b.action === 'addCycleOption') {
+    requireRight(p, 'publish')
+    return addCycleOption(b, p.phone)
   }
   const cycleActions = [
     'state',

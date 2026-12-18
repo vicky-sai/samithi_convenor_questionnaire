@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { responseLevels, responseLevelNames, regionalLanguages } from './data/settings.js'
+import { responseLevels, responseLevelNames, regionalLanguages, gapSentences } from './data/settings.js'
 import { maintenanceNoteLimit } from './data/maintenance.js'
 import { useConfirmation } from './Confirmation.jsx'
 
@@ -55,18 +55,6 @@ const sections = [
 ]
 
 // What a language switched on still lacks, as sentences for the confirmation.
-function gapSentences(gaps) {
-  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
-  return regionalLanguages
-    .filter(({ id }) => gaps[id]?.length)
-    .map(({ id, english }) => english + ': ' + gaps[id].map((g) => {
-      const parts = [
-        g.missing && count(g.missing, 'phrase has no translation', 'phrases have no translation'),
-        g.unapproved && count(g.unapproved, 'translation waits for approval', 'translations wait for approval'),
-      ].filter(Boolean).join(' and ')
-      return (g.draft ? 'in the ' + g.framework + ' draft, ' : 'in ' + g.framework + ' version ' + g.version + ', ') + parts
-    }).join('; ') + '.')
-}
 
 // Maintenance mode, for system administrators only. While it is on, only the one who
 // switched it on uses the portal.
