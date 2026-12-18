@@ -10,6 +10,7 @@ import { runGradation, unconfiguredCategories } from './gradation-job.js'
 import { finaliseGrades, reopenGrades } from './grade-finalisation.js'
 import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
 import { savePublishedAssessment } from './published-assessment.js'
+import { applyTranslationFixes, translationFixes } from './translation-fixes.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1819,6 +1820,19 @@ export async function workspace(p, b) {
   if (b.action === 'addFromDraft') {
     requireRight(p, 'publish')
     return addFromDraft(b, p.phone)
+  }
+  // Correcting a published version's wording is a publishing act too. Clearing answers or
+  // reopening submissions with it also needs the reopening permission.
+  if (b.action === 'translationFixes') {
+    requireRight(p, 'publish')
+    return translationFixes(b)
+  }
+  if (b.action === 'applyTranslationFixes') {
+    requireRight(p, 'publish')
+    return applyTranslationFixes(b, p.phone, {
+      authorise: (needs) => requireAll(p, needs),
+      reopen: (f, reason) => reopenSubmission(f, p, reason),
+    })
   }
   const cycleActions = [
     'state',

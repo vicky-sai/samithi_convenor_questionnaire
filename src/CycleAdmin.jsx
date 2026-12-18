@@ -21,6 +21,7 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
+import { CycleTranslationFixes } from './CycleTranslationFixes.jsx'
 import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
@@ -61,6 +62,7 @@ export function CycleAdmin({
   const [extending, setExtending] = useState(null)
   const [languaging, setLanguaging] = useState(null)
   const [adding, setAdding] = useState(null)
+  const [fixing, setFixing] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
@@ -802,6 +804,10 @@ export function CycleAdmin({
                 setMessage('')
                 setAdding(c)
               },
+              fixes: () => {
+                setMessage('')
+                setFixing(c)
+              },
               toggleActive: () => setActive(c),
             }}
           />
@@ -872,6 +878,21 @@ export function CycleAdmin({
               '. They are switched off in ' + switchedOff + (switchedOff === 1 ? ' cycle' : ' cycles') +
               ' until you switch them on in Questions and settings.')
             setAdding(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {fixing && (
+        <CycleTranslationFixes cycle={fixing} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + fixing.id)?.focus()
+            setFixing(null)
+          }}
+          onDone={async ({ fixed, version, cleared, reopened, cycles: others }) => {
+            setMessage(fixing.name + ' · ' + fixed + (fixed === 1 ? ' translation fix' : ' translation fixes') + ' applied to version ' + version + '.' +
+              (cleared ? ' ' + cleared + (cleared === 1 ? ' answer' : ' answers') + ' cleared' +
+                (reopened ? ' and ' + reopened + (reopened === 1 ? ' submission' : ' submissions') + ' reopened' : '') + '.' : '') +
+              (others.length ? ' Also shown in ' + others.join(', ') + '.' : ''))
+            setFixing(null)
             await refresh().catch(() => {})
           }} />
       )}

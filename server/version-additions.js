@@ -27,7 +27,9 @@ function fieldAt(question, path) {
   return field
 }
 
-async function context(q, b, lock) {
+// The in-progress cycle, its bindings, the chosen category's version and the chosen draft
+// of that version's framework, with both catalogues.
+export async function context(q, b, lock, purpose = 'Questions can be added from a draft only to an in-progress cycle.') {
   if (lock) await q('SELECT id FROM framework WHERE code=? FOR UPDATE', [masterFrameworkId])
   const [cycle] = await q(
     `SELECT AssessmentCycleID AS id,source_code AS code,LOWER(status) AS status,lock_version AS revision
@@ -36,7 +38,7 @@ async function context(q, b, lock) {
   )
   if (!cycle) throw problem(404, 'Cycle was not found.')
   if (cycle.status !== 'open' || cycle.code === 'initial')
-    throw problem(409, 'Questions can be added from a draft only to an in-progress cycle.')
+    throw problem(409, purpose)
   const bindings = await q(
     `SELECT c.code AS category,v.id,v.framework_id,v.version_no,v.status,v.translation_release_id,v.portal_metadata
     FROM cycle_framework b JOIN category c ON c.id=b.category_id JOIN framework_version v ON v.id=b.version_id
