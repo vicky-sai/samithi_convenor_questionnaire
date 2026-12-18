@@ -16,6 +16,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import { languages } from './data/catalog.js'
+import { cycleLanguageIds } from './data/settings.js'
 import { copy } from './copy.js'
 import { assessmentSummary, unitProfileConfirmed } from './framework.js'
 import { Assessment, ResponseList, ReviewCounts } from './Assessment.jsx'
@@ -87,7 +88,10 @@ export default function App() {
     [takeOver, setTakeOver] = useState(null),
     // The languages available to respondents; all of them until the portal says otherwise.
     [available, setAvailable] = useState(null)
-  const choices = available ? languages.filter((l) => available.includes(l.id)) : languages
+  // A cycle with a language list of its own offers its respondents that list instead.
+  const offered = cycleLanguageIds(profile?.role === 'convenor' ? workspace?.cycle?.languages : null, available)
+  const offeredKey = offered?.join(' ')
+  const choices = offered ? languages.filter((l) => offered.includes(l.id)) : languages
   const pending = useRef(false)
   const { view: a, enqueue, pending: savingAnswers, failure, retry } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
@@ -116,10 +120,14 @@ export default function App() {
     }
   }, [])
   // A language that is no longer available falls back to English, keeping the saved choice
-  // for when it returns.
+  // for when it returns, as it does in another cycle that offers it.
   useEffect(() => {
-    if (available && !available.includes(lang)) setLocale('en')
-  }, [available, lang])
+    if (!offered) return
+    if (!offered.includes(lang)) return setLocale('en')
+    if (lang !== 'en') return
+    const saved = initialLang()
+    if (saved !== 'en' && offered.includes(saved)) setLocale(saved)
+  }, [offeredKey, lang])
   useEffect(() => {
     if (!workspace) return
     try {

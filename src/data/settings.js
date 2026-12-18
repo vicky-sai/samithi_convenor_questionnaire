@@ -46,3 +46,28 @@ export function settingError(key, value) {
 // English, then the regional languages switched on.
 export const availableLanguages = (settings) =>
   ['en', ...regionalLanguages.filter(({ id }) => settings.respondentLanguages[id]).map(({ id }) => id)]
+
+// A cycle can set its own list of languages, which replaces the portal-wide list for its
+// convenors and office bearers. null, the default, keeps the portal-wide list.
+export const cycleLanguagesError = (value) =>
+  value === null || settingError('respondentLanguages', value) === ''
+    ? ''
+    : 'Choose the languages available in this cycle.'
+// The languages a cycle's respondents can choose: the cycle's own list, else the portal's.
+export const cycleLanguageIds = (own, portal) =>
+  own ? availableLanguages({ respondentLanguages: own }) : portal
+
+// One sentence per language with gaps, e.g. "Nepali: in Samithi version 3, 2 phrases have
+// no translation."
+export function gapSentences(gaps) {
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many)
+  return regionalLanguages
+    .filter(({ id }) => gaps[id]?.length)
+    .map(({ id, english }) => english + ': ' + gaps[id].map((g) => {
+      const parts = [
+        g.missing && count(g.missing, 'phrase has no translation', 'phrases have no translation'),
+        g.unapproved && count(g.unapproved, 'translation waits for approval', 'translations wait for approval'),
+      ].filter(Boolean).join(' and ')
+      return (g.draft ? 'in the ' + g.framework + ' draft, ' : 'in ' + g.framework + ' version ' + g.version + ', ') + parts
+    }).join('; ') + '.')
+}

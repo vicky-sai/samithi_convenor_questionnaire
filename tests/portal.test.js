@@ -3239,6 +3239,67 @@ test('a deactivated cycle refuses submissions and assessment, keeps its submissi
   assert.equal((await admin('trackerCycles')).body.cards.find((c) => c.id === id).deactivated, false)
 })
 
+test('a cycle can offer its own languages to its respondents, replacing the portal-wide list', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109')
+  const convenor = await login('9000000103')
+  const year = pastYear + 16
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Cycle languages check', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const cycleOf = async () => (await admin('state', { cycleId: id })).body.cycles.find((c) => c.id === id)
+  const policy = async () => {
+    const [{ policy: stored }] = await query('SELECT policy FROM assessment_cycle WHERE source_code=?', [id])
+    return typeof stored === 'string' ? JSON.parse(stored) : stored
+  }
+  const set = (user, languages, revision) => user('setCycleLanguages', { id, revision, languages })
+  const before = await cycleOf()
+  const storedBefore = await policy()
+  assert.equal(before.languages, null)
+  assert.equal((await convenor('state', { cycleId: id })).body.cycle.languages, null)
+  const all = Object.fromEntries(questionLanguages.map(({ id }) => [id, true]))
+  const own = { ...all, ne: false, hi: false }
+  assert.equal((await set(convenor, own, before.revision)).statusCode, 403)
+  assert.equal((await convenor('cycleLanguageGaps', { id, locales: ['ne'] })).statusCode, 403)
+  for (const languages of [{ ta: true }, { ...own, en: true }, { ...own, ne: 'no' }, 'ta', undefined])
+    assert.equal((await set(admin, languages, before.revision)).statusCode, 400)
+  for (const locales of [undefined, [], ['en'], ['zz'], ['ta', 'ta']])
+    assert.equal((await admin('cycleLanguageGaps', { id, locales })).statusCode, 400)
+  const gaps = await admin('cycleLanguageGaps', { id, locales: ['ne', 'ta'] })
+  assert.equal(gaps.statusCode, 200, gaps.body.error)
+  assert.deepEqual(Object.keys(gaps.body.gaps), ['ne', 'ta'])
+  for (const g of [...gaps.body.gaps.ne, ...gaps.body.gaps.ta]) {
+    assert.equal(typeof g.framework, 'string')
+    assert.ok(Number.isSafeInteger(g.version))
+    assert.ok(g.missing + g.unapproved > 0)
+  }
+  assert.equal((await set(admin, own, before.revision - 1)).statusCode, 409)
+  assert.equal((await set(admin, null, before.revision)).statusCode, 400)
+  const saved = await set(admin, own, before.revision)
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  assert.equal(saved.body.auditEvent.action, 'Changed cycle languages')
+  assert.match(saved.body.auditEvent.detail, /^Cycle languages check · Languages in this cycle: English, .* · Not available: Hindi, Nepali$/)
+  const changed = saved.body.cycles.find((c) => c.id === id)
+  assert.deepEqual(changed.languages, own)
+  assert.equal(changed.revision, before.revision + 1)
+  for (const key of ['name', 'status', 'dateFrom', 'dateTo', 'bindings', 'captureId', 'questionnaire', 'deactivated'])
+    assert.deepEqual(changed[key], before[key], key)
+  // Respondents receive the cycle's own list; other cycles keep the portal-wide one.
+  const view = (await convenor('state', { cycleId: id })).body
+  assert.deepEqual(view.cycle.languages, own)
+  assert.ok(view.cycles.filter((c) => c.id !== id).every((c) => c.languages === null))
+  assert.equal((await set(admin, own, changed.revision)).statusCode, 400)
+  const back = await set(admin, null, changed.revision)
+  assert.equal(back.statusCode, 200, back.body.error)
+  assert.equal(back.body.auditEvent.detail, 'Cycle languages check · Languages follow the portal settings')
+  assert.equal(back.body.cycles.find((c) => c.id === id).languages, null)
+  assert.deepEqual(await policy(), storedBefore)
+})
+
 test('the split editing permissions each allow only their own part of a change', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true)

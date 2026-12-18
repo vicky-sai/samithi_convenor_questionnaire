@@ -57,7 +57,7 @@ import {
   indicatorCodeOwners,
   hasUnitForm,
 } from './store.js'
-import { listCycles, saveCycle, extendCycleClose, setCycleActive, covers, formKey, cycleAudit } from './cycles.js'
+import { listCycles, saveCycle, extendCycleClose, setCycleActive, setCycleLanguages, cycleLanguageGaps, covers, formKey, cycleAudit } from './cycles.js'
 import { formView, formCatalog } from './presentation.js'
 import { newForm, grants, publicNumbers } from './fixtures.js'
 import { removedChoices, removedFields, removedItemUse, removedName, validId, validateCatalog } from './definitions.js'
@@ -1794,6 +1794,14 @@ export async function workspace(p, b) {
   if (b.action === 'setCycleActive') {
     requireRight(p, 'publish')
     return setCycleActive(b, p.phone)
+  }
+  if (b.action === 'setCycleLanguages') {
+    requireRight(p, 'cycles')
+    return setCycleLanguages(b, p.phone)
+  }
+  if (b.action === 'cycleLanguageGaps') {
+    requireRight(p, 'cycles')
+    return cycleLanguageGaps(b)
   }
   // Adding to a published version is a publishing act.
   if (b.action === 'draftAdditions') {

@@ -6,6 +6,8 @@ import { Check } from 'lucide-react'
 import { CycleStats } from './SubmissionHistory.jsx'
 import { cycleStage, formatInstant, formatRange, formatWindow } from './data/cycle-stage.js'
 import { levelCount, levelLabel, levelNoun } from './data/admin-levels.js'
+import { cycleLanguageIds } from './data/settings.js'
+import { languageNames } from './CycleLanguages.jsx'
 
 const progressKeys = { question: 'question', PILLAR: 'pillar', OVERALL: 'overall' }
 const runVerbs = { question: 'Assessing', PILLAR: 'Grading pillars', OVERALL: 'Grading overall' }
@@ -206,6 +208,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
   const more = [
     { label: 'Unit coverage', onClick: () => on.edit(2) },
     can.configure && open && c.closesOn && { label: 'Extend close date', onClick: on.extend, disabled: busy },
+    can.configure && c.status !== 'archived' && { label: 'Languages', onClick: on.languages, disabled: busy },
     can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add questions from draft', onClick: on.add, disabled: busy },
     // Final grades go back to draft with a reason; pillar grades take the overall grades with them.
     can.run && !deactivated && c.finality?.pillar.finalisedAt && { label: 'Reopen pillar grades', onClick: () => on.reopen('PILLAR'), disabled: busy || runBlocked },
@@ -306,6 +309,10 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
               <dd>{formatWindow(c.opensOn, c.closesOn)}</dd>
             </div>
             <Coverage cycle={c} />
+            <div>
+              <dt>Languages</dt>
+              <dd>{c.languages ? languageNames(cycleLanguageIds(c.languages)) : 'As in Settings'}</dd>
+            </div>
           </dl>
           {card && !deactivated && (
             <section>

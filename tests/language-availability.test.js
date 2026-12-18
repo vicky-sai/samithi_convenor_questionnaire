@@ -9,7 +9,14 @@ import {
   questionLanguages,
   wordingFields,
 } from '../server/question-languages.js'
-import { availableLanguages, settingDefaults, settingError } from '../src/data/settings.js'
+import {
+  availableLanguages,
+  cycleLanguageIds,
+  cycleLanguagesError,
+  gapSentences,
+  settingDefaults,
+  settingError,
+} from '../src/data/settings.js'
 
 const dictionaries = JSON.parse(
   gunzipSync(readFileSync(new URL('./fixtures/question-languages.json.gz', import.meta.url))).toString('utf8'),
@@ -66,4 +73,33 @@ test('a language’s gaps count each missing phrase and each translation waiting
   assert.deepEqual(languageGaps(pending, dictionaries, 'hi'), { missing: 0, unapproved: 0 })
   assert.match(missingQuestionTranslation(pending, dictionaries), /needs translation approval for .+ in Tamil\.$/)
   assert.equal(missingQuestionTranslation(pending, dictionaries, questionLanguages.filter(({ id }) => id !== 'ta')), undefined)
+})
+
+test('a cycle’s own language list replaces the portal-wide one, and null keeps it', () => {
+  const portal = ['en', 'ta', 'hi']
+  assert.deepEqual(cycleLanguageIds(null, portal), portal)
+  assert.equal(cycleLanguageIds(null, null), null)
+  const own = { ...settingDefaults.respondentLanguages, hi: false, ta: false }
+  assert.deepEqual(cycleLanguageIds(own, portal), ['en', ...ids.filter((id) => !['hi', 'ta'].includes(id))])
+  // A list can offer a language the portal-wide list does not.
+  assert.ok(cycleLanguageIds(own, ['en']).includes('ne'))
+  assert.equal(cycleLanguagesError(null), '')
+  assert.equal(cycleLanguagesError(own), '')
+  const { ne, ...missing } = own
+  for (const value of [missing, { ...own, ne: 'no' }, { ...own, en: true }, [], 'ta', undefined])
+    assert.equal(cycleLanguagesError(value), 'Choose the languages available in this cycle.')
+})
+
+test('translation gaps read as one sentence per language', () => {
+  assert.deepEqual(gapSentences({ ta: [], ne: [] }), [])
+  assert.deepEqual(
+    gapSentences({
+      ne: [{ framework: 'Samithi', version: 3, missing: 2, unapproved: 1 }, { framework: 'Samithi', draft: true, missing: 1, unapproved: 0 }],
+      hi: [{ framework: 'Bhajan Mandali', version: 1, missing: 0, unapproved: 1 }],
+    }),
+    [
+      'Hindi: in Bhajan Mandali version 1, 1 translation waits for approval.',
+      'Nepali: in Samithi version 3, 2 phrases have no translation and 1 translation waits for approval; in the Samithi draft, 1 phrase has no translation.',
+    ],
+  )
 })

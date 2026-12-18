@@ -21,6 +21,7 @@ import { CycleQuestions } from './CycleQuestions.jsx'
 import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
+import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
 // Structural equality for saved questionnaire settings, whatever the key order.
@@ -58,6 +59,7 @@ export function CycleAdmin({
     mounted.current = false
   }, [])
   const [extending, setExtending] = useState(null)
+  const [languaging, setLanguaging] = useState(null)
   const [adding, setAdding] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
@@ -792,6 +794,10 @@ export function CycleAdmin({
               reopen: (level) => setReopening({ cycle: c, level, reason: '', error: '' }),
               stop,
               extend: () => setExtending({ cycle: c, closesOn: laterCloseDate(c), error: '' }),
+              languages: () => {
+                setMessage('')
+                setLanguaging(c)
+              },
               add: () => {
                 setMessage('')
                 setAdding(c)
@@ -841,6 +847,19 @@ export function CycleAdmin({
             </div>
           </form>
         </SidePanel>
+      )}
+      {languaging && (
+        <CycleLanguages cycle={languaging} api={api}
+          onClose={() => {
+            document.getElementById('cycle-more-' + languaging.id)?.focus()
+            setLanguaging(null)
+          }}
+          onSaved={(result) => {
+            onSaved(result)
+            setMessage(languaging.name + ' · Languages saved.')
+            setLanguaging(null)
+          }}
+          onStale={refresh} />
       )}
       {adding && (
         <CycleDraftAdditions cycle={adding} frameworks={frameworks} api={api} refresh={refresh}
