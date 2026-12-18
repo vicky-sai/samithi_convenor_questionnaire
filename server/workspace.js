@@ -1613,10 +1613,11 @@ export async function workspace(p, b) {
       if (!rows.length)
         reject(404, 'Published translation release was not found.')
     }
+    // A release may hold no shared wording in a language: a database set up without the
+    // seed keeps its translations on the questions themselves, and the browser falls back
+    // to English for a phrase translated in neither place.
     const packs = await languagePacks(query, b.locale, b.release)
-    if (!packs[b.locale])
-      reject(503, 'This question language is temporarily unavailable.')
-    return { entries: packs[b.locale] }
+    return { entries: packs[b.locale] || {} }
   }
   // The convenor preview: the Samithi of a convenor or the Samithis matching a search, then one
   // Samithi's Sai Connect data for the edition shown, draft or published, with no cycle.
