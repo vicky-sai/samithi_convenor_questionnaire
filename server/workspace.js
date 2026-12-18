@@ -11,6 +11,7 @@ import { finaliseGrades, reopenGrades } from './grade-finalisation.js'
 import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues, saveCycleGradation, saveGradation } from './gradation-admin.js'
 import { savePublishedAssessment } from './published-assessment.js'
 import { applyTranslationFixes, translationFixes } from './translation-fixes.js'
+import { addCycleOption, cycleOptions } from './cycle-options.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1833,6 +1834,15 @@ export async function workspace(p, b) {
       authorise: (needs) => requireAll(p, needs),
       reopen: (f, reason) => reopenSubmission(f, p, reason),
     })
+  }
+  // A new answer option goes into the cycle's published version and its framework's drafts.
+  if (b.action === 'cycleOptions') {
+    requireRight(p, 'publish')
+    return cycleOptions(b)
+  }
+  if (b.action === 'addCycleOption') {
+    requireRight(p, 'publish')
+    return addCycleOption(b, p.phone)
   }
   const cycleActions = [
     'state',

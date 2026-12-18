@@ -22,6 +22,7 @@ import { OrganisationSnapshots } from './OrganisationSnapshot.jsx'
 import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
 import { CycleTranslationFixes } from './CycleTranslationFixes.jsx'
+import { CycleOptionAdd } from './CycleOptionAdd.jsx'
 import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
@@ -63,6 +64,7 @@ export function CycleAdmin({
   const [languaging, setLanguaging] = useState(null)
   const [adding, setAdding] = useState(null)
   const [fixing, setFixing] = useState(null)
+  const [optioning, setOptioning] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
@@ -808,6 +810,10 @@ export function CycleAdmin({
                 setMessage('')
                 setFixing(c)
               },
+              option: () => {
+                setMessage('')
+                setOptioning(c)
+              },
               toggleActive: () => setActive(c),
             }}
           />
@@ -893,6 +899,23 @@ export function CycleAdmin({
                 (reopened ? ' and ' + reopened + (reopened === 1 ? ' submission' : ' submissions') + ' reopened' : '') + '.' : '') +
               (others.length ? ' Also shown in ' + others.join(', ') + '.' : ''))
             setFixing(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {optioning && (
+        <CycleOptionAdd cycle={optioning} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + optioning.id)?.focus()
+            setOptioning(null)
+          }}
+          onDone={async ({ label, question, version, on, drafts }) => {
+            const copied = drafts.filter((d) => d.action !== 'skip').length
+            const skipped = drafts.filter((d) => d.action === 'skip').map((d) => d.name)
+            setMessage(optioning.name + ' · “' + label + '” added to ' + question + ' in version ' + version + ', ' +
+              (on ? 'switched on in this cycle.' : 'switched off until you give it an outcome in Questions and settings.') +
+              (drafts.length ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
+              (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
+            setOptioning(null)
             await refresh().catch(() => {})
           }} />
       )}
