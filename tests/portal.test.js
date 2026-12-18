@@ -2148,6 +2148,14 @@ test('published question edits preserve submitted choices, wording, sequence and
   )
   assert.notEqual((await getPack())[word], original)
   assert.equal((await getPack({ release }))[word], original)
+  // A release with no shared wording in a language, as in a database set up without the
+  // seed: the language still opens, with the questions' own translations or English.
+  const bare = (
+    await query("INSERT INTO translation_release(status) VALUES ('ARCHIVED')")
+  ).insertId
+  const empty = await admin('questionLanguage', { locale: 'ta', release: bare })
+  assert.equal(empty.statusCode, 200)
+  assert.deepEqual(empty.body.entries, {})
 })
 
 test('record permissions preserve single groups, validate repeated groups and limit fixed lists', () => {
