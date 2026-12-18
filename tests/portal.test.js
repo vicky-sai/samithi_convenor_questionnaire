@@ -3174,6 +3174,98 @@ test('an in-progress cycle takes new questions and options from a draft into its
   assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
 })
 
+test('an in-progress cycle takes approved translation fixes from a draft, and can clear the answers', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = pastYear + 17
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Translation fixes', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  // The convenor answers and submits.
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  assert.equal(await put('form', form.id, { ...form, answers: completed.answers, confirmations: completed.confirmations }, form.revision), true)
+  assert.equal((await convenor('submit', { cycleId: id, revision: form.revision + 1 })).statusCode, 200)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Translation fixes' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const { body: draftState } = await admin('state', { masterWorkspace: true, editionId })
+  const draft = draftState.frameworks.find((f) => f.id === 'samithi').draft
+  // Two answered questions whose English is the same in the version and the draft.
+  const [first, second] = before.questions.filter((q) => {
+    const other = draft.questions.find((x) => x.id === q.id)
+    return q.type === 'choice' && !q.when && q.active !== false && !q.sourceMode && other?.label?.en === q.label?.en &&
+      typeof completed.answers[q.id] === 'string' && completed.answers[q.id] !== ''
+  })
+  assert.ok(first && second)
+  const key = '["label"]'
+  // A translator's fix, reviewed and approved in the draft.
+  async function fix(question, locale, text) {
+    const list = async () => (await admin('translationList', { id: 'samithi', editionId, locale })).body
+    const change = (fields) => admin('saveTranslation', { id: 'samithi', editionId, locale, group: 'questions', itemId: question.id, ...fields })
+    assert.equal((await change({ revision: (await list()).revision, changes: [{ key, text }], status: 'draft' })).statusCode, 200)
+    for (const status of ['reviewed', 'approved'])
+      assert.equal((await change({ revision: (await list()).revision, changes: [], reviews: [{ key, status }] })).statusCode, 200, status)
+  }
+  await fix(first, 'hi', 'सुधारा गया प्रश्न')
+  await fix(second, 'ta', 'திருத்திய கேள்வி')
+  assert.equal((await convenor('translationFixes', { cycleId: id })).statusCode, 403)
+  const offer = await admin('translationFixes', { cycleId: id, draftId: editionId })
+  assert.equal(offer.statusCode, 200, offer.body.error)
+  const offered = (question, locale) => offer.body.fixes.find((p) => p.itemId === question.id && p.key === key && p.locale === locale)
+  assert.equal(offered(first, 'hi')?.to, 'सुधारा गया प्रश्न')
+  assert.equal(offered(second, 'ta')?.to, 'திருத்திய கேள்வி')
+  assert.deepEqual(offer.body.answers[first.id], { unsubmitted: 0, submitted: 1 })
+  assert.equal(offer.body.writable, true)
+  const pick = (question, locale) => ({ group: 'questions', itemId: question.id, key, locale })
+  const apply = (fields) => admin('applyTranslationFixes', { cycleId: id, draftId: editionId, revision: offer.body.revision, ...fields })
+  assert.equal((await apply({ fixes: [] })).statusCode, 400)
+  assert.equal((await apply({ revision: offer.body.revision - 1, fixes: [pick(first, 'hi')] })).statusCode, 409)
+  assert.equal((await apply({ fixes: [pick(first, 'te')] })).statusCode, 409)
+  assert.equal((await apply({ fixes: [pick(first, 'hi')], effects: { [second.id]: 'clear' } })).statusCode, 400)
+  assert.equal((await apply({ fixes: [pick(first, 'hi')], effects: { [first.id]: 'remove' } })).statusCode, 400)
+  // Clearing leaves a submitted questionnaire alone.
+  const kept = await apply({ fixes: [pick(first, 'hi')], effects: { [first.id]: 'clear' } })
+  assert.equal(kept.statusCode, 200, kept.body.error)
+  assert.deepEqual([kept.body.fixed, kept.body.cleared, kept.body.reopened], [1, 0, 0])
+  let after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.equal(label(after.questions.find((q) => q.id === first.id).label, 'hi'), 'सुधारा गया प्रश्न')
+  assert.equal(after.questions.find((q) => q.id === first.id).label.en, first.label.en)
+  for (const q of before.questions)
+    if (q.id !== first.id) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  let record = await get('form', '9000000103:' + id)
+  assert.equal(record.has_submitted, true)
+  assert.equal(record.answers[first.id], completed.answers[first.id])
+  // Reopening clears the answer in the submitted questionnaire and keeps the submitted revision.
+  const next = (await admin('translationFixes', { cycleId: id, draftId: editionId })).body
+  assert.ok(!next.fixes.some((p) => p.itemId === first.id && p.locale === 'hi'))
+  const reopened = await admin('applyTranslationFixes', {
+    cycleId: id, draftId: editionId, revision: next.revision, fixes: [pick(second, 'ta')], effects: { [second.id]: 'reopen' },
+  })
+  assert.equal(reopened.statusCode, 200, reopened.body.error)
+  assert.deepEqual([reopened.body.fixed, reopened.body.cleared, reopened.body.reopened], [1, 1, 1])
+  after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.equal(label(after.questions.find((q) => q.id === second.id).label, 'ta'), 'திருத்திய கேள்வி')
+  record = await get('form', '9000000103:' + id)
+  assert.equal(record.has_submitted, false)
+  assert.ok([undefined, null, ''].includes(record.answers[second.id]))
+  assert.equal(record.answers[first.id], completed.answers[first.id])
+  assert.equal(record.history.at(-1).answers[second.id], completed.answers[second.id])
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'applyTranslationFixes'))
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
 test('a deactivated cycle refuses submissions and assessment, keeps its submissions read-only and can be reactivated', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109')

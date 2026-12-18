@@ -89,6 +89,7 @@ const actionNames = {
   saveCycle: 'Updated an assessment cycle',
   saveGradation: 'Saved gradation rules',
   savePublishedAssessment: 'Changed assessment settings in a published version',
+  applyTranslationFixes: 'Applied translation fixes to a published version',
 }
 const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))
 const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
