@@ -91,7 +91,14 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
       setBusy(false)
     }
   }
-  const categoryName = (id) => data?.names?.[id] || frameworks.find((f) => f.id === id)?.label || id
+  // The same names the cycle cards show.
+  const categoryName = (id) => frameworks.find((f) => f.id === id)?.label || data?.names?.[id] || id
+  // "Bhajan Mandali and Samithi: version 2", or one entry per version when they differ.
+  const versionLine = () => {
+    const byVersion = new Map()
+    for (const x of data.chosen) byVersion.set(x.version, [...(byVersion.get(x.version) || []), categoryName(x.category)])
+    return [...byVersion].map(([version, names]) => names.join(' and ') + ': version ' + version).join(' · ')
+  }
   const picked = new Set((data?.chosen || []).map((x) => x.category))
   function toggleCategory(id, on) {
     const next = data.categories.filter((c) => (c === id ? on : picked.has(c)))
@@ -117,7 +124,7 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
             ))}
           </fieldset>
         )}
-        {data && <small>{data.chosen.map((x) => categoryName(x.category) + ' · Version ' + x.version).join(' · ')}</small>}
+        {data && <small>{versionLine()}</small>}
         {busy && !data && <p role="status">Loading…</p>}
         {data && (
           <fieldset className="fa-unset fa-stack" disabled={busy}>
@@ -134,23 +141,24 @@ export function CycleOptionAdd({ cycle, frameworks, api, refresh, onClose, onDon
                 <input type="search" value={search} placeholder="Code or words" onChange={(e) => setSearch(e.target.value)} />
               </label>
             </div>
-            <fieldset className="fa-checks">
+            <fieldset className="fa-checks fa-option-list">
               <legend>Question</legend>
               <small role="status">
                 {shown.length
-                  ? shown.length + (shown.length === 1 ? ' question' : ' questions') + ' shown'
+                  ? shown.length + (shown.length === 1 ? ' question' : ' questions') + ' shown.'
                   : 'No question matches. Choose another pillar or change the search.'}
-                {picked.size > 1 && ' Only questions in every chosen unit category are listed.'}
               </small>
-              <div className="fa-scroll fa-stack">
+              {picked.size > 1 && <small>Only questions in every chosen unit category are listed.</small>}
+              <div className="fa-scroll">
                 {shown.map((t) => (
                   <label key={targetKey(t)} className="fa-tick">
                     <input type="radio" name="answer-option-question" checked={target === targetKey(t)}
                       onChange={() => setTarget(targetKey(t))} />
                     <span>
-                      <small>{t.code}</small> {t.label}
+                      <strong>{t.code}</strong>
+                      {t.label}
                       {t.field && ' › ' + t.field}
-                      {!pillar && <small> · {t.sectionName}</small>}
+                      {!pillar && <small>{t.sectionName}</small>}
                     </span>
                   </label>
                 ))}

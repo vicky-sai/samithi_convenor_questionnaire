@@ -1691,7 +1691,8 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
 .cy-versions ul { margin: 4px 0 0; padding-inline-start: 1.2rem; }
 
 /* More: a small menu of further actions. */
-.cy-more { position: relative; }
+/* Not the page-wide details spacing and rule: the menu button is as tall as the buttons beside it. */
+.cy-more { position: relative; padding: 0; border: 0; }
 .cy-more > summary { list-style: none; cursor: pointer; }
 .cy-more > summary::-webkit-details-marker { display: none; }
 .cy-more > summary::after { content: '▾'; margin-inline-start: 6px; font-size: .75em; }
@@ -1861,3 +1862,16 @@ select.gr-join { inline-size: auto; min-block-size: 0; padding: 2px 6px; border:
   text-underline-offset: .2em;
   cursor: pointer;
 }
+
+/* Add an answer option: the questions to choose from, one per row, the chosen one marked. */
+.fa-option-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.fa-option-list .fa-scroll { display: grid; gap: 2px; max-height: 320px; padding-inline-end: 4px; }
+.fa-option-list .fa-tick {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 9px;
+  padding: 7px 8px; border-radius: 7px; line-height: 1.4;
+}
+.fa-option-list .fa-tick input { margin: 2px 0 0; }
+.fa-option-list .fa-tick:hover { background: var(--fa-light); }
+.fa-option-list .fa-tick:has(input:checked) { background: var(--fa-light); box-shadow: inset 0 0 0 1px #d6c8de; }
+.fa-option-list .fa-tick strong { margin-inline-end: 4px; font-weight: 600; }
+.fa-option-list .fa-tick small { display: block; color: var(--fa-muted); font-size: .8rem; }
