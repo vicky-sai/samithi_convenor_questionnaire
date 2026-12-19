@@ -43,6 +43,7 @@ import {
   Languages,
   Settings,
   Smartphone,
+  FileDown,
 } from 'lucide-react'
 import { ConvenorPreview } from './ConvenorPreview.jsx'
 import { TranslationLanguages } from './TranslationLanguages.jsx'
@@ -94,6 +95,7 @@ const actionNames = {
 }
 const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))
 const QuestionAssessment = React.lazy(() => import('./QuestionAssessment.jsx').then(module => ({ default: module.QuestionAssessment })))
+const QuestionnaireDownload = React.lazy(() => import('./QuestionnaireDownload.jsx'))
 
 const types = {
   radio: 'Single select',
@@ -2892,6 +2894,7 @@ export function FrameworkAdmin({
     publishedAssessment: 'Edit assessment settings',
     publish: 'Publish framework version',
     versions: 'Version summary',
+    download: 'Download questionnaire',
     restore: 'Use for a draft',
     blank: 'New blank draft',
     copyLevel: 'Copy another level’s framework',
@@ -3028,6 +3031,11 @@ export function FrameworkAdmin({
               >
                 Preview
               </Action>
+              {can('frameworks') && editions.length > 0 && (
+                <Action icon={FileDown} disabled={busy || translationEditing} onClick={() => open({ mode: 'download' })}>
+                  Download questionnaire
+                </Action>
+              )}
               {isDraft && can('publish') && (
                 <Action
                   icon={ShieldCheck}
@@ -3379,6 +3387,17 @@ export function FrameworkAdmin({
               onView={switchEdition}
               onEdit={can('frameworks') ? useForDraft : null}
             />
+          ) : editor.mode === 'download' ? (
+            <React.Suspense fallback={<p role="status" className="fa-dialog-body">Loading…</p>}>
+              <QuestionnaireDownload
+                api={api}
+                editions={editions}
+                selectedId={state.selectedEditionId}
+                cycles={state.cycles || []}
+                master={state.masterId || masterFrameworkId}
+                categoryName={(id) => frameworks.find((f) => f.id === id)?.label || id}
+              />
+            </React.Suspense>
           ) : editor.mode === 'preview' ? (
             <div className="fa-dialog-body">
               <ConvenorPreview

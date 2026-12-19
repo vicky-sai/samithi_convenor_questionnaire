@@ -2312,6 +2312,41 @@ test('both categories can use different versions of the master and keep their ow
   }
 })
 
+// Uses the cycle the test above opens, which leaves PA-01 out for Bhajan Mandalis.
+test('framework admins read a questionnaire for a document, as stored or as a cycle shows it', async () => {
+  const admin = await login('9000000109')
+  const read = (body) => admin('questionnaireDocument', body)
+  const versions = (await admin('masterVersions')).body.versions
+  const live = versions.find((v) => v.status === 'PUBLISHED')
+  const stored = await read({ documentView: 'version', documentVersion: live.id })
+  assert.equal(stored.statusCode, 200, stored.body.error)
+  assert.equal(stored.body.view, 'version')
+  assert.equal(stored.body.framework.code, 'samithi')
+  assert.deepEqual([stored.body.version.status, stored.body.version.number], ['PUBLISHED', live.version])
+  assert.ok(stored.body.catalog.questions.some((q) => q.id === 'PA-01'))
+  assert.equal(typeof stored.body.listNames, 'object')
+  const draft = versions.find((v) => v.status === 'DRAFT')
+  if (draft) {
+    const working = await read({ documentView: 'version', documentVersion: draft.id })
+    assert.equal(working.statusCode, 200, working.body.error)
+    assert.equal(working.body.version.status, 'DRAFT')
+  }
+  const cycle = (await admin('state')).body.cycles.find((c) => c.name === 'Split master versions')
+  for (const [category, listed] of [['samithi', true], ['bhajan-mandali', false]]) {
+    const shown = await read({ documentView: 'cycle', documentCycle: cycle.id, documentCategory: category })
+    assert.equal(shown.statusCode, 200, shown.body.error)
+    assert.equal(shown.body.cycle.name, 'Split master versions')
+    assert.equal(shown.body.category.code, category)
+    assert.equal(shown.body.version.number, cycle.bindings[category])
+    assert.equal(shown.body.catalog.questions.some((q) => q.id === 'PA-01'), listed)
+  }
+  assert.equal((await read({ documentView: 'version', documentVersion: 2 ** 40 })).statusCode, 404)
+  assert.equal((await read({ documentView: 'version', documentVersion: 'x' })).statusCode, 400)
+  assert.equal((await read({ documentView: 'cycle', documentCycle: cycle.id, documentCategory: 'district' })).statusCode, 404)
+  const convenor = await login('9000000101')
+  assert.equal((await convenor('questionnaireDocument', { documentView: 'version', documentVersion: live.id })).statusCode, 403)
+})
+
 test('calendar validations use India dates and allow overlapping reporting periods with a warning', async (t) => {
   await mockParticipatingUnits(t)
   assert.equal(firstFutureDate(new Date('2026-12-31T18:30:00Z')), '2027-01-02')
