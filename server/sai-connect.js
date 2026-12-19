@@ -44,6 +44,12 @@ export async function activityMaster(endpoint) {
   return master
 }
 
+// Sai Connect sends isVacant as the text "Yes" or "No", although its contract describes
+// a boolean. Only a yes (or true) marks a post vacant: the text "No" does not.
+export const vacantPost = (value) =>
+  value === true || value === 1 ||
+  (typeof value === 'string' && /^(yes|y|true|1)$/i.test(value.trim()))
+
 // The imported catalogue uses shorter names than the profile contract.
 // Only map values with the same meaning. Missing metrics stay unavailable.
 function profileValues(profile, catalog) {
@@ -62,7 +68,7 @@ function profileValues(profile, catalog) {
     convenorId: unit.convenorSaiConnectId,
     name: office?.find(
       (o) =>
-        !o.isVacant &&
+        !vacantPost(o.isVacant) &&
         o.saiConnectId &&
         o.saiConnectId === unit.convenorSaiConnectId,
     )?.memberName,
@@ -80,7 +86,7 @@ function profileValues(profile, catalog) {
         o.designationName,
       name: o.memberName,
       appointedOn: o.appointmentDate,
-      status: o.isVacant ? 'vacant' : undefined,
+      status: vacantPost(o.isVacant) ? 'vacant' : undefined,
     })),
   }
   if (Array.isArray(profile.adoptedPlaces)) {
