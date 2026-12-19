@@ -6,6 +6,7 @@ import {
   sourceLocked, sourceValue, startingRecords, suppliedFields,
 } from '../src/framework.js'
 import { formView } from '../server/presentation.js'
+import { saiConnectSnapshot, vacantPost } from '../server/sai-connect.js'
 
 const choices = (...ids) => ids.map((id) => ({ id, label: { en: id } }))
 const positions = {
@@ -149,4 +150,82 @@ test('an answer with nothing to read keeps what another answer read from the sam
   const bound = bindSources({ ...catalog, questions: [positions, unread] }, source)
   const view = formView({ source, answers: {} }, bound)
   assert.deepEqual(sourceValue(bound.questions[0], view.source), sourceValue(bound.questions[0], source))
+})
+
+// A list that shows Sai Connect's vacancy in a field of its own, with a convenor-answered
+// field coded "status", as the portal's own vacancy marker is named.
+const involvement = {
+  id: 'INVOLVEMENT', section: 's', label: { en: 'Office bearer status' }, type: 'records', required: true,
+  dataPoint: 'bearers', sourceMode: 'readOnly', readOnly: true, fallback: 'unavailable',
+  fixedRowsBy: 'position',
+  fields: [
+    { id: 'position', label: { en: 'Position' }, type: 'choice', required: true, options: choices('convenor', 'education') },
+    { id: 'vacant', label: { en: 'Vacant as per Sai Connect' }, type: 'text', dataPoint: 'vacancy', sourceMode: 'readOnly', readOnly: true, fallback: 'unavailable' },
+    { id: 'name', label: { en: 'Name as per Sai Connect' }, type: 'text', dataPoint: 'member', sourceMode: 'readOnly', readOnly: true, fallback: 'unavailable' },
+    { id: 'status', label: { en: 'Involvement' }, type: 'choice', required: true,
+      options: choices('active', 'limited', 'vacant'), when: { id: 'vacant', values: ['No'] } },
+  ],
+}
+const vacancyCatalog = {
+  ...catalog,
+  dataPoints: [...catalog.dataPoints, { id: 'vacancy', path: 'officeBearers[].isVacant' }],
+  questions: [positions, involvement],
+}
+// As snapshots taken before the vacancy fix hold them: every post marked "vacant".
+const frozen = live([
+  { designationName: 'Samithi Convenor', memberName: 'Member A', isVacant: 'No', position: 'convenor', status: 'vacant' },
+  { designationName: 'Samithi Education Coordinator', isVacant: 'Yes', position: 'education', status: 'vacant' },
+])
+
+test('a list that shows the vacancy itself lets the convenor answer the field coded status', () => {
+  const [old, q] = bindSources(vacancyCatalog, frozen).questions
+  assert.equal(q.fields.find((f) => f.id === 'status').ownAnswer, true)
+  assert.deepEqual([...suppliedFields(q, frozen, 0)], ['position', 'vacant', 'name'])
+  assert.deepEqual(sourceValue(q, frozen)[0], { position: 'convenor', vacant: 'No', name: 'Member A' })
+  assert.match(issue(q, materialize(q, undefined, frozen), frozen), /^Record 1 · Involvement — Please enter a response\.$/)
+  const answered = materialize(q, [{ status: 'limited' }, {}], frozen)
+  assert.equal(answered[0].status, 'limited')
+  assert.equal(issue(q, answered, frozen), '')
+  // A list that does not show the vacancy still reads the portal's marker, as before.
+  assert.equal(old.fields.find((f) => f.id === 'status').ownAnswer, undefined)
+  assert.deepEqual([...suppliedFields(old, frozen, 0)], ['position', 'status'])
+  // The browser reads the same, although both lists share the Sai Connect data.
+  const view = formView({ source: frozen, answers: {} }, bindSources(vacancyCatalog, frozen))
+  assert.equal(view.source.data.officeBearers[0].status, 'vacant')
+  assert.deepEqual(sourceValue(q, view.source), sourceValue(q, frozen))
+  assert.deepEqual([...suppliedFields(q, view.source, 0)], ['position', 'vacant', 'name'])
+})
+
+test('Sai Connect vacancy text "No" leaves a post filled and its convenor named', async (t) => {
+  for (const value of [true, 1, 'Yes', ' yes ', 'Y', 'TRUE', '1']) assert.equal(vacantPost(value), true, String(value))
+  for (const value of [false, 0, 'No', 'no', '', 'false', null, undefined]) assert.equal(vacantPost(value), false, String(value))
+  const env = { SAICONNECT_BASE_URL: process.env.SAICONNECT_BASE_URL, SAICONNECT_API_KEY: process.env.SAICONNECT_API_KEY }
+  t.after(() => {
+    for (const [key, value] of Object.entries(env))
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+  })
+  process.env.SAICONNECT_BASE_URL = 'https://sai-connect.invalid/'
+  process.env.SAICONNECT_API_KEY = 'test-key'
+  const period = { from: '2026-12-01', to: '2026-12-15' }
+  const body = {
+    success: true,
+    schemaVersion: '1.0',
+    samithiProfile: { samithiId: 42, convenorSaiConnectId: 'SC-1' },
+    referencePeriod: { fromDate: period.from, toDate: period.to },
+    officeBearers: [
+      { designationName: 'Samithi Convenor', memberName: 'Member A', saiConnectId: 'SC-1', isVacant: 'No' },
+      { designationName: 'Samithi Education Coordinator', isVacant: 'Yes' },
+    ],
+  }
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => body }))
+  const snapshot = await saiConnectSnapshot({ saiConnectSamithiId: 42 }, {
+    period,
+    dataPoints: [{ id: 'bearers', path: 'officeBearers' }, { id: 'convenor', path: 'name' }],
+    questions: [{ id: 'LIST', dataPoint: 'bearers' }, { id: 'CONVENOR', dataPoint: 'convenor' }],
+  })
+  assert.equal(snapshot.status, 'available')
+  assert.equal(snapshot.data.officeBearers[0].status, undefined)
+  assert.equal(snapshot.data.officeBearers[1].status, 'vacant')
+  assert.equal(snapshot.data.name, 'Member A')
 })

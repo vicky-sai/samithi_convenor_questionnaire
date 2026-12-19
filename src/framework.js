@@ -72,8 +72,10 @@ export function pathValue(object, path) {
   return read(object, 0)
 }
 // A column of a Sai Connect list is read by its own name within each row. Rows
-// that were already projected, and preview samples, are keyed by field id.
+// that were already projected, and preview samples, are keyed by field id. A field
+// the convenor answers (see bindSources) reads nothing.
 function rowSourceValue(f, row) {
+  if (f.ownAnswer) return undefined
   const value =
     f.rowSource && row && typeof row === 'object'
       ? pathValue(row, f.rowSource)
@@ -578,6 +580,10 @@ export function assessmentSummary(catalog, record) {
 // Admin previews read sample data exactly as a live form reads Sai Connect data.
 export const sampleSource = () => ({ provider: 'Sai Connect', sample: true, data: {} })
 
+// Values the portal adds to a Sai Connect list under its own names (server/sai-connect.js),
+// with the column each comes from: a vacant office-bearer post gets status "vacant".
+const derivedColumns = { officeBearers: { status: 'isVacant' } }
+
 // Resolve the versioned data-point catalogue once, before rendering or accepting a write.
 export function bindSources(catalog, source) {
   const points = new Map((catalog.dataPoints || []).map((p) => [p.id, p]))
@@ -587,6 +593,13 @@ export function bindSources(catalog, source) {
   // column of the same list reads that column of its row.
   function suppliedRows(list, path) {
     const prefix = path + '[].'
+    const columnOf = (f) => {
+      const column = linkedTo(f)
+      return column && column.active !== false && column.path?.startsWith(prefix)
+        ? column.path.slice(prefix.length)
+        : undefined
+    }
+    const linkedColumns = new Set(list.fields?.map(columnOf).filter(Boolean))
     return {
       sourceRows: true,
       allowAddRecords: false,
@@ -595,10 +608,14 @@ export function bindSources(catalog, source) {
       minRows: undefined,
       uniqueBy: undefined,
       fields: list.fields?.map((f) => {
-        const column = linkedTo(f)
-        if (!column || column.active === false || !column.path?.startsWith(prefix))
-          return f
-        const field = { ...f, rowSource: column.path.slice(prefix.length) }
+        const column = columnOf(f)
+        if (!column) {
+          // A value the portal derives from a column the list already shows in a field
+          // of its own is not filled in again: the convenor answers that field.
+          const from = derivedColumns[path]?.[f.id]
+          return from && linkedColumns.has(from) ? { ...f, ownAnswer: true } : f
+        }
+        const field = { ...f, rowSource: column }
         for (const key of ['source', 'dataPoint', 'sourceMode', 'readOnly', 'fallback'])
           delete field[key]
         return field
