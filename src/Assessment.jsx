@@ -1,7 +1,11 @@
 import { displayCode } from './data/definition-codes.js'
 import { EnglishOriginal, QuestionLanguage, ShowEnglish, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
+import { GuidelineList } from './Guidelines.jsx'
+import { SidePanel } from './SidePanel.jsx'
+import { guidelinesIn, guidelinesVersion, hasGuidelines } from './data/guidelines.js'
 import {
+  Info,
   Languages,
   BookOpen,
   Circle,
@@ -26,6 +30,11 @@ import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
 import { assessmentSummary, clearedValue, fieldPage, fields, matches, materialize, hasAnswer, issue, label, recordIssue, sectionTitle, sourceLocked, startingRecords, visible } from './framework.js'
 
 const englishKey = 'sdf-show-english'
+// This device has shown the guidelines, in their current wording, to a convenor who read them.
+const guidelinesKey = 'sdf-guidelines-read'
+function guidelinesRemembered() {
+  try { return localStorage.getItem(guidelinesKey) === guidelinesVersion } catch { return false }
+}
 const icons = [
   FileText,
   BookOpen,
@@ -74,6 +83,11 @@ export function Assessment({
   earlier = null,
   // The framework preview opens a question's own card.
   initialQuestion,
+  // A convenor's own form remembers on this device that the guidelines were read. The
+  // administrators' preview shows them each time it starts, as a new convenor sees them.
+  rememberGuidelines = false,
+  // The preview of a District, State or National framework, which runs on a sample Samithi.
+  noGuidelines = false,
 }) {
   const dictionary = useQuestionDictionary()
   const summary = assessmentSummary(catalog, a)
@@ -83,10 +97,16 @@ export function Assessment({
   const ordered = [...items.slice(Math.max(0, last)), ...items.slice(0, Math.max(0, last))]
   const first = ordered.find((q) => !completed.has(q.id) && !skipped.has(q.id) && !sourceLocked(q, a.source))?.id ||
     remaining[0]?.id || 'review'
-  const [current, setCurrent] = useState(() =>
+  const start = () =>
     initialQuestion ?? (Object.keys(a.edits).length || a.skipped?.length || a.unit.phone === '9000000102'
-      ? first : 'overview'),
+      ? first : 'overview')
+  // A Samithi or Bhajan Mandali form opens on its guidelines until the convenor has read them.
+  const guide = !noGuidelines && hasGuidelines(a.unit?.category) ? guidelinesIn(lang) : null
+  const [current, setCurrent] = useState(() =>
+    guide && initialQuestion == null && !(rememberGuidelines && guidelinesRemembered()) ? 'guidelines' : start(),
   )
+  const [guidelinesRead, setGuidelinesRead] = useState(false)
+  const [guidelinesOpen, setGuidelinesOpen] = useState(false)
   const q = items.find((item) => item.id === current)
   const idx = items.indexOf(q)
   const [fieldId, setFieldId] = useState(null)
@@ -179,6 +199,12 @@ export function Assessment({
     setInvalidEdit(null)
   }
   const locked = !!invalidEdit || busy
+  function beginAfterGuidelines() {
+    if (rememberGuidelines) {
+      try { localStorage.setItem(guidelinesKey, guidelinesVersion) } catch { /* asked again next time */ }
+    }
+    go(start())
+  }
   const sections = catalog.sections.filter((s) =>
     items.some((i) => s.id === i.section),
   )
@@ -186,6 +212,7 @@ export function Assessment({
     lang !== 'en' &&
     items.some((q) => !q.label[lang] && !Object.hasOwn(dictionary, q.label.en))
   return (
+    <>
     <section className="sdf-flow">
       <div className="card sdf-top">
         <strong>{percent}%</strong>
@@ -197,8 +224,22 @@ export function Assessment({
         />
         <span>{completed.size} / {items.length} cards complete</span>
       </div>
+      {current === 'guidelines' && guide && (
+        <div className="card sdf-question sdf-guidelines">
+          <p className="sdf-guidelines-kicker" lang={lang}>{guide.kicker}</p>
+          <h2 ref={heading} tabIndex={-1} lang={lang}>{guide.title}</h2>
+          <GuidelineList guide={guide} lang={lang} />
+          <label className="sdf-guidelines-read" lang={lang}>
+            <input type="checkbox" checked={guidelinesRead} onChange={(e) => setGuidelinesRead(e.target.checked)} />
+            {guide.read}
+          </label>
+          <button className="primary wide" disabled={!guidelinesRead} onClick={beginAfterGuidelines}>
+            {t('continue')}
+          </button>
+        </div>
+      )}
       {/* A card that is no longer shown, as in a preview whose question was hidden, opens the overview. */}
-      {(current === 'overview' || (!q && current !== 'review')) && (
+      {(current === 'overview' || (!q && current !== 'review' && current !== 'guidelines')) && (
         <div className="card section-nav sdf-nav">
           <h2 ref={heading} tabIndex={-1}>Your framework</h2>
           <button className="primary" onClick={() => go(first)}>
@@ -209,6 +250,16 @@ export function Assessment({
           )}
           {fallback && <small>English appears wherever a translation is pending.</small>}
           <div className="section-links">
+            {guide && (
+              <button onClick={() => setGuidelinesOpen(true)}>
+                <Info />
+                <span lang={lang}>
+                  {guide.title}
+                  <small>{guide.keep}</small>
+                </span>
+                <ChevronRight />
+              </button>
+            )}
             <button onClick={onProfile} disabled={busy}>
               <CircleCheck />
               <span>
@@ -271,10 +322,17 @@ export function Assessment({
               dictionary,
             )}
           </div>
-          <small>
-            {displayCode(q)} · {L('Question {current} of {total}').replace('{current}',idx+1).replace('{total}',items.length)}
-            {!q.required && ' · '+L('Optional')}
-          </small>
+          <div className="sdf-question-meta">
+            <small>
+              {displayCode(q)} · {L('Question {current} of {total}').replace('{current}',idx+1).replace('{total}',items.length)}
+              {!q.required && ' · '+L('Optional')}
+            </small>
+            {guide && (
+              <button type="button" className="text-button sdf-guidelines-open" onClick={() => setGuidelinesOpen(true)}>
+                <Info size={15} aria-hidden="true" /> <span lang={lang}>{guide.open}</span>
+              </button>
+            )}
+          </div>
           <h2 lang={lang} className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
           <EnglishOriginal value={q.label} lang={lang} className="sdf-english-title" />
           <QuestionGuidance q={q} lang={lang} />
@@ -385,6 +443,19 @@ export function Assessment({
         </div>
       )}
     </section>
+    {/* Outside the form's section, so the drawer keeps its own heading and button styles. */}
+    {guidelinesOpen && guide && (
+      <SidePanel dismissOnBackdrop title={guide.title} onClose={() => setGuidelinesOpen(false)}
+        className={'sdf-guidelines-drawer' + (lang === 'en' ? '' : ' sdf-guidelines-regional')}>
+        <div className="fa-dialog-body">
+          <div className="sdf-guidelines-panel">
+            <p className="sdf-guidelines-keep" lang={lang}>{guide.keep}</p>
+            <GuidelineList guide={guide} lang={lang} />
+          </div>
+        </div>
+      </SidePanel>
+    )}
+    </>
   )
 }
 export function ResponseList(props) {

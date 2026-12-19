@@ -155,6 +155,7 @@ export default function ConvenorPreviewDevice() {
               saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
               initialQuestion={input.startAt || undefined}
+              noGuidelines={(input.level || 'unit') !== 'unit'}
             />
           </QuestionLanguage>
         )}

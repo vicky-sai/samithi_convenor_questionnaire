@@ -2878,6 +2878,7 @@ export function FrameworkAdmin({
   const phoneShown = editor?.mode === 'definition' && editor.kind === 'question' && Boolean(editor.phone)
   const phoneSettings = {
     api,
+    level,
     edition: level + '/' + (state.selectedEditionId ?? 'active'),
     canLoad: can('frameworks') || can('dataPoints'),
     SampleData,

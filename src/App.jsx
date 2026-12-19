@@ -720,6 +720,7 @@ export default function App() {
               saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
               earlier={workspace.previousCycle}
+              rememberGuidelines
             />
           </QuestionLanguage>
         )}
