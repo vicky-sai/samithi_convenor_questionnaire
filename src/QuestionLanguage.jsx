@@ -22,6 +22,15 @@ function dictionary(locale, release, key) {
   return pending.get(key)
 }
 
+// The same wording for a document built outside a QuestionLanguage tree, such as a
+// downloaded questionnaire. English needs no dictionary.
+export async function loadQuestionDictionary(locale, release) {
+  if (locale === 'en') return english
+  const key = locale + '/' + (release ?? 'latest')
+  if (!loaded.has(key)) await dictionary(locale, release, key)
+  return loaded.get(key) || {}
+}
+
 export function QuestionLanguage({ locale, release, children }) {
   const [, refresh] = useState(0)
   const [attempt, setAttempt] = useState(0)

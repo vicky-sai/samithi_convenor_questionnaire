@@ -17,6 +17,7 @@ import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
 import { activityMaster, saiConnectSnapshot } from './sai-connect.js'
 import { readChoiceLists, saveChoiceLists } from './choice-lists.js'
+import { questionnaireDocument } from './questionnaire-document.js'
 import { activityTypes, choiceListIssue, endpointError } from '../src/data/choice-lists.js'
 import {
   snapshotActions,
@@ -1691,6 +1692,12 @@ export async function workspace(p, b) {
       if (error.status !== 503) throw error
       return { lists, types: null, error: error.message }
     }
+  }
+  // A version's questions and answer choices, with no responses, for a downloaded or
+  // printed document: as stored, or as a cycle shows it to one category.
+  if (b.action === 'questionnaireDocument') {
+    requireRight(p, 'frameworks')
+    return questionnaireDocument(await selectedMaster(b), b)
   }
   if (b.action === 'masterVersions') {
     if (!permitsAny(p, editRights))
