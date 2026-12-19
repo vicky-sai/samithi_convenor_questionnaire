@@ -2,7 +2,7 @@ import { copy } from './copy.js'
 import { selectionInstruction } from './data/selection-instruction.js'
 import { limitName } from './data/answer-limits.js'
 import { answerMatrix } from './data/answer-matrix.js'
-import { useQuestionDictionary } from './QuestionLanguage.jsx'
+import { EnglishOriginal, useEnglishOriginal, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useId, useState } from 'react'
 import {
   choiceLayout,
@@ -30,12 +30,18 @@ export function QuestionGuidance({ q, lang = 'en' }) {
   const instructions = label(q.instructions, lang, dictionary)
   return (
     <>
-      {notes && <p className="sdf-question-note">{notes}</p>}
-      {instructions && <p className="sdf-question-note">{instructions}</p>}
+      {notes && <p className="sdf-question-note">{notes}<EnglishOriginal value={q.help} lang={lang} /></p>}
+      {instructions && <p className="sdf-question-note">{instructions}<EnglishOriginal value={q.instructions} lang={lang} /></p>}
     </>
   )
 }
 
+// An option's wording, with its English original under it while that is shown.
+function OptionText({ value, lang, L }) {
+  const english = useEnglishOriginal(lang)(value)
+  if (!english) return L(value)
+  return <span className="sdf-option-text">{L(value)}<span className="sdf-english" lang="en">{english}</span></span>
+}
 // `review` lays grouped answers out for reading on the review screens: see ReviewFields.
 export function AnswerText({ q, value, lang = 'en', source, review = false }) {
   const dictionary = useQuestionDictionary()
@@ -143,6 +149,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
   const scope = context || { answers: siblings, questions: definitions }
   const groupName = useId()
   const dictionary = useQuestionDictionary()
+  const english = useEnglishOriginal(lang)
   const L = (v) => label(v, lang, dictionary),
     name = L(q.label)
   const [rowPage, setRowPage] = useState(0)
@@ -231,6 +238,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
               <span className="input-label">
                 {L(f.label)}
                 {f.required && ' *'}
+                <EnglishOriginal value={f.label} lang={lang} />
               </span>
               <QuestionGuidance q={f} lang={lang} />
               {lockedFields?.has(f.id) ? (
@@ -415,7 +423,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                 <option value="">{L('Choose an option')}</option>
                 {options(q).map((o) => (
                   <option key={o.id} value={o.id}>
-                    {L(o.label)}
+                    {L(o.label) + (english(o.label) ? ' · ' + english(o.label) : '')}
                   </option>
                 ))}
               </select>
@@ -429,7 +437,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                       checked={selected(value) === o.id}
                       onChange={() => setChoice(o.id)}
                     />
-                    {L(o.label)}
+                    <OptionText value={o.label} lang={lang} L={L} />
                   </label>
                 ))}
               </div>
@@ -474,7 +482,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
                         )
                       }
                     />
-                    {L(o.label)}
+                    <OptionText value={o.label} lang={lang} L={L} />
                   </label>
                 )
               })}
@@ -483,6 +491,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
           {detail && (
             <label className="sdf-detail">
               {L(detail.detailLabel || 'Please specify')}
+              {detail.detailLabel && <EnglishOriginal value={detail.detailLabel} lang={lang} />}
               <input
                 value={value?.detail || ''}
                 maxLength={4000}
