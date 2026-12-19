@@ -1,8 +1,23 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { api } from './api.js'
+import { englishOriginal } from './framework.js'
 
 const LanguageContext = createContext({})
 export const useQuestionDictionary = () => useContext(LanguageContext)
+
+// A convenor answering in another language can show the original English wording under
+// the question, its notes, fields and options. Off unless a question card turns it on.
+const EnglishContext = createContext(false)
+export const ShowEnglish = EnglishContext.Provider
+export function useEnglishOriginal(lang) {
+  const show = useContext(EnglishContext)
+  const dictionary = useQuestionDictionary()
+  return (value) => (show ? englishOriginal(value, lang, dictionary) : '')
+}
+export function EnglishOriginal({ value, lang, className = '' }) {
+  const text = useEnglishOriginal(lang)(value)
+  return text ? <span className={['sdf-english', className].filter(Boolean).join(' ')} lang="en">{text}</span> : null
+}
 
 // Each signed-in browser loads only the languages it opens.
 const english = {}

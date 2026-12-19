@@ -1,7 +1,8 @@
 import { displayCode } from './data/definition-codes.js'
-import { QuestionLanguage, useQuestionDictionary } from './QuestionLanguage.jsx'
+import { EnglishOriginal, QuestionLanguage, ShowEnglish, useQuestionDictionary } from './QuestionLanguage.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  Languages,
   BookOpen,
   Circle,
   CircleDashed,
@@ -24,6 +25,7 @@ import {
 import { FieldEditor, AnswerText, QuestionGuidance } from './Fields.jsx'
 import { assessmentSummary, clearedValue, fieldPage, fields, matches, materialize, hasAnswer, issue, label, recordIssue, sectionTitle, sourceLocked, startingRecords, visible } from './framework.js'
 
+const englishKey = 'sdf-show-english'
 const icons = [
   FileText,
   BookOpen,
@@ -93,6 +95,16 @@ export function Assessment({
   const [invalidEdit, setInvalidEdit] = useState(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
   const [editingReview, setEditingReview] = useState(false)
+  // The original English under a translated question. It stays on from card to card,
+  // and this browser remembers it, until the convenor turns it off.
+  const [english, setEnglish] = useState(() => {
+    try { return localStorage.getItem(englishKey) === 'on' } catch { return false }
+  })
+  function toggleEnglish() {
+    const next = !english
+    setEnglish(next)
+    try { localStorage.setItem(englishKey, next ? 'on' : 'off') } catch { /* not remembered */ }
+  }
   const heading = useRef(null)
   const moved = useRef(false)
   const value = invalidEdit ? invalidEdit.value : q && a.answers[q.id]
@@ -234,13 +246,24 @@ export function Assessment({
       )}
       {q && (
         <article className="card sdf-question" key={q.id}>
-          <button
-            className="secondary sdf-all-sections"
-            disabled={locked}
-            onClick={() => go('overview')}
-          >
-            <ListTree size={18} aria-hidden="true" /> {L('All sections')}
-          </button>
+          <div className="sdf-card-tools">
+            <button
+              className="secondary sdf-all-sections"
+              disabled={locked}
+              onClick={() => go('overview')}
+            >
+              <ListTree size={18} aria-hidden="true" /> {L('All sections')}
+            </button>
+            {lang !== 'en' && (
+              <button type="button" role="switch" aria-checked={english} className="sdf-english-switch"
+                title="Show the original English wording under the question" onClick={toggleEnglish}>
+                <Languages size={16} aria-hidden="true" />
+                English
+                <span className="sdf-switch-track" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <ShowEnglish value={lang !== 'en' && english}>
           <div className="sdf-kicker">
             {sectionTitle(
               sections.find((s) => s.id === q.section),
@@ -253,6 +276,7 @@ export function Assessment({
             {!q.required && ' · '+L('Optional')}
           </small>
           <h2 lang={lang} className="sdf-question-title" ref={heading} tabIndex={-1}>{label(q.label, lang, dictionary)}</h2>
+          <EnglishOriginal value={q.label} lang={lang} className="sdf-english-title" />
           <QuestionGuidance q={q} lang={lang} />
           {earlierValue != null && (
             <details className="sdf-earlier">
@@ -267,6 +291,7 @@ export function Assessment({
             pageField={currentField?.id} siblings={a.answers} definitions={catalog.questions}
             recordPage={paging ? record : undefined} onRecordPage={paging ? showRecord : undefined}
             validate complete={attemptedNext} />
+          </ShowEnglish>
           {!sourceLocked(q, a.source) && (hasAnswer(value) || invalidEdit || a.edits[q.id]) &&
             <button type="button" className="text-button" disabled={busy} onClick={() => {
               if (q.type === 'records' || q.type === 'group') {

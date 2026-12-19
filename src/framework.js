@@ -15,6 +15,13 @@ export function label(value, lang = 'en', dictionary = {}) {
   if (typeof explicit === 'string' && explicit.trim()) return explicit
   return Object.hasOwn(dictionary, english) ? dictionary[english] : english
 }
+// The English wording behind a translated label, for a convenor who wants to check it.
+// Empty when the label already shows English, as while its translation is pending.
+export function englishOriginal(value, lang = 'en', dictionary = {}) {
+  if (lang === 'en') return ''
+  const english = (typeof value === 'string' ? value : value?.en || '').trim()
+  return english && String(label(value, lang, dictionary)).trim() !== english ? english : ''
+}
 export function sectionTitle(section, lang = 'en', dictionary) {
   const name = label(section?.label, lang, dictionary)
   return section?.kind === 'pillar' && section.pillarNumber

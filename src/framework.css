@@ -721,3 +721,72 @@ main.convenor-workspace {
   .sdf-answer-fields { padding-inline: .65rem; }
   .sdf-answer-fields dt { font-size: .84rem; }
 }
+
+/* The original English beside a translated question. A switch on the card turns it on;
+   each translated text then gets a quiet English line under it. */
+.sdf-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.sdf-flow .sdf-english-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-inline-start: auto;
+  padding: .35rem .75rem;
+  border: 1px solid #dbcfe4;
+  border-radius: 999px;
+  background: #fff;
+  color: #684d7a;
+  font-size: .86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sdf-english-switch:hover { background: #f6f2f9; }
+.sdf-english-switch[aria-checked='true'] { border-color: #b79fcb; background: #f3edf8; color: var(--deep); }
+.sdf-switch-track {
+  position: relative;
+  flex: none;
+  width: 1.9rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: #d8cde2;
+  transition: background-color .16s;
+}
+.sdf-switch-track::after {
+  content: '';
+  position: absolute;
+  top: .15rem;
+  left: .15rem;
+  width: .8rem;
+  height: .8rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #3a284a40;
+  transition: transform .16s;
+}
+.sdf-english-switch[aria-checked='true'] .sdf-switch-track { background: var(--purple); }
+.sdf-english-switch[aria-checked='true'] .sdf-switch-track::after { transform: translateX(.8rem); }
+@media (prefers-reduced-motion: reduce) {
+  .sdf-switch-track,
+  .sdf-switch-track::after { transition: none; }
+}
+.sdf-english {
+  display: block;
+  margin-top: .2rem;
+  font: 400 .84rem/1.45 'DM Sans', sans-serif;
+  color: #6b5a78;
+}
+.sdf-question .sdf-english-title {
+  margin: -.5rem 0 1rem;
+  padding-inline-start: .7rem;
+  border-inline-start: 3px solid #d6c6e3;
+  font-size: .98rem;
+  line-height: 1.5;
+  color: #5b4a68;
+}
+.sdf-option-text { display: grid; gap: .1rem; min-width: 0; }
+.sdf-detail .sdf-english { margin-top: -.45rem; }
