@@ -1,6 +1,8 @@
 // A framework version's questionnaire laid out as an A4 report, with no responses:
-// every section, question, field and answer choice a respondent sees, and optionally
-// how each indicator is assessed. Built for printing and for a downloaded PDF.
+// every section, question, field and, optionally, answer choice a respondent sees,
+// and optionally how each indicator is assessed. Built for printing and for a
+// downloaded PDF. Plain blocks only: the portal styles some elements, such as
+// header, for its own pages.
 import React from 'react'
 import './questionnaire-document.css'
 import { label, sectionTitle, fields, options } from './framework.js'
@@ -34,15 +36,21 @@ export function versionName(version) {
 }
 
 const typeHints = { number: 'Whole number', decimal: 'Number' }
+const listed = (item) => item.type === 'records' || (item.type === 'group' && item.allowAddRecords === true)
 
-function Tags({ item, catalog, inList, L }) {
-  const note = inList ? (inList.has(item.id) ? 'readOnly' : '') : sourceNote(item, catalog)
+function Tags({ item, context, nested }) {
+  const note = sourceNote(item, context.catalog)
+  const tags = []
+  if (note) tags.push(['source', nested ? 'From Sai Connect' : sourceNotes[note]])
+  if (item.type === 'multi') tags.push(['', 'Multiple answers'])
+  if (!item.required && !note) tags.push(['', context.L('Optional')])
+  if (!tags.length) return null
   return (
-    <>
-      {note && <span className="qd-tag qd-tag-source">{inList ? 'From Sai Connect' : sourceNotes[note]}</span>}
-      {item.type === 'multi' && <span className="qd-tag">Multiple answers</span>}
-      {!item.required && !note && <span className="qd-tag qd-tag-quiet">{L('Optional')}</span>}
-    </>
+    <p className="qd-tags">
+      {tags.map(([kind, text], i) => (
+        <span key={i} className={kind ? 'qd-tag-' + kind : undefined}>{i > 0 && ' · '}{text}</span>
+      ))}
+    </p>
   )
 }
 
@@ -51,14 +59,14 @@ function Guidance({ item, L }) {
   return (
     <>
       {help && <p className="qd-help">{help}</p>}
-      {instructions && <p className="qd-help qd-instructions">{instructions}</p>}
+      {instructions && <p className="qd-help">{instructions}</p>}
     </>
   )
 }
 
 function When({ item, context, siblings }) {
   const text = conditionText(item.when, { ...context, siblings })
-  return text ? <p className="qd-when"><span>Shown when</span> {text}</p> : null
+  return text ? <p className="qd-when"><b>Shown when</b> {text}</p> : null
 }
 
 function Limits({ item, context, own }) {
@@ -67,58 +75,54 @@ function Limits({ item, context, own }) {
   return (
     <p className="qd-limits">
       {notes.map(([name, value], i) => (
-        <span key={i}>{context.L(name)} <strong>{value}</strong></span>
+        <span key={i}>{i > 0 && ' · '}{context.L(name)} {value}</span>
       ))}
     </p>
   )
 }
 
-function Choices({ item, context }) {
-  const { L } = context
-  const multi = item.type === 'multi'
-  const list = options(item)
-  const list2 = activityList(item, context.listNames)
-  const wide = list.length > 6 && list.every((o) => L(o.label).length <= 38)
+// "I don't know" and "Not applicable", offered beside the answer.
+function markerList(item, L) {
+  return [
+    item.unknown && L(item.unknownLabel || 'I don’t know'),
+    item.applicable && L('Not applicable'),
+  ].filter(Boolean)
+}
+function Mark({ multi, children, className = '' }) {
   return (
-    <>
-      {multi && <p className="qd-instruction">{selectionInstruction(item, context.lang)}</p>}
-      <ul className={'qd-options' + (wide ? ' qd-options-two' : '')}>
-        {list.map((o) => (
-          <li key={o.id} data-break="row">
-            <span className={multi ? 'qd-box' : 'qd-circle'} aria-hidden="true" />
-            <span className="qd-option-text">
-              {L(o.label)}
-              {multi && o.exclusive && <em className="qd-option-note"> (chosen on its own)</em>}
-              {o.detail && (
-                <span className="qd-detail">{L(o.detailLabel || 'Please specify')}<span className="qd-line" /></span>
-              )}
-            </span>
-          </li>
-        ))}
-        {list2 && (
-          <li className="qd-option-list" data-break="row">
-            <span className={multi ? 'qd-box' : 'qd-circle'} aria-hidden="true" />
-            <span className="qd-option-text">
-              Activities from the Sai Connect list <strong>“{list2}”</strong>
-            </span>
-          </li>
-        )}
-      </ul>
-    </>
+    <span className={'qd-option ' + className} data-break="part">
+      <span className={multi ? 'qd-box' : 'qd-circle'} aria-hidden="true" />
+      <span className="qd-option-text">{children}</span>
+    </span>
   )
 }
 
-function Markers({ item, L }) {
-  if (!item.unknown && !item.applicable) return null
+function Choices({ item, context, nested }) {
+  const { L } = context
+  const multi = item.type === 'multi'
+  const list = options(item)
+  const names = list.map((o) => L(o.label))
+  const longest = Math.max(0, ...names.map((n) => n.length))
+  const columns = nested ? 'qd-flow'
+    : list.length > 9 && longest <= 24 ? 'qd-cols-3'
+      : list.length > 4 && longest <= 38 ? 'qd-cols-2' : ''
+  const source = activityList(item, context.listNames)
+  const markers = markerList(item, L)
   return (
-    <ul className="qd-options qd-markers">
-      {item.unknown && (
-        <li data-break="row"><span className="qd-circle" aria-hidden="true" />{L(item.unknownLabel || 'I don’t know')}</li>
-      )}
-      {item.applicable && (
-        <li data-break="row"><span className="qd-circle" aria-hidden="true" />{L('Not applicable')}</li>
-      )}
-    </ul>
+    <>
+      {multi && <p className="qd-instruction">{selectionInstruction(item, context.lang)}</p>}
+      <div className={'qd-options ' + columns}>
+        {list.map((o, i) => (
+          <Mark key={o.id} multi={multi}>
+            {names[i]}
+            {multi && o.exclusive && <i className="qd-muted"> (only on its own)</i>}
+            {o.detail && <span className="qd-detail">{L(o.detailLabel || 'Please specify')}<span className="qd-blank" /></span>}
+          </Mark>
+        ))}
+        {source && <Mark multi={multi} className="qd-option-source">Activities from the Sai Connect list “{source}”</Mark>}
+        {markers.map((m) => <Mark key={m} className="qd-option-marker">{m}</Mark>)}
+      </div>
+    </>
   )
 }
 
@@ -128,7 +132,7 @@ function MatrixTable({ item, matrix, context }) {
     <table className="qd-matrix">
       <thead>
         <tr>
-          <td />
+          <th />
           {matrix.columns.map((c) => <th key={c} scope="col">{c}</th>)}
         </tr>
       </thead>
@@ -136,69 +140,76 @@ function MatrixTable({ item, matrix, context }) {
         {matrix.rows.map((r) => (
           <tr key={r} data-break="row">
             <th scope="row">{r}</th>
-            {matrix.columns.map((c) => {
-              const f = matrix.cell(r, c)
-              return <td key={c} className={f ? undefined : 'qd-matrix-none'} />
-            })}
+            {matrix.columns.map((c) => <td key={c} className={matrix.cell(r, c) ? undefined : 'qd-matrix-none'} />)}
           </tr>
         ))}
+        {item.totalLabel && (
+          <tr data-break="row">
+            <th scope="row">{context.L(item.totalLabel)}</th>
+            <td colSpan={matrix.columns.length} className="qd-muted">Calculated automatically</td>
+          </tr>
+        )}
       </tbody>
-      {item.totalLabel && (
-        <tfoot>
-          <tr><th scope="row">{context.L(item.totalLabel)}</th><td colSpan={matrix.columns.length}>Calculated automatically</td></tr>
-        </tfoot>
-      )}
     </table>
   )
 }
 
-function FieldList({ item, context, inList }) {
+// Grouped fields: the field and its notes on the left, how it is answered on the right.
+function FieldTable({ item, context }) {
   const parts = fields(item)
   return (
-    <ol className="qd-fields">
+    <div className="qd-ftable">
       {parts.map((f) => (
-        <li key={f.id} className="qd-field" data-break="row">
-          <div className="qd-field-head">
-            <span className="qd-field-label">
+        <div key={f.id} className="qd-frow" data-break="row">
+          <div className="qd-fname">
+            <p className="qd-flabel">
               {context.L(f.label)}
               {f.required && <span className="qd-required" aria-label="Required">*</span>}
-            </span>
-            <Tags item={f} catalog={context.catalog} inList={inList} L={context.L} />
+            </p>
+            <Tags item={f} context={context} nested />
+            <When item={f} context={context} siblings={parts} />
+            <Guidance item={f} L={context.L} />
           </div>
-          <When item={f} context={context} siblings={parts} />
-          <Guidance item={f} L={context.L} />
-          <Answer item={f} context={context} own={parts} nested />
-        </li>
+          <div className="qd-fanswer">
+            <Answer item={f} context={context} own={parts} nested />
+          </div>
+        </div>
       ))}
-    </ol>
+    </div>
   )
 }
 
-function Records({ item, context }) {
-  const { L } = context
-  const fromSaiConnect = sourceNote(item, context.catalog) === 'rows'
-  const columns = fromSaiConnect ? listColumns(item, context.catalog) : null
-  const listed = listedRecords(item, context.text)
-  const notes = []
-  if (fromSaiConnect)
-    notes.push('One record for each entry Sai Connect lists. ' + (columns.size
-      ? 'Fields marked “From Sai Connect” are filled in; the respondent answers the rest.'
-      : 'Values Sai Connect gives are filled in; the respondent answers the rest.'))
-  else {
-    if (listed.length) notes.push('Starts with these records: ' + listed.join(', ') + '.')
-    if (item.minRows) notes.push('At least ' + item.minRows + ' record' + (item.minRows === 1 ? '' : 's') + '.')
-    notes.push(item.allowAddRecords === false ? 'Records cannot be added.' : 'Add a record for each entry.')
-  }
+// Without answer choices, a group still names its fields.
+function FieldNames({ item, context }) {
+  const parts = fields(item)
   return (
-    <div className="qd-records">
-      <p className="qd-records-title">{L('Record')} · fields to complete</p>
-      {notes.map((n, i) => <p key={i} className="qd-records-note">{n}</p>)}
-      <FieldList item={item} context={context} inList={columns} />
-      {(item.summaries || []).length > 0 && (
-        <p className="qd-records-note">Counted: {item.summaries.map((s) => L(s.label)).join(', ')}</p>
-      )}
+    <div className="qd-fieldnames">
+      {parts.map((f) => {
+        const when = conditionText(f.when, { ...context, siblings: parts })
+        return (
+          <p key={f.id} data-break="row">
+            <span className="qd-flabel">{context.L(f.label)}</span>
+            {f.required && <span className="qd-required" aria-label="Required">*</span>}
+            {sourceNote(f, context.catalog) && <span className="qd-tag-source qd-inline-tag">From Sai Connect</span>}
+            {when && <span className="qd-when-inline"> · shown when {when}</span>}
+          </p>
+        )
+      })}
     </div>
   )
+}
+
+function recordNotes(item, context) {
+  if (sourceNote(item, context.catalog) === 'rows')
+    return ['One record for each entry Sai Connect lists. ' + (listColumns(item, context.catalog).size
+      ? 'Fields marked “From Sai Connect” are filled in; the respondent answers the rest.'
+      : 'Values Sai Connect gives are filled in; the respondent answers the rest.')]
+  const names = listedRecords(item, context.text)
+  return [
+    names.length ? 'Starts with these records: ' + names.join(', ') + '.' : '',
+    item.minRows ? 'At least ' + item.minRows + ' record' + (item.minRows === 1 ? '' : 's') + '.' : '',
+    item.allowAddRecords === false ? 'Records cannot be added.' : 'Answered for each record the respondent adds.',
+  ].filter(Boolean)
 }
 
 function Answer({ item, context, own = [], nested = false }) {
@@ -210,42 +221,56 @@ function Answer({ item, context, own = [], nested = false }) {
     })
     return <p className="qd-calculated">Calculated automatically: {names.join(' + ')}</p>
   }
-  const supplied = !nested && sourceNote(item, context.catalog) === 'readOnly'
-  let body = null
-  if (item.type === 'choice' || item.type === 'multi') body = <Choices item={item} context={context} />
-  else if (item.type === 'number' || item.type === 'decimal')
-    body = <div className="qd-entry qd-entry-number"><span className="qd-entry-box" /><small>{typeHints[item.type]}</small></div>
-  else if (item.type === 'date')
-    body = <div className="qd-entry qd-entry-date"><span>DD</span>/<span>MM</span>/<span className="qd-year">YYYY</span></div>
-  else if (item.type === 'text')
-    body = supplied ? null : <div className="qd-lines"><span /><span />{!nested && <span />}</div>
-  else if (item.type === 'records' || (item.type === 'group' && item.allowAddRecords === true))
-    body = <Records item={item} context={context} />
-  else if (item.type === 'group') {
+  if (sourceNote(item, context.catalog) === 'readOnly')
+    return <p className="qd-supplied">Filled in from Sai Connect</p>
+  const markers = markerList(item, L)
+  const besides = markers.map((m) => <Mark key={m} className="qd-option-marker">{m}</Mark>)
+  if (item.type === 'choice' || item.type === 'multi')
+    return <div className="qd-answer"><Choices item={item} context={context} nested={nested} /></div>
+  if (item.type === 'number' || item.type === 'decimal' || item.type === 'date')
+    return (
+      <div className="qd-answer">
+        <div className="qd-entry">
+          {item.type === 'date'
+            ? <span className="qd-date"><span>DD</span>/<span>MM</span>/<span className="qd-year">YYYY</span></span>
+            : <><span className="qd-numbox" /><span className="qd-muted qd-small">{typeHints[item.type]}</span></>}
+          {besides}
+        </div>
+        <Limits item={item} context={context} own={own} />
+      </div>
+    )
+  if (item.type === 'text')
+    return (
+      <div className="qd-answer">
+        {!nested && <span className="qd-blank qd-blank-line" />}
+        <div className="qd-entry"><span className="qd-blank" />{besides}</div>
+      </div>
+    )
+  if (listed(item))
+    return (
+      <div className="qd-answer qd-records">
+        {recordNotes(item, context).map((n, i) => <p key={i} className="qd-note">{n}</p>)}
+        <FieldTable item={item} context={context} />
+        {(item.summaries || []).length > 0 && (
+          <p className="qd-note">Counted: {item.summaries.map((s) => L(s.label)).join(', ')}</p>
+        )}
+      </div>
+    )
+  if (item.type === 'group') {
     const matrix = groupMatrix(item, context.text)
-    body = matrix
-      ? <MatrixTable item={item} matrix={matrix} context={context} />
-      : (
-        <>
-          <FieldList item={item} context={context} />
-          {item.totalLabel && <p className="qd-calculated">{L(item.totalLabel)} · calculated automatically</p>}
-        </>
-      )
+    return (
+      <div className="qd-answer">
+        {matrix ? <MatrixTable item={item} matrix={matrix} context={context} /> : <FieldTable item={item} context={context} />}
+        {!matrix && item.totalLabel && <p className="qd-calculated">{L(item.totalLabel)} · calculated automatically</p>}
+        {besides.length > 0 && <div className="qd-entry">{besides}</div>}
+      </div>
+    )
   }
-  return (
-    <div className={'qd-answer' + (supplied ? ' qd-supplied' : '')}>
-      {supplied && item.type === 'text' && <div className="qd-supplied-box">Shown from Sai Connect</div>}
-      {body}
-      <Markers item={item} L={L} />
-      <Limits item={item} context={context} own={own} />
-    </div>
-  )
+  return null
 }
 
 function Assessment({ owner, settings, context }) {
-  if (!settings) return (
-    <aside className="qd-assess qd-assess-none" data-break="row"><span>Assessment</span> Not assessed</aside>
-  )
+  if (!settings) return <p className="qd-assess qd-assess-none" data-break="row"><b>Assessment</b> Not assessed</p>
   const { catalog, text } = context
   let rule = null
   try {
@@ -257,94 +282,96 @@ function Assessment({ owner, settings, context }) {
   const flags = indicatorFlagNames.filter(([key]) =>
     key === 'overallIncluded' ? settings.overallIncluded ?? settings.pillarIncluded : settings[key])
   const notes = indicatorNoteNames.map(([key, name]) => [name, text(settings[key])]).filter(([, v]) => v)
+  const facts = [
+    ['Assessed', settings.evaluationEnabled ? 'Yes' : 'No'],
+    classification && ['Classification', classification.code + ' · ' + classification.name],
+    rule && ['Method', rule.method],
+    rule?.primary && ['Primary evidence', rule.primary],
+    rule?.evidence.length > 1 && ['Evidence', rule.evidence.join('; ')],
+    flags.length > 0 && ['Used for', flags.map(([, name]) => name).join(' · ')],
+  ].filter(Boolean)
   return (
-    <aside className="qd-assess" data-break="row">
+    <div className="qd-assess" data-break="row">
       <p className="qd-assess-title">Assessment</p>
-      <dl className="qd-assess-facts">
-        <div><dt>Assessed</dt><dd>{settings.evaluationEnabled ? 'Yes' : 'No'}</dd></div>
-        {classification && <div><dt>Classification</dt><dd>{classification.code} · {classification.name}</dd></div>}
-        {rule && <div><dt>Method</dt><dd>{rule.method}</dd></div>}
-        {rule?.primary && <div><dt>Primary evidence</dt><dd>{rule.primary}</dd></div>}
-      </dl>
-      {flags.length > 0 && (
-        <p className="qd-flags">{flags.map(([key, name]) => <span key={key} className={key === 'critical' ? 'qd-critical' : ''}>{name}</span>)}</p>
-      )}
-      {rule?.evidence.length > 1 && <p className="qd-assess-line"><strong>Evidence:</strong> {rule.evidence.join('; ')}</p>}
+      {facts.map(([name, value]) => (
+        <p key={name} className="qd-assess-line"><b>{name}:</b> {value}</p>
+      ))}
       {rule?.mapping.length > 0 && (
         <table className="qd-mapping">
           <thead><tr><th scope="col">Answer</th><th scope="col">Outcome</th></tr></thead>
-          <tbody>
-            {rule.mapping.map((m, i) => <tr key={i}><td>{m.option}</td><td>{m.outcome}</td></tr>)}
-          </tbody>
+          <tbody>{rule.mapping.map((m, i) => <tr key={i}><td>{m.option}</td><td>{m.outcome}</td></tr>)}</tbody>
         </table>
       )}
       {rule?.groups.map((g, i) => (
         <div key={i} className="qd-rule-group">
-          <p><strong>{g.name}</strong>{g.join && <span> · {g.join}</span>}</p>
-          <ul>{g.rows.map((r, j) => <li key={j}>{r}</li>)}</ul>
+          <p><b>{g.name}</b>{g.join && ' · ' + g.join}</p>
+          {g.rows.map((r, j) => <p key={j} className="qd-rule-row">– {r}</p>)}
         </div>
       ))}
       {rule?.notes.map((n, i) => <p key={i} className="qd-assess-line">{n}</p>)}
       {rule?.findings.length > 0 && (
         <div className="qd-rule-group">
-          <p><strong>Developmental findings</strong></p>
-          <ul>
-            {rule.findings.map((f, i) => (
-              <li key={i}>
-                <em>{f.trigger}:</em> {f.text}
-                {f.action && <> · Recommended action: {f.action}</>}
-                {f.owner && <> · Responsibility: {f.owner}</>}
-              </li>
-            ))}
-          </ul>
+          <p><b>Developmental findings</b></p>
+          {rule.findings.map((f, i) => (
+            <p key={i} className="qd-rule-row">
+              – <i>{f.trigger}:</i> {f.text}
+              {f.action && ' · Recommended action: ' + f.action}
+              {f.owner && ' · Responsibility: ' + f.owner}
+            </p>
+          ))}
         </div>
       )}
       {notes.map(([name, value]) => (
-        <p key={name} className="qd-assess-line"><strong>{name}:</strong> {value}</p>
+        <p key={name} className="qd-assess-line"><b>{name}:</b> {value}</p>
       ))}
-    </aside>
+    </div>
   )
 }
 
-function Question({ q, context, includeAssessment }) {
+function Question({ q, context, shown }) {
   const { L } = context
+  // Short questions are kept on one page when printed; long ones may continue.
+  const compact = !listed(q) && q.type !== 'group' && (q.options || []).length <= 12
   return (
-    <article className="qd-question" data-break="block">
-      <header className="qd-question-head">
-        <span className="qd-code">{displayCode(q)}</span>
-        <div>
-          <h4 className="qd-label">
-            {L(q.label)}
-            {q.required && <span className="qd-required" aria-label="Required">*</span>}
-          </h4>
-          <p className="qd-tags"><Tags item={q} catalog={context.catalog} L={L} /></p>
-        </div>
-      </header>
-      <div className="qd-question-body">
+    <div className={'qd-question' + (compact ? ' qd-compact' : '')} data-break="block" data-code={displayCode(q)}>
+      <div className="qd-code">{displayCode(q)}</div>
+      <div className="qd-body">
+        <p className="qd-label">
+          {L(q.label)}
+          {q.required && <span className="qd-required" aria-label="Required">*</span>}
+        </p>
+        <Tags item={q} context={context} />
         <When item={q} context={context} siblings={[]} />
         <Guidance item={q} L={L} />
-        <Answer item={q} context={context} />
-        {includeAssessment && <Assessment owner={q} settings={q.indicator} context={context} />}
+        {shown.choices
+          ? <Answer item={q} context={context} />
+          : (q.type === 'group' || listed(q)) && (
+            <>
+              {listed(q) && recordNotes(q, context).map((n, i) => <p key={i} className="qd-note">{n}</p>)}
+              <FieldNames item={q} context={context} />
+            </>
+          )}
+        {shown.assessment && <Assessment owner={q} settings={q.indicator} context={context} />}
       </div>
-    </article>
+    </div>
   )
 }
 
 function Indicator({ item, context }) {
   return (
-    <article className="qd-question qd-indicator" data-break="block">
-      <header className="qd-question-head">
-        <span className="qd-code">{displayCode(item)}</span>
-        <div><h4 className="qd-label">{context.L(item.label)}</h4></div>
-      </header>
-      <div className="qd-question-body">
+    <div className="qd-question" data-break="block" data-code={displayCode(item)}>
+      <div className="qd-code">{displayCode(item)}</div>
+      <div className="qd-body">
+        <p className="qd-label">{context.L(item.label)}</p>
         <Assessment owner={item} settings={item} context={context} />
       </div>
-    </article>
+    </div>
   )
 }
 
-export function QuestionnaireDocument({ doc, lang = 'en', dictionary = {}, includeAssessment = false, generatedOn }) {
+export function QuestionnaireDocument({
+  doc, lang = 'en', dictionary = {}, includeChoices = true, includeAssessment = false, generatedOn,
+}) {
   const catalog = doc.catalog
   const L = (v) => label(v, lang, dictionary)
   const text = (v) => (v == null ? '' : L(v))
@@ -357,6 +384,7 @@ export function QuestionnaireDocument({ doc, lang = 'en', dictionary = {}, inclu
     dataPoints: catalog.dataPoints || [],
     listNames: doc.listNames || {},
   }
+  const shown = { choices: includeChoices, assessment: includeAssessment }
   const parts = documentSections(catalog)
   const counts = documentCounts(catalog)
   const language = languages.find((l) => l.id === lang)
@@ -371,21 +399,22 @@ export function QuestionnaireDocument({ doc, lang = 'en', dictionary = {}, inclu
     doc.cycle?.from && ['Reference period', formatDate(doc.cycle.from) + ' to ' + formatDate(doc.cycle.to)],
     doc.category && ['Category', doc.category.name],
     ['Language', language ? language.english + (language.id === 'en' ? '' : ' · ' + language.name) : lang],
-    ['Assessment details', includeAssessment ? 'Included' : 'Not included'],
+    ['Contents', (includeChoices ? 'Questions and answer choices' : 'Questions only') +
+      (includeAssessment ? ', with assessment details' : '')],
     ['Generated on', generatedOn],
   ].filter((f) => f && f[1])
   return (
     <div className="qd-document" lang={lang}>
-      <header className="qd-cover" data-break="block">
+      <div className="qd-cover" data-break="block">
         <div className="qd-brand">
           <img src="/media/SSSSO%20Logo%20Latest%20Small.png" alt="" />
           <div>
-            <strong>Sri Sathya Sai Seva Organisations, India</strong>
-            <span>Organisational Diagnostic Framework</span>
+            <p className="qd-brand-name">Sri Sathya Sai Seva Organisations, India</p>
+            <p className="qd-brand-sub">Organisational Diagnostic Framework</p>
           </div>
         </div>
         <p className="qd-kicker">Questionnaire{doc.view === 'cycle' ? ' · as the cycle shows it' : ''}</p>
-        <h1>{doc.framework?.name}</h1>
+        <h1 className="qd-title">{doc.framework?.name}</h1>
         <p className="qd-subtitle">
           {versionName(doc.version)}
           <span className={'qd-status qd-status-' + String(doc.version?.status || '').toLowerCase()}>
@@ -397,72 +426,72 @@ export function QuestionnaireDocument({ doc, lang = 'en', dictionary = {}, inclu
             This is a working draft. Its questions and answer choices may change before it is published.
           </p>
         )}
-        <dl className="qd-facts">
+        <div className="qd-facts">
           {facts.map(([name, value]) => (
-            <div key={name}><dt>{name}</dt><dd>{value}</dd></div>
+            <div key={name}><p className="qd-fact-name">{name}</p><p className="qd-fact-value">{value}</p></div>
           ))}
-        </dl>
-      </header>
+        </div>
+      </div>
 
-      <section className="qd-overview" data-break="block">
-        <h2>At a glance</h2>
-        <dl className="qd-stats">
-          <div><dt>Sections and pillars</dt><dd>{counts.sections}</dd></div>
-          <div><dt>Questions</dt><dd>{counts.questions}</dd></div>
-          <div><dt>Required</dt><dd>{counts.required}</dd></div>
-          <div><dt>Shown only in some cases</dt><dd>{counts.conditional}</dd></div>
-          <div><dt>Filled from Sai Connect</dt><dd>{counts.saiConnect}</dd></div>
-          {includeAssessment && <div><dt>Assessed</dt><dd>{counts.assessed}</dd></div>}
-        </dl>
-        <h3>How to read this document</h3>
-        <ul className="qd-legend">
-          <li><span className="qd-circle" aria-hidden="true" /> Choose one answer</li>
-          <li><span className="qd-box" aria-hidden="true" /> Choose all that apply, within the stated limit</li>
-          <li><span className="qd-required">*</span> The respondent must answer</li>
-          <li><span className="qd-when-key">Shown when</span> The question or field appears only in that case</li>
-          <li><span className="qd-tag qd-tag-source">Sai Connect</span> The portal fills it in from Sai Connect</li>
-        </ul>
-        <h3>Contents</h3>
-        <ol className="qd-contents">
+      <div className="qd-overview" data-break="block">
+        <h2 className="qd-heading">At a glance</h2>
+        <div className="qd-stats">
+          {[
+            ['Sections and pillars', counts.sections],
+            ['Questions', counts.questions],
+            ['Required', counts.required],
+            ['Shown only in some cases', counts.conditional],
+            ['Filled in from Sai Connect', counts.saiConnect],
+            includeAssessment && ['Assessed', counts.assessed],
+          ].filter(Boolean).map(([name, value]) => (
+            <div key={name}><p className="qd-stat-value">{value}</p><p className="qd-stat-name">{name}</p></div>
+          ))}
+        </div>
+        <p className="qd-minor-heading">How to read this document</p>
+        <div className="qd-legend">
+          {includeChoices && <p><span className="qd-circle" aria-hidden="true" /> Choose one answer</p>}
+          {includeChoices && <p><span className="qd-box" aria-hidden="true" /> Choose all that apply, within the stated limit</p>}
+          <p><span className="qd-required">*</span> The respondent must answer</p>
+          <p><b className="qd-when-key">Shown when</b> The question or field appears only in that case</p>
+          <p><b className="qd-tag-source">Sai Connect</b> The portal fills it in from Sai Connect</p>
+        </div>
+        <p className="qd-minor-heading">Contents</p>
+        <div className="qd-contents">
           {parts.map(({ section, questions }) => (
-            <li key={section.id}>
+            <p key={section.id}>
               <span>{sectionTitle(section, lang, dictionary)}</span>
-              <span className="qd-contents-count">
+              <span className="qd-muted">
                 {questions.length} question{questions.length === 1 ? '' : 's'}
                 {questions.length > 0 && ' · ' + displayCode(questions[0]) +
                   (questions.length > 1 ? ' to ' + displayCode(questions.at(-1)) : '')}
               </span>
-            </li>
+            </p>
           ))}
-        </ol>
-      </section>
+        </div>
+      </div>
 
       {parts.map(({ section, questions, indicators }) => (
-        <section key={section.id} className="qd-section" data-page-start="true">
-          <h2 className="qd-section-title">
-            {section.kind === 'pillar' && section.pillarNumber
-              ? <span className="qd-pillar">Pillar {section.pillarNumber}</span>
-              : <span className="qd-pillar">Section</span>}
-            {L(section.label)}
-          </h2>
-          {(L(section.description) || L(section.help)) && (
-            <p className="qd-section-note">{L(section.description) || L(section.help)}</p>
-          )}
+        <div key={section.id} className="qd-section" data-page-start="true">
+          <div className="qd-section-title">
+            <p className="qd-pillar">{section.kind === 'pillar' && section.pillarNumber ? 'Pillar ' + section.pillarNumber : 'Section'}</p>
+            <h2 className="qd-section-name">{L(section.label)}</h2>
+            {(L(section.description) || L(section.help)) && (
+              <p className="qd-section-note">{L(section.description) || L(section.help)}</p>
+            )}
+          </div>
           {subsectionGroups(questions, text).map((group, i) => (
             <React.Fragment key={i}>
-              {group.name && <h3 className="qd-subsection">{group.name}</h3>}
-              {group.questions.map((q) => (
-                <Question key={q.id} q={q} context={context} includeAssessment={includeAssessment} />
-              ))}
+              {group.name && <p className="qd-subsection">{group.name}</p>}
+              {group.questions.map((q) => <Question key={q.id} q={q} context={context} shown={shown} />)}
             </React.Fragment>
           ))}
           {includeAssessment && indicators.length > 0 && (
             <>
-              <h3 className="qd-subsection">Indicators assessed without a question</h3>
+              <p className="qd-subsection">Indicators assessed without a question</p>
               {indicators.map((item) => <Indicator key={item.id} item={item} context={context} />)}
             </>
           )}
-        </section>
+        </div>
       ))}
       <p className="qd-end" data-break="block">End of questionnaire</p>
     </div>

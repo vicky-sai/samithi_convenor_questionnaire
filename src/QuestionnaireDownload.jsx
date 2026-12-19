@@ -28,6 +28,7 @@ export default function QuestionnaireDownload({ api, editions = [], selectedId, 
   )
   const [cycleKey, setCycleKey] = useState(cycleChoices[0]?.key || '')
   const [lang, setLang] = useState('en')
+  const [choices, setChoices] = useState(true)
   const [assessment, setAssessment] = useState(false)
   const [busy, setBusy] = useState('')
   const [status, setStatus] = useState('')
@@ -48,7 +49,7 @@ export default function QuestionnaireDownload({ api, editions = [], selectedId, 
         : { documentView: 'version', documentVersion: versionId })
       const dictionary = lang === 'en' ? {} : await loadQuestionDictionary(lang, doc.catalog.translationReleaseId)
       setStatus(output === 'print' ? 'Opening the print dialog…' : 'Preparing the PDF…')
-      setJob({ doc, dictionary, output, lang, assessment, generatedOn: generatedOn() })
+      setJob({ doc, dictionary, output, lang, choices, assessment, generatedOn: generatedOn() })
     } catch (err) {
       setError(err.message || 'The questionnaire could not be read.')
       setBusy('')
@@ -69,7 +70,7 @@ export default function QuestionnaireDownload({ api, editions = [], selectedId, 
         await exportReport(stage.current?.firstElementChild, job.output, {
           title: 'Questionnaire · ' + name + scope,
           footer: 'Questionnaire - ' + name + scope,
-          fileName: 'Questionnaire-' + documentFileName({ ...doc, language: job.lang }),
+          fileName: 'Questionnaire-' + documentFileName({ ...doc, language: job.lang }) + (job.choices ? '' : '-questions-only'),
           onProgress: (page, pages) => live && setStatus('Preparing page ' + page + ' of ' + pages + '…'),
         })
       } catch (err) {
@@ -145,6 +146,17 @@ export default function QuestionnaireDownload({ api, editions = [], selectedId, 
         </select>
         {lang !== 'en' && <small>Wording not yet translated is shown in English.</small>}
       </label>
+      <fieldset className="fa-checks" disabled={Boolean(busy)}>
+        <legend>Content</legend>
+        <label className="fa-tick">
+          <input type="radio" name="qd-content" checked={choices} onChange={() => setChoices(true)} />
+          Questions and answer choices
+        </label>
+        <label className="fa-tick">
+          <input type="radio" name="qd-content" checked={!choices} onChange={() => setChoices(false)} />
+          Questions only
+        </label>
+      </fieldset>
       <label className="fa-tick">
         <input type="checkbox" checked={assessment} disabled={Boolean(busy)} onChange={(e) => setAssessment(e.target.checked)} />
         Include assessment details (classification, rules and notes)
@@ -167,6 +179,7 @@ export default function QuestionnaireDownload({ api, editions = [], selectedId, 
             doc={job.doc}
             lang={job.lang}
             dictionary={job.dictionary}
+            includeChoices={job.choices}
             includeAssessment={job.assessment}
             generatedOn={job.generatedOn}
           />

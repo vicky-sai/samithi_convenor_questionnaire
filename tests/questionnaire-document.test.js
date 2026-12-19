@@ -173,12 +173,32 @@ test('assessment rules are summarised in the terms the admin set them up with', 
   assert.equal(ruleSummary(owner, {}, catalog, text), null)
 })
 
-test('pages end after whole questions, and a section starts a page', () => {
-  // A page holds 100px. Questions end at 40, 90, 130, 190 and 260; a section starts at 200.
-  const blocks = [40, 90, 130, 190, 260]
-  assert.deepEqual(pageBreaks(260, 100, { blocks, starts: [200] }), [[0, 90], [90, 190], [190, 200], [200, 260]])
-  // A question taller than a page breaks between its options, else at the page edge.
-  assert.deepEqual(pageBreaks(250, 100, { blocks: [250], rows: [30, 70, 160] }), [[0, 70], [70, 160], [160, 250]])
+test('short questions stay whole on a page, long ones continue between their fields', () => {
+  const q = (top, bottom) => ({ top, bottom })
+  // A page holds 100px. A section starts at 200.
+  assert.deepEqual(
+    pageBreaks(260, 100, { blocks: [q(0, 40), q(40, 90), q(90, 130), q(130, 180), q(200, 260)], starts: [200] }),
+    [[0, 90], [90, 180], [180, 200], [200, 260]],
+  )
+  // A question taller than a page breaks between its fields.
+  assert.deepEqual(
+    pageBreaks(250, 100, { blocks: [q(0, 250)], rows: [30, 70, 160, 240] }),
+    [[0, 70], [70, 160], [160, 250]],
+  )
+  // A long question starting high on a page fills it rather than leaving it nearly empty.
+  assert.deepEqual(
+    pageBreaks(150, 100, { blocks: [q(0, 20), q(20, 150)], rows: [50, 80, 120, 145] }),
+    [[0, 80], [80, 150]],
+  )
+  // Between whole fields first, between answer choices only when no field ends in time.
+  assert.deepEqual(
+    pageBreaks(200, 100, { blocks: [q(0, 200)], rows: [60, 150], parts: [40, 90, 120, 190] }),
+    [[0, 60], [60, 150], [150, 200]],
+  )
+  assert.deepEqual(
+    pageBreaks(200, 100, { blocks: [q(0, 200)], parts: [40, 90, 120, 190] }),
+    [[0, 90], [90, 190], [190, 200]],
+  )
   assert.deepEqual(pageBreaks(230, 100, {}), [[0, 100], [100, 200], [200, 230]])
 })
 
