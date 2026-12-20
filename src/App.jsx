@@ -36,6 +36,7 @@ import {
   Receipt,
   Verification,
 } from './components.jsx'
+import { nothingToFill } from './data/cycle-stage.js'
 
 function initialLang() {
   try {
@@ -417,6 +418,8 @@ export default function App() {
   const title = page === 'viewer' ? 'Submissions' : page === 'access' ? 'Choose your role' : page === 'admin' ? 'Administration' : page === 'report' ? (workspace?.rights.includes('responses') ? 'Submissions' : 'Assessment cycles') : t('newTitle')
   const convenor = profile?.role === 'convenor'
   // The newest open cycle opens first. Say so when other cycles also accept answers.
+  // No form and no cycle accepting submissions: the convenor is told no questionnaire is active.
+  const idle = convenor && page === 'cycleReview' && nothingToFill(workspace, a)
   const otherOpenCycles = convenor && workspace?.cycle
     ? workspace.cycles.filter((c) => c.writable && c.id !== workspace.cycle.id)
     : []
@@ -444,7 +447,7 @@ export default function App() {
             <div>
               <h1>{title}</h1>
               <IdentitySummary profile={profile} workspace={workspace} />
-              <CyclePeriod cycle={workspace.cycle} lang={lang} showName />
+              {!idle && <CyclePeriod cycle={workspace.cycle} lang={lang} showName />}
               {otherOpenCycles.length > 0 && (
                 <div className="notice sdf-other-cycles" role="status">
                   <p>
@@ -691,11 +694,11 @@ export default function App() {
             enter(await api('state',{accessMode:mode}))
           })}><option value="" disabled>Choose a role</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
         {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang} onViewerScope={updateViewerScope}/>}
-        {page === 'cycleReview' && !a && !workspace.cycle && (
+        {idle && (
           <NoCycle unit={profile?.samithi} busy={busy}
             onCheck={() => run(async () => enter(await api('state', { unit: workspace.selectedUnit })))} />
         )}
-        {page === 'cycleReview' && (a || workspace.cycle) && (
+        {page === 'cycleReview' && !idle && (a || workspace.cycle) && (
           <section className="sdf-flow">
             <h2>{a ? 'Saved responses' : workspace.cycle ? 'No form started' : 'No participating cycles are active'}</h2>
             <p>{workspace.cycle?.deactivated ? 'This cycle has been deactivated. Submissions are not accepted.' : workspace.cycle ? 'This cycle is outside its data-entry window.' : 'There is no open cycle for your unit right now.'}</p>

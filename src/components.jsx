@@ -267,9 +267,10 @@ export function PortalIdentity({ profile, workspace }) {
 
 // The convenor heading keeps one line: who is signed in, as what, for which unit.
 // The full details are under Form options.
-// Shown to a convenor whose unit has no cycle to take part in yet.
+// Shown to a convenor with no form started while no cycle of theirs accepts submissions:
+// none is open, or each is deactivated, closed or outside its window.
 const nextSteps = [
-  [BellRing, 'A cycle opens', 'The portal administrators open a cycle for your unit.'],
+  [BellRing, 'You are notified', 'Your State or District office bearers let you know when the questionnaire is open.'],
   [NotebookPen, 'Share your responses', 'Answer at your own pace. Your progress is saved as you go.'],
   [CircleCheck, 'Submit', 'Review your answers and submit before the cycle closes.'],
 ]
@@ -277,10 +278,10 @@ export function NoCycle({ unit, busy, onCheck }) {
   return (
     <section className="no-cycle" aria-labelledby="no-cycle-title">
       <div className="no-cycle-badge" aria-hidden="true"><CalendarClock size={30} /></div>
-      <h2 id="no-cycle-title">No participating cycles are active</h2>
+      <h2 id="no-cycle-title">No active questionnaire</h2>
       <p className="no-cycle-lead">
-        There is no open cycle for {unit || 'your unit'} right now, so there is nothing to fill
-        in yet. When the next cycle opens, your questionnaire will be ready here.
+        No questionnaire is available for self-appraisal for {unit || 'your unit'} right now.
+        Please log in again once you have been notified by your State or District office bearers.
       </p>
       <ol className="no-cycle-steps" aria-label="What happens next">
         {nextSteps.map(([Icon, title, text]) => (
@@ -297,7 +298,7 @@ export function NoCycle({ unit, busy, onCheck }) {
         <button type="button" className="primary" disabled={busy} onClick={onCheck}>
           <RefreshCw size={16} aria-hidden="true" /> Check again
         </button>
-        <p>Expected a cycle to be open? Please contact your portal administrator.</p>
+        <p>Expected a questionnaire to be open? Please contact your District or State office bearers.</p>
       </div>
     </section>
   )
