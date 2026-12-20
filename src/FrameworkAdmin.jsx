@@ -76,6 +76,7 @@ const actionNames = {
   deleteMasterDataPoint: 'Removed a Sai Connect data point',
   saveTranslation: 'Saved a translation',
   approveTranslations: 'Approved translations',
+  reviewTranslations: 'Marked translations reviewed',
   saveConfig: 'Saved a framework draft',
   publishConfig: 'Published a framework',
   restoreConfig: 'Restored a previous version',
