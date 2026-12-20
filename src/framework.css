@@ -845,6 +845,15 @@ main.convenor-workspace {
 /* The spirit in which to answer stands apart from the definitions. */
 .sdf-guideline-spirit { border-color: #e9d9b3; background: #fdf9ef; }
 .sdf-guideline-spirit .sdf-guideline-icon { background: #f6ebcf; color: #8a5a12; }
+/* References to Samithi or Bhajan Mandali include both: a question that names one applies to
+   the other too, so this point is set on a dark band of its own, where it cannot be missed. */
+.sdf-guideline-key {
+  border-color: var(--deep);
+  background: var(--deep);
+  box-shadow: 0 6px 18px rgba(73, 50, 87, .18);
+}
+.sdf-guideline-key .sdf-guideline-icon { background: rgba(255, 255, 255, .16); color: #fff; }
+.sdf-guideline-key p { color: #fff; font-size: 1.02rem; font-weight: 600; }
 .sdf-guidelines-read {
   display: flex;
   align-items: center;

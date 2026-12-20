@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { languages } from '../src/data/catalog.js'
-import { guidelineLanguages, guidelinesIn, guidelinesVersion, hasGuidelines } from '../src/data/guidelines.js'
+import { guidelineLanguages, guidelinesIn, guidelinesVersion, hasGuidelines, keyGuideline } from '../src/data/guidelines.js'
 
 test('the guidelines are written in every questionnaire language, item for item', () => {
   assert.deepEqual([...guidelineLanguages].sort(), languages.map(({ id }) => id).sort())
@@ -38,4 +38,14 @@ test('only Samithi and Bhajan Mandali forms have the guidelines', () => {
   assert.equal(hasGuidelines('samithi'), true)
   assert.equal(hasGuidelines('bhajan-mandali'), true)
   for (const level of ['district', 'state', 'national']) assert.equal(hasGuidelines(level), false, level)
+})
+
+test('the point that Samithi includes Bhajan Mandali is the one highlighted', () => {
+  assert.equal(guidelinesIn('en').items[keyGuideline][1], 'References to Samithi or Bhajan Mandali include both.')
+  // Every language has the same plain note in that place, apart from the last item.
+  for (const id of guidelineLanguages) {
+    const { items } = guidelinesIn(id)
+    assert.equal(items[keyGuideline][0], '', id)
+    assert.ok(keyGuideline < items.length - 1, id)
+  }
 })
