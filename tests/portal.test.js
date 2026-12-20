@@ -1485,6 +1485,78 @@ test('an approver approves the reviewed phrases of one language together', async
   assert.equal(audit.detail, id + ' · ta · 2 approved')
 })
 
+test('a translator marks the draft phrases of one language reviewed together', async () => {
+  const admin = await login('9000000109', true)
+  const id = 'bulk-review'
+  assert.equal(
+    (await admin('cloneFramework', { id: 'samithi', newId: id, label: 'Bulk review' })).statusCode,
+    200,
+  )
+  const list = async (locale) => (await admin('translationList', { id, locale })).body
+  const status = async (locale, phrase) =>
+    (await list(locale)).items
+      .find((i) => i.group === phrase.group && i.id === phrase.itemId)
+      .fields.find((f) => f.key === phrase.key).status
+  // Draft phrases with wording in different items, as the screen sends them.
+  const wording = await list('ta')
+  const [first, second, third] = wording.items.flatMap((i) => {
+    const f = i.fields.find((f) => f.text.trim() && f.status === 'draft')
+    return f
+      ? [{ group: i.group, itemId: i.id, key: f.key, base: { english: f.english, text: f.text, status: f.status } }]
+      : []
+  })
+  assert.ok(third)
+  const { revision } = wording
+  const review = (actor, params) =>
+    actor('reviewTranslations', { id, locale: 'ta', revision, phrases: [first, second], ...params })
+  // A translator reviews only the languages assigned to them.
+  const phone = '9000000127'
+  assert.equal(
+    (
+      await admin('saveAccount', {
+        account: {
+          phone, name: 'Hindi reviewer', role: 'translator', active: true,
+          rights: ['translate'], translationLanguages: ['hi'],
+        },
+      })
+    ).statusCode,
+    200,
+  )
+  const hindi = await login(phone, true)
+  assert.equal((await review(hindi)).statusCode, 403)
+  assert.equal((await review(admin, { locale: 'en' })).statusCode, 400)
+  assert.equal((await review(admin, { phrases: [] })).statusCode, 400)
+  assert.equal((await review(admin, { phrases: [first, first] })).statusCode, 400)
+  assert.equal((await review(admin, { phrases: [first, { ...second, key: 'missing' }] })).statusCode, 400)
+  // A phrase that is no longer a draft refuses the whole request, so nothing is marked.
+  const saved = await admin('saveTranslation', {
+    id, locale: 'ta', group: third.group, itemId: third.itemId,
+    revision, changes: [], reviews: [{ key: third.key, status: 'reviewed' }],
+  })
+  assert.equal(saved.statusCode, 200, saved.body.error)
+  const latest = (await list('ta')).revision
+  const notDraft = await review(admin, { revision: latest, phrases: [first, third] })
+  assert.equal(notDraft.statusCode, 400)
+  assert.match(notDraft.body.error, /Only draft translations/)
+  assert.equal(await status('ta', first), 'draft')
+  // After another save, a phrase that changed since it was shown conflicts.
+  const stale = await review(admin, { phrases: [first, third] })
+  assert.equal(stale.statusCode, 409)
+  assert.equal(stale.body.stale, true)
+  // Phrases left unchanged by the other save are still marked.
+  const done = await review(admin)
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.equal(done.body.reviewed, 2)
+  assert.equal(await status('ta', first), 'reviewed')
+  assert.equal(await status('ta', second), 'reviewed')
+  assert.equal(await status('hi', first), 'draft')
+  const again = await review(admin, { revision: (await list('ta')).revision })
+  assert.equal(again.statusCode, 400)
+  const audit = (await admin('state')).body.audit.find((e) => e.action === 'reviewTranslations')
+  assert.equal(audit.actor, '9000000109')
+  assert.equal(audit.detail, id + ' · ta · 2 marked reviewed')
+})
+
 test('shared questions keep one item code, independent mappings and category-specific drafts', async () => {
   const admin = await login('9000000109', true)
   const categories = ['shared-test-a', 'shared-test-b']
