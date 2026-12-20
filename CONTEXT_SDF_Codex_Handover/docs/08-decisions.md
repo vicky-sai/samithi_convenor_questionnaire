@@ -183,3 +183,5 @@ Approved December 2026. Convenors were to read a few guidelines before filling i
 - Only Samithi and Bhajan Mandali forms have them; District, State and National forms do not.
 
 The administrators' convenor preview shows the screen at the start of every preview, as a new convenor would see it, and does not remember it; a preview opened at a question goes straight to the question, with the **Guidelines** button. The preview runs every framework on a sample Samithi, so it is told the framework's level, and a District, State or National framework's preview shows no guidelines.
+
+December 2026, later: a sixth guideline was added after Self-Appraisal, without a term of its own: the exercise must be completed independently by the office bearers of each Samithi or Bhajan Mandali within their own unit, and several Samithis or Bhajan Mandalis should not come together to discuss and complete the questionnaire jointly. It is translated into the eleven regional languages like the others, and `guidelinesVersion` changed, so convenors who had already read the guidelines are asked to read them again.
