@@ -1,8 +1,8 @@
 import React from 'react'
-import { CalendarCheck, HandHeart, House, Sprout, Users } from 'lucide-react'
+import { CalendarCheck, HandHeart, House, Sprout, UserRoundCheck, Users } from 'lucide-react'
 
 // One icon per guideline, in the order every language lists them (see data/guidelines.js).
-const icons = [Users, CalendarCheck, House, Sprout, HandHeart]
+const icons = [Users, CalendarCheck, House, Sprout, UserRoundCheck, HandHeart]
 
 // The guidelines as a list: the start screen and the Guidelines panel both show it.
 // The last one, the spirit in which to answer, stands apart from the definitions.

@@ -6,7 +6,7 @@ import { guidelineLanguages, guidelinesIn, guidelinesVersion, hasGuidelines } fr
 test('the guidelines are written in every questionnaire language, item for item', () => {
   assert.deepEqual([...guidelineLanguages].sort(), languages.map(({ id }) => id).sort())
   const english = guidelinesIn('en')
-  assert.equal(english.items.length, 5)
+  assert.equal(english.items.length, 6)
   for (const id of guidelineLanguages) {
     const guide = guidelinesIn(id)
     for (const part of ['kicker', 'title', 'keep', 'read', 'open'])
@@ -27,6 +27,7 @@ test('the guidelines keep the agreed English wording', () => {
     ['Active Member', 'A member who participates in at least one activity of the Organisation every week.'],
     ['', 'References to Samithi or Bhajan Mandali include both.'],
     ['Self-Appraisal', 'This exercise is for reflection and self-improvement, not an assessment or evaluation of any unit or office bearer.'],
+    ['', 'This exercise must be completed independently by the office bearers of each Samithi or Bhajan Mandali within their respective units. Multiple Samithis or Bhajan Mandalis should not come together to discuss and jointly complete the questionnaire.'],
     ['An Offering to Swami', 'Approach this exercise with utmost dedication, sincerity and honesty, ensuring that every response reflects the true prevailing situation in your Samithi or Bhajan Mandali.'],
   ])
   // A language without guidelines would show the English ones.
