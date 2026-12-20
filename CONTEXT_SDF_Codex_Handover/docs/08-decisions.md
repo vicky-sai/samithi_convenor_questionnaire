@@ -188,6 +188,8 @@ December 2026, later: a sixth guideline was added after Self-Appraisal, without 
 
 The sixth guideline was then given the heading **Independent Completion**, in every language, like the other defined points. Only a heading was added, so `guidelinesVersion` did not change and convenors who have read the guidelines are not asked again.
 
+The point "References to Samithi or Bhajan Mandali include both" was then made to stand out, because convenors must not take a question that names only a Samithi as not applying to a Bhajan Mandali. It keeps its approved wording and its place, and is shown on a dark band of its own, in bolder and slightly larger type, on the **Before you begin** screen and in the **Guidelines** panel, in every language (`keyGuideline` in `src/data/guidelines.js` marks it). Only its look changed, so `guidelinesVersion` did not change.
+
 ## Limits from groups inside an earlier question
 
 December 2026. PR-03 (Membership Profile) is a grouped question whose fields are themselves groups: Gents Senior, Ladies Senior, Gents Youth and Ladies Youth, each with the Sai Connect count, the actual count and the active count. A later question's maximum could be read only from a field or the total line of an earlier group, one level down, so none of PR-03's counts could be offered, and nothing could add the four groups into a total membership. Both now work, at any depth through single-record groups:

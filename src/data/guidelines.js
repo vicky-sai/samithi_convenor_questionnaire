@@ -9,6 +9,11 @@ export const guidelinesVersion = '2026-12-20'
 // Only unit forms have them: district, state and national forms are about other bodies.
 export const hasGuidelines = (category) => levelOf(category) === 'unit'
 
+// The point every convenor must take in, shown apart from the others: "References to
+// Samithi or Bhajan Mandali include both", so a question that names only a Samithi applies
+// to a Bhajan Mandali too. Its place in every language's list.
+export const keyGuideline = 2
+
 // Each item is [term, text]; an item without a term is a plain note. Every language lists
 // the same items in the same order, which the guidelines screen relies on for its icons.
 const guidelines = {
