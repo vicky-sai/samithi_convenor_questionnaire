@@ -33,6 +33,13 @@ export function formatWindow(opensOn, closesOn) {
 }
 // An instant, such as when grades were finalised, as its India date.
 export const formatInstant = (iso) => (iso ? formatDay(new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '')
+// A convenor with no form started has nothing to fill in when none of their cycles accepts
+// submissions: each is deactivated, closed, not yet open or outside its window, or there is
+// none. They see that no questionnaire is active, not the chosen cycle's state. A form
+// already started still shows its saved responses.
+export const nothingToFill = (workspace, record) =>
+  !record && !(workspace?.cycles || []).some((c) => c.writable)
+
 const count = (n, one, many) => n.toLocaleString('en-IN') + ' ' + (n === 1 ? one : many)
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1)
 
