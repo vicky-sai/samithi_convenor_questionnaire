@@ -153,11 +153,16 @@ function fieldCodeInUse(parent, id) {
   if (!id) return false
   const references = (condition) => condition?.id === id ||
     (condition?.all || condition?.any || []).some(references)
+  // A total inside a group beside it adds it with ../ codes, one ../ for each level.
+  const upward = (list, prefix) => (list || []).some((field) =>
+    field.totalOf?.some((code) => code === prefix + id || code?.startsWith?.(prefix + id + '/')) ||
+    upward(field.fields, '../' + prefix))
   return parent.fixedRowsBy === id || parent.uniqueBy?.includes(id) ||
     parent.summaries?.some((summary) => summary.field === id) ||
     parent.initialRows?.some((row) => Object.hasOwn(row, id)) ||
     parent.fields?.some((field) => field.maxField === id || field.maxFields?.includes(id) ||
-      field.totalOf?.some((code) => code === id || code?.startsWith?.(id + '/')) || references(field.when))
+      field.totalOf?.some((code) => code === id || code?.startsWith?.(id + '/')) || references(field.when) ||
+      upward(field.fields, '../'))
 }
 const blank = {
   section: { kind: 'pillar' },
@@ -721,6 +726,7 @@ function ValueEditor({
   published,
   earlier = [],
   path = [],
+  outer = [],
 }) {
   // `earlier` lists the questions before the one being edited. Its fields keep
   // the same list, so a field's limit can read an earlier question. `path` lists the
@@ -814,7 +820,16 @@ function ValueEditor({
       ...innerNumbers(own, path, trail),
     ]
   })
-  const totalChoices = [...preceding.filter(numeric), ...innerNumbers(preceding)]
+  // A field of a group inside another can also add the number fields before that group,
+  // and those of the groups before it, with one ../ for each level up. `outer` lists the
+  // fields before each group around this one, the nearest first.
+  const totalChoices = [preceding, ...outer].flatMap((list, up) => {
+    const prefix = '../'.repeat(up)
+    return [
+      ...list.filter(numeric).map((f) => up ? { id: prefix + f.id, name: (title(f.label) || 'Unnamed field') + ' · ' + f.id } : f),
+      ...innerNumbers(list, prefix),
+    ]
+  })
   const numberInput = (label, key, bounds, hint) => (
     <Field label={label} hint={hint}>
       <input
@@ -970,7 +985,7 @@ function ValueEditor({
                       <ValueEditor item={f} locale={locale} points={points} nested
                         published={publishedField} path={[...path, f.id]}
                         preceding={fields.slice(0, i)} siblings={fields.filter((_, index) => index !== i)}
-                        earlier={earlier}
+                        earlier={earlier} outer={nested && singleGroup(item) ? [preceding, ...outer] : []}
                         change={(n) => update('fields', setItem(fields, i, n))} />
                       <details className="fa-disclosure">
                         <summary>Help text and instructions</summary>

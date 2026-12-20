@@ -135,3 +135,91 @@ test('a field used by a nested limit or total is not removed unnoticed', () => {
   assert.deepEqual(places({ question: 'members', fields: ['total-actual'] }), ['the limits of seva'])
   assert.deepEqual(places({ question: 'members', fields: ['ladies-youth', 'ladies-youth-active'] }), [])
 })
+
+// A group of totals beside the four groups, as an admin sets it up: Gents total and Ladies
+// total add counts of the groups beside their own group, and Total membership adds both.
+const totals = {
+  id: 'totals', label: en('Total membership'), type: 'group',
+  fields: [
+    number('gents-total', { label: en('Gents total'),
+      totalOf: ['../gents-senior/gents-senior-actual', '../gents-youth/gents-youth-actual'] }),
+    number('ladies-total', { label: en('Ladies total'),
+      totalOf: ['../ladies-senior/ladies-senior-actual', '../ladies-youth/ladies-youth-actual'] }),
+    number('total-membership', { label: en('Total membership'), totalOf: ['gents-total', 'ladies-total'] }),
+  ],
+}
+const withTotals = (later = {}) => {
+  const c = catalog(later)
+  c.questions[0] = membership([structuredClone(totals)])
+  c.questions[2].fields[0].maxField = 'members/totals/total-membership'
+  return c
+}
+
+test('a total in a group adds counts of the groups beside it', () => {
+  const values = materialize(withTotals().questions[0], answers.members, {})
+  assert.deepEqual(values.totals, { 'gents-total': 15, 'ladies-total': 27, 'total-membership': 42 })
+  // The form shows the inner group from its own row, with the rows around it.
+  const inner = materialize(totals, values.totals, {}, values)
+  assert.deepEqual(inner, values.totals)
+  // Without the rows around it, the codes reach nothing, and a plain code still reads its own row.
+  assert.equal(total({ a: 1 }, ['../a']), null)
+  assert.equal(total({ a: 1 }, ['../a'], [{ a: 2 }]), 2)
+  assert.equal(total({}, ['../../g/x'], [{}, { g: { x: 3 } }]), 3)
+  // A list of records keeps its own rows.
+  const rows = materialize({ id: 'r', type: 'records', fields: [number('n'), { ...number('t'), totalOf: ['../n'] }] },
+    [{ n: 1 }], {}, { n: 9 })
+  assert.deepEqual(rows, [{ n: 1, t: null }])
+})
+
+test('later questions are limited by a total in the group of totals', () => {
+  const c = withTotals()
+  const members = materialize(c.questions[0], answers.members, {})
+  const context = { answers: { members }, questions: c.questions }
+  assert.equal(limitValue('members/totals/total-membership', {}, context), 42)
+  assert.equal(limitValue('members/totals/gents-total', {}, context), 15)
+  const seva = c.questions[2]
+  const check = (value) => issue(seva, { 'gents-senior': value }, {}, context.answers, true, context)
+  assert.equal(check(10), '')
+  assert.equal(check(11), 'gents-senior — ' + exceeds)
+  assert.ok(earlierLimits('number', [c.questions[0]], true).some((o) => o.id === 'members/totals/total-membership'))
+  const text = (v) => (typeof v === 'string' ? v : v?.en || '')
+  assert.equal(limitName('members/totals/total-membership', [], c.questions, text), 'members · Total membership · Total membership')
+})
+
+test('saving checks the codes a total in a group adds', () => {
+  assert.doesNotThrow(() => validateCatalog(withTotals()))
+  const change = (codes) => {
+    const c = withTotals()
+    c.questions[0].fields.at(-1).fields[0].totalOf = codes
+    return () => validateCatalog(c)
+  }
+  assert.throws(change(['../gents-senior/nope']), /Choose fields to add together for gents-total\. gents-senior · nope is not a number field before its group/)
+  assert.throws(change(['../../gents-senior/gents-senior-actual']), /is not a number field before its group/)
+  // The total line of a group is not a field to add.
+  assert.throws(change(['../gents-senior/#total']), /is not a number field before its group/)
+  // A field of the group itself is named plainly, not with ../.
+  assert.throws(change(['../gents-total']), /is not a number field before its group/)
+  // A field after its group is not added, as the form would not have it yet.
+  const late = withTotals()
+  late.questions[0].fields.push(number('late'))
+  late.questions[0].fields.at(-2).fields[0].totalOf = ['../late']
+  assert.throws(() => validateCatalog(late), /late is not a number field before its group/)
+  // A record's own fields cannot reach outside the record.
+  const listed = catalog()
+  listed.questions[0] = membership([{ id: 'list', label: en('List'), type: 'records',
+    fields: [{ ...number('t'), totalOf: ['../gents-senior/gents-senior-actual'] }] }])
+  assert.throws(() => validateCatalog(listed), /is not a number field before its group/)
+})
+
+test('a count added by a total in another group is not removed unnoticed', () => {
+  const c = withTotals()
+  const places = (target) => itemUses(c, target).map((u) => u.where)
+  assert.deepEqual(places({ question: 'members', fields: ['gents-youth', 'gents-youth-actual'] }),
+    ['the limits of gents-youth-active in members', 'the limits of Total membership in members', 'the limits of Gents total in members'])
+  assert.deepEqual(places({ question: 'members', fields: ['ladies-youth'] }),
+    ['the limits of Total membership in members', 'the limits of Ladies total in members'])
+  assert.deepEqual(places({ question: 'members', fields: ['totals', 'gents-total'] }),
+    ['the limits of Total membership in members'])
+  assert.deepEqual(places({ question: 'members', fields: ['totals', 'total-membership'] }), ['the limits of seva'])
+  assert.deepEqual(places({ question: 'members', fields: ['totals'] }), ['the limits of seva'])
+})

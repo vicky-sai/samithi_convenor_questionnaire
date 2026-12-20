@@ -4,7 +4,7 @@ import {calculationError} from '../src/data/record-calculation.js'
 import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, indicatorNumber, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
-import { limitPart, limitReference, options, validDate } from '../src/framework.js'
+import { limitPart, limitReference, options, singleGroup, validDate } from '../src/framework.js'
 import { earlierLimitError } from '../src/data/answer-limits.js'
 import { catalogWithout, targetUses, usesSentence } from '../src/data/dependencies.js'
 export const validId = (id) =>
@@ -107,7 +107,9 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
     if (error) fail(p.id + ' · ' + error)
   }
   // `earlier` lists the questions before the top-level question that holds `q`.
-  function field(q, prior, previous, depth = 0, siblings = previous, path = q.id, earlier = previous) {
+  // `outer` lists, for a field of a group inside another, the fields before each group
+  // around it, the nearest first, which its total can add with ../ codes.
+  function field(q, prior, previous, depth = 0, siblings = previous, path = q.id, earlier = previous, outer = []) {
     if (q.allowAddRecords != null && typeof q.allowAddRecords !== 'boolean')
       fail('Choose whether respondents can add records for ' + q.id + '.')
     if (q.type === 'records' && q.allowAddRecords === false &&
@@ -170,15 +172,22 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
       }
     }
     // A total can add a number field of an inner single-record group beside it, by its path
-    // (group/field). Plain codes are the fields beside it, as before.
+    // (group/field), and, inside a group, a number field before that group or in a group
+    // before it, with one ../ for each level up. Plain codes are the fields beside it, as before.
     for (const code of Array.isArray(q.totalOf) ? q.totalOf : []) {
       if (typeof code !== 'string' || !code.includes('/')) continue
-      const [first, ...rest] = code.split('/')
-      const group = siblings.find((f) => f.id === first && f.id !== q.id)
-      const part = group && limitPart(group, rest)
-      if (!part?.field || !['number', 'decimal'].includes(part.field.type))
-        fail('Choose fields to add together for ' + q.id + '. ' + code.split('/').join(' · ') +
-          ' is not a number field of a group beside it.')
+      let rest = code, up = 0
+      while (rest.startsWith('../')) {
+        rest = rest.slice(3)
+        up++
+      }
+      const [first, ...more] = rest.split('/')
+      const scope = up ? outer[up - 1] : siblings
+      const target = scope?.find((f) => f.id === first && f.id !== q.id)
+      const part = more.length ? target && limitPart(target, more)?.field : target
+      if (!part || !['number', 'decimal'].includes(part.type))
+        fail('Choose fields to add together for ' + q.id + '. ' + rest.split('/').join(' · ') +
+          (up ? ' is not a number field before its group.' : ' is not a number field of a group beside it.'))
     }
     if (q.source && !validSourcePath(q.source))
       fail('Invalid source mapping path.')
@@ -219,6 +228,7 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
           q.fields,
           path + '/field/' + f.id,
           earlier,
+          depth > 0 && singleGroup(q) ? [previous, ...outer] : [],
         ),
       )
     }

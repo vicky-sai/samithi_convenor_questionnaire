@@ -145,7 +145,7 @@ function ReviewFields({ q, row, lang, source, L }) {
 // questions. At the top level it defaults to `siblings` and `definitions`; nested
 // fields receive the same context.
 export function FieldEditor({ q, value, change, source, lang = 'en', siblings = {}, definitions = [],
-  validate = false, complete = false, pageField, recordPage, onRecordPage, pageRecords = false, context }) {
+  validate = false, complete = false, pageField, recordPage, onRecordPage, pageRecords = false, context, outer = [] }) {
   const scope = context || { answers: siblings, questions: definitions }
   const groupName = useId()
   const dictionary = useQuestionDictionary()
@@ -227,8 +227,11 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
   // A row of a Sai Connect list is edited like any other row; its supplied values are shown read-only.
   const rowQuestion = { ...q, type: 'group', source: undefined,
     ...(q.sourceRows && { sourceRows: undefined, sourceMode: 'manual' }) }
+  // `outer` lists the rows around a group inside another, the nearest first, so a total in
+  // it can add fields of the groups beside it, as the saved answer does.
+  const enclosing = q.type === 'group' && !repeating ? outer : []
   function rowEditor(row, update, lockedFields, visibleField = pageField) {
-    const local = materialize(rowQuestion, row, source)
+    const local = materialize(rowQuestion, row, source, enclosing[0], enclosing.slice(1))
     return (
       <div className="sdf-group">
         {fields(q)
@@ -246,7 +249,7 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
               ) : (
                 <FieldEditor
                   q={f} validate={validate && !marker} complete={complete} siblings={local} definitions={q.fields}
-                  context={scope}
+                  context={scope} outer={[local, ...enclosing]}
                   value={local[f.id]}
                   source={source}
                   lang={lang}

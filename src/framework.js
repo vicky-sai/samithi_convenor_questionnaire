@@ -249,18 +249,26 @@ export function totalAvailable(q) {
   return parts.length > 0 && parts.every((f) => ['number', 'decimal'].includes(f.type))
 }
 // A value in a row by code. A code with slashes, such as gents-senior/gents-senior-actual,
-// reads a field of a single-record group in that row, at any depth. Codes never contain
-// a slash, so a plain code reads the row's own field as before.
-function valueAt(values, id) {
-  let value = values
-  for (const step of String(id).split('/')) {
+// reads a field of a single-record group in that row, at any depth. Each leading ../ reads
+// the row around it instead: `outer` lists those rows, the nearest first, so a total in an
+// inner group can add counts of the groups beside it (../gents-senior/gents-senior-actual).
+// Codes never contain a slash or start with a dot, so a plain code reads the row's own
+// field as before.
+function valueAt(values, id, outer = []) {
+  let code = String(id), up = 0
+  while (code.startsWith('../')) {
+    code = code.slice(3)
+    up++
+  }
+  let value = up ? outer[up - 1] : values
+  for (const step of code.split('/')) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
     value = value[step]
   }
   return value
 }
-export function total(values, ids) {
-  const parts = Array.isArray(ids) ? ids.map((id) => valueAt(values, id)) : []
+export function total(values, ids, outer = []) {
+  const parts = Array.isArray(ids) ? ids.map((id) => valueAt(values, id, outer)) : []
   return parts.length && parts.every((value) => number(value))
     ? parts.reduce((s, value) => s + Number(value), 0)
     : null
@@ -332,9 +340,10 @@ export function startingRecords(q, source) {
 
 // Materialize only current, visible fields. Calculations and immutable source values
 // are reconstructed on the server for every write regardless of client contents.
-export function materialize(q, raw, source, siblings = {}) {
+// `siblings` is the row holding q and `outer` the rows around that one, the nearest first.
+export function materialize(q, raw, source, siblings = {}, outer = []) {
   const original = sourceValue(q, source)
-  if (q.totalOf?.length) return total(siblings, q.totalOf)
+  if (q.totalOf?.length) return total(siblings, q.totalOf, outer)
   if (sourceLocked(q, source)) return original ?? null
   if (q.type === 'records' && q.allowAddRecords === false && raw == null)
     raw = startingRecords(q, source)
@@ -349,7 +358,7 @@ export function materialize(q, raw, source, siblings = {}) {
   if (q.type === 'group') {
     if (Array.isArray(raw))
       return q.allowAddRecords ? raw.map((row) => rowValues(q, row, source)) : raw
-    return rowValues(q, raw, source)
+    return rowValues(q, raw, source, [siblings, ...outer])
   }
   if (q.type === 'records') {
     // Rows supplied by Sai Connect keep their order and their supplied values.
@@ -371,11 +380,11 @@ export function materialize(q, raw, source, siblings = {}) {
   }
   return raw
 }
-function rowValues(q, row, source) {
+function rowValues(q, row, source, outer = []) {
   const values = {}
   for (const f of fields(q)) {
     if (!matches(f.when, values, source)) continue
-    const v = materialize(f, row?.[f.id], source, values)
+    const v = materialize(f, row?.[f.id], source, values, outer)
     if (v !== undefined) values[f.id] = v
   }
   return values
