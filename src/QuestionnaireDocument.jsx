@@ -155,7 +155,8 @@ function MatrixTable({ item, matrix, context }) {
 }
 
 // Grouped fields: the field and its notes on the left, how it is answered on the right.
-function FieldTable({ item, context }) {
+// `outer` lists the fields around a group inside another, the nearest first.
+function FieldTable({ item, context, outer = [] }) {
   const parts = fields(item)
   return (
     <div className="qd-ftable">
@@ -171,7 +172,7 @@ function FieldTable({ item, context }) {
             <Guidance item={f} L={context.L} />
           </div>
           <div className="qd-fanswer">
-            <Answer item={f} context={context} own={parts} nested />
+            <Answer item={f} context={context} own={parts} outer={outer} nested />
           </div>
         </div>
       ))}
@@ -212,10 +213,29 @@ function recordNotes(item, context) {
   ].filter(Boolean)
 }
 
-function Answer({ item, context, own = [], nested = false }) {
+function Answer({ item, context, own = [], outer = [], nested = false }) {
   const { L } = context
   if (item.totalOf?.length) {
+    // A code such as gents-senior/gents-senior-actual names a field of a group beside it,
+    // and ../gents-senior/gents-senior-actual one beside the group around it.
+    const inner = (id) => {
+      const names = []
+      let code = id, up = 0
+      while (code.startsWith('../')) {
+        code = code.slice(3)
+        up++
+      }
+      let list = up ? outer[up - 1] || [] : own, found = null
+      for (const step of code.split('/')) {
+        found = list.find((f) => f.id === step)
+        if (!found) return null
+        names.push(L(found.label) || found.id)
+        list = found.fields || []
+      }
+      return names.join(' · ')
+    }
     const names = item.totalOf.map((id) => {
+      if (String(id).includes('/')) return inner(id) || id
       const part = own.find((f) => f.id === id) || context.questions.find((q) => q.id === id)
       return part ? (own.includes(part) ? L(part.label) : displayCode(part)) : id
     })
@@ -260,7 +280,8 @@ function Answer({ item, context, own = [], nested = false }) {
     const matrix = groupMatrix(item, context.text)
     return (
       <div className="qd-answer">
-        {matrix ? <MatrixTable item={item} matrix={matrix} context={context} /> : <FieldTable item={item} context={context} />}
+        {matrix ? <MatrixTable item={item} matrix={matrix} context={context} />
+          : <FieldTable item={item} context={context} outer={nested && item.allowAddRecords !== true ? [own, ...outer] : []} />}
         {!matrix && item.totalLabel && <p className="qd-calculated">{L(item.totalLabel)} · calculated automatically</p>}
         {besides.length > 0 && <div className="qd-entry">{besides}</div>}
       </div>

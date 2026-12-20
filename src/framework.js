@@ -248,19 +248,61 @@ export function totalAvailable(q) {
   const parts = fields(q)
   return parts.length > 0 && parts.every((f) => ['number', 'decimal'].includes(f.type))
 }
-export function total(values, ids) {
-  return ids?.length && ids.every((id) => number(values[id]))
-    ? ids.reduce((s, id) => s + Number(values[id]), 0)
+// A value in a row by code. A code with slashes, such as gents-senior/gents-senior-actual,
+// reads a field of a single-record group in that row, at any depth. Each leading ../ reads
+// the row around it instead: `outer` lists those rows, the nearest first, so a total in an
+// inner group can add counts of the groups beside it (../gents-senior/gents-senior-actual).
+// Codes never contain a slash or start with a dot, so a plain code reads the row's own
+// field as before.
+function valueAt(values, id, outer = []) {
+  let code = String(id), up = 0
+  while (code.startsWith('../')) {
+    code = code.slice(3)
+    up++
+  }
+  let value = up ? outer[up - 1] : values
+  for (const step of code.split('/')) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+    value = value[step]
+  }
+  return value
+}
+export function total(values, ids, outer = []) {
+  const parts = Array.isArray(ids) ? ids.map((id) => valueAt(values, id, outer)) : []
+  return parts.length && parts.every((value) => number(value))
+    ? parts.reduce((s, value) => s + Number(value), 0)
     : null
 }
 // A limit names a response in its own scope by code: an earlier question, or another
 // field of the same group. A code with a slash names part of an earlier question:
 // Q/#answer (its whole answer), Q/<field> (a field of a single-record group) or
-// Q/#total (that group's total). Codes never contain a slash, so the forms cannot clash.
+// Q/#total (that group's total). A field or total inside an inner single-record group
+// adds the inner groups' codes, as in PR-03/gents-youth/gents-youth-actual. Codes never
+// contain a slash, so the forms cannot clash; limitPath gives the steps after the question.
 export function limitReference(id) {
   if (typeof id !== 'string' || !id) return null
   const at = id.indexOf('/')
   return at < 0 ? { id } : { question: id.slice(0, at), part: id.slice(at + 1) }
+}
+export const limitPath = (ref) => (ref?.part ? ref.part.split('/') : [])
+// The part of a single-record group that a limit path names: a field, reached through
+// inner single-record groups, or the total of the last group. `groups` lists the inner
+// groups passed through and `owner` the group holding the part. Null when the path does
+// not fit, such as a step into a list of records.
+export function limitPart(group, path) {
+  let owner = group
+  const groups = []
+  for (const [i, step] of (path || []).entries()) {
+    if (!singleGroup(owner)) return null
+    const last = i === path.length - 1
+    if (step === '#total') return last ? { owner, groups, total: true } : null
+    const field = fields(owner).find((f) => f.id === step)
+    if (!field) return null
+    if (last) return { owner, groups, field }
+    groups.push(field)
+    owner = field
+  }
+  return null
 }
 export const singleGroup = (q) => q?.type === 'group' && q.allowAddRecords !== true
 // `context` holds the form's answers and question definitions. Answers to hidden
@@ -275,9 +317,17 @@ export function limitValue(id, siblings, context) {
   const group = context?.questions?.find((q) => q.id === ref.question)
   if (!singleGroup(group) || !answer || typeof answer !== 'object' || Array.isArray(answer))
     return undefined
-  if (ref.part === '#total')
-    return totalAvailable(group) ? total(answer, fields(group).map((f) => f.id)) ?? undefined : undefined
-  return fields(group).some((f) => f.id === ref.part) ? answer[ref.part] : undefined
+  const part = limitPart(group, limitPath(ref))
+  if (!part) return undefined
+  // The answers of the group holding the part, through any inner groups.
+  let row = answer
+  for (const inner of part.groups) {
+    row = row[inner.id]
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined
+  }
+  if (part.total)
+    return totalAvailable(part.owner) ? total(row, fields(part.owner).map((f) => f.id)) ?? undefined : undefined
+  return row[part.field.id]
 }
 // Fixed lists expose their supplied rows, with enough empty slots to enter the minimum.
 export function startingRecords(q, source) {
@@ -290,9 +340,10 @@ export function startingRecords(q, source) {
 
 // Materialize only current, visible fields. Calculations and immutable source values
 // are reconstructed on the server for every write regardless of client contents.
-export function materialize(q, raw, source, siblings = {}) {
+// `siblings` is the row holding q and `outer` the rows around that one, the nearest first.
+export function materialize(q, raw, source, siblings = {}, outer = []) {
   const original = sourceValue(q, source)
-  if (q.totalOf?.length) return total(siblings, q.totalOf)
+  if (q.totalOf?.length) return total(siblings, q.totalOf, outer)
   if (sourceLocked(q, source)) return original ?? null
   if (q.type === 'records' && q.allowAddRecords === false && raw == null)
     raw = startingRecords(q, source)
@@ -307,7 +358,7 @@ export function materialize(q, raw, source, siblings = {}) {
   if (q.type === 'group') {
     if (Array.isArray(raw))
       return q.allowAddRecords ? raw.map((row) => rowValues(q, row, source)) : raw
-    return rowValues(q, raw, source)
+    return rowValues(q, raw, source, [siblings, ...outer])
   }
   if (q.type === 'records') {
     // Rows supplied by Sai Connect keep their order and their supplied values.
@@ -329,11 +380,11 @@ export function materialize(q, raw, source, siblings = {}) {
   }
   return raw
 }
-function rowValues(q, row, source) {
+function rowValues(q, row, source, outer = []) {
   const values = {}
   for (const f of fields(q)) {
     if (!matches(f.when, values, source)) continue
-    const v = materialize(f, row?.[f.id], source, values)
+    const v = materialize(f, row?.[f.id], source, values, outer)
     if (v !== undefined) values[f.id] = v
   }
   return values
