@@ -85,11 +85,12 @@ function* translationIssues(catalog, dictionaries, languages) {
       .filter((s) => s.active !== false && s.categoryEnabled !== false)
       .map((s) => s.id),
   )
+  // Sai Connect data point labels are not checked: respondents never see them, and
+  // English is shown wherever one has no approved translation.
   for (const item of [
     ...catalog.sections,
     ...catalog.questions.filter((q) => sections.has(q.section)),
     ...(catalog.indicators || []).filter((i) => sections.has(i.section)),
-    ...(catalog.dataPoints || []),
   ]) {
     if (!item.reviewByPhrase) continue
     for (const field of wordingFields(item).filter((f) => f.active)) {

@@ -75,6 +75,22 @@ test('a language’s gaps count each missing phrase and each translation waiting
   assert.equal(missingQuestionTranslation(pending, dictionaries, questionLanguages.filter(({ id }) => id !== 'ta')), undefined)
 })
 
+test('Sai Connect data point wording never holds up publication', () => {
+  const catalog = structuredClone(baseline)
+  catalog.dataPoints = [
+    { id: 'members', path: 'membership.total', label: { en: 'Total members' },
+      reviewByPhrase: { '["label"]': { ta: 'changed', hi: 'draft', te: 'reviewed' } } },
+    { id: 'centre', path: 'unit.centre', label: { en: 'Centre name', ta: 'மையம்' } },
+  ]
+  assert.equal(missingQuestionTranslation(catalog, dictionaries), undefined)
+  for (const locale of ['ta', 'hi', 'te'])
+    assert.deepEqual(languageGaps(catalog, dictionaries, locale), { missing: 0, unapproved: 0 })
+  // Questions are still checked.
+  const item = catalog.questions.find((q) => wordingFields(q).some((f) => f.active))
+  item.reviewByPhrase = { [wordingFields(item).find((f) => f.active).key]: { ta: 'reviewed' } }
+  assert.match(missingQuestionTranslation(catalog, dictionaries), /needs translation approval for .+ in Tamil\.$/)
+})
+
 test('a cycle’s own language list replaces the portal-wide one, and null keeps it', () => {
   const portal = ['en', 'ta', 'hi']
   assert.deepEqual(cycleLanguageIds(null, portal), portal)
