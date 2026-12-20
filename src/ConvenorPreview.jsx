@@ -55,7 +55,7 @@ const links = (catalog) =>
 // The convenor's form on a phone, for a framework edition, draft or published.
 // The phone runs the convenor's screens; this panel chooses the data it starts from.
 // Answers stay in the phone and are never sent or saved.
-export function ConvenorPreview({ catalog, api, edition, startAt, question, canLoad, SampleData }) {
+export function ConvenorPreview({ catalog, api, edition, startAt, question, canLoad, SampleData, level = 'unit' }) {
   const [loaded, setLoaded] = useState(() =>
     canLoad && remembered?.edition === edition ? remembered : null,
   )
@@ -74,6 +74,8 @@ export function ConvenorPreview({ catalog, api, edition, startAt, question, canL
     unit: live ? loaded.unit : previewUnit,
     period: live ? loaded.period : null,
     startAt,
+    // The framework's level: only a Samithi and Bhajan Mandali form shows the guidelines.
+    level,
     // A new run starts the form again. Sample data restarts once its activity lists arrive.
     run: [mode, live ? loaded.stamp : listed.source.data?.activityMasters ? 'sample+lists' : 'sample', run].join('/'),
   }
