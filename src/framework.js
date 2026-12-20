@@ -248,19 +248,53 @@ export function totalAvailable(q) {
   const parts = fields(q)
   return parts.length > 0 && parts.every((f) => ['number', 'decimal'].includes(f.type))
 }
+// A value in a row by code. A code with slashes, such as gents-senior/gents-senior-actual,
+// reads a field of a single-record group in that row, at any depth. Codes never contain
+// a slash, so a plain code reads the row's own field as before.
+function valueAt(values, id) {
+  let value = values
+  for (const step of String(id).split('/')) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+    value = value[step]
+  }
+  return value
+}
 export function total(values, ids) {
-  return ids?.length && ids.every((id) => number(values[id]))
-    ? ids.reduce((s, id) => s + Number(values[id]), 0)
+  const parts = Array.isArray(ids) ? ids.map((id) => valueAt(values, id)) : []
+  return parts.length && parts.every((value) => number(value))
+    ? parts.reduce((s, value) => s + Number(value), 0)
     : null
 }
 // A limit names a response in its own scope by code: an earlier question, or another
 // field of the same group. A code with a slash names part of an earlier question:
 // Q/#answer (its whole answer), Q/<field> (a field of a single-record group) or
-// Q/#total (that group's total). Codes never contain a slash, so the forms cannot clash.
+// Q/#total (that group's total). A field or total inside an inner single-record group
+// adds the inner groups' codes, as in PR-03/gents-youth/gents-youth-actual. Codes never
+// contain a slash, so the forms cannot clash; limitPath gives the steps after the question.
 export function limitReference(id) {
   if (typeof id !== 'string' || !id) return null
   const at = id.indexOf('/')
   return at < 0 ? { id } : { question: id.slice(0, at), part: id.slice(at + 1) }
+}
+export const limitPath = (ref) => (ref?.part ? ref.part.split('/') : [])
+// The part of a single-record group that a limit path names: a field, reached through
+// inner single-record groups, or the total of the last group. `groups` lists the inner
+// groups passed through and `owner` the group holding the part. Null when the path does
+// not fit, such as a step into a list of records.
+export function limitPart(group, path) {
+  let owner = group
+  const groups = []
+  for (const [i, step] of (path || []).entries()) {
+    if (!singleGroup(owner)) return null
+    const last = i === path.length - 1
+    if (step === '#total') return last ? { owner, groups, total: true } : null
+    const field = fields(owner).find((f) => f.id === step)
+    if (!field) return null
+    if (last) return { owner, groups, field }
+    groups.push(field)
+    owner = field
+  }
+  return null
 }
 export const singleGroup = (q) => q?.type === 'group' && q.allowAddRecords !== true
 // `context` holds the form's answers and question definitions. Answers to hidden
@@ -275,9 +309,17 @@ export function limitValue(id, siblings, context) {
   const group = context?.questions?.find((q) => q.id === ref.question)
   if (!singleGroup(group) || !answer || typeof answer !== 'object' || Array.isArray(answer))
     return undefined
-  if (ref.part === '#total')
-    return totalAvailable(group) ? total(answer, fields(group).map((f) => f.id)) ?? undefined : undefined
-  return fields(group).some((f) => f.id === ref.part) ? answer[ref.part] : undefined
+  const part = limitPart(group, limitPath(ref))
+  if (!part) return undefined
+  // The answers of the group holding the part, through any inner groups.
+  let row = answer
+  for (const inner of part.groups) {
+    row = row[inner.id]
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined
+  }
+  if (part.total)
+    return totalAvailable(part.owner) ? total(row, fields(part.owner).map((f) => f.id)) ?? undefined : undefined
+  return row[part.field.id]
 }
 // Fixed lists expose their supplied rows, with enough empty slots to enter the minimum.
 export function startingRecords(q, source) {

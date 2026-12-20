@@ -56,6 +56,7 @@ import {
   sectionTitle,
   visible,
   totalAvailable,
+  singleGroup,
 } from './framework.js'
 import { EditorTabs } from './EditorTabs.jsx'
 import { SidePanel } from './SidePanel.jsx'
@@ -156,7 +157,7 @@ function fieldCodeInUse(parent, id) {
     parent.summaries?.some((summary) => summary.field === id) ||
     parent.initialRows?.some((row) => Object.hasOwn(row, id)) ||
     parent.fields?.some((field) => field.maxField === id || field.maxFields?.includes(id) ||
-      field.totalOf?.includes(id) || references(field.when))
+      field.totalOf?.some((code) => code === id || code?.startsWith?.(id + '/')) || references(field.when))
 }
 const blank = {
   section: { kind: 'pillar' },
@@ -789,17 +790,31 @@ function ValueEditor({
   }
   const numeric = (field) => ['number', 'decimal'].includes(field.type)
   // Limits: answers in the same scope as before, plus fields and totals of earlier
-  // single-record groups and, inside a group, earlier questions' whole answers.
+  // single-record groups, also inside their inner groups, and, inside a group, earlier
+  // questions' whole answers.
   const limitChoices = [
     ...siblings.filter((f) => item.type === 'date' ? f.type === 'date' : numeric(f)),
     ...earlierLimits(item.type, earlier, nested)
       .filter((choice) => nested || choice.field || choice.total)
-      .map(({ id, question, field, total }) => ({
+      .map(({ id, question, field, total, groups = [], group }) => ({
         id,
-        name: displayCode(question) + ' · ' + (field ? title(field.label) || field.id
-          : total ? title(question.totalLabel) || 'Total' : title(question.label) || question.id),
+        name: [displayCode(question), ...groups.map((g) => title(g.label) || g.id),
+          field ? title(field.label) || field.id
+            : total ? title((group || question).totalLabel) || 'Total' : title(question.label) || question.id,
+        ].join(' · '),
       })),
   ]
+  // Fields a total can add: number fields before it and, by path, number fields of the
+  // single-record groups before it, such as the four counts of a membership group.
+  const innerNumbers = (list, prefix = '', names = []) => list.filter(singleGroup).flatMap((g) => {
+    const path = prefix + g.id + '/', trail = [...names, title(g.label) || g.id]
+    const own = (g.fields || []).filter((f) => f.active !== false && f.sourceMode !== 'backend')
+    return [
+      ...own.filter(numeric).map((f) => ({ id: path + f.id, name: [...trail, title(f.label) || f.id].join(' · ') })),
+      ...innerNumbers(own, path, trail),
+    ]
+  })
+  const totalChoices = [...preceding.filter(numeric), ...innerNumbers(preceding)]
   const numberInput = (label, key, bounds, hint) => (
     <Field label={label} hint={hint}>
       <input
@@ -1023,7 +1038,7 @@ function ValueEditor({
                   'Choose the answer that sets the upper limit.')}
                 {ruleFields('Other answer codes that limit the maximum', 'maxFields', limitChoices,
                   'Each available answer sets an upper limit. The lowest limit applies.', true)}
-                {nested && numeric(item) && (!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', preceding.filter(numeric),
+                {nested && numeric(item) && (!linked || item.totalOf?.length > 0) && ruleFields('Answer codes to add together', 'totalOf', totalChoices,
                   'Choose earlier fields to calculate a read-only total. For example, 7 adults and 3 youth give 10. Clear all choices to allow manual entry.', true)}
               </>
             )}
