@@ -695,7 +695,7 @@ export default function App() {
           })}><option value="" disabled>Choose a role</option>{workspace.accessModes.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
         {(page==='viewer' || (page==='report' && workspace?.rights.includes('responses'))) && <SubmissionHistory key={workspace.accessMode} state={workspace} lang={lang} onViewerScope={updateViewerScope}/>}
         {idle && (
-          <NoCycle unit={profile?.samithi} busy={busy}
+          <NoCycle unit={profile?.samithi} busy={busy} lang={lang}
             onCheck={() => run(async () => enter(await api('state', { unit: workspace.selectedUnit })))} />
         )}
         {page === 'cycleReview' && !idle && (a || workspace.cycle) && (
