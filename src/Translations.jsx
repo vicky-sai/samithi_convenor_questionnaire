@@ -245,6 +245,24 @@ export function Translations({
     (total, entry) => total + entry.fields.filter(approvableField).length,
     0,
   )
+  // Draft phrases with wording can be marked reviewed together, one language at a time.
+  // Missing phrases and phrases whose English changed are left for a translator to check.
+  const reviewableField = (f) => f.status === 'draft' && f.text.trim()
+  const reviewable = items.flatMap((entry) =>
+    visibleFields(entry)
+      .filter(reviewableField)
+      .map((f) => ({
+        group: entry.group,
+        itemId: entry.id,
+        key: f.key,
+        // The phrase as shown, so marking still applies after other saves.
+        base: { english: f.english, text: f.text, status: f.status },
+      })),
+  )
+  const allDrafts = (data?.items || []).reduce(
+    (total, entry) => total + entry.fields.filter(reviewableField).length,
+    0,
+  )
   useEffect(() => {
     onEditingChange?.(dirty || busy)
     return () => onEditingChange?.(false)
@@ -373,6 +391,59 @@ export function Translations({
       (dirty ? ' Save or discard your changes first.' : '')
     )
   }
+  function reviewNote() {
+    const phrases = (n) => n + ' draft ' + language.english + (n === 1 ? ' phrase is' : ' phrases are')
+    const hidden = allDrafts - reviewable.length
+    if (!allDrafts) return `No ${language.english} phrases with wording are waiting for review.`
+    if (!reviewable.length)
+      return `${phrases(allDrafts)} hidden by the filter or search. Show Draft or All phrases to mark them reviewed.`
+    return (
+      `${phrases(reviewable.length)} shown and can be marked reviewed together.` +
+      (hidden ? ` ${hidden} more ${hidden === 1 ? 'is' : 'are'} hidden by the filter or search.` : '') +
+      (dirty ? ' Save or discard your changes first.' : '')
+    )
+  }
+  async function reviewAll() {
+    if (!reviewable.length || busy || dirty) return
+    const count = reviewable.length
+    const phrases = count === 1 ? 'phrase' : 'phrases'
+    const confirmed = await ask(
+      `Mark ${count} ${language.english} ${phrases} reviewed?`,
+      `This marks the ${count} draft ${language.english} ${phrases} shown by the current filter and search as reviewed, ready for approval. Mark them only after checking their wording. Missing phrases and phrases whose English changed are left as they are.`,
+      `Mark ${count} reviewed`,
+    )
+    if (!confirmed) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await api('reviewTranslations', {
+        id: frame,
+        editionId,
+        locale,
+        revision: data.revision,
+        phrases: reviewable,
+      })
+      reset()
+      setNotice(
+        `${result.reviewed} ${language.english} ${result.reviewed === 1 ? 'translation' : 'translations'} marked reviewed.`,
+      )
+      setReload((v) => v + 1)
+      await onSaved?.()
+    } catch (e) {
+      if (!e?.stale) return setError(e.message)
+      // Another session saved first. Show its wording and mark nothing.
+      const latest = await api('translationList', { id: frame, locale, editionId }).catch(() => null)
+      if (!latest || latest.revision === data.revision) return setError(e.message)
+      setData(latest)
+      setError(
+        'Another session saved changes to this edition, so nothing was marked reviewed. ' +
+          'The latest wording is shown. Check the draft phrases and mark them again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
   async function approveAll() {
     if (!approvable.length || busy || dirty) return
     const count = approvable.length
@@ -494,6 +565,19 @@ export function Translations({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {editable && data && (
+        <div className="fa-note translation-bulk">
+          <p>{reviewNote()}</p>
+          <button
+            type="button"
+            className="fa-action accent"
+            disabled={!reviewable.length || busy || dirty}
+            onClick={reviewAll}
+          >
+            Mark all drafts reviewed{reviewable.length ? ' · ' + reviewable.length : ''}
+          </button>
+        </div>
+      )}
       {canApprove && data && (
         <div className="fa-note translation-bulk">
           <p>{bulkNote()}</p>

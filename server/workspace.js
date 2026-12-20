@@ -885,6 +885,56 @@ async function manage(p, b, cycle) {
     await write('framework', id, frame, frame.revision)
     return { ok: true, approved: seen.size }
   }
+  // Marks many draft phrases of one language reviewed in a single save. Phrases
+  // without wording, or whose English changed, are left for a translator to check.
+  if (action === 'reviewTranslations') {
+    if (!questionLanguages.some((l) => l.id === b.locale))
+      reject(400, 'Choose a regional language.')
+    if (!canEditTranslations(p, b.locale))
+      reject(403, 'You do not have permission to review translations in this language.')
+    if (!Array.isArray(b.phrases) || !b.phrases.length || b.phrases.length > 10000)
+      reject(400, 'Choose the translations to mark reviewed.')
+    const frame = await loadFrame()
+    if (!frame) reject(404, 'Framework was not found.')
+    // After another session saved this draft, each phrase is marked only when
+    // it still has the wording and status the translator saw.
+    const moved = frame.revision !== b.revision
+    const catalog = frame.draft || frame.inspection || (await versionCatalog(id, frame.published))
+    const packs = await languagePacks(query, b.locale, catalog.translationReleaseId)
+    const fieldsOf = new Map()
+    const seen = new Set()
+    for (const phrase of b.phrases) {
+      const item =
+        translationGroups.includes(phrase?.group) &&
+        catalog[phrase.group]?.find((i) => i.id === phrase.itemId)
+      if (item && !fieldsOf.has(item))
+        fieldsOf.set(item, new Map(wordingFields(item).map((f) => [f.key, f])))
+      const field = item && fieldsOf.get(item).get(phrase.key)
+      if (!field && moved) conflict()
+      if (!field) reject(400, 'Select a phrase to mark reviewed.')
+      if (
+        moved &&
+        !phraseUnchanged(item, field, phrase.base, b.locale, packs[b.locale] || {})
+      )
+        conflict()
+      const ref = JSON.stringify([phrase.group, item.id, field.key])
+      if (seen.has(ref)) reject(400, 'Choose each phrase once.')
+      seen.add(ref)
+      if (phraseStatus(item, field.key, b.locale) !== 'draft')
+        reject(400, 'Only draft translations can be marked reviewed.')
+      const text =
+        field.node[field.prop]?.[b.locale] || packs[b.locale]?.[field.english]
+      if (!text?.trim())
+        reject(400, 'Enter a translation before marking it reviewed.')
+      setPhraseStatus(item, field.key, b.locale, 'reviewed')
+    }
+    frame.draft = catalog
+    frame.audit.push(
+      event(p, action, [id, b.locale, seen.size + ' marked reviewed'].join(' · ')),
+    )
+    await write('framework', id, frame, frame.revision)
+    return { ok: true, reviewed: seen.size }
+  }
   if (action === 'deleteMasterDataPoint') {
     requireRight(p, 'dataPoints')
     const frame = await loadFrame()
@@ -1467,6 +1517,7 @@ const draftEdits = new Set([
   'deleteMasterDataPoint',
   'saveTranslation',
   'approveTranslations',
+  'reviewTranslations',
 ])
 async function manageDraftEdit(p, b) {
   for (let attempt = 1; ; attempt++) {
