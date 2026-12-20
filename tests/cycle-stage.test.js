@@ -1,7 +1,7 @@
 // The stage an assessment cycle card shows, without a database.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cycleStage, formatDay, formatRange, formatWindow } from '../src/data/cycle-stage.js'
+import { cycleStage, formatDay, formatRange, formatWindow, nothingToFill } from '../src/data/cycle-stage.js'
 
 const today = '2027-02-03'
 const level = (total, done = 0, failed = 0, unruled = 0) => ({ total, done, failed, queued: 0, unruled })
@@ -98,4 +98,17 @@ test('a level without rules, and a cycle without submissions', () => {
   assert.deepEqual([empty.label, states(empty)], ['Closed · no submissions', 'done done skipped skipped skipped'])
   const leftOut = cycleStage(closed(level(3, 3, 0, 2), level(3, 3), level(3, 3)), today)
   assert.match(leftOut.next.text, /2 submitted questionnaires were left out for lack of rules/)
+})
+
+test('a convenor with no form is told no questionnaire is active while no cycle accepts submissions', () => {
+  const cycle = (writable, extra) => ({ id: 'c' + Math.random(), writable, ...extra })
+  // No cycle, or only deactivated, closed or out-of-window ones.
+  assert.equal(nothingToFill({ cycle: null, cycles: [] }, null), true)
+  assert.equal(nothingToFill(undefined, null), true)
+  const deactivated = cycle(false, { deactivated: true })
+  assert.equal(nothingToFill({ cycle: deactivated, cycles: [deactivated, cycle(false, { status: 'closed' })] }, null), true)
+  // A cycle accepting submissions elsewhere keeps the chosen cycle's own message.
+  assert.equal(nothingToFill({ cycle: deactivated, cycles: [deactivated, cycle(true)] }, null), false)
+  // A form already started shows its saved responses.
+  assert.equal(nothingToFill({ cycle: deactivated, cycles: [deactivated] }, { id: 1 }), false)
 })
