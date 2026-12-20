@@ -469,6 +469,11 @@ main.convenor-workspace {
   letter-spacing: -0.02em;
   color: #34263c;
 }
+/* Regional scripts use the system font, with room for their marks. */
+.no-cycle h2:not(:lang(en)) {
+  font: 700 clamp(1.4rem, 3vw, 1.8rem)/1.4 'DM Sans', sans-serif;
+  letter-spacing: 0;
+}
 .no-cycle-lead {
   max-width: 34rem;
   margin: 0 auto;

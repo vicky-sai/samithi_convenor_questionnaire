@@ -24,6 +24,7 @@ import { scopeNames } from './data/sai-access.js'
 import { unitProfileConfirmed, unitProfileFields } from './framework.js'
 import { levelOf } from './data/admin-levels.js'
 import { copy } from './copy.js'
+import { noQuestionnaireIn, noQuestionnaireLead } from './data/no-questionnaire.js'
 
 export function Header({ lang, profile, onLogout }) {
   return (
@@ -268,37 +269,33 @@ export function PortalIdentity({ profile, workspace }) {
 // The convenor heading keeps one line: who is signed in, as what, for which unit.
 // The full details are under Form options.
 // Shown to a convenor with no form started while no cycle of theirs accepts submissions:
-// none is open, or each is deactivated, closed or outside its window.
-const nextSteps = [
-  [BellRing, 'You are notified', 'Your State or District office bearers let you know when the questionnaire is open.'],
-  [NotebookPen, 'Share your responses', 'Answer at your own pace. Your progress is saved as you go.'],
-  [CircleCheck, 'Submit', 'Review your answers and submit before the cycle closes.'],
-]
-export function NoCycle({ unit, busy, onCheck }) {
+// none is open, or each is deactivated, closed or outside its window. The wording is in the
+// convenor's language (data/no-questionnaire.js); these are its steps' icons, in order.
+const stepIcons = [BellRing, NotebookPen, CircleCheck]
+export function NoCycle({ unit, busy, onCheck, lang = 'en' }) {
+  const words = noQuestionnaireIn(lang)
   return (
-    <section className="no-cycle" aria-labelledby="no-cycle-title">
+    <section className="no-cycle" aria-labelledby="no-cycle-title" lang={words.lang}>
       <div className="no-cycle-badge" aria-hidden="true"><CalendarClock size={30} /></div>
-      <h2 id="no-cycle-title">No active questionnaire</h2>
-      <p className="no-cycle-lead">
-        No questionnaire is available for self-appraisal for {unit || 'your unit'} right now.
-        Please log in again once you have been notified by your State or District office bearers.
-      </p>
-      <ol className="no-cycle-steps" aria-label="What happens next">
-        {nextSteps.map(([Icon, title, text]) => (
-          <li key={title}>
+      <h2 id="no-cycle-title">{words.title}</h2>
+      <p className="no-cycle-lead">{noQuestionnaireLead(words, unit)}</p>
+      <ol className="no-cycle-steps" aria-label={words.next}>
+        {words.steps.map(([title, text], i) => {
+          const Icon = stepIcons[i]
+          return <li key={i}>
             <span aria-hidden="true"><Icon size={18} /></span>
             <div>
               <strong>{title}</strong>
               <small>{text}</small>
             </div>
           </li>
-        ))}
+        })}
       </ol>
       <div className="no-cycle-actions">
         <button type="button" className="primary" disabled={busy} onClick={onCheck}>
-          <RefreshCw size={16} aria-hidden="true" /> Check again
+          <RefreshCw size={16} aria-hidden="true" /> {words.check}
         </button>
-        <p>Expected a questionnaire to be open? Please contact your District or State office bearers.</p>
+        <p>{words.contact}</p>
       </div>
     </section>
   )
