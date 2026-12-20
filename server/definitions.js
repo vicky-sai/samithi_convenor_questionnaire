@@ -4,7 +4,7 @@ import {calculationError} from '../src/data/record-calculation.js'
 import {configuredEvidenceInputs, ruleError} from '../src/data/question-assessment.js'
 import { displayCode, indicatorNumber, questionId } from '../src/data/definition-codes.js'
 import { validateCatalogLanguages } from './question-languages.js'
-import { limitReference, options, validDate } from '../src/framework.js'
+import { limitPart, limitReference, options, validDate } from '../src/framework.js'
 import { earlierLimitError } from '../src/data/answer-limits.js'
 import { catalogWithout, targetUses, usesSentence } from '../src/data/dependencies.js'
 export const validId = (id) =>
@@ -168,6 +168,17 @@ export function validateCatalog(c, old, publish = false, removable = new Set()) 
         if (!ref || !(q.type === 'date' ? ref.type === 'date' : ['number', 'decimal'].includes(q.type) &&
           ['number', 'decimal'].includes(ref.type))) fail('Choose a compatible limiting response for ' + q.id + '.')
       }
+    }
+    // A total can add a number field of an inner single-record group beside it, by its path
+    // (group/field). Plain codes are the fields beside it, as before.
+    for (const code of Array.isArray(q.totalOf) ? q.totalOf : []) {
+      if (typeof code !== 'string' || !code.includes('/')) continue
+      const [first, ...rest] = code.split('/')
+      const group = siblings.find((f) => f.id === first && f.id !== q.id)
+      const part = group && limitPart(group, rest)
+      if (!part?.field || !['number', 'decimal'].includes(part.field.type))
+        fail('Choose fields to add together for ' + q.id + '. ' + code.split('/').join(' · ') +
+          ' is not a number field of a group beside it.')
     }
     if (q.source && !validSourcePath(q.source))
       fail('Invalid source mapping path.')

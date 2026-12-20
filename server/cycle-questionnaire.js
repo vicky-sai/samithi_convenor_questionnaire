@@ -8,7 +8,7 @@ import {
   indicatorTextSettings,
   cycleSettings,
 } from '../src/data/cycle-questionnaire.js'
-import { fields, limitReference, options } from '../src/framework.js'
+import { fields, limitPart, limitPath, limitReference, options } from '../src/framework.js'
 
 function invalid(message) {
   throw Object.assign(Error(message), { status: 400 })
@@ -149,7 +149,10 @@ export function validateCycleQuestions(master, rules, opening) {
     if (!ref?.question) return siblings.has(id)
     const question = included.get(ref.question)
     if (!question) return false
-    return ['#answer', '#total'].includes(ref.part) || fields(question).some((f) => f.id === ref.part)
+    if (['#answer', '#total'].includes(ref.part) || fields(question).some((f) => f.id === ref.part)) return true
+    // A field or total inside an inner group, by its path.
+    const path = limitPath(ref)
+    return path.length > 1 && Boolean(limitPart(question, path))
   }
   function check(field, siblings, owner) {
     if ([field.maxField, ...(field.maxFields || [])].some(id => id && !limitIncluded(id, siblings)))

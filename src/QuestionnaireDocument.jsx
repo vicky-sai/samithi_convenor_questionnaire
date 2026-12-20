@@ -215,7 +215,20 @@ function recordNotes(item, context) {
 function Answer({ item, context, own = [], nested = false }) {
   const { L } = context
   if (item.totalOf?.length) {
+    // A code such as gents-senior/gents-senior-actual names a field of a group beside it.
+    const inner = (id) => {
+      const names = []
+      let list = own, found = null
+      for (const step of id.split('/')) {
+        found = list.find((f) => f.id === step)
+        if (!found) return null
+        names.push(L(found.label) || found.id)
+        list = found.fields || []
+      }
+      return names.join(' · ')
+    }
     const names = item.totalOf.map((id) => {
+      if (String(id).includes('/')) return inner(id) || id
       const part = own.find((f) => f.id === id) || context.questions.find((q) => q.id === id)
       return part ? (own.includes(part) ? L(part.label) : displayCode(part)) : id
     })

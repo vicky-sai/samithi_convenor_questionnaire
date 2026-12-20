@@ -88,17 +88,27 @@ export function targetUses(target, scan, before, after = catalogWithout(before, 
 
   if (!choice) {
     // Limits and totals. Fields name the fields beside them by code; a question names an
-    // earlier question by code, or part of it with a slash (Q/#answer, Q/<field>, Q/#total).
+    // earlier question by code, or part of it with a slash (Q/#answer, Q/<field>, Q/#total,
+    // and Q/<group>/<field> inside inner groups). A total also adds fields of inner groups
+    // beside it by path (<group>/<field>).
     const own = (item) => [item.maxField, ...(item.maxFields || []), ...(item.totalOf || [])]
     if (parent)
       for (const other of neighbours)
         if (other.id !== itemId && own(other).includes(itemId))
           add(`the limits of ${inOwner(other)}`, 'limit', openQuestion(owner))
+    const reaches = (code, at) => typeof code === 'string' && (code === at || code.startsWith(at + '/'))
+    for (let depth = path.length - 1; depth >= 0; depth--) {
+      const relative = path.slice(depth).join('/')
+      for (const other of list(at(scan, q, path.slice(0, depth))?.fields))
+        if (other.id !== path[depth] && Array.isArray(other.totalOf) &&
+            other.totalOf.some((code) => code.includes?.('/') && reaches(code, relative)))
+          add(`the limits of ${inOwner(other)}`, 'limit', openQuestion(owner))
+    }
     for (const other of questions) {
       if (other.id === q) continue
       const named = path.length === 0
         ? own(other).includes(q) || limitCodes(other).some((code) => limitReference(code)?.question === q)
-        : path.length === 1 && limitCodes(other).includes(q + '/' + itemId)
+        : limitCodes(other).some((code) => reaches(code, q + '/' + path.join('/')))
       if (named) add(`the limits of ${displayCode(other)}`, 'limit', openQuestion(other))
     }
   }
