@@ -12,6 +12,7 @@ import { cycleGradationIssues, cycleGradationView, gradationView, publishIssues,
 import { savePublishedAssessment } from './published-assessment.js'
 import { applyTranslationFixes, translationFixes } from './translation-fixes.js'
 import { addCycleOption, cycleOptions } from './cycle-options.js'
+import { changeCycleLimits, cycleLimits } from './cycle-limits.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1902,6 +1903,20 @@ export async function workspace(p, b) {
   if (b.action === 'addCycleOption') {
     requireRight(p, 'publish')
     return addCycleOption(b, p.phone)
+  }
+  // Changed answer limits go into the cycle's published version and its framework's drafts.
+  // Clearing the answers they refuse, or reopening submissions with them, also needs the
+  // reopening permission.
+  if (b.action === 'cycleLimits') {
+    requireRight(p, 'publish')
+    return cycleLimits(b)
+  }
+  if (b.action === 'changeCycleLimits') {
+    requireRight(p, 'publish')
+    return changeCycleLimits(b, p.phone, {
+      authorise: (needs) => requireAll(p, needs),
+      reopen: (f, reason) => reopenSubmission(f, p, reason),
+    })
   }
   const cycleActions = [
     'state',

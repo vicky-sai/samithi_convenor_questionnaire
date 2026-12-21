@@ -11,6 +11,7 @@ import {
   issue,
   label,
   limitValue,
+  listedRecord,
   matches,
   materialize,
   options,
@@ -298,11 +299,8 @@ export function FieldEditor({ q, value, change, source, lang = 'en', siblings = 
               {records.map((row, i) => {
                 if (repeating && i !== rowIndex) return null
                 if (pagedRecords && i !== recordIndex) return null
-                const locked =
-                  q.fixedRowsBy &&
-                  q.initialRows?.some(
-                    (r) => r[q.fixedRowsBy] === row[q.fixedRowsBy],
-                  )
+                // A listed record keeps its listed value and cannot be removed.
+                const locked = listedRecord(q, records, i)
                 const supplied = suppliedFields(q, source, i)
                 const lockedFields = new Set([locked && q.fixedRowsBy, ...supplied].filter(Boolean))
                 const headline = fields(q).find((f) => present(row[f.id]))

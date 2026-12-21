@@ -212,6 +212,7 @@ export function CycleCard({ cycle: c, card, scoped, frameworks, today, can, busy
     can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add questions from draft', onClick: on.add, disabled: busy },
     can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Apply translation fixes from draft', onClick: on.fixes, disabled: busy },
     can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Add an answer option', onClick: on.option, disabled: busy },
+    can.publish && c.id !== 'initial' && open && !deactivated && { label: 'Change answer limits', onClick: on.limits, disabled: busy },
     // Final grades go back to draft with a reason; pillar grades take the overall grades with them.
     can.run && !deactivated && c.finality?.pillar.finalisedAt && { label: 'Reopen pillar grades', onClick: () => on.reopen('PILLAR'), disabled: busy || runBlocked },
     can.run && !deactivated && c.finality?.overall.finalisedAt && { label: 'Reopen overall grades', onClick: () => on.reopen('OVERALL'), disabled: busy || runBlocked },

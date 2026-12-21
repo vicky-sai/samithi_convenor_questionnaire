@@ -329,6 +329,16 @@ export function limitValue(id, siblings, context) {
     return totalAvailable(part.owner) ? total(row, fields(part.owner).map((f) => f.id)) ?? undefined : undefined
   return row[part.field.id]
 }
+// Whether a record is one of the listed records of a list with fixed rows: the first record
+// holding a listed value. A record added later with the same value is not, so it stays
+// editable and removable, and the duplicate can be corrected.
+export function listedRecord(q, records, index) {
+  const key = q?.fixedRowsBy
+  if (!key || !Array.isArray(records)) return false
+  const value = records[index]?.[key]
+  return Boolean(q.initialRows?.some((r) => r[key] === value)) &&
+    records.findIndex((r) => r?.[key] === value) === index
+}
 // Fixed lists expose their supplied rows, with enough empty slots to enter the minimum.
 export function startingRecords(q, source) {
   const original = q.sourceMode !== 'manual' && q.sourceMode !== 'parallel' && sourceValue(q, source)
