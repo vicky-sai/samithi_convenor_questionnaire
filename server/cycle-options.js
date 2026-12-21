@@ -142,9 +142,13 @@ export function commonTargets(catalogs) {
 }
 
 // The cycle, the chosen categories with their names and versions, each distinct version once
-// with its catalogue, and the working drafts of the versions' frameworks.
-async function load(q, b, lock) {
-  const c = await cycleVersion(q, { ...b, category: null }, lock, purpose)
+// with its catalogue, and the working drafts of the versions' frameworks. `why` explains
+// a refusal when the cycle is not in progress. Changing answer limits uses it too.
+export async function cycleVersions(q, b, lock, why = purpose) {
+  return load(q, b, lock, why)
+}
+async function load(q, b, lock, why = purpose) {
+  const c = await cycleVersion(q, { ...b, category: null }, lock, why)
   const named = requestedCategories(b)
   const codes = named.length ? named : c.bindings.map((x) => x.category)
   const chosen = codes.map((code) => {
