@@ -18,6 +18,7 @@ import {
   missingQuestionTranslation,
 } from '../server/question-languages.js'
 import { selectionInstruction } from '../src/data/selection-instruction.js'
+import { limitSettings } from '../src/data/limit-settings.js'
 import { label } from '../src/framework.js'
 import { operatorCode } from '../server/access.js'
 import { validateCatalog } from '../server/definitions.js'
@@ -3473,6 +3474,86 @@ test('an in-progress cycle takes a new answer option into its version and the fr
     assert.equal(off, code !== id || category !== 'samithi', code + ' ' + category)
   const history = (await admin('state', { cycleId: id })).body.audit || []
   assert.ok(history.some((e) => e.action === 'addCycleOption'))
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
+test('an in-progress cycle changes answer limits in its version and the framework’s drafts, clearing the answers they refuse', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const { get, put } = await import('../server/store.js')
+  const { newForm } = await import('../server/fixtures.js')
+  const year = pastYear + 19
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Answer limits', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3912])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  // The convenor submits a year no other test gives, so only this questionnaire is outside the new maximum.
+  const question = 'PR-ESTABLISHED'
+  const form = await get('form', '9000000103:' + id)
+  const completed = newForm({ ...form.unit }, 1, baseline, true, form.source)
+  const answers = { ...completed.answers, [question]: 2999 }
+  assert.equal(await put('form', form.id, { ...form, answers, confirmations: completed.confirmations }, form.revision), true)
+  assert.equal((await convenor('submit', { cycleId: id, revision: form.revision + 1 })).statusCode, 200)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Limit copies' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const draftQuestion = async () => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    return body.frameworks.find((f) => f.id === 'samithi').draft.questions.find((x) => x.id === question)
+  }
+  assert.equal((await convenor('cycleLimits', { cycleId: id })).statusCode, 403)
+  const offer = await admin('cycleLimits', { cycleId: id })
+  assert.equal(offer.statusCode, 200, offer.body.error)
+  assert.ok(offer.body.targets.some((x) => x.question === question && !x.path.length && x.type === 'number'))
+  assert.ok(offer.body.drafts.includes('Limit copies'))
+  const { detail } = (await admin('cycleLimits', { cycleId: id, question })).body
+  assert.deepEqual(detail.settings, limitSettings(before.questions.find((q) => q.id === question)))
+  const change = (fields) => admin('changeCycleLimits', { cycleId: id, revision: offer.body.revision, question, path: [], ...fields })
+  assert.equal((await change({ settings: { label: 'x' } })).statusCode, 400)
+  assert.equal((await change({ settings: { min: 5, max: 2 } })).statusCode, 400)
+  assert.equal((await change({ settings: { minDate: '2020-01-01' } })).statusCode, 400)
+  assert.equal((await change({ revision: offer.body.revision - 1, settings: { max: 2998 } })).statusCode, 409)
+  const asked = await change({ settings: { max: 2998 } })
+  assert.equal(asked.statusCode, 409)
+  assert.equal(asked.body.confirmRequired, true)
+  assert.match(asked.body.error, /Answer limits: 1 submitted questionnaire has an answer to PR-ESTABLISHED that the new limits do not accept/)
+  assert.match(asked.body.error, /copied into these working drafts: [^.]*Limit copies/)
+  // Nothing is saved until it is confirmed.
+  assert.deepEqual((await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog, before)
+  const done = await change({ settings: { max: 2998 }, confirm: true })
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.deepEqual(done.body.versions, [1])
+  assert.deepEqual(done.body.cycles.find((x) => x.name === 'Answer limits'), { name: 'Answer limits', cleared: 1, reopened: 1 })
+  assert.equal(done.body.cycles.reduce((n, x) => n + x.cleared, 0), 1)
+  assert.deepEqual(done.body.drafts.find((d) => d.name === 'Limit copies'), { name: 'Limit copies', action: 'copy', reason: '' })
+  // The version has the new maximum; nothing else in it changed.
+  const after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  assert.equal(after.questions.find((q) => q.id === question).max, 2998)
+  assert.deepEqual({ ...after.questions.find((q) => q.id === question), max: undefined }, { ...before.questions.find((q) => q.id === question), max: undefined })
+  for (const q of before.questions)
+    if (q.id !== question) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  // The submitted questionnaire is reopened with the answer cleared; the submission keeps it.
+  const record = await get('form', '9000000103:' + id)
+  assert.equal(record.has_submitted, false)
+  assert.ok([undefined, null, ''].includes(record.answers[question]))
+  assert.equal(record.history.at(-1).answers[question], 2999)
+  assert.equal((await draftQuestion()).max, 2998)
+  // Back to the published limits: a looser limit refuses nothing, so nothing is cleared.
+  const next = (await admin('cycleLimits', { cycleId: id })).body
+  const restored = await change({ revision: next.revision, settings: { max: null }, confirm: true })
+  assert.equal(restored.statusCode, 200, restored.body.error)
+  assert.equal(restored.body.cycles.reduce((n, x) => n + x.cleared, 0), 0)
+  assert.deepEqual((await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog, before)
+  assert.equal((await draftQuestion()).max, undefined)
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'changeCycleLimits'))
   const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
   assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
 })

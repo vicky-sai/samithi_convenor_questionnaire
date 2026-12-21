@@ -23,6 +23,7 @@ import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
 import { CycleTranslationFixes } from './CycleTranslationFixes.jsx'
 import { CycleOptionAdd } from './CycleOptionAdd.jsx'
+import { CycleLimits } from './CycleLimits.jsx'
 import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
 
@@ -65,6 +66,7 @@ export function CycleAdmin({
   const [adding, setAdding] = useState(null)
   const [fixing, setFixing] = useState(null)
   const [optioning, setOptioning] = useState(null)
+  const [limiting, setLimiting] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
   const ask = useConfirmation()
@@ -814,6 +816,10 @@ export function CycleAdmin({
                 setMessage('')
                 setOptioning(c)
               },
+              limits: () => {
+                setMessage('')
+                setLimiting(c)
+              },
               toggleActive: () => setActive(c),
             }}
           />
@@ -919,6 +925,28 @@ export function CycleAdmin({
               (drafts.length ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
               (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
             setOptioning(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {limiting && (
+        <CycleLimits cycle={limiting} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + limiting.id)?.focus()
+            setLimiting(null)
+          }}
+          onDone={async ({ question, field, versions, cycles: changedCycles, drafts }) => {
+            const cleared = changedCycles.reduce((n, x) => n + x.cleared, 0)
+            const reopened = changedCycles.reduce((n, x) => n + x.reopened, 0)
+            const copied = drafts.filter((d) => d.action === 'copy').length
+            const skipped = drafts.filter((d) => d.action === 'skip').map((d) => d.name)
+            setMessage(limiting.name + ' · Answer limits of ' + question + (field ? ' › ' + field : '') + ' changed in version ' +
+              versions.join(' and ') + '.' +
+              (cleared ? ' ' + cleared + (cleared === 1 ? ' answer' : ' answers') + ' cleared' +
+                (reopened ? ' and ' + reopened + (reopened === 1 ? ' submission' : ' submissions') + ' reopened' : '') + '.'
+                : ' No answer needed clearing.') +
+              (copied ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
+              (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
+            setLimiting(null)
             await refresh().catch(() => {})
           }} />
       )}
