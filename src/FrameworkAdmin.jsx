@@ -94,6 +94,7 @@ const actionNames = {
   savePublishedAssessment: 'Changed assessment settings in a published version',
   applyTranslationFixes: 'Applied translation fixes to a published version',
   addCycleOption: 'Added an answer option to a published version',
+  reorderCycleOptions: 'Reordered answer options in a published version',
   changeCycleLimits: 'Changed answer limits in a published version',
 }
 const IndicatorPreview = React.lazy(() => import('./IndicatorPreview.jsx'))

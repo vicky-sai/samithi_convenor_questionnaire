@@ -230,3 +230,13 @@ The new limits are checked as saving a draft checks them, with publishing's chec
 ## A record added with a listed value stays editable
 
 December 2026. In a list with fixed rows, such as the continuing service centres, every record whose value matched a listed one was treated as that listed record: the value became read-only and **Remove record** was hidden. A convenor who added a record and chose a centre type already listed could then neither change it nor remove it, and the list refused the duplicate ("Each listed entry must be unique."), so the form could not move on. Now only the first record holding a listed value is that listed record; a record added later with the same value stays editable and removable. Validation is unchanged: duplicates are still refused, and every listed record must remain. No database change is needed.
+
+## Reordering answer options on an in-progress cycle
+
+Approved December 2026; like adding an option and changing answer limits, it relaxes the rule that published versions never change, here for the order of a question's answer options. The order could reach an in-progress cycle only through a new version, which the cycle cannot move to. A publisher can now choose **Reorder answer options** on the cycle and set a new order for one question, or one part of a record or group, at a time.
+
+- The order changes in the published version the cycle uses, in place: only the options' display order is written. Samithi and Bhajan Mandali are changed together, both ticked by default, as when adding an option. Every cycle using the version shows the new order, and the confirmation names them.
+- Answers are stored by option code, never by position, so answers already given, submissions, reports, exports and fulfilment rules do not change, and nothing is cleared or reopened.
+- The new order is copied into every working draft of the framework that still has the published options in their old order. A draft with other options or its own order keeps it, and one without the question or with a Sai Connect list is skipped; the portal names them.
+
+The request must list each of the version's options exactly once, so an option added meanwhile in another session is not lost. The first request only reports, without locks; the saved order is read back before the change is committed. Audited against the framework and the cycle. The order is stored in the existing display order of each option's row, so no database change is needed.
