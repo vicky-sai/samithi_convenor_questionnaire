@@ -3478,6 +3478,70 @@ test('an in-progress cycle takes a new answer option into its version and the fr
   assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
 })
 
+test('an in-progress cycle reorders a question’s answer options in its version and the framework’s drafts', async (t) => {
+  await mockParticipatingUnits(t)
+  const admin = await login('9000000109', true)
+  const convenor = await login('9000000103')
+  const year = pastYear + 20
+  const created = await admin('saveCycle', {
+    cycle: { name: 'Answer order', dateFrom: year + '-05-01', dateTo: year + '-05-31', opensOn: null, closesOn: null, status: 'draft', bindings: { samithi: 1, 'bhajan-mandali': 1 } },
+  })
+  assert.equal(created.statusCode, 200, created.body.error)
+  const id = created.body.id
+  const ready = await confirmedCoverage(admin, id, [3913, 3914])
+  assert.equal((await admin('openCycle', { cycleId: id, revision: ready.cycle.revision })).statusCode, 200)
+  const before = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const live = (await admin('masterVersions')).body.versions.find((v) => v.status === 'PUBLISHED')
+  const made = await admin('manageMasterDraft', { mode: 'create', sourceId: live.id, sourceRevision: live.revision, name: 'Order copies' })
+  assert.equal(made.statusCode, 200, made.body.error)
+  const editionId = made.body.editionId
+  const draftQuestion = async (qid) => {
+    const { body } = await admin('state', { masterWorkspace: true, editionId })
+    return body.frameworks.find((f) => f.id === 'samithi').draft.questions.find((x) => x.id === qid)
+  }
+  const offer = (await admin('cycleOptions', { cycleId: id })).body
+  const target = offer.targets.find((x) => !x.path.length && x.options.length > 2)
+  assert.ok(target)
+  const old = target.options.map((o) => o.id)
+  const order = [...old].reverse()
+  assert.equal((await convenor('reorderCycleOptions', { cycleId: id, revision: offer.revision, question: target.question, order })).statusCode, 403)
+  const reorder = (fields) => admin('reorderCycleOptions', { cycleId: id, revision: offer.revision, question: target.question, path: [], order, ...fields })
+  assert.equal((await reorder({ order: order.slice(1) })).statusCode, 409)
+  assert.equal((await reorder({ order: [...order, order[0]] })).statusCode, 400)
+  assert.equal((await reorder({ order: old })).statusCode, 400)
+  assert.equal((await reorder({ revision: offer.revision - 1 })).statusCode, 409)
+  const asked = await reorder({})
+  assert.equal(asked.statusCode, 409)
+  assert.equal(asked.body.confirmRequired, true)
+  assert.match(asked.body.error, /Only the order respondents see changes/)
+  assert.match(asked.body.error, /copied into these working drafts: [^.]*Order copies/)
+  // Nothing is saved until it is confirmed.
+  assert.deepEqual((await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog, before)
+  const done = await reorder({ confirm: true })
+  assert.equal(done.statusCode, 200, done.body.error)
+  assert.deepEqual(done.body.versions, [1])
+  assert.deepEqual(done.body.order, order)
+  assert.deepEqual(done.body.drafts.find((d) => d.name === 'Order copies'), { name: 'Order copies', action: 'copy', reason: '' })
+  // The version shows the options in the new order; nothing else changed.
+  const after = (await admin('cycleMaster', { id: 'samithi', version: 1 })).body.catalog
+  const options = after.questions.find((q) => q.id === target.question).options
+  assert.deepEqual(options.map((o) => o.id), order)
+  const unchanged = before.questions.find((q) => q.id === target.question).options
+  for (const o of options) assert.deepEqual(o, unchanged.find((x) => x.id === o.id), o.id)
+  for (const q of before.questions)
+    if (q.id !== target.question) assert.deepEqual(after.questions.find((x) => x.id === q.id), q, q.id)
+  assert.deepEqual((await draftQuestion(target.question)).options.map((o) => o.id), order)
+  // The same order again is refused, and the cycle's history has the change.
+  const next = (await admin('cycleOptions', { cycleId: id })).body
+  assert.equal((await reorder({ revision: next.revision, confirm: true })).statusCode, 400)
+  const history = (await admin('state', { cycleId: id })).body.audit || []
+  assert.ok(history.some((e) => e.action === 'reorderCycleOptions'))
+  // Put the published order back, for the other tests.
+  assert.equal((await reorder({ revision: next.revision, order: old, confirm: true })).statusCode, 200)
+  const edition = (await admin('masterVersions')).body.versions.find((v) => v.id === editionId)
+  assert.equal((await admin('manageMasterDraft', { mode: 'discard', sourceId: editionId, sourceRevision: edition.revision })).statusCode, 200)
+})
+
 test('an in-progress cycle changes answer limits in its version and the framework’s drafts, clearing the answers they refuse', async (t) => {
   await mockParticipatingUnits(t)
   const admin = await login('9000000109', true)
