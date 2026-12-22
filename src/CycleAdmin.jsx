@@ -23,6 +23,7 @@ import { SidePanel } from './SidePanel.jsx'
 import { CycleDraftAdditions } from './CycleDraftAdditions.jsx'
 import { CycleTranslationFixes } from './CycleTranslationFixes.jsx'
 import { CycleOptionAdd } from './CycleOptionAdd.jsx'
+import { CycleOptionOrder } from './CycleOptionOrder.jsx'
 import { CycleLimits } from './CycleLimits.jsx'
 import { CycleLanguages } from './CycleLanguages.jsx'
 import { adminLevels, levelLabel, levelMaster, levelNoun } from './data/admin-levels.js'
@@ -66,6 +67,7 @@ export function CycleAdmin({
   const [adding, setAdding] = useState(null)
   const [fixing, setFixing] = useState(null)
   const [optioning, setOptioning] = useState(null)
+  const [ordering, setOrdering] = useState(null)
   const [limiting, setLimiting] = useState(null)
   const [reopening, setReopening] = useState(null)
   const [step,setStep] = useState(0)
@@ -816,6 +818,10 @@ export function CycleAdmin({
                 setMessage('')
                 setOptioning(c)
               },
+              order: () => {
+                setMessage('')
+                setOrdering(c)
+              },
               limits: () => {
                 setMessage('')
                 setLimiting(c)
@@ -925,6 +931,23 @@ export function CycleAdmin({
               (drafts.length ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
               (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
             setOptioning(null)
+            await refresh().catch(() => {})
+          }} />
+      )}
+      {ordering && (
+        <CycleOptionOrder cycle={ordering} frameworks={frameworks} api={api} refresh={refresh}
+          onClose={() => {
+            document.getElementById('cycle-more-' + ordering.id)?.focus()
+            setOrdering(null)
+          }}
+          onDone={async ({ question, field, versions, drafts }) => {
+            const copied = drafts.filter((d) => d.action === 'copy').length
+            const skipped = drafts.filter((d) => d.action === 'skip').map((d) => d.name)
+            setMessage(ordering.name + ' · Answer options of ' + question + (field ? ' › ' + field : '') + ' reordered in version ' +
+              versions.join(' and ') + '.' +
+              (copied ? ' Copied into ' + copied + (copied === 1 ? ' working draft' : ' working drafts') + '.' : '') +
+              (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''))
+            setOrdering(null)
             await refresh().catch(() => {})
           }} />
       )}

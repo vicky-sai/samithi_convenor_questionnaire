@@ -13,6 +13,7 @@ import { savePublishedAssessment } from './published-assessment.js'
 import { applyTranslationFixes, translationFixes } from './translation-fixes.js'
 import { addCycleOption, cycleOptions } from './cycle-options.js'
 import { changeCycleLimits, cycleLimits } from './cycle-limits.js'
+import { reorderCycleOptions } from './cycle-option-order.js'
 import { masterFrameworkId } from '../src/data/cycle-questionnaire.js'
 import { applyCycleQuestions } from './cycle-questionnaire.js'
 import { deleteProfilePoint } from './sai-connect-catalog.js'
@@ -1903,6 +1904,12 @@ export async function workspace(p, b) {
   if (b.action === 'addCycleOption') {
     requireRight(p, 'publish')
     return addCycleOption(b, p.phone)
+  }
+  // A new order of a question's answer options goes into the cycle's published version and
+  // its framework's drafts. The panel lists the questions with cycleOptions.
+  if (b.action === 'reorderCycleOptions') {
+    requireRight(p, 'publish')
+    return reorderCycleOptions(b, p.phone)
   }
   // Changed answer limits go into the cycle's published version and its framework's drafts.
   // Clearing the answers they refuse, or reopening submissions with them, also needs the
