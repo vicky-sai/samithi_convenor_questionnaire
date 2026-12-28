@@ -55,8 +55,10 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
     )
     const history = []
     for (const r of revisions) {
+      // Only the question's id is needed from its definition; the whole definition would be
+      // sent for every answer of every revision on each request.
       const values = await q(
-        `SELECT d.definition,m.code,r.value_json,r.state,r.provenance FROM response r
+        `SELECT JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')) AS questionId,m.code,r.value_json,r.state,r.provenance FROM response r
         JOIN master_entity m ON m.id=r.field_id JOIN version_definition d ON d.entity_id=m.id
         WHERE r.revision_id=? AND d.version_id=?`,
         [r.id, f.version_id],
@@ -64,7 +66,7 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
       const answers = {},
         edits = {}
       for (const v of values) {
-        const key = json(v.definition).id || v.code
+        const key = v.questionId || v.code
         answers[key] = v.state==='UNKNOWN' ? {unknown:true} : v.state==='NOT_APPLICABLE' ? {notApplicable:true} : json(v.value_json)
         if (v.provenance) edits[key] = json(v.provenance)
       }
