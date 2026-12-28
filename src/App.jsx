@@ -104,10 +104,14 @@ export default function App() {
     })
     return state.assessment && state.assessment.id === savedAssessment?.id ? state.assessment : null
   }
-  const { view: a, enqueue, pending: savingAnswers, problem: failure, retry, leaveOut, reloadPage } =
+  const { view: a, enqueue, sendNow, pending: savingAnswers, problem: failure, retry, leaveOut, reloadPage } =
     useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment, latestForm)
   const submitted = a?.has_submitted ? {record:a, catalog:workspace.catalog} : workspace?.previousSubmission
   const dirty = savingAnswers || invalidEdit
+  // Another page or panel opened: send the answer waiting on the form.
+  useEffect(() => {
+    sendNow()
+  }, [page, modal])
   useEffect(() => {
     if (failure) setModal((current) => current === 'submit' ? '' : current)
   }, [failure])
@@ -733,6 +737,7 @@ export default function App() {
               {...{ a, lang, t, busy }}
               onProfile={() => go('details')}
               enqueue={enqueue}
+              onMove={sendNow}
               saveFailed={!!failure}
               onSubmit={() => setModal('submit')}
               earlier={workspace.previousCycle}

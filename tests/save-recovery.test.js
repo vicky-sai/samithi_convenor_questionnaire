@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  NOTICE_AFTER, REBASE_LIMIT, UNSAVED_DAYS, readUnsaved, retryDelay, saveStep, unsavedKey, writeUnsaved,
+  HOLD_MS, NOTICE_AFTER, REBASE_LIMIT, UNSAVED_DAYS, dueNow, holdFor, readUnsaved, retryDelay, saveStep, unsavedKey, writeUnsaved,
 } from '../src/save-recovery.js'
 
 const failure = (status, extra = {}) => Object.assign(Error('x'), { status, ...extra })
@@ -76,4 +76,24 @@ test('a device that refuses storage still lets the page save', () => {
   assert.doesNotThrow(() => writeUnsaved(broken, 'k', [{ action: 'answer', id: 'A', value: 1 }]))
   assert.doesNotThrow(() => writeUnsaved(broken, 'k', []))
   assert.deepEqual(readUnsaved(broken, 'k'), [])
+})
+
+test('an answer waits for the respondent to move on; other actions are sent at once', () => {
+  assert.equal(holdFor('answer'), HOLD_MS)
+  assert.ok(HOLD_MS >= 2000 && HOLD_MS <= 10000, 'long enough to merge taps, short enough to bound a device switch')
+  for (const action of ['confirm', 'skip', 'clear', 'submit']) assert.equal(holdFor(action), 0)
+})
+
+test('moving on makes every waiting answer due, but leaves the one being sent alone', () => {
+  const now = 1000
+  const sent = { action: 'answer', id: 'A', value: 1, due: now + 4000 }
+  const waiting = { action: 'answer', id: 'B', value: 2, due: now + 5000 }
+  const due = { action: 'skip', id: 'C', due: now - 10 }
+  const after = dueNow([sent, waiting, due], now, sent)
+  assert.equal(after[0], sent, 'the entry in flight keeps its identity, so it is removed once saved')
+  assert.deepEqual(after[1], { ...waiting, due: now })
+  assert.equal(after[2], due)
+  const settled = [due]
+  assert.equal(dueNow(settled, now), settled, 'nothing waiting: the same queue, no new render')
+  assert.equal(dueNow([], now).length, 0)
 })

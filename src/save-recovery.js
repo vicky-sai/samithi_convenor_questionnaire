@@ -11,6 +11,20 @@ export const REBASE_LIMIT = 3
 // Unsaved answers older than this are not restored.
 export const UNSAVED_DAYS = 30
 
+// An answer is sent when the respondent moves on: to another question, record or part of the
+// card, a panel or page, anywhere outside the card, or away from the page. Until then it waits
+// this long after the last change, so taps and typing on one question make one save instead of
+// one each. It is kept on the device from the first change either way.
+export const HOLD_MS = 5000
+export const holdFor = (action) => (action === 'answer' ? HOLD_MS : 0)
+
+// Every waiting answer made due now, except the one being sent. The same queue comes back when
+// nothing was waiting, so the page does not render again.
+export function dueNow(queue, now = Date.now(), inFlight = null) {
+  const waiting = (e) => e !== inFlight && e.due > now
+  return queue.some(waiting) ? queue.map((e) => (waiting(e) ? { ...e, due: now } : e)) : queue
+}
+
 // 1, 2, 4, 8, 16, then every 30 seconds.
 export const retryDelay = (attempt) => Math.min(30000, 1000 * 2 ** Math.max(0, attempt - 1))
 

@@ -252,3 +252,12 @@ Approved December 2026: whatever a respondent enters must be saved, in every sit
 - Leaving the page with an answer not yet saved asks first.
 
 Only the page changes. The server still checks every answer and its revision as before, so no database change is needed.
+
+## Answers are saved once per question, when the respondent moves on
+
+Approved December 2026. Every tap and every typing pause was sent 250 ms later, and each save rewrites the whole form (about 68 answer rows). On the live cycle (28 Dec 2026) forms had taken 1,143,689 saves for 253,358 questions answered or skipped, 4.5 per question; one save per question would have needed about 262,000, 77% fewer.
+
+- An answer waits on the page and is sent when the respondent moves on: Next or Previous, another record or part of the card, the overview, Review, any panel or page, a tap or focus anywhere outside the question card, or the page hidden or closed. Otherwise it is sent 5 seconds after the last change, which bounds what a device switch mid-question can miss.
+- Taps on one question in that time make one save with the last value. Skip, Clear and the unit-detail Yes/No are still sent at once.
+- Every change is kept on the device the moment it is made, as before, so nothing is lost while an answer waits. The screen (shown questions, progress, checks) already works from the waiting answers.
+- Only the page changes: the same requests, fewer of them; no API or database change. Pages opened before the release save per tap until reloaded.
