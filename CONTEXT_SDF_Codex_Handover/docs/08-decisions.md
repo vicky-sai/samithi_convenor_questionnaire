@@ -240,3 +240,15 @@ Approved December 2026; like adding an option and changing answer limits, it rel
 - The new order is copied into every working draft of the framework that still has the published options in their old order. A draft with other options or its own order keeps it, and one without the question or with a Sai Connect list is skipped; the portal names them.
 
 The request must list each of the version's options exactly once, so an option added meanwhile in another session is not lost. The first request only reports, without locks; the saved order is read back before the change is committed. Audited against the framework and the cycle. The order is stored in the existing display order of each option's row, so no database change is needed.
+
+## Answers are never lost when a save fails
+
+Approved December 2026: whatever a respondent enters must be saved, in every situation. A save was tried once. When the reply was lost (Safari's "Load failed" on a weak connection), the page stopped and showed **Retry save**; often the save had landed, so the retry carried an old revision and was refused as "Another session saved a change", and the only way out was **Reload and discard unsaved changes**.
+
+- Until the server has an answer, it is kept in the device's local storage, per form, and restored after a reload, a closed tab, a crash or a new sign-in. Entries older than 30 days are not restored, and those of a form submitted meanwhile are dropped.
+- No reply, a timeout, a busy or failing server or maintenance retries the save, at 1, 2, 4, 8 and 16 seconds, then every 30 seconds until it goes through, and at once when the connection returns or the page is shown again. After four failed tries the page says the answers are kept.
+- A stale revision loads the latest form and sends the queued answers again on top of it, up to three times in a row. Answers are per question, so another device's answers to other questions are kept; the same question takes the latest answer.
+- An ended session keeps the answers until the respondent signs in again. An answer the server refuses stays until the respondent tries again or chooses **Leave this answer out**. A form that cannot take answers (submitted, cycle closed) keeps them on the device and says why. **Reload and discard** is gone.
+- Leaving the page with an answer not yet saved asks first.
+
+Only the page changes. The server still checks every answer and its revision as before, so no database change is needed.

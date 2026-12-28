@@ -94,8 +94,18 @@ export default function App() {
   const offeredKey = offered?.join(' ')
   const choices = offered ? languages.filter((l) => offered.includes(l.id)) : languages
   const pending = useRef(false)
-  const { view: a, enqueue, pending: savingAnswers, failure, retry } =
-    useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment)
+  // The latest copy of the open form, after another save moved it on.
+  async function latestForm() {
+    const state = await api('state', {
+      unit: workspace?.selectedUnit,
+      cycleId: workspace?.cycle?.id,
+      editionId: workspace?.selectedEditionId,
+      level: workspace?.frameworkLevel,
+    })
+    return state.assessment && state.assessment.id === savedAssessment?.id ? state.assessment : null
+  }
+  const { view: a, enqueue, pending: savingAnswers, problem: failure, retry, leaveOut, reloadPage } =
+    useAnswerQueue(savedAssessment, workspace?.catalog, setSavedAssessment, latestForm)
   const submitted = a?.has_submitted ? {record:a, catalog:workspace.catalog} : workspace?.previousSubmission
   const dirty = savingAnswers || invalidEdit
   useEffect(() => {
@@ -493,11 +503,14 @@ export default function App() {
         {!convenor && unitSelector}
         {failure && (
           <div className="error sdf-save-error" role="alert">
-            <p>Your changes are still on this page. {failure.message}</p>
-            {failure.status !== 409 && <button className="secondary" onClick={retry}>Retry save</button>}
-            <button className="text-button" onClick={() => window.location.reload()}>
-              Reload and discard unsaved changes
-            </button>
+            <p>{failure.message}</p>
+            {failure.kind === 'signin'
+              ? <button className="secondary" onClick={reloadPage}>Sign in again</button>
+              : <button className="secondary" onClick={retry}>{failure.kind === 'offline' ? 'Try now' : 'Try again'}</button>}
+            {failure.kind === 'refused' &&
+              <button className="text-button" onClick={leaveOut}>Leave this answer out</button>}
+            {failure.kind === 'blocked' &&
+              <button className="text-button" onClick={reloadPage}>Reload the page</button>}
           </div>
         )}
         {error && (
