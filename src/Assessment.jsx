@@ -76,6 +76,8 @@ export function Assessment({
   t,
   busy,
   enqueue,
+  // Sends the answer waiting on this card; called whenever the respondent moves on.
+  onMove,
   saveFailed,
   onSubmit,
   onProfile,
@@ -149,11 +151,13 @@ export function Assessment({
   const earlierQuestion = q && earlier?.catalog.questions.find((x) => x.id === q.id)
   const earlierValue = earlierQuestion && earlier.record.answers[q.id]
   function step(index) {
+    onMove?.()
     setFieldId(cards[index]?.id)
     setAttemptedNext(false)
     heading.current?.focus({ preventScroll: true })
   }
   function showRecord(index) {
+    onMove?.()
     setRecordPage(index)
     setAttemptedNext(false)
     reveal()
@@ -189,6 +193,7 @@ export function Assessment({
     reveal()
   }, [current])
   function go(id) {
+    onMove?.()
     moved.current = id !== current
     setCurrent(id)
     setFieldId(null)

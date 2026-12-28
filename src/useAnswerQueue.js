@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { applyCardEdit } from './framework.js'
 import { displayCode } from './data/definition-codes.js'
-import { NOTICE_AFTER, readUnsaved, retryDelay, saveStep, unsavedKey, writeUnsaved } from './save-recovery.js'
+import { NOTICE_AFTER, dueNow, holdFor, readUnsaved, retryDelay, saveStep, unsavedKey, writeUnsaved } from './save-recovery.js'
 
 const deviceStorage = () => {
   try {
@@ -72,6 +72,29 @@ export function useAnswerQueue(record, catalog, onSaved, reload) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
+
+  // A waiting answer is sent once the respondent moves on: a tap or focus outside the question
+  // card (a panel, a menu, another control), or the page hidden or closed. The form screen also
+  // calls sendNow when it moves to another question, record or part.
+  useEffect(() => {
+    const send = () => setQueue((pending) => dueNow(pending, Date.now(), sending.current))
+    const outside = (event) => {
+      if (!event.target?.closest?.('.sdf-question')) send()
+    }
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') send()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside, true)
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', send)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', send)
+    }
+  }, [])
 
   // A connection that returns, or a page shown again, sends at once.
   useEffect(() => {
@@ -146,7 +169,7 @@ export function useAnswerQueue(record, catalog, onSaved, reload) {
   }, [head, blocked, revision, cycleId, phone, onSaved, attempts, wake])
 
   function enqueue(action, id, value) {
-    const entry = { action, id, value, due: Date.now() + (action === 'answer' ? 250 : 0) }
+    const entry = { action, id, value, due: Date.now() + holdFor(action) }
     setQueue((pending) => {
       const last = pending.at(-1)
       if (last?.action === action && last.id === id && last !== sending.current)
@@ -160,6 +183,10 @@ export function useAnswerQueue(record, catalog, onSaved, reload) {
     setAttempts(0)
     setProblem(null)
     setWake((n) => n + 1)
+  }
+  // The respondent moved on: send what is waiting.
+  function sendNow() {
+    setQueue((pending) => dueNow(pending, Date.now(), sending.current))
   }
   // Only the respondent leaves out an answer the server refused.
   function leaveOut() {
@@ -185,5 +212,5 @@ export function useAnswerQueue(record, catalog, onSaved, reload) {
       if (question) applyCardEdit(view, catalog, question, entry, true)
     }
   }
-  return { view, enqueue, pending: !!head, problem, retry, leaveOut, reloadPage }
+  return { view, enqueue, sendNow, pending: !!head, problem, retry, leaveOut, reloadPage }
 }
