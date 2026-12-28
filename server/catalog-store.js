@@ -115,14 +115,54 @@ function localize(value, labels) {
   )
 }
 
+// A version's definitions are about 2 MB and every convenor request reads them. Each
+// server instance keeps the rows of the versions it read last and asks the database only
+// for a checksum of them, a few bytes. Any change to a version's definitions, however it
+// is made, changes the checksum, and the rows are read again. The rows are only read:
+// each catalogue is built afresh from them, so callers may change their copy freely.
+const definitionCache = new Map()
+const definitionCacheSize = 8
+async function definitionStamp(q, versionId) {
+  const [mark] = await q(
+    `SELECT COUNT(*) AS n,COALESCE(SUM(t.c),0) AS total,COALESCE(BIT_XOR(t.c),0) AS mixed FROM (
+      SELECT CRC32(CONCAT_WS('|',d.entity_id,COALESCE(d.parent_entity_id,'-'),d.active,d.applicable,
+        d.display_order,m.entity_type,m.code,d.definition)) AS c
+      FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=?) t`,
+    [versionId],
+  )
+  return mark ? [mark.n, mark.total, mark.mixed].join(':') : null
+}
+async function definitionRows(q, versionId) {
+  const stamp = await definitionStamp(q, versionId)
+  const kept = definitionCache.get(versionId)
+  if (stamp && kept?.stamp === stamp) {
+    definitionCache.delete(versionId)
+    definitionCache.set(versionId, kept)
+    return kept.rows
+  }
+  const rows = (await q(
+    `SELECT d.*, m.entity_type,m.code FROM version_definition d
+    JOIN master_entity m ON m.id=d.entity_id WHERE version_id=? ORDER BY display_order,entity_id`,
+    [versionId],
+  )).map((r) => ({
+    ...r,
+    // Kept as text, so each catalogue parses its own copy.
+    definition: typeof r.definition === 'string' ? r.definition : JSON.stringify(r.definition),
+  }))
+  // Kept only when nothing changed while they were read.
+  if (stamp && (await definitionStamp(q, versionId)) === stamp) {
+    definitionCache.delete(versionId)
+    definitionCache.set(versionId, { stamp, rows })
+    while (definitionCache.size > definitionCacheSize)
+      definitionCache.delete(definitionCache.keys().next().value)
+  }
+  return rows
+}
+
 export async function readCatalog(q, version) {
   if (!version) return null
   const params = [version.id]
-  const rows = await q(
-    `SELECT d.*, m.entity_type,m.code FROM version_definition d
-    JOIN master_entity m ON m.id=d.entity_id WHERE version_id=? ORDER BY display_order,entity_id`,
-    params,
-  )
+  const rows = await definitionRows(q, version.id)
   const sources = await q(
     'SELECT * FROM definition_source WHERE version_id=? ORDER BY entity_id',
     params,
