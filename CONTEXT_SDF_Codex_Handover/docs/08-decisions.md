@@ -261,3 +261,12 @@ Approved December 2026. Every tap and every typing pause was sent 250 ms later, 
 - Taps on one question in that time make one save with the last value. Skip, Clear and the unit-detail Yes/No are still sent at once.
 - Every change is kept on the device the moment it is made, as before, so nothing is lost while an answer waits. The screen (shown questions, progress, checks) already works from the waiting answers.
 - Only the page changes: the same requests, fewer of them; no API or database change. Pages opened before the release save per tap until reloaded.
+
+## A save reads only the questions it saves
+
+December 2026, from the database traffic investigation. To turn the answer keys into field ids, every save read all of the version's question definitions and took each one's id out of its JSON. That is about 1,450 definition rows read per save, at 4.5 saves per question answered.
+
+- A question's stored code is built from its id, so a save now reads only the questions it saves, through the existing code index: about one row per answer, and the definitions' JSON only for those rows.
+- A row is used only if its definition's id is the answer's key, as before. If any key is not found that way, the save reads the whole version as before, so answers map to the same fields in every case, and an answer with no question in the version is still refused.
+
+No API, page or database change.
