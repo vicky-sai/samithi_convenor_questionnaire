@@ -1,7 +1,7 @@
 import { json } from './database.js'
 import { cycleOpenSql } from './cycle-window.js'
 import { formKey } from './cycles.js'
-import { insertRows } from './catalog-store.js'
+import { entityCode, insertRows } from './catalog-store.js'
 
 const formSql = `SELECT a.id,a.version_id,v.version_no,c.source_code,u.source_key,c.snapshot_generation,a.organisation_capture_id AS captureId,a.unit_id AS unitId
   FROM assessment a JOIN framework_version v ON v.id=a.version_id
@@ -93,6 +93,30 @@ export async function readForms(q, { id, cycleId, assessmentId, frozenOnly = fal
     }
   }
   return result
+}
+
+// The field of each answered question in a version, by the question's id. A question's
+// stored code is built from its id, so only the questions being saved are read, through the
+// code index. A question found that way whose definition has another id, or a question not
+// found, makes the whole version's questions be read, as before.
+export async function questionFields(q, versionId, keys) {
+  const ids = new Map()
+  if (!keys.length) return ids
+  const codes = keys.map((key) => entityCode(key, []))
+  const rows = await q(
+    `SELECT d.entity_id,m.code,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS id
+    FROM master_entity m JOIN version_definition d ON d.entity_id=m.id AND d.version_id=?
+    WHERE m.entity_type='QUESTION' AND m.code IN (${codes.map(() => '?').join(',')})`,
+    [versionId, ...codes],
+  )
+  for (const row of rows) if (keys.includes(row.id)) ids.set(row.id, row.entity_id)
+  if (keys.every((key) => ids.has(key))) return ids
+  const fields = await q(
+    `SELECT d.entity_id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS code
+    FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=? AND m.entity_type='QUESTION'`,
+    [versionId],
+  )
+  return new Map(fields.map((f) => [f.code, f.entity_id]))
 }
 
 export async function saveForm(q, data, revision, replaceSource = false, assignedUnitId = null) {
@@ -237,12 +261,7 @@ export async function saveForm(q, data, revision, replaceSource = false, assigne
       )
     await q('DELETE FROM response WHERE revision_id=?', [revisionId])
   }
-  const fields = await q(
-    `SELECT d.entity_id,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.definition,'$.id')),m.code) AS code
-    FROM version_definition d JOIN master_entity m ON m.id=d.entity_id WHERE d.version_id=? AND m.entity_type='QUESTION'`,
-    [versionId],
-  )
-  const ids = new Map(fields.map((f) => [f.code, f.entity_id]))
+  const ids = await questionFields(q, versionId, Object.keys(answers))
   await insertRows(
     q,
     'response',
